@@ -6,7 +6,7 @@
 
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { applicationsColumnClosed, applicationsColumnDecided } from "../../copy/gen/applications";
-import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
+import { changeViewChoice, setViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { COLUMNS, type ColumnId } from "./board";
 
 const CHOICE = "pipeline.board-hidden";
@@ -30,13 +30,23 @@ const IDS: readonly ColumnId[] = COLUMNS.map((column) => column.id);
 
 /** The hidden columns, in board order. Unknown names are dropped, and a list
  *  that would hide every column hides none: a board always shows one. */
-export function readHiddenColumns(): ColumnId[] {
-  const stored = viewChoice(CHOICE) ?? DEFAULT_HIDDEN;
+export const readHiddenColumns = (): ColumnId[] => hiddenIn(viewChoice(CHOICE));
+
+function hiddenIn(saved: unknown): ColumnId[] {
+  const stored = saved ?? DEFAULT_HIDDEN;
   if (!Array.isArray(stored)) return [...DEFAULT_HIDDEN];
   const hidden = IDS.filter((id) => stored.includes(id));
   return hidden.length === IDS.length ? [] : hidden;
 }
 
-export function writeHiddenColumns(hidden: readonly ColumnId[]): void {
-  void setViewChoice(CHOICE, IDS.filter((id) => hidden.includes(id)));
+/** Hides a column or shows it again. The last one shown stays, counted among
+ *  the columns saved: those drawn may be the first ones, not yet the person's. */
+export function hideColumn(column: ColumnId, hide: boolean): void {
+  void changeViewChoice(CHOICE, (saved) => {
+    const was = hiddenIn(saved);
+    const next = IDS.filter((id) => (id === column ? hide : was.includes(id)));
+    return next.length === IDS.length ? was : next;
+  });
 }
+
+export const showAllColumns = (): void => void setViewChoice(CHOICE, []);

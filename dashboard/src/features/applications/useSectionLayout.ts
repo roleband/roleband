@@ -1,5 +1,5 @@
 import { useViewChoices, useViewChoicesAnswered, viewChoicesNow } from "../../hooks/viewChoices";
-import { layoutOf, saveLayout, type WorkspaceSection, type WorkspaceStage } from "./workspaceSections";
+import { layoutOf, saveLayout, withHidden, type WorkspaceSection, type WorkspaceStage } from "./workspaceSections";
 
 type Change = Parameters<typeof saveLayout>[1];
 
@@ -41,8 +41,8 @@ export function useSectionLayout(stage: WorkspaceStage, onSaveFailed: () => void
      *  the next render sees the first. */
     hide: (section: WorkspaceSection) => {
       const now = layoutOf(stage, viewChoicesNow());
-      if (now.order.filter((one) => one !== section && !now.hidden.includes(one)).length === 0) return false;
-      keep((was) => ({ ...was, hidden: [...was.hidden, section] }));
+      if (withHidden(now, section) === now) return false;
+      keep((was) => withHidden(was, section));
       return true;
     },
     show: (section: WorkspaceSection) => keep((was) => ({ ...was, hidden: was.hidden.filter((one) => one !== section) })),

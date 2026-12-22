@@ -7,7 +7,7 @@
 
 import type { ApplicationCard, Job } from "../../api";
 import { compare } from "../../copy/format";
-import { setViewChoice, viewChoice } from "../../hooks/viewChoices";
+import { changeViewChoice, setViewChoice, viewChoice } from "../../hooks/viewChoices";
 import { BAND_ORDER } from "../../format";
 import { DAY, dueOf, sortColumn } from "./board";
 import { cardNoticeKind } from "./postingNotice";
@@ -50,17 +50,24 @@ function settle(order: readonly unknown[], hidden: readonly unknown[]): ListLayo
   return { order: kept, hidden: kept.filter((column) => column !== ALWAYS_SHOWN && hidden.includes(column)) };
 }
 
-export function readListLayout(): ListLayout {
-  const value = viewChoice(CHOICE) as Partial<Record<keyof ListLayout, unknown>> | null;
+export const readListLayout = (): ListLayout => layoutIn(viewChoice(CHOICE));
+
+function layoutIn(saved: unknown): ListLayout {
+  const value = saved as Partial<Record<keyof ListLayout, unknown>> | null;
   if (!value || !Array.isArray(value.order) || !Array.isArray(value.hidden)) {
     return { order: [...DEFAULT_LAYOUT.order], hidden: [...DEFAULT_LAYOUT.hidden] };
   }
   return settle(value.order, value.hidden);
 }
 
-export function writeListLayout(layout: ListLayout): void {
-  void setViewChoice(CHOICE, settle(layout.order, layout.hidden));
+export function changeListLayout(change: (was: ListLayout) => ListLayout): void {
+  void changeViewChoice(CHOICE, (saved) => {
+    const next = change(layoutIn(saved));
+    return settle(next.order, next.hidden);
+  });
 }
+
+export const resetListLayout = (): void => void setViewChoice(CHOICE, DEFAULT_LAYOUT);
 
 /** The order with `column` moved to stand before `before`, or last when
  *  `before` is null. Moving a column onto itself changes nothing. */
@@ -70,6 +77,12 @@ export function moveColumn(order: readonly ListColumn[], column: ListColumn, bef
   const at = before == null ? rest.length : rest.indexOf(before);
   rest.splice(at < 0 ? rest.length : at, 0, column);
   return rest;
+}
+
+/** The order with `column` on `side` of `over`, past any hidden after it. */
+export function placeColumn(layout: ListLayout, column: ListColumn, over: ListColumn, side: "before" | "after"): ListColumn[] {
+  const shown = layout.order.filter((one) => !layout.hidden.includes(one));
+  return moveColumn(layout.order, column, side === "before" ? over : shown[shown.indexOf(over) + 1] ?? null);
 }
 
 /** The order with `column` one place along among the SHOWN columns: a hidden

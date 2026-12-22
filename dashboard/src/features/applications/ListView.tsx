@@ -1,3 +1,4 @@
+import { useViewChoices } from "../../hooks/viewChoices";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { ApplicationCard } from "../../api";
@@ -54,16 +55,16 @@ import {
   ALWAYS_SHOWN,
   DEFAULT_LAYOUT,
   FIRST_ORDER,
-  moveColumn,
+  placeColumn,
   placedBand,
   readListLayout,
   readSort,
   sortRows,
   stepColumn,
-  writeListLayout,
+  changeListLayout,
+  resetListLayout,
   writeSort,
   type ListColumn,
-  type ListLayout,
   type ListRow,
   type ListSort,
 } from "./listRows";
@@ -286,16 +287,6 @@ function Row({ row, now, columns, actions, match }: {
   );
 }
 
-/** The List's columns: their order and which are hidden, as the person left them. */
-function useListLayout() {
-  const [layout, setLayoutState] = useState<ListLayout>(readListLayout);
-  const setLayout = useCallback((next: ListLayout) => {
-    writeListLayout(next);
-    setLayoutState(next);
-  }, []);
-  return [layout, setLayout] as const;
-}
-
 /** Whether the table is wider than its frame, so it scrolls sideways, and
  *  how wide the frame's own vertical scrollbar is: a scrollbar that takes
  *  room (one that does not overlay) stands at the frame's right edge, past
@@ -336,7 +327,10 @@ export function ListView({ board, now }: {
   const cards = useMemo(() => board.cards.filter((card) => card.stage === "saved"), [board.cards]);
   const [filter, setFilter] = useViewFilter("list");
   const { sort, order, choose } = useListSort();
-  const [layout, setLayout] = useListLayout();
+  // Read each render from the view choices, so a read that answers after the
+  // table drew arranges it.
+  useViewChoices();
+  const layout = readListLayout();
   const counts = useMemo(() => quickCounts(cards, now, VIEW_FILTERS.list), [cards, now]);
   const postings = usePostings(cards);
   const host = useRef<HTMLDivElement>(null);
@@ -394,7 +388,7 @@ export function ListView({ board, now }: {
     const here = host.current?.querySelector(`thead th[data-col="${column}"]`);
     const next = beside(here, heads, ".app-list-head-menu");
     focusAfter(() => next ?? document.querySelector<HTMLElement>(".app-pipeline-toolbar .app-columns-button"));
-    setLayout({ ...layout, hidden: [...layout.hidden, column] });
+    changeListLayout((was) => ({ ...was, hidden: [...was.hidden, column] }));
   };
 
   const all = sortRows(cards.map((card) => ({ card, job: postings.get(card.job_id) })), sort, order, now, companyName);
@@ -402,10 +396,7 @@ export function ListView({ board, now }: {
 
   const dnd = useReorder<ListColumn>({
     axis: "x",
-    onPlace: (column, over, side) => {
-      const before = side === "before" ? over : shown[shown.indexOf(over) + 1] ?? null;
-      setLayout({ ...layout, order: moveColumn(layout.order, column, before) });
-    },
+    onPlace: (column, over, side) => changeListLayout((was) => ({ ...was, order: placeColumn(was, column, over, side) })),
   });
 
   const head = (column: ListColumn, index: number) => {
@@ -434,7 +425,7 @@ export function ListView({ board, now }: {
             first={index === 0}
             last={index === shown.length - 1}
             draggable={false}
-            onStep={(by) => setLayout({ ...layout, order: stepColumn(layout, column, by) })}
+            onStep={(by) => changeListLayout((was) => ({ ...was, order: stepColumn(was, column, by) }))}
             extra={column === ALWAYS_SHOWN ? undefined : { icon: "eyeOff", text: applicationsColumnHide(), onSelect: () => hideKeepingFocus(column) }}
           />
         </span>
@@ -451,9 +442,12 @@ export function ListView({ board, now }: {
         columns={{
           all: layout.order.filter((column) => column !== ALWAYS_SHOWN).map((column) => ({ id: column, name: HEAD[column].name() })),
           hidden: layout.hidden,
-          onHidden: (hidden) => setLayout({ ...layout, hidden }),
+          onHide: (column, hide) => changeListLayout((was) => ({
+            ...was, hidden: hide ? [...was.hidden, column] : was.hidden.filter((one) => one !== column),
+          })),
+          onShowAll: () => changeListLayout((was) => ({ ...was, hidden: [] })),
           anchored: true,
-          onReset: () => setLayout({ order: [...DEFAULT_LAYOUT.order], hidden: [...DEFAULT_LAYOUT.hidden] }),
+          onReset: resetListLayout,
           asFirst,
         }}
       />

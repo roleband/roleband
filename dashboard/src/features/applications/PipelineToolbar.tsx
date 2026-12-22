@@ -84,7 +84,10 @@ export interface PipelineToolbarProps<C extends string = string, K extends strin
   columns?: {
     all: readonly ColumnChoice<C>[];
     hidden: readonly C[];
-    onHidden: (hidden: C[]) => void;
+    /** Hides one column, or shows it again. What was done, not the list it
+     *  leaves: the saved list may differ from the one drawn. */
+    onHide: (column: C, hide: boolean) => void;
+    onShowAll: () => void;
     /** A column outside the menu always shows (the List's role), so every
      *  column in it can hide. Unset, the last shown one stays. */
     anchored?: boolean;
@@ -278,9 +281,7 @@ export function PipelineToolbar<C extends string, K extends string = QuickFilter
                   disabled={last}
                   title={last ? applicationsColumnHideLast() : undefined}
                   count={column.count == null ? undefined : number(column.count)}
-                  onChange={() => columns.onHidden(
-                    shown ? [...columns.hidden, column.id] : columns.hidden.filter((id) => id !== column.id),
-                  )}
+                  onChange={() => columns.onHide(column.id, shown)}
                 >
                   {column.name}
                 </MenuCheck>
@@ -288,7 +289,7 @@ export function PipelineToolbar<C extends string, K extends string = QuickFilter
             })}
           </MenuGroup>
           <MenuGroup>
-            <MenuItem icon="eye" disabled={columns.hidden.length === 0} onSelect={() => columns.onHidden([])}>
+            <MenuItem icon="eye" disabled={columns.hidden.length === 0} onSelect={columns.onShowAll}>
               {applicationsColumnsShowAll()}
             </MenuItem>
             {columns.onReset && (

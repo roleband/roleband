@@ -2057,7 +2057,11 @@ How the person arranges the screens (the Workspace's blocks per stage, the
 Pipeline's columns, crossings dismissed, folded sections, the Insights view,
 each screen's filters) is kept in `app_settings`, one row per view choice, not
 in the browser ([0027](decisions/0027-view-choices-in-local-database.md));
-`backend/tests/test_view_choices.py` holds it. A screen's filters are saved
+`backend/tests/test_view_choices.py` holds it. A change that builds on the saved
+value (a column hidden, an order moved in) goes through `changeViewChoice`
+(`dashboard/src/hooks/viewChoices.ts`): while the saved choices are unread it
+shows on the page and is made to the saved value once a read answers, so
+defaults never replace what the person saved. A screen's filters are saved
 only under a key the server lists (`FILTER_KEYS`); the list is shared with the
 dashboard in `backend/tests/fixtures/filter_memory_keys.json`, so a screen that
 remembers its filters adds its key there and on the server in one change

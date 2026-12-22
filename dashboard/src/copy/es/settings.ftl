@@ -352,6 +352,11 @@ settings-schedule-section-power-note = Con batería: el próximo escaneo espera 
 settings-schedule-section-pause-scans = Pausar escaneos
 settings-schedule-section-when-roleband-scans = Cuándo se escanea
 settings-schedule-section-next-scans-2 = Próximos escaneos
+settings-schedule-section-no-scans-next = { $state ->
+    [wake] Sin escaneos planificados en las próximas 24 horas. El siguiente empieza al despertarse tu equipo, normalmente hacia: { $when }.
+   *[planned] Sin escaneos planificados en las próximas 24 horas. El siguiente: { $when }.
+}
+settings-schedule-section-no-scans = Sin escaneos planificados en las próximas 24 horas.
 settings-schedule-section-run-title = { $state ->
     [running] { $kind ->
             [full] Escaneo completo

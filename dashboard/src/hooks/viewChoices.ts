@@ -27,6 +27,11 @@ let state: State | null = null;
 let generation = 0;
 /** Choices made on this page before the read answered: they outrank it. */
 const madeHere = new Set<string>();
+/** A change that builds on what was saved, made before that was read. */
+interface Waiting { change: (saved: unknown) => unknown; settle: (saved: boolean) => void }
+/** Such changes by choice, in order: shown on this page, and made to the
+ *  saved value once a read answers. */
+const waiting = new Map<string, Waiting[]>();
 const listeners = new Set<() => void>();
 const publish = (next: Choices) => {
   choices = next;
@@ -37,7 +42,16 @@ function adopt(read: Choices): void {
   const mine = Object.fromEntries([...madeHere].filter((name) => name in choices).map((name) => [name, choices[name]]));
   state = "answered";
   publish({ ...read, ...mine });
-  moveFromBrowser();
+  // What a browser still holds is as much the person's as what the database
+  // does: a waiting change is made to it where the database has none.
+  const held = [...browserChoices()];
+  const kept: Choices = Object.assign({}, ...held.map((one) => one.choices));
+  const made = new Map<string, Promise<boolean>>();
+  for (const [name, changes] of [...waiting]) {
+    const saved = name in choices ? choices[name] : kept[name];
+    made.set(name, setViewChoice(name, changes.reduce((value, { change }) => change(value), saved)));
+  }
+  moveFromBrowser(held, made);
 }
 
 /** Starts the read when nothing has asked yet; `again` asks once more after
@@ -54,6 +68,8 @@ function ensureRead(again = false): void {
     else {
       state = "failed";
       publish(choices);
+      // Said as not saved, and kept: a later read that answers still makes them.
+      for (const changes of waiting.values()) changes.forEach(({ settle }) => settle(false));
     }
   });
 }
@@ -93,16 +109,37 @@ async function send(name: string): Promise<void> {
 export function setViewChoice(name: string, value: unknown): Promise<boolean> {
   ensureRead();
   madeHere.add(name);
+  // The value takes the place of the changes still waiting, so they are saved
+  // when it is.
+  const replaced = waiting.get(name) ?? [];
+  waiting.delete(name);
   publish({ ...choices, [name]: value });
-  return new Promise((settle) => {
-    const waiting = queued.get(name);
-    if (waiting) {
-      waiting.value = value;
-      waiting.settled.push(settle);
+  return new Promise<boolean>((settle) => {
+    const next = queued.get(name);
+    if (next) {
+      next.value = value;
+      next.settled.push(settle);
       return;
     }
     queued.set(name, { value, settled: [settle] });
     if (!sending.has(name)) void send(name);
+  }).then((saved) => {
+    replaced.forEach(({ settle }) => settle(saved));
+    return saved;
+  });
+}
+
+/** Changes a choice built on what was saved: a list added to, an order moved
+ *  in. Shown at once. Where the saved choices are not in hand, the page holds
+ *  defaults, and a value built on them would replace what the person saved: the
+ *  change waits instead, and is made to the saved value when a read answers.
+ *  Answers false when it was not saved; it still holds on this page. */
+export function changeViewChoice(name: string, change: (saved: unknown) => unknown): Promise<boolean> {
+  ensureRead(true);
+  if (read() || madeHere.has(name)) return setViewChoice(name, change(choices[name]));
+  publish({ ...choices, [name]: change(choices[name]) });
+  return new Promise((settle) => {
+    waiting.set(name, [...(waiting.get(name) ?? []), { change, settle }]);
   });
 }
 
@@ -159,12 +196,13 @@ export function useViewChoicesAnswered(): boolean {
 
 /** Moves the choices a browser kept before they moved here: each into the
  *  database when the database holds none, then out of the browser once it is
- *  saved there. A save that fails leaves the browser's copy for the next
- *  visit to move. */
-function moveFromBrowser(): void {
-  for (const { keys, choices: kept } of browserChoices()) {
-    const missing = Object.entries(kept).filter(([name]) => !(name in choices));
-    void Promise.all(missing.map(([name, value]) => setViewChoice(name, value))).then(
+ *  saved there. `made` holds the saves of changes already made to one of them.
+ *  A save that fails leaves the browser's copy for the next visit to move. */
+function moveFromBrowser(held: ReturnType<typeof browserChoices>, made: ReadonlyMap<string, Promise<boolean>>): void {
+  for (const { keys, choices: kept } of held) {
+    const saves = Object.entries(kept).map(([name, value]) =>
+      made.get(name) ?? (name in choices ? true : setViewChoice(name, value)));
+    void Promise.all(saves).then(
       (saved) => saved.every(Boolean) && forgetBrowserKeys(keys),
     );
   }
@@ -177,6 +215,7 @@ export function forgetViewChoices(seed?: Choices): void {
   choices = seed ?? {};
   state = seed ? "answered" : null;
   madeHere.clear();
+  waiting.clear();
   queued.clear();
   sending.clear();
   forgetViewChoicesRead();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeViewChoiceServer } from "../test/viewChoicesServer";
-import { forgetViewChoices, setViewChoice, viewChoice, viewChoicesNow } from "./viewChoices";
+import { changeViewChoice, forgetViewChoices, setViewChoice, viewChoice, viewChoicesNow } from "./viewChoices";
 import { heldViewChoices, readViewChoices } from "./viewChoicesRead";
 
 /* How the person arranged the screens is kept in the database: read once per
@@ -105,6 +105,47 @@ describe("the person's view choices", () => {
   });
 });
 
+describe("a change that builds on what was saved", () => {
+  const HIDDEN = "pipeline.board-hidden";
+  const add = (id: string) => (saved: unknown) => [...((saved as string[] | undefined) ?? ["default"]), id];
+
+  it("is made to the saved value when the read is late, and shows meanwhile", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    const first = changeViewChoice(HIDDEN, add("offer"));
+    const second = changeViewChoice(HIDDEN, add("closed"));
+    expect(viewChoice(HIDDEN)).toEqual(["default", "offer", "closed"]);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(viewChoice(HIDDEN)).toEqual(["saved", "offer", "closed"]);
+    expect(server.saved()).toEqual({ [HIDDEN]: ["saved", "offer", "closed"] });
+  });
+
+  it("writes nothing over the saved value while the read fails, and is made once one answers", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    server.read.mockRejectedValueOnce(new Error("offline"));
+    expect(await changeViewChoice(HIDDEN, add("offer"))).toBe(false);
+    expect(server.save).not.toHaveBeenCalled();
+    expect(viewChoice(HIDDEN), "it holds on this page").toEqual(["default", "offer"]);
+
+    expect(await changeViewChoice(HIDDEN, add("closed"))).toBe(true);
+    expect(server.saved()).toEqual({ [HIDDEN]: ["saved", "offer", "closed"] });
+  });
+
+  it("gives way to a whole new value", async () => {
+    server.hold({ [HIDDEN]: ["saved"] });
+    void changeViewChoice(HIDDEN, add("offer"));
+    await setViewChoice(HIDDEN, []);
+    await settle();
+    expect(server.saved()).toEqual({ [HIDDEN]: [] });
+  });
+
+  it("is said as not saved when the whole new value could not be", async () => {
+    const change = changeViewChoice(HIDDEN, add("offer"));
+    server.save.mockRejectedValue(new Error("offline"));
+    void setViewChoice(HIDDEN, []);
+    expect(await change).toBe(false);
+  });
+});
+
 describe("choices this browser still holds", () => {
   const BROWSER = {
     "roleband.pipeline-hidden-columns": JSON.stringify(["saved", "decided", "closed", "archive"]),
@@ -179,5 +220,20 @@ describe("choices this browser still holds", () => {
     expect(server.save).not.toHaveBeenCalled();
     expect(viewChoicesNow()).toEqual({});
     expect(localStorage.length).toBe(0);
+  });
+
+  it("are what a change made before the read is made to, and stay in the browser until it is saved", async () => {
+    localStorage.setItem("roleband.pipeline-hidden-columns", JSON.stringify(["offer"]));
+    const hide = (saved: unknown) => [...((saved as string[] | undefined) ?? ["decided"]), "closed"];
+    server.save.mockRejectedValueOnce(new Error("offline"));
+    expect(await changeViewChoice("pipeline.board-hidden", hide)).toBe(false);
+    await settle();
+    expect(localStorage.getItem("roleband.pipeline-hidden-columns"), "not saved: the copy stays").not.toBeNull();
+
+    server = fakeViewChoiceServer();
+    expect(await changeViewChoice("pipeline.board-hidden", hide)).toBe(true);
+    await settle();
+    expect(server.saved()).toEqual({ "pipeline.board-hidden": ["offer", "closed"] });
+    expect(localStorage.getItem("roleband.pipeline-hidden-columns")).toBeNull();
   });
 });

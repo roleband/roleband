@@ -41988,6 +41988,16 @@
       "title": "Mains Only",
       "type": "boolean"
      },
+     "next_run": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScheduleUpcomingRun"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "paused_until": {
       "anyOf": [
        {
@@ -42104,6 +42114,7 @@
      "last_run",
      "last_full_at",
      "upcoming",
+     "next_run",
      "usual"
     ],
     "title": "SchedulePlanPayload",

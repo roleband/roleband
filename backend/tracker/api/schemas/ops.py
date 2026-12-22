@@ -726,7 +726,10 @@ class SchedulePlanPayload(Built):
     waiting: Literal["paused", "day_off", "mains"] | None
     last_run: SchedulePlanLastRun | None
     last_full_at: datetime | None
+    #: The runs over the next 24 hours; when there are none, `next_run` is
+    #: the first one after them (null = none within the days looked at).
     upcoming: list[ScheduleUpcomingRun]
+    next_run: ScheduleUpcomingRun | None
     usual: ScheduleUsualHours
 
 

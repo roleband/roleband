@@ -18062,6 +18062,7 @@ export interface components {
             last_run: components["schemas"]["SchedulePlanLastRun"] | null;
             /** Mains Only */
             mains_only: boolean;
+            next_run: components["schemas"]["ScheduleUpcomingRun"] | null;
             /** Paused Until */
             paused_until: string | null;
             /** Pinned */

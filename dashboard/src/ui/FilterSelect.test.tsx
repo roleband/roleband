@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { msg } from "../test/msg";
 import { FilterSelect, FilterSelectOption } from "./FilterSelect";
 
 const OPTIONS: FilterSelectOption[] = [
@@ -51,6 +52,11 @@ describe("FilterSelect", () => {
     expect(screen.getByRole("option", { name: /Google\s*12/ })).toBeInTheDocument();
   });
 
+  it("says how many are selected in its name, as its text shows", () => {
+    render(<Controlled initial={["google", "netflix"]} />);
+    expect(screen.getByRole("button", { name: msg("shared-filter-select-filter-by-count", { label: "company", count: 2 }) })).toHaveTextContent("Company · 2");
+  });
+
   it("multi-select toggles values without closing and reflects count on the trigger", async () => {
     const spy = vi.fn();
     render(<Controlled spy={spy} />);
@@ -78,7 +84,7 @@ describe("FilterSelect", () => {
   it("single select replaces the selection and closes the popover", async () => {
     const spy = vi.fn();
     render(<Controlled multiple={false} initial={["google"]} spy={spy} />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by-count", { label: "company", count: 1 }) }));
     await userEvent.click(screen.getByRole("option", { name: /Anthropic/ }));
     expect(spy).toHaveBeenLastCalledWith(["anthropic"]);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
@@ -147,7 +153,7 @@ describe("FilterSelect", () => {
   it("Clear empties the selection", async () => {
     const spy = vi.fn();
     render(<Controlled initial={["google", "netflix"]} spy={spy} />);
-    await userEvent.click(screen.getByRole("button", { name: "Filter by company" }));
+    await userEvent.click(screen.getByRole("button", { name: msg("shared-filter-select-filter-by-count", { label: "company", count: 2 }) }));
     await userEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(spy).toHaveBeenLastCalledWith([]);
   });
