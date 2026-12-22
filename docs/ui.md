@@ -1842,6 +1842,11 @@ the way, offered at the end of the read and by the Workspace's step.
   in its place. Pointed at, the page's corner offers Download.
   The Workspace's Tailor your CV step reads in the person's language from its
   kind, and its words open the Tailor CV hand-off at the step.
+- **The Workspace's side column is drawn in one go** (`usePostingPipeline`):
+  the blocks that lead it, then the Pipeline section and the documents under
+  them. While the role, the saved arrangement or the Workspace's own code is on
+  its way, the column waits for all of it: a section drawn first would be pushed
+  down as the blocks arrive, from under a press aimed at it.
 - **A posting that opened with no text reads it** from the employer's site
   once the page is shown (`postingText.ts`), when the detail says it can
   (`description_readable`); the open never waits on the site. Under the
@@ -2155,6 +2160,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
+| Opened by its address, the Workspace's side column is drawn where it stays, whenever its code arrives: the stage and the CV's page never move from under a press | `job-detail.spec.ts`, `features/applications/usePostingPipeline.test.tsx` |
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
 | A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and keeps its Posting closed badge, as wide on an ended card as on a moving one | `applications.spec.ts` |

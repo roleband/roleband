@@ -1441,6 +1441,45 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
   await expect(feed.getByText(msg("applications-feed-updated"), { exact: true })).toHaveCount(0);
 });
 
+/* The Workspace's short lists stand above the Pipeline section and the CV
+   pages, and all of them are pressed. A block that arrived after the ones
+   under it would push them down, and a press aimed at one would land on
+   whatever took its place: each is drawn once, where it stays. */
+for (const [when, delay] of [["at once", 0], ["late", 600]] as const) {
+  test(`opened by its address, the Workspace's side column is drawn where it stays when its code arrives ${when}`, async ({ page }) => {
+    // The built chunk, or the source module the dev server serves.
+    await page.route(/\/(assets\/PostingWorkspace-[^/]+\.js|src\/features\/applications\/PostingWorkspace\.tsx)(\?.*)?$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      await route.fallback();
+    });
+    await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
+    await openLongPosting(page, { width: 1440, height: 1000 });
+    // Every place the stage and the CV's page are painted at, frame by frame:
+    // a layout no frame shows is one nobody can press.
+    await page.addInitScript(() => {
+      const seen: Record<string, number[]> = { stage: [], cv: [] };
+      (window as unknown as { placesSeen: typeof seen }).placesSeen = seen;
+      const look = () => {
+        for (const [what, selector] of [["stage", ".jd-aside .jd-pipeline-stage"], ["cv", '.jd-aside [data-kind="cv"]']] as const) {
+          const top = document.querySelector(selector)?.getBoundingClientRect().top;
+          if (top !== undefined && seen[what].at(-1) !== Math.round(top)) seen[what].push(Math.round(top));
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto("/company/apple/job/303?tab=workspace");
+    const column = detail(page).locator(".jd-aside");
+    await expect(column.getByRole("region", { name: msg("applications-ws-next") })).toBeVisible();
+    await expect(column.getByRole("button", { name: msg("applications-cv-empty") })).toBeVisible();
+    // Two frames on, the places they rest at are among those seen.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const seen = await page.evaluate(() => (window as unknown as { placesSeen: Record<string, number[]> }).placesSeen);
+    expect(seen.stage, "the stage is drawn in one place").toHaveLength(1);
+    expect(seen.cv, "the CV's page is drawn in one place").toHaveLength(1);
+  });
+}
+
 /* An application sent twice keeps both versions. The pages show the CV and
    letter of the latest send, marked sent; New version brings back the empty
    pages, a draft is replaced from its reader, and Mark as sent freezes the new

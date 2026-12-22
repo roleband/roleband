@@ -13,6 +13,9 @@ import { interviewWhen } from "./interviewWords";
 import { recordDay } from "./recordDays";
 import { time } from "../../copy/format";
 import type { RoleTab } from "./roleLink";
+import { forgetViewChoices } from "../../hooks/viewChoices";
+import { ErrorBoundary } from "../../ui/ErrorBoundary";
+import { loadPostingWorkspace, postingWorkspaceNow } from "./postingWorkspaceChunk";
 import { usePostingPipeline } from "./usePostingPipeline";
 
 /* The pipeline's part of a posting. Off the board it is the star and nothing
@@ -38,8 +41,16 @@ vi.mock("../../api", async (importOriginal) => ({
     sendDrafts: vi.fn(),
     takeBack: vi.fn(),
     discardDraft: vi.fn(),
+    viewChoices: vi.fn(),
   },
 }));
+
+/* The Workspace's own chunk, its load and what is here of it open to a spec
+ * that needs it late or lost. */
+vi.mock("./postingWorkspaceChunk", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./postingWorkspaceChunk")>();
+  return { postingWorkspaceNow: vi.fn(real.postingWorkspaceNow), loadPostingWorkspace: vi.fn(real.loadPostingWorkspace) };
+});
 
 /* A write that landed bumps the version every reader of the role re-reads on,
  * and the screen draws again, as the provider does. */
@@ -924,6 +935,57 @@ describe("one write, one read", () => {
     await userEvent.click(within(failed).getByRole("button", { name: msg("common-try-again") }));
     expect(await within(main()).findByText(msg("applications-ws-next"))).toBeInTheDocument();
     expect(within(main()).queryByRole("alert")).toBeNull();
+  });
+
+  it("draws the Pipeline section and the documents with the blocks that lead them, never before", async () => {
+    detail = appliedWith(101);
+    const choices = deferred<{ choices: Record<string, unknown> }>();
+    vi.mocked(api.viewChoices).mockReturnValueOnce(choices.promise as ReturnType<typeof api.viewChoices>);
+    forgetViewChoices();
+    renderPosting(pursuedPosting(101, TITLE), "workspace");
+    await loadPostingWorkspace();
+    await settle();
+    expect(api.application, "the role is read").toHaveBeenCalled();
+    expect(within(main()).queryByText(msg("applications-ws-next"))).toBeNull();
+    expect(row(msg("applications-posting-stage")), "the section would be pushed down").toBeUndefined();
+    expect(within(column()).queryByText(msg("applications-documents-title"))).toBeNull();
+
+    await act(async () => choices.resolve({ choices: {} }));
+    expect(within(main()).getByText(msg("applications-ws-next"))).toBeInTheDocument();
+    expect(row(msg("applications-posting-stage"))).toBeDefined();
+    expect(within(column()).getByText(msg("applications-documents-title"))).toBeInTheDocument();
+  });
+
+  it("keeps the Pipeline section where the workspace could not load: no blocks come to push it", async () => {
+    detail = appliedWith(101);
+    vi.mocked(api.application).mockRejectedValue(new ApiError("down", 500));
+    renderPosting(pursuedPosting(101, TITLE), "workspace");
+    await within(main()).findByRole("alert");
+    expect(row(msg("applications-posting-stage"))).toBeDefined();
+  });
+
+  it("asks for its code again when it opens after an early ask failed, and reports a failure once it is open", async () => {
+    const lost = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    detail = appliedWith(101);
+    vi.mocked(postingWorkspaceNow).mockReturnValue(null);
+    vi.mocked(loadPostingWorkspace).mockRejectedValueOnce(new Error("offline"));
+    const { unmount } = renderPosting(pursuedPosting(101, TITLE));
+    await settle();
+    expect(row(msg("applications-posting-stage")), "the posting is read all the same").toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Tab: workspace" }));
+    expect(await within(main()).findByText(msg("applications-ws-next"))).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(loadPostingWorkspace).mockRejectedValueOnce(new Error("offline"));
+    render(
+      <ErrorBoundary fallback={(error) => <p role="alert">{error.message}</p>}>
+        <ToastProvider>
+          <MemoryRouter><Posting initial={pursuedPosting(101, TITLE)} asked="workspace" /></MemoryRouter>
+        </ToastProvider>
+      </ErrorBoundary>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
+    lost.mockRestore();
   });
 
   it("says the activity could not load, never that there is none, and Try again reads it again", async () => {
