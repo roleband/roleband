@@ -29,8 +29,9 @@ import pytest
 _BACKEND = Path(__file__).resolve().parents[1]
 _PYPROJECT = _BACKEND / "pyproject.toml"
 
-#: The modules that may be excluded: a ratchet, compared as a SUPERSET. Taking a
-#: module out of `exclude` needs no edit here; adding one fails by name.
+#: The modules `exclude` names, the same list twice: a module added to `exclude`
+#: fails by name, and one whose types are fixed leaves both, so it cannot slip
+#: back in.
 NOT_YET: frozenset[str] = frozenset(
     {
         "tracker/analytics/comp_package.py",
@@ -276,6 +277,8 @@ def test_no_module_joins_the_excluded_ones():
         f"these modules left the type check: {added}. Fix their types instead; if an "
         "excluded module was moved or split, name its new path in NOT_YET in the same change."
     )
+    fixed = sorted(NOT_YET - set(_excluded()))
+    assert not fixed, f"these modules are checked now: {fixed}. Take them out of NOT_YET too."
 
 
 def test_each_exclusion_is_one_module_that_exists():
