@@ -28,6 +28,7 @@ describe("Board filter ownership", () => {
     ["family", ["swe", "pm"], 2], ["track", ["technical"], 1],
     ["location_group", ["uk", "silicon_valley"], 2], ["domain", ["ai"], 1],
     ["workplace_type", ["remote"], 1], ["base_min", 0, 1], ["base_max", 0, 1],
+    ["base_unknown", true, 1],
     ["posted_within_days", 7, 1],
     ["discloses_pay", true, 1], ["viewed", "unread", 1],
     // The two MODE fields move together and count as ONE: they
@@ -62,7 +63,7 @@ describe("Board filter ownership", () => {
     };
     expect(encodeShape(BOARD_MEMORY_SHAPE, live)).toEqual({
       company: ["openai"], level_band: [], family: [], track: [], location_group: [],
-      domain: [], workplace_type: [], base_min: null, base_max: null,
+      domain: [], workplace_type: [], base_min: null, base_max: null, base_unknown: false,
       posted_within_days: null, discloses_pay: false, viewed: "",
     });
     // Salary disclosed is a choice the board keeps, so a switched-on one is written.
@@ -209,7 +210,7 @@ describe("Board modes", () => {
        "Filters · 1". */
     const floor = { ...DEFAULT_FILTERS, base_min: 500000 };
     const ceiling = { ...DEFAULT_FILTERS, base_max: 900000 };
-    const range = { ...DEFAULT_FILTERS, base_min: 500000, base_max: 900000 };
+    const range = { ...DEFAULT_FILTERS, base_min: 500000, base_max: 900000, base_unknown: true };
     expect(countSituationalFilters(floor)).toBe(1);
     expect(countSituationalFilters(ceiling)).toBe(1);
     expect(countSituationalFilters(range)).toBe(1);

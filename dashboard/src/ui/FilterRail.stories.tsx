@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FacetGroup, FilterDrawer, FilterGroup, FilterRegister, RAIL_QUERY, bySelection, type FacetEntry } from "./FilterRail";
+import { FacetGroup, FilterCheckRow, FilterDrawer, FilterGroup, FilterRegister, RAIL_QUERY, bySelection, type FacetEntry } from "./FilterRail";
 import { Segmented } from "./Segmented";
 import { Switch } from "./Switch";
 
@@ -113,6 +113,21 @@ export const Drawer: Story = {
       </FilterDrawer>
     </FilterRegister>
   ),
+};
+
+/** One value on its own, under the filter that leaves it out: the reader sees
+ *  how many roles it has and can keep them. */
+export const ValueKeptBesideAFilter: Story = {
+  render: function Render() {
+    const [kept, setKept] = useState(false);
+    return (
+      <FilterRegister scope="workbench-kept">
+        <FilterGroup title="Base from">
+          <FilterCheckRow label="Include unknown base" count={553} checked={kept} onChange={setKept} />
+        </FilterGroup>
+      </FilterRegister>
+    );
+  },
 };
 
 /** An empty facet says so rather than showing an empty box. */

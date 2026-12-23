@@ -27,9 +27,9 @@ bonus or equity, which may or may not exist.
   it.
 - More generally, the employer's figure leads the panel whenever the posting
   states one; our estimate is the headline only when the posting states none.
-- The stored band keeps the rate as stated. Sorting, pay filters, the pay
-  floor and Insights read stated pay as before; this changes only how the
-  package presents it.
+- The stored band keeps the rate as stated. The pay floor and Insights read
+  stated pay as it stands. Role lists compare a rate by the same yearly rule
+  ([0065](0065-pay-in-a-list-compares-as-dollars-a-year.md)).
 
 ## Consequences
 

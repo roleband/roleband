@@ -78,6 +78,7 @@ from tracker.db.queries.jobs import (
     place_facet_count_stmt,
     row_context,
     unclassified_domain_count_stmt,
+    unknown_base_count_stmt,
 )
 from tracker.db.queries.listing_history import lineage_members, listing_history, role_of
 from tracker.db.queries.reference_pay import package_rows
@@ -116,6 +117,16 @@ from tracker.workflows.posting_text import readable_text_on_open
 
 router = APIRouter()
 
+BaseUnknownQuery = Annotated[
+    bool,
+    Query(
+        description=(
+            "With base_min or base_max, also keep the roles whose base is not known, "
+            "which no bound can be compared with."
+        ),
+    ),
+]
+
 
 # exclude_unset: the envelope's search- and intent-only keys stay absent on the
 # responses that do not set them, exactly as the handler's dicts leave them.
@@ -135,6 +146,7 @@ async def list_jobs(
     q: str | None = None,
     base_min: int | None = None,
     base_max: int | None = None,
+    base_unknown: BaseUnknownQuery = False,
     posted_within_days: Annotated[int | None, Query(ge=1, le=MAX_WINDOW_DAYS)] = None,
     new_today_only: bool = False,
     repost_today_only: bool = False,
@@ -156,7 +168,7 @@ async def list_jobs(
     listed = await _listed(
         session, hidden, company=company, level_band=level_band, level_confidence=level_confidence, family=family,
         track=track, location_group=location_group, domain=domain, workplace_type=workplace_type, status=status,
-        q=q, base_min=base_min, base_max=base_max, posted_within_days=posted_within_days,
+        q=q, base_min=base_min, base_max=base_max, base_unknown=base_unknown, posted_within_days=posted_within_days,
         new_today_only=new_today_only, repost_today_only=repost_today_only, favorites_only=favorites_only,
         dismissed_only=dismissed_only, discloses_pay=discloses_pay, viewed=viewed, ids=ids, sort=sort, order=order,
         include_related=include_related, top_picks=top_picks, limit=limit, offset=offset,
@@ -204,6 +216,7 @@ async def _listed(
     q: str | None,
     base_min: int | None,
     base_max: int | None,
+    base_unknown: bool,
     posted_within_days: int | None,
     new_today_only: bool,
     repost_today_only: bool,
@@ -232,6 +245,7 @@ async def _listed(
         "q": q,
         "base_min": base_min,
         "base_max": base_max,
+        "base_unknown": base_unknown,
         "posted_within_days": posted_within_days,
         "new_today_only": new_today_only,
         "repost_today_only": repost_today_only,
@@ -787,6 +801,7 @@ async def facets(
                 else {}
             ),
         },
+        "base_unknown": int(await session.scalar(unknown_base_count_stmt(hidden, params=params)) or 0),
         # A facet VALUE whose count equals this narrows nothing
         # (a broad region can match the entire board), and an option that cannot narrow is noise in a column whose whole job
         # is narrowing.

@@ -120,6 +120,7 @@ async def test_an_empty_radar_offers_the_taxonomies_and_nothing_else(api_client,
         "location_groups": {},
         "domains": {},
         "total": 0,
+        "base_unknown": 0,
         "counts": {field: {} for field in _fields(contract.FacetCounts)},
     }
 

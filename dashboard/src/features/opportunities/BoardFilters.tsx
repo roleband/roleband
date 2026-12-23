@@ -7,6 +7,7 @@ import {
   radarFieldWorkplace,
   radarFieldWorld,
   radarFilterAny,
+  radarFilterBaseUnknown,
   radarFilterCompanyAria,
   radarFilterDays,
   radarFilterDisclosesPay,
@@ -40,7 +41,7 @@ import { Abbr } from "../../ui/Abbr";
 import { LEVEL_NOT_PLACED_OPTION, UNSTATED_LEVEL } from "../../copy/vocabulary";
 import { BAND_LABEL, BAND_ORDER, LOC_LABEL, WORKPLACE_LABEL, fmtComp, ownValue } from "../../format";
 import {
-  FacetGroup, FilterDrawer, FilterGroup, FilterRegister, ResourceLoadState, Segmented, Switch, bySelection,
+  FacetGroup, FilterCheckRow, FilterDrawer, FilterGroup, FilterRegister, ResourceLoadState, Segmented, Switch, bySelection,
 } from "../../ui";
 import {
   BOARD_MEMORY_SCOPE, BOARD_MODES, MODE_LABEL, countSituationalFilters, type BoardMode,
@@ -143,6 +144,15 @@ export function BoardFilters({
     );
   }
   if (!facets) return null;
+
+  const bounded = filters.base_min != null || filters.base_max != null;
+  /* The last bound to go takes the kept roles with it: on its own the choice
+     narrows nothing, and would count as a filter with no control on screen. */
+  const updateBase = (patch: Partial<Pick<Filters, "base_min" | "base_max">>) => {
+    const next = { ...filters, ...patch };
+    const unbound = next.base_min == null && next.base_max == null;
+    update({ ...patch, ...(unbound && filters.base_unknown ? { base_unknown: false } : {}), offset: 0 });
+  };
 
   const companyEntries = Object.entries(facets.companies)
     .map(([slug, meta]) => ({
@@ -390,7 +400,7 @@ export function BoardFilters({
               placeholder={radarFilterMin()}
               label={radarFilterPayMinAria()}
               value={filters.base_min}
-              onCommit={(next) => update({ base_min: next, offset: 0 })}
+              onCommit={(next) => updateBase({ base_min: next })}
             />
           </div>
           {filters.base_min != null && (
@@ -404,13 +414,27 @@ export function BoardFilters({
               placeholder={radarFilterMax()}
               label={radarFilterPayMaxAria()}
               value={filters.base_max}
-              onCommit={(next) => update({ base_max: next, offset: 0 })}
+              onCommit={(next) => updateBase({ base_max: next })}
             />
           </div>
           {filters.base_max != null && (
             <div className="filter-hint">{radarInterpPayMax({ max: fmtComp(filters.base_max) })}</div>
           )}
         </FilterGroup>
+
+        {/* A bound leaves out every role whose base is not known, often most
+            of the list, whatever its amount. Only while a bound is set: with
+            none, nothing is left out. */}
+        {bounded && (filters.base_unknown || facets.base_unknown > 0) && (
+          <div className="filter-group">
+            <FilterCheckRow
+              label={radarFilterBaseUnknown()}
+              count={facets.base_unknown}
+              checked={filters.base_unknown}
+              onChange={(on) => update({ base_unknown: on, offset: 0 })}
+            />
+          </div>
+        )}
 
         {wpEntries.length > 0 && (
           <FacetGroup

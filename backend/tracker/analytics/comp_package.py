@@ -30,6 +30,7 @@ from tracker.levels.ladder import rung_for_band
 from tracker.levels.pay import bonus_ratio_for, equity_vehicle_for, pay_label, policy_for
 from tracker.levels.pay import describe as describe_policy
 from tracker.pay_numbers import Amount, per_year
+from tracker.pay_period import PERIODS_PER_YEAR
 from tracker.schema import LevelBand, parse_band
 from tracker.taxonomy.comp_families import borrow_rank
 
@@ -59,10 +60,6 @@ NO_SPLIT_NOT_US = "not_us_pay"
 # The posting names a level we cannot place, or none: its band is a guess kept
 # for sorting, so no level's split, equity or total is built on it.
 NO_SPLIT_LEVEL_UNPLACED = "level_unplaced"
-
-# An hourly or monthly rate as a year of full-time work: 40 hours a week for
-# 52 weeks, or twelve months.
-PERIODS_PER_YEAR = {"hour": 2080, "month": 12}
 
 PROV_STATED = "stated"
 PROV_ESTIMATED = "estimated"

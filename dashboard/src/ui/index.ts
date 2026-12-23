@@ -37,7 +37,7 @@ export { TabBar } from "./TabBar";
 export { TimeField } from "./TimeField";
 export type { TimeFieldProps } from "./TimeField";
 export { SEARCH_DEBOUNCE_MS, SearchField } from "./SearchField";
-export { FacetGroup, FilterDrawer, FilterGroup, FilterRegister, RAIL_QUERY, bySelection } from "./FilterRail";
+export { FacetGroup, FilterCheckRow, FilterDrawer, FilterGroup, FilterRegister, RAIL_QUERY, bySelection } from "./FilterRail";
 export type { FacetEntry } from "./FilterRail";
 export { ToastProvider, useToast } from "./Toast";
 export type { ToastAction, ToastApi, ToastOptions } from "./Toast";

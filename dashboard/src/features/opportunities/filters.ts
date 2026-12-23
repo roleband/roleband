@@ -96,6 +96,7 @@ export const FILTER_FIELDS = {
   q: { kind: "queryContext" },
   base_min: { kind: "railFilter", group: "comp" },
   base_max: { kind: "railFilter", group: "comp" },
+  base_unknown: { kind: "railFilter", group: "comp" },
   posted_within_days: { kind: "railFilter" },
   new_today_only: { kind: "externalLens", lens: "newSignalsOnly" },
   repost_today_only: { kind: "externalLens", lens: "repostsOnly" },
@@ -162,7 +163,7 @@ export function countActiveFilters(filters: Filters, lenses: BoardLenses): numbe
  */
 const SITUATIONAL: (keyof Filters)[] = [
   "posted_within_days", "family", "track",
-  "discloses_pay", "base_min", "base_max", "workplace_type", "domain",
+  "discloses_pay", "base_min", "base_max", "base_unknown", "workplace_type", "domain",
 ];
 
 export function countSituationalFilters(filters: Filters): number {
@@ -244,6 +245,7 @@ export const BOARD_MEMORY_SHAPE: MemoryShape<Filters> = {
   workplace_type: slugs,
   base_min: amount,
   base_max: amount,
+  base_unknown: flag,
   posted_within_days: amount,
   discloses_pay: flag,
   viewed: oneOf(["", "unread", "read"] as const),

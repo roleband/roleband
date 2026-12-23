@@ -421,6 +421,47 @@ test("Salary disclosed says what it keeps, reaches the API, is worn as state, an
     .toBe(true);
 });
 
+test("a base limit offers the roles whose base is not known, and keeps them once asked", async ({ page }) => {
+  const lists: URLSearchParams[] = [];
+  await page.route("/api/jobs?**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("limit") !== "1" && !url.searchParams.has("ids")) lists.push(url.searchParams);
+    return route.fulfill({ json: twoJobList });
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+
+  const rail = page.getByRole("complementary", { name: "Filters" });
+  await openMoreFilters(rail);
+  const floor = rail.getByLabel(msg("radar-filter-pay-min-aria"));
+  const unknown = rail.getByRole("checkbox", { name: msg("radar-filter-base-unknown") });
+  await expect(floor).toBeVisible();
+  await expect(unknown).toHaveCount(0);
+
+  // The limit alone leaves them out, and says how many there are.
+  await floor.fill("100000");
+  await floor.press("Enter");
+  await expect(unknown).not.toBeChecked();
+  const row = rail.locator("label").filter({ hasText: msg("radar-filter-base-unknown") });
+  await expect(row.locator(".cnt")).toHaveText(String(facetsFixture.base_unknown));
+  await expect.poll(() => lists.at(-1)?.get("base_min")).toBe("100000");
+  expect(lists.at(-1)?.get("base_unknown")).not.toBe("true");
+
+  await unknown.check();
+  await expect.poll(() => lists.at(-1)?.get("base_unknown")).toBe("true");
+  expect(lists.at(-1)?.get("base_min")).toBe("100000");
+
+  // Remembered with the limit it belongs to, and gone with it.
+  await page.reload();
+  await openMoreFilters(rail);
+  await expect(unknown).toBeChecked();
+  await floor.fill("");
+  await floor.press("Enter");
+  await expect(unknown).toHaveCount(0);
+  await expect.poll(() => lists.at(-1)?.has("base_min")).toBe(false);
+  expect(lists.at(-1)?.get("base_unknown")).not.toBe("true");
+});
+
 test("every position family, including sales, can be selected directly", async ({ page }) => {
   const jobRequests: string[] = [];
   await page.route("/api/jobs?**", (route) => {

@@ -129,14 +129,13 @@ async def test_an_amount_comes_back_as_it_was_stored(db_session):
 
 
 @pytest.mark.asyncio
-async def test_a_foreign_salary_is_still_sized_by_its_small_exchange_rate(db_session):
+async def test_a_foreign_salary_is_sized_and_compared_by_its_small_exchange_rate(db_session):
     """A yen is worth less than a cent: bound as an amount, its rate would be
-    zero or a cent, and the band would fit no yearly size."""
+    zero or a cent, and the band would fit no yearly size and compare as nothing."""
     await _add(db_session, "tokyo", 12_000_000, 15_000_000, disclosed_currency="JPY", disclosed_pay_period="year")
     await _add(db_session, "austin", 150_000.5, 200_000, disclosed_pay_period="year")
     shown = dict((await db_session.execute(select(Job.req_id, base_pay()))).tuples().all())
-    # Shown in yen, so it compares with nothing: never with the estimate instead.
-    assert shown == {"tokyo": None, "austin": 150_000.5}
+    assert shown == {"tokyo": 80_400, "austin": 150_000.5}
     dollars = Job.disclosed_base_min * 0.0067
     assert round(await db_session.scalar(select(dollars).where(Job.req_id == "tokyo"))) == 80_400
 

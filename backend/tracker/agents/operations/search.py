@@ -115,10 +115,18 @@ class SearchInput(Shape):
     location: _Values = Field(
         default_factory=list, description="Places, by slug or a name people use, such as London or USA."
     )
-    base_pay_min: _Pay | None = Field(default=None, description="Lowest yearly base in US dollars, as the Board's pay filter.")
-    base_pay_max: _Pay | None = Field(default=None, description="Highest yearly base in US dollars.")
+    base_pay_min: _Pay | None = Field(default=None, description=(
+        "Lowest yearly base in US dollars, as the Board's pay filter. Pay in another currency, by the hour or by the "
+        "month is converted roughly; a role whose base is not known is left out."
+    ))
+    base_pay_max: _Pay | None = Field(default=None, description=(
+        "Highest yearly base in US dollars, converted as base_pay_min is."
+    ))
     minimum_estimated_pay: _Pay | None = Field(
-        default=None, description="Lowest estimated pay: the estimated total, else the estimated base."
+        default=None, description=(
+            "Lowest estimated pay in US dollars a year: the estimated total, else the estimated base. "
+            "Another currency is converted roughly."
+        )
     )
     discloses_pay: bool = Field(default=False, description="Only postings that state a pay band.")
     saved_only: bool = Field(default=False, description="Only roles the person saved.")
