@@ -51,7 +51,7 @@ def test_location_sort_orders_by_primary_location_ascending():
 
 def test_comp_sort_desc_orders_by_median_high_to_low():
     sql = _sql("comp_median", "desc")
-    assert "jobs.comp_median DESC NULLS LAST" in sql
+    assert "END DESC NULLS LAST, jobs.id DESC" in sql
 
 
 def test_age_sort_orders_by_the_listed_duration():
@@ -226,8 +226,12 @@ _BASE_ROWS = {
     "posted-unclear-salary-sized": ("base", "unclear", "USD", 180_000, 220_000, None, "USD"),
     # No stored period: read by size, as yearly.
     "posted-no-period": ("base", None, "USD", 155_000, 190_000, 390_000, "USD"),
-    # An estimate in another currency is shown in it and compares with nothing.
+    # Another currency and a rate compare at their rough yearly dollars.
     "estimate-eur": (None, None, None, None, None, 90_000, "EUR"),
+    "posted-monthly-pln": ("base", "month", "PLN", 20_000, 26_000, 410_000, "USD"),
+    # A currency the rate table does not hold: shown, and compared with nothing.
+    "posted-try": ("base", "year", "TRY", 900_000, 1_200_000, 420_000, "USD"),
+    "estimate-try": (None, None, None, None, None, 900_000, "TRY"),
     "nothing": (None, None, None, None, None, None, "USD"),
 }
 
@@ -246,38 +250,59 @@ async def _base_rows(db):
     await db.commit()
 
 
+#: What each row above compares as, in yearly US dollars, highest first.
+_BASE_FIGURES = {
+    "posted-period-unclear": 210_000,
+    "estimate-only": 180_000,
+    "posted-total": 170_000,
+    "posted-hour-salary-sized": 165_000,
+    "posted-max-only": 160_000,
+    "posted-no-period": 155_000,
+    "posted-usd": 150_000,
+    "estimate-eur": 97_200,  # 90,000 x 1.08
+    "posted-hourly": 93_600,  # 45 x 2,080
+    "posted-gbp": 76_200,  # 60,000 x 1.27
+    "posted-monthly-pln": 60_000,  # 20,000 x 12 x 0.25
+}
+_BASE_UNKNOWN = {"posted-unclear-salary-sized", "posted-try", "estimate-try", "nothing"}
+
+
 @pytest.mark.asyncio
-async def test_the_sort_figure_is_the_base_the_row_shows_in_yearly_dollars_or_nothing(db_session):
+async def test_the_sort_figure_is_the_base_the_row_shows_in_yearly_dollars(db_session):
     """Parity with the row's own rule (`posted_base`, then the estimate): the
     SQL figure must never rank or filter a row by a number it does not show."""
     from tracker.api.serializers.jobs import posted_base
     from tracker.db.queries.jobs import base_pay
+    from tracker.pay_numbers import USD_PER_UNIT
 
     await _base_rows(db_session)
     figures = dict((await db_session.execute(select(Job.req_id, base_pay()))).all())
+    assert {req: float(figure) for req, figure in figures.items() if figure is not None} == _BASE_FIGURES
+    assert {req for req, figure in figures.items() if figure is None} == _BASE_UNKNOWN
     for req in _BASE_ROWS:
         job = _base_job(req)
         shown = posted_base(job)
         if shown is not None:
-            expected = (shown["min"] if shown["min"] is not None else shown["max"]) \
-                if shown["period"] == "year" and shown["currency"] == "USD" else None
+            amount = shown["min"] if shown["min"] is not None else shown["max"]
+            currency, periods = shown["currency"], {"year": 1, "month": 12, "hour": 2080}[shown["period"]]
         else:
-            expected = job.comp_base_median if job.comp_currency == "USD" else None
-        assert figures[req] == expected, req
+            amount, currency, periods = job.comp_base_median, job.comp_currency, 1
+        rate = USD_PER_UNIT.get(currency)
+        expected = None if amount is None or rate is None else pytest.approx(amount * periods * rate)
+        assert (None if figures[req] is None else float(figures[req])) == expected, req
 
 
 @pytest.mark.asyncio
 async def test_base_pay_sort_reads_the_posted_low_end_else_the_estimate(db_session):
     await _base_rows(db_session)
     order = lambda direction: select(Job.req_id).order_by(*resolve_ordering("base_pay", direction))  # noqa: E731
-    ranked = ["posted-period-unclear", "estimate-only", "posted-total", "posted-hour-salary-sized",
-              "posted-max-only", "posted-no-period", "posted-usd"]
+    ranked = list(_BASE_FIGURES)
     desc = list((await db_session.execute(order("desc"))).scalars())
-    assert desc[:7] == ranked
-    # Shown but not comparable, or nothing at all: last, never ranked by an estimate the row hides.
-    assert set(desc[7:]) == {"posted-hourly", "posted-gbp", "estimate-eur", "nothing", "posted-unclear-salary-sized"}
+    assert desc[:len(ranked)] == ranked
+    # Not known: last, never ranked by an estimate the row hides.
+    assert set(desc[len(ranked):]) == _BASE_UNKNOWN
     asc = list((await db_session.execute(order("asc"))).scalars())
-    assert asc[:7] == ranked[::-1]
+    assert asc[:len(ranked)] == ranked[::-1]
 
 
 @pytest.mark.asyncio
@@ -289,9 +314,67 @@ async def test_base_pay_bounds_read_the_figure_the_row_shows(db_session):
 
     # posted-usd's estimate (300k), and the hourly, pound and no-period rows' estimates, are not what they show.
     assert await kept({"base_min": 175_000}) == {"posted-period-unclear", "estimate-only"}
-    assert await kept({"base_max": 160_000}) == {"posted-usd", "posted-max-only", "posted-no-period"}
     assert await kept({"base_min": 160_000, "base_max": 175_000}) == {
         "posted-total", "posted-hour-salary-sized", "posted-max-only"}
+    # An hourly, a monthly, a pound and a euro row each fall on the side of the bound their year is on.
+    assert await kept({"base_min": 75_000, "base_max": 95_000}) == {"posted-hourly", "posted-gbp"}
+    assert await kept({"base_max": 70_000}) == {"posted-monthly-pln"}
+
+
+@pytest.mark.asyncio
+async def test_a_bound_leaves_out_a_role_with_no_known_base_until_asked_to_keep_it(db_session):
+    await _base_rows(db_session)
+
+    async def kept(params):
+        return set((await db_session.execute(select(Job.req_id).where(*posting_conds(params)))).scalars())
+
+    above = {"posted-period-unclear", "estimate-only"}
+    assert await kept({"base_min": 175_000}) == above
+    # Kept beside the roles inside the bound, never instead of them, and never a role outside it.
+    assert await kept({"base_min": 175_000, "base_unknown": True}) == above | _BASE_UNKNOWN
+    assert await kept({"base_min": 160_000, "base_max": 175_000, "base_unknown": True}) == {
+        "posted-total", "posted-hour-salary-sized", "posted-max-only"} | _BASE_UNKNOWN
+    # With no bound there is nothing to be left out of.
+    assert await kept({"base_unknown": True}) == set(_BASE_ROWS)
+    # A reader that may not learn the estimates is not told which roles have one.
+    posted_only = await kept({"base_min": 175_000, "base_unknown": True, "posted_pay_only": True})
+    assert "estimate-only" in posted_only and "estimate-eur" in posted_only
+    assert "posted-usd" not in posted_only
+
+
+@pytest.mark.asyncio
+async def test_the_filter_column_counts_the_roles_whose_base_is_not_known(api_client, db_session):
+    await _base_rows(db_session)
+    counted = (await api_client.get("/api/facets?status=open")).json()["base_unknown"]
+    bounded = (await api_client.get("/api/jobs?status=open&base_min=1")).json()["total"]
+    everything = (await api_client.get("/api/jobs?status=open&base_min=1&base_unknown=true")).json()["total"]
+    assert counted == len(_BASE_UNKNOWN)
+    assert (bounded, everything) == (len(_BASE_FIGURES), len(_BASE_ROWS))
+
+
+@pytest.mark.asyncio
+async def test_the_estimate_filter_and_sort_compare_currencies_in_dollars(db_session):
+    # Total, currency: the yen figure is the largest number and the smallest pay but one.
+    rows = {"gbp": (900_000, "GBP"), "usd-high": (1_050_000, "USD"), "usd-low": (900_000, "USD"),
+            "jpy": (30_000_000, "JPY"), "unknown-currency": (5_000_000, "TRY")}
+    for req, (total, currency) in rows.items():
+        db_session.add(Job(company="acme", req_id=req, dedupe_key=f"acme:{req}", title="Senior Engineer",
+                           url=f"https://example.com/{req}", level_band="senior", comp_median=total,
+                           comp_currency=currency))
+    await db_session.commit()
+    kept = set((await db_session.execute(
+        select(Job.req_id).where(*posting_conds({"comp_min": 1_000_000}))
+    )).scalars())
+    assert kept == {"gbp", "usd-high"}  # 900,000 pounds is over a million dollars; 30M yen is not
+    # A total in a currency the table does not hold stands below a base that compares, in both directions.
+    db_session.add(Job(company="acme", req_id="usd-base", dedupe_key="acme:usd-base", title="Senior Engineer",
+                       url="https://example.com/usd-base", level_band="senior", comp_base_median=120_000))
+    await db_session.commit()
+    order = lambda direction: select(Job.req_id).order_by(*resolve_ordering("comp_median", direction))  # noqa: E731
+    assert list((await db_session.execute(order("desc"))).scalars()) == [
+        "gbp", "usd-high", "usd-low", "jpy", "usd-base", "unknown-currency"]
+    assert list((await db_session.execute(order("asc"))).scalars()) == [
+        "jpy", "usd-low", "usd-high", "gbp", "usd-base", "unknown-currency"]
 
 
 def test_a_row_carries_only_a_posted_base_it_can_write():

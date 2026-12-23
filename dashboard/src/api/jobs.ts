@@ -109,6 +109,8 @@ export interface Filters {
   q: string;
   base_min: number | null;
   base_max: number | null;
+  // With a base bound: also keep the roles whose base is not known.
+  base_unknown: boolean;
   posted_within_days: number | null;
   // Exact counterpart to the Mission header's "new signals" count: jobs with
   // an `opened` lifecycle event since the current UTC day began.
@@ -152,6 +154,7 @@ export const DEFAULT_FILTERS: Filters = {
   q: "",
   base_min: null,
   base_max: null,
+  base_unknown: false,
   posted_within_days: null,
   new_today_only: false,
   repost_today_only: false,

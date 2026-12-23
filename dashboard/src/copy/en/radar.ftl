@@ -279,11 +279,13 @@ radar-filter-discloses-pay-hint = Only roles whose posting states a base salary.
 # kind=label
 radar-filter-pay-from = Base from
 # kind=tooltip note="The full words behind the Base from filter's title"
-radar-filter-pay-from-full = Base salary from
+radar-filter-pay-from-full = Base salary from, in US dollars a year. Other currencies and hourly or monthly pay are converted at rough rates.
 # kind=label
 radar-filter-pay-up-to = Base up to
 # kind=tooltip note="The full words behind the Base up to filter's title"
-radar-filter-pay-up-to-full = Base salary up to
+radar-filter-pay-up-to-full = Base salary up to, in US dollars a year
+# kind=label note="A checkbox beside a base salary limit: also keep the roles whose base salary is not known, which the limit leaves out"
+radar-filter-base-unknown = Include unknown base
 # kind=tooltip note="Placeholder of the lower bound"
 radar-filter-min = Min
 # kind=tooltip note="Placeholder of the upper bound"

@@ -205,8 +205,8 @@ describe("the board filter register", () => {
   it("titles the pay pair Base, the column it bounds, and spells it out on hover", () => {
     renderFilters({ filters: { ...DEFAULT_FILTERS, base_max: 900000 } });
     fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
-    expect(screen.getByText("Base from").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary from$/);
-    expect(screen.getByText("Base up to").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary up to$/);
+    expect(screen.getByText("Base from").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary from, in US dollars a year\. Other currencies .* converted at rough rates\.$/);
+    expect(screen.getByText("Base up to").closest("abbr")!.querySelector(".ui-abbr-tip")).toHaveTextContent(/^Base salary up to, in US dollars a year$/);
     expect(screen.queryByText(/Est\. TC/)).toBeNull();
   });
 
@@ -220,6 +220,59 @@ describe("the board filter register", () => {
     fireEvent.change(ceiling, { target: { value: "" } });
     fireEvent.blur(ceiling);
     expect(update).toHaveBeenLastCalledWith({ base_max: null, offset: 0 });
+  });
+
+  const unknownBase = () => screen.queryByRole("checkbox", { name: msg("radar-filter-base-unknown") });
+
+  it("offers the roles with no known base, counted, only while a base bound is leaving them out", () => {
+    renderFilters({ filters: { ...DEFAULT_FILTERS, discloses_pay: true } });
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
+    expect(unknownBase()).toBeNull();
+    cleanup();
+    for (const bound of [{ base_min: 150000 }, { base_max: 900000 }]) {
+      const { update } = renderFilters({ filters: { ...DEFAULT_FILTERS, ...bound } });
+      const row = unknownBase()!;
+      expect(row).not.toBeChecked();
+      expect(row.closest("label")!.querySelector(".cnt")).toHaveTextContent("3");
+      fireEvent.click(row);
+      expect(update.mock.calls).toEqual([[{ base_unknown: true, offset: 0 }]]);
+      cleanup();
+    }
+  });
+
+  it("writes a large count as the reader's region groups it", () => {
+    render(<BoardFilters facets={{ ...facetsFixture, base_unknown: 16977 }} update={vi.fn()} mode="open"
+      onModeChange={vi.fn()} filters={{ ...DEFAULT_FILTERS, base_min: 150000 }} />);
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
+    expect(unknownBase()!.closest("label")!.querySelector(".cnt")).toHaveTextContent(/^16,977$/);
+  });
+
+  it("offers no such row when every role's base is known, and keeps a ticked one within reach", () => {
+    const facets = { ...facetsFixture, base_unknown: 0 };
+    const { rerender } = render(<BoardFilters facets={facets} update={vi.fn()} mode="open" onModeChange={vi.fn()}
+      filters={{ ...DEFAULT_FILTERS, base_min: 150000 }} />);
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
+    expect(screen.getByLabelText(msg("radar-filter-pay-min-aria"))).toBeInTheDocument();
+    expect(unknownBase()).toBeNull();
+    rerender(<BoardFilters facets={facets} update={vi.fn()} mode="open" onModeChange={vi.fn()}
+      filters={{ ...DEFAULT_FILTERS, base_min: 150000, base_unknown: true }} />);
+    expect(unknownBase()).toBeChecked();
+  });
+
+  it("lets the kept roles go with the last base bound, and not before", () => {
+    const both = { ...DEFAULT_FILTERS, base_min: 150000, base_max: 900000, base_unknown: true };
+    const { update } = renderFilters({ filters: both });
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
+    const floor = screen.getByLabelText(msg("radar-filter-pay-min-aria"));
+    fireEvent.change(floor, { target: { value: "" } });
+    fireEvent.blur(floor);
+    expect(update).toHaveBeenLastCalledWith({ base_min: null, offset: 0 });
+    cleanup();
+    const last = renderFilters({ filters: { ...both, base_min: null } });
+    const ceiling = screen.getByLabelText(msg("radar-filter-pay-max-aria"));
+    fireEvent.change(ceiling, { target: { value: "" } });
+    fireEvent.blur(ceiling);
+    expect(last.update).toHaveBeenLastCalledWith({ base_max: null, base_unknown: false, offset: 0 });
   });
 
   it("counts the comp pair once on the door, floor or ceiling or both", () => {

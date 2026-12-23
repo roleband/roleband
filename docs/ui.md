@@ -551,7 +551,7 @@ screen happens to show them.
 | Time of day | `TimeField`: typed, or picked from a list of half hours, each with an optional note |
 | A dropdown of actions or choices | `Menu` with `MenuGroup`, `MenuItem`, `MenuCheck`, `MenuRadio`; it pads and sizes itself, so a caller never styles the popover around it. A menu of one row is that row: it fills the glass to its edge and takes its corner, with its focus ring inside |
 | Toggle a filter | `FilterChip` |
-| Filter register | `FacetGroup`, `FilterGroup`, `FilterRegister`, `FilterDrawer` from `ui/FilterRail` |
+| Filter register | `FacetGroup`, `FilterCheckRow`, `FilterGroup`, `FilterRegister`, `FilterDrawer` from `ui/FilterRail` |
 | Search box | `SearchField` |
 | Views of one screen | `TabBar` |
 | Feedback and undo | `Toast` (`ToastProvider`, `useToast`) |

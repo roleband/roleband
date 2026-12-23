@@ -26,6 +26,11 @@ class PayPeriod(str, Enum):
     unclear = "unclear"
 
 
+#: An hourly or monthly rate as a year of full-time work: 40 hours a week for
+#: 52 weeks, or twelve months.
+PERIODS_PER_YEAR = {"hour": 2080, "month": 12}
+
+
 # What a human salary band can actually be. Prose context is too weak to
 # separate pay from money-shaped noise (a budget figure can sit one sentence
 # from the word "pay"), but MAGNITUDE separates them cleanly, and it

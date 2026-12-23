@@ -745,4 +745,7 @@ class FacetsResponse(Built):
     location_groups: dict[str, LocationFacetOption]
     domains: dict[str, VocabFacetOption]
     total: int
+    #: Roles of the Showing list whose base is not known, before any other filter,
+    #: as every count here.
+    base_unknown: int
     counts: FacetCounts

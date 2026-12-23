@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal, TypedDict, cast, get_args
 
 from sqlalchemy import (
@@ -65,7 +66,7 @@ from tracker.lineage.counts import (
 from tracker.lineage.twins import TWIN_EFFECTIVE_SQL
 from tracker.pay_disclosure import ROW_PAY_PERIODS
 from tracker.pay_numbers import USD_PER_UNIT
-from tracker.pay_period import SIZE_CLASSES
+from tracker.pay_period import PERIODS_PER_YEAR, SIZE_CLASSES
 from tracker.platform.util import local_day_start_utc
 from tracker.schema import LEVEL_BAND_ORDER, Arrival, band_slug
 from tracker.search.policy import fold_query
@@ -274,6 +275,13 @@ def unclassified_domain_count_stmt(hidden: list[str], *, params: dict | None = N
     return select(func.count(func.distinct(sub.c.role)))
 
 
+def unknown_base_count_stmt(hidden: list[str], *, params: dict | None = None) -> Select:
+    """Rows whose base compares with nothing: what a pay bound leaves out
+    whatever its amount, and `base_unknown` keeps."""
+    sub = _facet_members([], hidden, params).where(base_pay().is_(None)).subquery()
+    return select(func.count(func.distinct(sub.c.role)))
+
+
 def place_facet_count_stmt(hidden: list[str], *, params: dict | None = None) -> Select:
     return _roles_per_value(func.unnest(Job.location_groups), hidden, params)
 
@@ -423,16 +431,26 @@ _LISTED_FOR = (
     func.coalesce(case((Job.status != "open", Job.closed_at)), func.now()) - _LISTED_SINCE
 )
 
+def _in_usd(amount, currency):
+    """`amount` in US dollars at `USD_PER_UNIT`'s rough rate, NULL in a currency
+    the table does not hold: a guess at a rate would rank the row by it."""
+    rate = case(
+        {code: Decimal(str(value)) for code, value in USD_PER_UNIT.items()},
+        value=func.upper(currency), else_=None,
+    )
+    return amount * rate
+
+
 def base_pay(entity=Job, *, estimates: bool = True):
-    """The yearly base in US dollars a list row shows, as one comparable
-    figure: the posting's own base range from its low end, else the estimated
-    base. Which posted range the row shows is the serializer's `posted_base`,
-    whose period `pay_period.effective_period` checks against the amount's size;
-    this is that rule in SQL. A posted range shown per hour or month, or in
-    another currency, and an estimate in another currency, compare with nothing
-    (the filters are yearly dollars), and a shown range never falls back to the
-    estimate the row does not show. Without `estimates` only a posted range
-    counts, for a reader that may not learn the estimate."""
+    """The base a list row shows, as one comparable figure: US dollars a year.
+    The posting's own base range from its low end, else the estimated base.
+    Which posted range the row shows is the serializer's `posted_base`, whose
+    period `pay_period.effective_period` checks against the amount's size; this
+    is that rule in SQL. A rate counts as its full-time year
+    (`PERIODS_PER_YEAR`) and another currency at its rough rate (`_in_usd`), so
+    the figure ranks and bounds a row but is never shown. A shown range never
+    falls back to the estimate the row does not show. Without `estimates` only
+    a posted range counts, for a reader that may not learn the estimate."""
     J = entity
     low = func.coalesce(J.disclosed_base_min, J.disclosed_base_max)
     high = func.coalesce(J.disclosed_base_max, J.disclosed_base_min)
@@ -448,14 +466,22 @@ def base_pay(entity=Job, *, estimates: bool = True):
     yearly = and_(fits("year"), or_(
         stored == "year", stored.is_(None), and_(stored != "unclear", not_(fits("month"))),
     ))
-    period_kept = or_(yearly, *(and_(stored == p, fits(p)) for p in ROW_PAY_PERIODS if p != "year"))
-    shown = and_(J.disclosed_pay_basis == "base", J.disclosed_currency.isnot(None), period_kept)
+    states_base = and_(J.disclosed_pay_basis == "base", J.disclosed_currency.isnot(None))
     return case(
-        (and_(shown, yearly, J.disclosed_currency == "USD"), low),
-        (shown, None),
-        *([(J.comp_currency == "USD", J.comp_base_median)] if estimates else []),
-        else_=None,
+        (and_(states_base, yearly), _in_usd(low, J.disclosed_currency)),
+        *(
+            (and_(states_base, stored == period, fits(period)),
+             _in_usd(low * PERIODS_PER_YEAR[period], J.disclosed_currency))
+            for period in ROW_PAY_PERIODS if period != "year"
+        ),
+        else_=_in_usd(J.comp_base_median, J.comp_currency) if estimates else None,
     )
+
+
+def estimated_pay(entity=Job):
+    """The estimate the agent tools filter on, in US dollars: its total, else
+    its estimated base."""
+    return _in_usd(func.coalesce(entity.comp_median, entity.comp_base_median), entity.comp_currency)
 
 
 # Sortable columns registry. Each entry maps a client `sort` key to
@@ -468,7 +494,7 @@ SORT_COLUMNS: dict[str, tuple] = {
     "dismissed_at": (_DISMISSED_AT, False),
     "posted_at": (Job.posted_at, False),
     "last_seen": (Job.last_seen, False),
-    "comp_median": (Job.comp_median, False),  # Estimated Total Compensation
+    "comp_median": (_in_usd(Job.comp_median, Job.comp_currency), False),  # Estimated Total Compensation
     "base_pay": (base_pay(), False),
     "location": (Job.locations[1], False),  # primary (first) listed location
     "company": (Job.company, False),
@@ -499,9 +525,14 @@ def resolve_ordering(sort: str, order: str) -> list:
     if sort == "comp_median":
         # Like with like: totals first, ordered by total; then
         # postings with only an estimated base, ordered by base. A base is never
-        # ranked against a total.
-        base = Job.comp_base_median.desc() if descending else Job.comp_base_median.asc()
-        return [Job.comp_median.is_(None), nullslast(primary), nullslast(base), Job.id.desc()]
+        # ranked against a total. An estimate that compares with nothing goes
+        # below both, or its unread total would stand above every base.
+        base = _in_usd(Job.comp_base_median, Job.comp_currency)
+        base = base.desc() if descending else base.asc()
+        return [
+            estimated_pay().is_(None), Job.comp_median.is_(None),
+            nullslast(primary), nullslast(base), Job.id.desc(),
+        ]
     return [*tiers, nullslast(primary), Job.id.desc()]
 
 
@@ -557,18 +588,21 @@ def posting_conds(params: dict, entity=Job) -> list:
         if UNCLASSIFIED_KEY in params["domain"]:
             domain_conds.append(or_(J.domains.is_(None), func.cardinality(J.domains) == 0))
         conds.append(or_(*domain_conds))
-    # The estimate the agent tools filter on: its total, else its estimated
-    # base. The Board's pay filters are `base_min` and `base_max`.
-    shown_pay = func.coalesce(J.comp_median, J.comp_base_median)
+    # The agent tools' own bounds. The Board's pay filters are `base_min` and
+    # `base_max`.
     if params.get("comp_min") is not None:
-        conds.append(shown_pay >= params["comp_min"])
+        conds.append(estimated_pay(J) >= params["comp_min"])
     if params.get("comp_max") is not None:
-        conds.append(shown_pay <= params["comp_max"])
+        conds.append(estimated_pay(J) <= params["comp_max"])
     pay = base_pay(J, estimates=not params.get("posted_pay_only"))
-    if params.get("base_min") is not None:
-        conds.append(pay >= params["base_min"])
-    if params.get("base_max") is not None:
-        conds.append(pay <= params["base_max"])
+    bounds = [
+        *([pay >= params["base_min"]] if params.get("base_min") is not None else []),
+        *([pay <= params["base_max"]] if params.get("base_max") is not None else []),
+    ]
+    if bounds:
+        within = and_(*bounds)
+        # A row with no known base passes no bound. `base_unknown` keeps it.
+        conds.append(or_(within, pay.is_(None)) if params.get("base_unknown") else within)
     if params.get("posted_within_days") is not None:
         cutoff = datetime.now(UTC) - timedelta(days=params["posted_within_days"])
         # The same start the row's age shows: a posting listed 90

@@ -580,6 +580,7 @@ export const facetsFixture: Facets = {
     unclassified: {},
   },
   total: 4,
+  base_unknown: 3,
   counts: {
     company: { openai: 1, amazon: 2, hidden_co: 5 },
     level_band: { staff: 1 },

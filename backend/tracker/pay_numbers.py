@@ -83,10 +83,13 @@ def number_readings(raw: str, suffix: str | None = None) -> list[Decimal]:
     return readings
 
 
-#: What one unit of a currency is worth in US dollars, ONLY to place an amount
-#: in a size class. The classes are ~10x apart, so a static factor cannot move
-#: a real salary into the wrong one; this is not a conversion anyone sees.
-#: Reviewed like any vocabulary literal. An unknown currency reads as dollars.
+#: What one unit of a currency is worth in US dollars, roughly. Two uses, and
+#: neither shows a converted amount: to place an amount in a size class, which
+#: are ~10x apart, so a static factor cannot move a real salary into the wrong
+#: one; and to compare pay in lists and pay filters
+#: (`db/queries/jobs.base_pay`), where a few percent moves only the roles at the
+#: very edge. Reviewed like any vocabulary literal. For a size, an unknown
+#: currency reads as dollars; for a comparison, it compares with nothing.
 USD_PER_UNIT: dict[str, float] = {
     "USD": 1.0, "CAD": 0.73, "AUD": 0.66, "NZD": 0.60, "SGD": 0.75, "HKD": 0.13,
     "GBP": 1.27, "EUR": 1.08, "CHF": 1.13, "SEK": 0.095, "NOK": 0.094, "DKK": 0.145,

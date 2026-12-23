@@ -1,4 +1,4 @@
-import { compare as copyCompare } from "../copy/format";
+import { compare as copyCompare, number } from "../copy/format";
 import { ReactNode, createContext, useCallback, useContext, useState } from "react";
 import { useDisclosureMemory, type DisclosureMemory } from "../hooks/useFilterMemory";
 import { Button } from "./Button";
@@ -124,6 +124,25 @@ export function bySelection(selected: string[]) {
   };
 }
 
+/** One value of the register: its checkbox, its name and how many roles have it.
+ *  A facet's rows are these; on its own it is a value another filter leaves out
+ *  and the reader can keep. */
+export function FilterCheckRow({ label, count, checked, onChange, nested = false }: {
+  label: string;
+  count: number;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  nested?: boolean;
+}) {
+  return (
+    <label className={`check-row${nested ? " is-child" : ""}`}>
+      <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+      <span className="cnt">{number(count)}</span>
+    </label>
+  );
+}
+
 /** A KICKER names a control block (whisper, muted, never a button) — the home
  * of a Segmented lens or a range row. */
 export function FilterGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
@@ -246,16 +265,14 @@ export function FacetGroup({
         </div>
       )}
       {rows.map((r) => (
-        <label className={`check-row${r.depth ? " is-child" : ""}`} key={r.slug}>
-          <input
-            type="checkbox"
-            aria-label={r.display}
-            checked={selected.includes(r.slug)}
-            onChange={() => toggle(r.slug)}
-          />
-          <span>{r.display}</span>
-          <span className="cnt">{r.count}</span>
-        </label>
+        <FilterCheckRow
+          key={r.slug}
+          label={r.display}
+          count={r.count}
+          nested={Boolean(r.depth)}
+          checked={selected.includes(r.slug)}
+          onChange={() => toggle(r.slug)}
+        />
       ))}
       {expanded && matched.length === 0 && <div className="filter-hint">{emptyText}</div>}
       {hidden > 0 && (

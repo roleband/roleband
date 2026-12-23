@@ -19636,7 +19636,7 @@
        }
       ],
       "default": null,
-      "description": "Highest yearly base in US dollars.",
+      "description": "Highest yearly base in US dollars, converted as base_pay_min is.",
       "title": "Base Pay Max"
      },
      "base_pay_min": {
@@ -19651,7 +19651,7 @@
        }
       ],
       "default": null,
-      "description": "Lowest yearly base in US dollars, as the Board's pay filter.",
+      "description": "Lowest yearly base in US dollars, as the Board's pay filter. Pay in another currency, by the hour or by the month is converted roughly; a role whose base is not known is left out.",
       "title": "Base Pay Min"
      },
      "company": {
@@ -19765,7 +19765,7 @@
        }
       ],
       "default": null,
-      "description": "Lowest estimated pay: the estimated total, else the estimated base.",
+      "description": "Lowest estimated pay in US dollars a year: the estimated total, else the estimated base. Another currency is converted roughly.",
       "title": "Minimum Estimated Pay"
      },
      "order": {

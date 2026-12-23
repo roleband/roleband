@@ -17201,6 +17201,10 @@
     "additionalProperties": false,
     "description": "`GET /api/facets`: the board's filter options and their counts.\n\nOn Radar, families and tracks list the whole taxonomy. Locations are tracked\ngroups with rows; worlds are those with rows, including `unclassified` when some name none.",
     "properties": {
+     "base_unknown": {
+      "title": "Base Unknown",
+      "type": "integer"
+     },
      "companies": {
       "additionalProperties": {
        "$ref": "#/components/schemas/FacetOption"
@@ -17251,6 +17255,7 @@
      "location_groups",
      "domains",
      "total",
+     "base_unknown",
      "counts"
     ],
     "title": "FacetsResponse",
@@ -53619,7 +53624,7 @@
       }
      },
      {
-      "description": "Lowest yearly base in US dollars, as the Board's pay filter.",
+      "description": "Lowest yearly base in US dollars, as the Board's pay filter. Pay in another currency, by the hour or by the month is converted roughly; a role whose base is not known is left out.",
       "in": "query",
       "name": "base_pay_min",
       "required": false,
@@ -53638,7 +53643,7 @@
       }
      },
      {
-      "description": "Highest yearly base in US dollars.",
+      "description": "Highest yearly base in US dollars, converted as base_pay_min is.",
       "in": "query",
       "name": "base_pay_max",
       "required": false,
@@ -53657,7 +53662,7 @@
       }
      },
      {
-      "description": "Lowest estimated pay: the estimated total, else the estimated base.",
+      "description": "Lowest estimated pay in US dollars a year: the estimated total, else the estimated base. Another currency is converted roughly.",
       "in": "query",
       "name": "minimum_estimated_pay",
       "required": false,
@@ -60332,6 +60337,18 @@
         }
        ],
        "title": "Base Max"
+      }
+     },
+     {
+      "description": "With base_min or base_max, also keep the roles whose base is not known, which no bound can be compared with.",
+      "in": "query",
+      "name": "base_unknown",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "With base_min or base_max, also keep the roles whose base is not known, which no bound can be compared with.",
+       "title": "Base Unknown",
+       "type": "boolean"
       }
      },
      {

@@ -891,8 +891,8 @@ Operation `opportunities.search`. Reads **Postings**, **Market statistics**, **P
 roleband opportunities search [options]
 ```
 
-- `--base-pay-max BASE_PAY_MAX`: Highest yearly base in US dollars.
-- `--base-pay-min BASE_PAY_MIN`: Lowest yearly base in US dollars, as the Board's pay filter.
+- `--base-pay-max BASE_PAY_MAX`: Highest yearly base in US dollars, converted as base_pay_min is.
+- `--base-pay-min BASE_PAY_MIN`: Lowest yearly base in US dollars, as the Board's pay filter. Pay in another currency, by the hour or by the month is converted roughly; a role whose base is not known is left out.
 - `--company COMPANY`: Companies, by slug or name; repeat for more.
 - `--cursor CURSOR`: The next_cursor of the previous page, read with the same filters and sort.
 - `--discloses-pay` / `--no-discloses-pay`: Only postings that state a pay band.
@@ -902,7 +902,7 @@ roleband opportunities search [options]
 - `--limit LIMIT`: Most rows on one page. Default 20.
 - `--listed-within-days LISTED_WITHIN_DAYS`: Only postings listed within this many days, by the age each row shows.
 - `--location LOCATION`: Places, by slug or a name people use, such as London or USA. Repeat for more.
-- `--minimum-estimated-pay MINIMUM_ESTIMATED_PAY`: Lowest estimated pay: the estimated total, else the estimated base.
+- `--minimum-estimated-pay MINIMUM_ESTIMATED_PAY`: Lowest estimated pay in US dollars a year: the estimated total, else the estimated base. Another currency is converted roughly.
 - `--order VALUE`: Ignored by best_match. Default desc. One of `asc`, `desc`.
 - `--query QUERY`: Words to search for, as in the Board's search box.
 - `--saved-only` / `--no-saved-only`: Only roles the person saved.

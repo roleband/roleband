@@ -10403,6 +10403,8 @@ export interface components {
          *     groups with rows; worlds are those with rows, including `unclassified` when some name none.
          */
         FacetsResponse: {
+            /** Base Unknown */
+            base_unknown: number;
             /** Companies */
             companies: {
                 [key: string]: components["schemas"]["FacetOption"];
@@ -22112,11 +22114,11 @@ export interface operations {
                 domain?: string[];
                 /** @description Places, by slug or a name people use, such as London or USA. */
                 location?: string[];
-                /** @description Lowest yearly base in US dollars, as the Board's pay filter. */
+                /** @description Lowest yearly base in US dollars, as the Board's pay filter. Pay in another currency, by the hour or by the month is converted roughly; a role whose base is not known is left out. */
                 base_pay_min?: number | null;
-                /** @description Highest yearly base in US dollars. */
+                /** @description Highest yearly base in US dollars, converted as base_pay_min is. */
                 base_pay_max?: number | null;
-                /** @description Lowest estimated pay: the estimated total, else the estimated base. */
+                /** @description Lowest estimated pay in US dollars a year: the estimated total, else the estimated base. Another currency is converted roughly. */
                 minimum_estimated_pay?: number | null;
                 /** @description Only postings that state a pay band. */
                 discloses_pay?: boolean;
@@ -26022,6 +26024,8 @@ export interface operations {
                 q?: string | null;
                 base_min?: number | null;
                 base_max?: number | null;
+                /** @description With base_min or base_max, also keep the roles whose base is not known, which no bound can be compared with. */
+                base_unknown?: boolean;
                 posted_within_days?: number | null;
                 new_today_only?: boolean;
                 repost_today_only?: boolean;

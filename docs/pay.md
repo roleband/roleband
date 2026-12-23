@@ -518,12 +518,18 @@ only a year can hold reads as yearly whatever other period is stored; a band
 with no stored period reads by its size), and the dashboard's
 `payShown.baseShown` writes the cell. The `base_pay` sort and the `base_min`
 and `base_max` filters read `db/queries/jobs.base_pay`, the same rule in SQL,
-as yearly US dollars: a posted range per hour or month or in another currency,
-and an estimate in another currency, are shown but compare with nothing, and a
-shown range never falls back to the estimate the row does not show
-(`test_api_jobs_sort.py` checks the two agree on every case). Money a search
-query names applies as these bounds. The agent tools keep their own estimate filter and sort
-(`comp_min`, `comp_median`: the total, else the estimated base).
+as US dollars a year: an hourly or monthly rate counts as its full-time year
+(`pay_period.PERIODS_PER_YEAR`) and another currency at its rough rate in
+`pay_numbers.USD_PER_UNIT`
+([decision 0065](decisions/0065-pay-in-a-list-compares-as-dollars-a-year.md)).
+The compared figure is never shown. A shown range never falls back to the
+estimate the row does not show (`test_api_jobs_sort.py` checks the two agree on
+every case). A row with no base, or one in a currency the table does not hold,
+compares with nothing: it sorts last and passes no bound. While a bound is set,
+the filter column counts those roles and `base_unknown` keeps them. Money a
+search query names applies as these bounds. The agent tools keep their own
+estimate filter and sort (`comp_min`, `comp_median`: the total, else the
+estimated base), compared in dollars at the same rates.
 
 ## Posted pay on Insights
 
@@ -703,7 +709,7 @@ Staff and Principal: blueprint checks `offer_policy` and `pay_reference` in
   never feed `reconciliation` back as an automatic re-level; that would turn a
   guess into a fact and make the check meaningless.
 - The package and the median beside it read the same row (`choose_rung_row`).
-- The pay floor is compared, never converted: only a yearly band in the
+- Profile's pay floor is compared, never converted: only a yearly band in the
   floor's currency is checked; a total or unstated band can only be below.
 - Per-company level and pay literals live in `levels/atlas/` and nowhere else;
   `tests/test_levels_model.py` fails if a known per-company table name is
