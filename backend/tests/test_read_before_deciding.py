@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 import pytest
 
 from tests.factories import NoComp, scope_filter
+from tracker.config import get_settings
 from tracker.enrich.classify import classify_family
 from tracker.enrich.enricher import ScopeFilter
 from tracker.enrich.level_mapper import (
@@ -199,6 +200,35 @@ async def test_a_posting_failing_only_on_an_unstated_level_is_read_before_decidi
     assert (kept["l6"].level_band, kept["l6"].level_basis) == (LevelBand.STAFF, LevelBasis.PAY_GRADE)
     assert collection.scope_by_key[_key("l7")] is False
     assert collection.stats["kept"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_inventory_keeps_the_level_the_read_decided(monkeypatch):
+    """Promotion admits from the inventory on its stored level, so a posting the
+    read put out must not stay there under what its title alone says."""
+    monkeypatch.setattr(get_settings(), "inventory_enabled", True)
+    source = _Source({"l7": _L7})
+    collection = await _collect(source, _scope(include_unstated=False), monkeypatch)
+
+    assert source.hydrated == ["l7"] and collection.enriched == []
+    row = collection.inventory[_key("l7")]
+    assert row.level_basis == LevelBasis.PAY_GRADE.value
+    assert row.level_band not in ("staff", _reading("google", "Software Engineer, Google Cloud").band.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_unstated", [False, True], ids=["read before deciding", "decided again after its read"])
+async def test_a_held_posting_the_read_puts_out_hands_over_what_it_read(monkeypatch, include_unstated):
+    """The run carries it into the stored row (`repo.refresh_held_reads`);
+    without it, re-projecting the row's old places and title admits it again."""
+    source = _Source({"held": _L7, "never_held": _L7})
+    collection = await _collect(
+        source, _scope(include_unstated=include_unstated), monkeypatch,
+        lookups=SourceLookups(held_dates={_key("held"): (None, _POSTED)}),
+    )
+    assert source.hydrated == ["held", "never_held"] and collection.enriched == []
+    assert set(collection.held_reads) == {_key("held")}
+    assert collection.held_reads[_key("held")].level_basis == LevelBasis.PAY_GRADE.value
 
 
 @pytest.mark.asyncio
