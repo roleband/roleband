@@ -41,10 +41,9 @@ from tracker.api.schemas.profile_suggestions import (
     ProfileSuggestionDismissResponse,
     ProfileSuggestionListResponse,
 )
-from tracker.api.scope_saves import promote_after_save, promotion_fields, queue_follow_up
+from tracker.api.scope_saves import begin_scope_save, finish_scope_save
 from tracker.db.models import ProfileSuggestion
 from tracker.scope import first_setup as first_setup_store
-from tracker.scope.projection import recompute_saved_scope
 from tracker.settings_store import (
     PAY_FLOOR_MAX,
     clear_pay_floor,
@@ -119,6 +118,7 @@ async def accept_profile_suggestion(suggestion_id: int, session: SessionDep) -> 
     human accept. Writes through the same stores a manual worlds edit uses, so
     every downstream consumer (scope gate, facets, relevance advisory) is
     untouched machinery."""
+    await begin_scope_save(session)
     row = await _resolve_suggestion(session, suggestion_id, "accepted")
     world = str(row.payload.get("world", ""))
     enabled = set(await get_enabled_domains(session))
@@ -143,16 +143,12 @@ async def accept_profile_suggestion(suggestion_id: int, session: SessionDep) -> 
             excluded = excluded - {world}
             await set_excluded_domains(session, sorted(excluded))
     saved_domains = await set_enabled_domains(session, sorted(next_enabled), excluded=excluded)
-    in_scope_changed = await recompute_saved_scope(session)
-    promotion = await promote_after_save(session)
-    await session.commit()
-    await queue_follow_up(session, promotion)
+    saved = await finish_scope_save(session)
     return {
         "suggestion": _serialize_suggestion(row),
         "enabled_domain_groups": saved_domains,
         "excluded_domain_groups": [slug for slug in all_domain_slugs() if slug in excluded],
-        "in_scope_changed": in_scope_changed,
-        **promotion_fields(promotion),
+        **saved,
     }
 
 
@@ -163,6 +159,8 @@ async def accept_profile_suggestion(suggestion_id: int, session: SessionDep) -> 
 async def dismiss_profile_suggestion(suggestion_id: int, session: SessionDep) -> dict:
     """Dismissed = never re-raised for this key (the pass suppresses resolved
     dedupe keys). Nothing else changes."""
+    # The lock an accept holds, so only one of the two decides it.
+    await begin_scope_save(session)
     row = await _resolve_suggestion(session, suggestion_id, "dismissed")
     await session.commit()
     return {"suggestion": _serialize_suggestion(row)}

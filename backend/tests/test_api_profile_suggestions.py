@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from tests.factories import Upserted
-from tracker.api.routers import profile as profile_router
+from tracker.api import scope_saves
 from tracker.api.routers.profile import (
     accept_profile_suggestion,
     dismiss_profile_suggestion,
@@ -39,7 +39,7 @@ def _no_promotion(monkeypatch):
     async def none(_session):
         return PromotionResult()
 
-    monkeypatch.setattr(profile_router, "promote_after_save", none)
+    monkeypatch.setattr(scope_saves, "promote_after_save", none)
 
 
 class _Session:
@@ -69,6 +69,8 @@ class _Session:
         )
 
     async def execute(self, stmt, params=None):
+        if "pg_advisory_xact_lock" in str(stmt):
+            return None  # the locks are held on real Postgres (`test_scope_write_races.py`)
         compiled = stmt.compile()
         self.rows[compiled.params["key"]] = compiled.params["value"]
         return Upserted(stmt)

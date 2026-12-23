@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.ids import among
 from tracker.db.models import Job
-from tracker.db.repo import refresh_listed_rungs, set_job_levels
+from tracker.db.repo import hold_scope_projection, set_job_levels
 from tracker.enrich.level_mapper import LevelReading, read_level
 from tracker.levels.ladder import prints_rungs_in_text
 from tracker.plugins import reestimate
@@ -156,19 +156,19 @@ def level_changes(pending: Sequence[Relevel]) -> list[dict]:
 async def relevel_jobs(session: AsyncSession) -> dict[str, int]:
     """The `levels_backfill` post pass. Writes only changed rows, so once
     caught up it is a scan that writes nothing; `in_scope` is recomputed when
-    anything changed, since band and basis are scope inputs. Commits nothing.
-
-    A held row the sync stopped keeping first takes the rung its board now
-    prints (`refresh_listed_rungs`), so the level re-read here and
-    the scope projected from it are the board's, not the row's first write."""
-    refreshed = await refresh_listed_rungs(session)
+    anything changed, since band and basis are scope inputs. Commits nothing, and
+    is called with no uncommitted write of `jobs`: it takes the scope
+    projection's lock, which a save holds while it waits for rows."""
     _, pending = await pending_relevels(session)
+    if pending:
+        # Before the levels are written, as `recompute_saved_scope` asks, and
+        # after they are derived: a save waits for the writes, not the reading.
+        await hold_scope_projection(session)
     await set_job_levels(session, level_changes(pending))
     # A band and its placement are estimate inputs no fingerprint names.
     await reestimate.refresh_jobs(session, [item.row.id for item in pending if item.estimate_moved])
     rescoped = await recompute_saved_scope(session) if pending else 0
     return {
-        "rungs_refreshed": len(refreshed),
         "relevelled": len(pending),
         "band_moved": sum(item.band_moved for item in pending),
         "in_scope_changed": rescoped,

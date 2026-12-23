@@ -50,7 +50,8 @@ companies (4c) through one of its own. Collection holds no session.
    record. A non-fatal failure rolls that pass back and continues; a fatal one
    rolls back, records itself, and raises into step 7. A pass that rewrites the
    whole table (the reclassify passes, `reestimate`) commits chunk by chunk
-   inside its own boundary, so a killed run keeps the chunks it saved.
+   inside its own boundary, so a killed run keeps the chunks it saved. The levels
+   pass commits its refresh of printed rungs before it reads the table.
 6. Success: `record_run_finished` flushes the terminal status and notifies; the
    heartbeat stops, the lock is released, and the session scope's exit commits.
 7. `Exception`: `record_run_failure` rolls back first (the session may be

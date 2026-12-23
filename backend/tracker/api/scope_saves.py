@@ -1,4 +1,9 @@
-"""What every scope save does after it re-projects `in_scope`.
+"""How a save of what the Board shows begins and ends.
+
+A save that changes one part of the scope (a team rule, an accepted
+suggestion) is `begin_scope_save`, its own writes, `finish_scope_save`. The
+settings save carries every axis itself and answers with more, so it does the
+same steps in `routers/settings.write_board_scope`.
 
 A save that can widen the scope promotes the postings a sync already read
 (`scope.promotion.promote_on_save`) and queues a sync of the companies it
@@ -17,10 +22,29 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.scope import first_setup
+from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import PromotionResult, promote_on_save
 from tracker.workflows.scheduler import queue_promoted_reconciliation
 
 logger = logging.getLogger(__name__)
+
+
+async def begin_scope_save(session: AsyncSession) -> None:
+    """Take first setup's lock, before the save reads what it changes. Every
+    Board save holds it, so what this one read cannot be replaced before it
+    commits, and neither save writes back what the other changed."""
+    await first_setup.lock(session)
+
+
+async def finish_scope_save(session: AsyncSession) -> dict:
+    """Re-project, promote, commit and queue the follow-up. The keys every
+    scope save answers with."""
+    in_scope_changed = await recompute_saved_scope(session)
+    promotion = await promote_after_save(session)
+    await session.commit()
+    await queue_follow_up(session, promotion)
+    return {"in_scope_changed": in_scope_changed, **promotion_fields(promotion)}
 
 
 async def promote_after_save(session: AsyncSession) -> PromotionResult:
@@ -45,5 +69,5 @@ async def queue_follow_up(session: AsyncSession, result: PromotionResult) -> Non
 
 
 def promotion_fields(result: PromotionResult) -> dict:
-    """The two keys every scope save answers with."""
+    """What a save promoted, as it answers."""
     return {"promoted": result.promoted, "promotion_pending": result.pending}
