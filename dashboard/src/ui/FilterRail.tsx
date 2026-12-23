@@ -1,4 +1,4 @@
-import { compare as copyCompare } from "../copy/format";
+import { compare as copyCompare, number } from "../copy/format";
 import { ReactNode, createContext, useCallback, useContext, useState } from "react";
 import { useDisclosureMemory, type DisclosureMemory } from "../hooks/useFilterMemory";
 import { Button } from "./Button";
@@ -138,7 +138,7 @@ export function FilterCheckRow({ label, count, checked, onChange, nested = false
     <label className={`check-row${nested ? " is-child" : ""}`}>
       <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
-      <span className="cnt">{count}</span>
+      <span className="cnt">{number(count)}</span>
     </label>
   );
 }

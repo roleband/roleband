@@ -745,6 +745,7 @@ class FacetsResponse(Built):
     location_groups: dict[str, LocationFacetOption]
     domains: dict[str, VocabFacetOption]
     total: int
-    #: Roles whose base is not known: what a pay bound leaves out whatever its amount.
+    #: Roles of the Showing list whose base is not known, before any other filter,
+    #: as every count here.
     base_unknown: int
     counts: FacetCounts

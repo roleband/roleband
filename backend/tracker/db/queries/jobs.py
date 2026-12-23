@@ -525,10 +525,14 @@ def resolve_ordering(sort: str, order: str) -> list:
     if sort == "comp_median":
         # Like with like: totals first, ordered by total; then
         # postings with only an estimated base, ordered by base. A base is never
-        # ranked against a total.
+        # ranked against a total. An estimate that compares with nothing goes
+        # below both, or its unread total would stand above every base.
         base = _in_usd(Job.comp_base_median, Job.comp_currency)
         base = base.desc() if descending else base.asc()
-        return [Job.comp_median.is_(None), nullslast(primary), nullslast(base), Job.id.desc()]
+        return [
+            estimated_pay().is_(None), Job.comp_median.is_(None),
+            nullslast(primary), nullslast(base), Job.id.desc(),
+        ]
     return [*tiers, nullslast(primary), Job.id.desc()]
 
 

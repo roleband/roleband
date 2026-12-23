@@ -366,9 +366,15 @@ async def test_the_estimate_filter_and_sort_compare_currencies_in_dollars(db_ses
         select(Job.req_id).where(*posting_conds({"comp_min": 1_000_000}))
     )).scalars())
     assert kept == {"gbp", "usd-high"}  # 900,000 pounds is over a million dollars; 30M yen is not
-    order = select(Job.req_id).order_by(*resolve_ordering("comp_median", "desc"))
-    assert list((await db_session.execute(order)).scalars()) == [
-        "gbp", "usd-high", "usd-low", "jpy", "unknown-currency"]
+    # A total in a currency the table does not hold stands below a base that compares, in both directions.
+    db_session.add(Job(company="acme", req_id="usd-base", dedupe_key="acme:usd-base", title="Senior Engineer",
+                       url="https://example.com/usd-base", level_band="senior", comp_base_median=120_000))
+    await db_session.commit()
+    order = lambda direction: select(Job.req_id).order_by(*resolve_ordering("comp_median", direction))  # noqa: E731
+    assert list((await db_session.execute(order("desc"))).scalars()) == [
+        "gbp", "usd-high", "usd-low", "jpy", "usd-base", "unknown-currency"]
+    assert list((await db_session.execute(order("asc"))).scalars()) == [
+        "jpy", "usd-low", "usd-high", "gbp", "usd-base", "unknown-currency"]
 
 
 def test_a_row_carries_only_a_posted_base_it_can_write():

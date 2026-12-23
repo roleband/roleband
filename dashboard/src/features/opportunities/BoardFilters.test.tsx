@@ -240,6 +240,13 @@ describe("the board filter register", () => {
     }
   });
 
+  it("writes a large count as the reader's region groups it", () => {
+    render(<BoardFilters facets={{ ...facetsFixture, base_unknown: 16977 }} update={vi.fn()} mode="open"
+      onModeChange={vi.fn()} filters={{ ...DEFAULT_FILTERS, base_min: 150000 }} />);
+    fireEvent.click(screen.getByRole("button", { name: moreFilters(1) }));
+    expect(unknownBase()!.closest("label")!.querySelector(".cnt")).toHaveTextContent(/^16,977$/);
+  });
+
   it("offers no such row when every role's base is known, and keeps a ticked one within reach", () => {
     const facets = { ...facetsFixture, base_unknown: 0 };
     const { rerender } = render(<BoardFilters facets={facets} update={vi.fn()} mode="open" onModeChange={vi.fn()}

@@ -2,7 +2,7 @@
 
 ## Context
 
-A role list shows base pay as the posting states it: in its own currency, by
+A role list shows base salary as the posting states it: in its own currency, by
 the year, the month or the hour. The Board's "Base from" and "Base up to", and
 the sort by base, need one figure per row. Reading only yearly dollars leaves
 every other posting out of any bound. For a person looking outside the US that
@@ -20,9 +20,10 @@ that state no pay, and have no estimate, are left out the same way.
 - A base that is not known, or is in a currency the table does not hold,
   compares with nothing. It is not assumed to pass a bound or to fail it: while
   a bound is set, the filter column shows how many such roles there are, and one
-  checkbox keeps them in the list.
+  checkbox keeps them in the list. The number is counted over the whole Showing
+  list, before the other filters, as every number in that column is.
 - The agent tools' estimate filter and sort compare in dollars at the same rates.
-- The pay floor in Profile and the pay rules of Top picks stay in their own
+- The Minimum base in Profile and the pay rules of Top picks stay in their own
   currency and convert nothing. They tell the person that one posting is below
   their number, or drop it, so an approximate rate must not decide them.
 

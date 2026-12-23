@@ -1697,8 +1697,9 @@ lists nothing for them.
 **Routers** live in `backend/tracker/api/routers/`; `app.py` only composes them
 (`backend/tests/test_api_composition.py`). A router is transport and wire shape;
 a read several surfaces share lives in its domain module (job visibility, filters
-and sort in `backend/tracker/db/queries/jobs.py`, Best match in
-`backend/tracker/search/best_match.py`). A serializer lives in the router that
+and sort in `backend/tracker/db/queries/jobs.py`, where pay compares as US dollars
+a year ([decision 0065](decisions/0065-pay-in-a-list-compares-as-dollars-a-year.md)),
+Best match in `backend/tracker/search/best_match.py`). A serializer lives in the router that
 sends it, or in `backend/tracker/api/serializers/` when more than one router sends
 that shape.
 

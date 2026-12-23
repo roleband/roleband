@@ -423,7 +423,7 @@ test("Salary disclosed says what it keeps, reaches the API, is worn as state, an
 
 test("a base limit offers the roles whose base is not known, and keeps them once asked", async ({ page }) => {
   const lists: URLSearchParams[] = [];
-  await page.route("/api/jobs?**", (route) => {
+  await mockGet(page, "/api/jobs?**", (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("limit") !== "1" && !url.searchParams.has("ids")) lists.push(url.searchParams);
     return route.fulfill({ json: twoJobList });
