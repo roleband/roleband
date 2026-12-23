@@ -1,4 +1,5 @@
-import { defineConfig, devices } from "@playwright/test";
+import { chromium, defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /* The workbench's own Playwright run, separate from the app's.
@@ -19,6 +20,11 @@ if (!Number.isSafeInteger(PORT) || PORT < 1 || PORT > 65535) {
   throw new Error("ROLEBAND_WORKBENCH_PORT must be a port number");
 }
 const baseURL = `http://127.0.0.1:${PORT}`;
+
+/* Playwright's own Chromium of the locked version where it is installed, as it
+   is in the image CI runs, so CI's result never moves with a browser update.
+   Anywhere else the installed Google Chrome, so the sweep needs no download. */
+const channel = existsSync(chromium.executablePath()) ? undefined : "chrome";
 
 export default defineConfig({
   testDir: fileURLToPath(new URL("./tests/workbench", import.meta.url)),
@@ -46,5 +52,5 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60_000,
   },
-  projects: [{ name: "workbench", use: { ...devices["Desktop Chrome"] } }],
+  projects: [{ name: "workbench", use: { ...devices["Desktop Chrome"], channel } }],
 });

@@ -239,8 +239,8 @@ stories beside it, or when a class its sheet styles is drawn by no story. The
 check that it still builds, and then runs `tests/workbench/a11y.spec.ts`: the
 app's own axe scanner over every story in both themes, one primitive at a time.
 Run it with `npm run build-storybook && npm run test:workbench`. It is Chromium
-only, so on macOS it needs no Docker browsers, but it does need Playwright's own
-Chromium, installed once with `npx playwright install chromium`.
+only, so on macOS it needs no Docker browsers. It uses Playwright's own Chromium
+where that is installed, as in CI, and the installed Google Chrome otherwise.
 
 ## 6. Four recipes
 
