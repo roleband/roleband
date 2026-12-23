@@ -49,7 +49,7 @@ class _Waiting:
     running = 0
     peak = 0
 
-    def __init__(self, company: str, release: asyncio.Event) -> None:
+    def __init__(self, company: str, release: asyncio.Event | _Joined) -> None:
         self.company, self.release = company, release
         self.drift = SchemaDriftDetector(f"fixture:{company}")
         self.truncated = False
@@ -226,6 +226,17 @@ async def test_the_run_admits_lanes_in_that_order():
 # --------------------------------------------------------------------------- #
 
 
+class _Joined:
+    """Released once the run has taken in every company asked for."""
+
+    def __init__(self, asked: asyncio.Queue[AskedCompany]) -> None:
+        self._asked = asked
+
+    async def wait(self) -> None:
+        while not self._asked.empty():
+            await asyncio.sleep(0)
+
+
 @pytest.mark.asyncio
 async def test_an_asked_companys_lane_takes_the_next_free_slot():
     """Its lane waits behind another for the one slot; asked for, it goes first."""
@@ -245,7 +256,7 @@ async def test_an_asked_companys_lane_takes_the_next_free_slot():
     await collect_sources(
         targets, EMPTY_SCOPE, object(), max_list=None, hydrate=False,
         max_concurrent_sources=1, on_source_start=start, asked=asked,
-        adapter_factory=lambda company, adapter, board_token=None, **kw: _Waiting(company, asyncio.Event()),
+        adapter_factory=lambda company, adapter, board_token=None, **kw: _Waiting(company, _Joined(asked)),
     )
     assert started == ["reading", "wanted", "waiting"]
 
@@ -257,9 +268,7 @@ async def test_a_crashed_lane_answers_for_the_company_that_joined_it(monkeypatch
 
     async def crashes(company, *_args, **_kwargs):
         asked.put_nowait(AskedCompany("joined", _gh("joined"), SourceLookups()))
-        while not asked.empty():
-            await asyncio.sleep(0)
-        await asyncio.sleep(0)
+        await _Joined(asked).wait()
         raise RuntimeError("the collector itself broke")
 
     monkeypatch.setattr(collection_module, "collect_source", crashes)
