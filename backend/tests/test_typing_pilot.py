@@ -1,15 +1,16 @@
-"""The typed-boundary pilot: a narrow set that is honest, and stays that way.
+"""The backend is type-checked by default, and the exceptions only get fewer.
 
-What makes it look expensive is not the code: mypy follows imports by default,
-so the entries in `[tool.mypy] files` drag in modules nobody put in the set and
-report their errors. `follow_imports = silent` keeps the report to the set.
+`[tool.mypy]` checks every module under `tracker/` but the ones its `exclude`
+names: those that do not pass yet. mypy follows imports by default, so checking
+one module would report the errors of the excluded ones it imports;
+`follow_imports = silent` keeps the report to the checked set.
 
 Five claims, because the first one alone can pass for the wrong reason:
 
-1. the configured set type-checks clean;
-2. it really checked something — a config that names nothing also "succeeds";
+1. the checked set type-checks clean;
+2. it is every module but the excluded ones, so a new module is in it;
 3. nothing in it was made green by muting rather than fixing;
-4. the set may grow and may not shrink;
+4. the excluded list may shrink and may not grow;
 5. it is clean for every platform the app runs on, not only the one it runs on now.
 
 Never add `ignore_errors` or widen a return to `Any` to get this green. Muting
@@ -28,26 +29,103 @@ import pytest
 _BACKEND = Path(__file__).resolve().parents[1]
 _PYPROJECT = _BACKEND / "pyproject.toml"
 
-#: The recorded set. A ratchet, compared as a SUBSET: adding a module needs no
-#: edit here, removing one fails by name. The checked set is recorded and
-#: expanded with each extraction, never quietly narrowed.
-FROZEN: frozenset[str] = frozenset(
+#: The modules `exclude` names, the same list twice: a module added to `exclude`
+#: fails by name, and one whose types are fixed leaves both, so it cannot slip
+#: back in.
+NOT_YET: frozenset[str] = frozenset(
     {
-        "tracker/schema.py",
-        "tracker/pay_disclosure.py",
-        "tracker/source_review.py",
-        "tracker/vendored.py",
-        "tracker/blueprint.py",
-        "tracker/api/schemas",
-        "tracker/platform/paging.py",
-        "tracker/platform/ratelimit.py",
-        "tracker/workflows/schedule_status.py",
-        "tracker/workflows/tuning.py",
-        "tracker/connectors/recipes/outcome.py",
-        "tracker/db/ownership.py",
-        "tracker/connectors/__init__.py",
-        "tracker/connectors/listing",
-        "tracker/connectors/runtime",
+        "tracker/analytics/comp_package.py",
+        "tracker/analytics/comp_stats.py",
+        "tracker/analytics/demand.py",
+        "tracker/analytics/pay_table.py",
+        "tracker/analytics/stock_trajectory.py",
+        "tracker/api/routers/intelligence.py",
+        "tracker/api/routers/jobs.py",
+        "tracker/api/routers/lineage.py",
+        "tracker/api/routers/notifications.py",
+        "tracker/api/routers/offers.py",
+        "tracker/api/routers/ops.py",
+        "tracker/api/routers/plugins.py",
+        "tracker/api/routers/profile.py",
+        "tracker/api/routers/settings.py",
+        "tracker/api/routers/statistics.py",
+        "tracker/api/serializers/jobs.py",
+        "tracker/cloud_llm/client.py",
+        "tracker/connectors/detail/__init__.py",
+        "tracker/connectors/detail/apple.py",
+        "tracker/connectors/detail/ashby.py",
+        "tracker/connectors/detail/base.py",
+        "tracker/connectors/detail/netflix.py",
+        "tracker/connectors/extract/payload.py",
+        "tracker/connectors/recipes/compiler.py",
+        "tracker/connectors/recipes/runner.py",
+        "tracker/connectors/recipes/transforms.py",
+        "tracker/connectors/sdk/context.py",
+        "tracker/db/inventory_store.py",
+        "tracker/db/models.py",
+        "tracker/db/queries/companies.py",
+        "tracker/db/queries/jobs.py",
+        "tracker/db/queries/runs.py",
+        "tracker/db/queries/scope.py",
+        "tracker/db/queries/skills.py",
+        "tracker/db/recipe_store.py",
+        "tracker/db/repo.py",
+        "tracker/enrich/classify.py",
+        "tracker/enrich/enricher.py",
+        "tracker/intelligence/apple_fm.py",
+        "tracker/intelligence/duplicate_review.py",
+        "tracker/intelligence/extract.py",
+        "tracker/intelligence/providers/cloud.py",
+        "tracker/intelligence/providers/local.py",
+        "tracker/intelligence/relevance_review.py",
+        "tracker/intelligence/schema.py",
+        "tracker/intelligence/structured.py",
+        "tracker/intelligence/telemetry.py",
+        "tracker/intelligence/truncate.py",
+        "tracker/intelligence_runtime/disclosed_comp.py",
+        "tracker/intelligence_runtime/routing.py",
+        "tracker/intelligence_runtime/selftest.py",
+        "tracker/lineage/backfill.py",
+        "tracker/lineage/counts.py",
+        "tracker/lineage/detect.py",
+        "tracker/lineage/review.py",
+        "tracker/lineage/twins.py",
+        "tracker/local_llm/client.py",
+        "tracker/notifications/pursuit_due.py",
+        "tracker/notifications/store.py",
+        "tracker/platform/drift.py",
+        "tracker/platform/embedded_db.py",
+        "tracker/platform/filelock.py",
+        "tracker/platform/http.py",
+        "tracker/platform/locks.py",
+        "tracker/platform/util.py",
+        "tracker/profiles/store.py",
+        "tracker/scope/catalog.py",
+        "tracker/scope/promotion.py",
+        "tracker/search/best_match.py",
+        "tracker/search/fit.py",
+        "tracker/search/retrieval.py",
+        "tracker/semantic/backfill.py",
+        "tracker/semantic/embed.py",
+        "tracker/semantic/encoder.py",
+        "tracker/settings_store.py",
+        "tracker/skills/analytics.py",
+        "tracker/skills/backfill.py",
+        "tracker/skills/catalog.py",
+        "tracker/skills/extract.py",
+        "tracker/skills/sync.py",
+        "tracker/workflows/backfill_disclosed_comp.py",
+        "tracker/workflows/collection.py",
+        "tracker/workflows/directory_sweep.py",
+        "tracker/workflows/discover_roles.py",
+        "tracker/workflows/pipeline.py",
+        "tracker/workflows/posting_pages.py",
+        "tracker/workflows/profile_inference_pass.py",
+        "tracker/workflows/relevance_pass.py",
+        "tracker/workflows/run_persistence.py",
+        "tracker/workflows/scheduler.py",
+        "tracker/workflows/tuning_pass.py",
+        "tracker/workflows/watchdog.py",
     }
 )
 
@@ -63,6 +141,26 @@ _ELSEWHERE: tuple[str, ...] = tuple(p for p in _PLATFORMS if p != sys.platform)
 
 def _config() -> dict:
     return tomllib.loads(_PYPROJECT.read_text())["tool"]["mypy"]
+
+
+def _excluded() -> list[str]:
+    """The paths `exclude` names: each pattern is one literal path, anchored."""
+    return [pattern.removeprefix("^").removesuffix("$").replace("\\.", ".") for pattern in _config()["exclude"]]
+
+
+def _to_check() -> set[str]:
+    """Every module on disk under `files`, less the excluded ones."""
+    found: set[str] = set()
+    for entry in _config()["files"]:
+        path = _BACKEND / entry
+        modules = [path] if path.is_file() else path.rglob("*.py")
+        found |= {module.relative_to(_BACKEND, walk_up=True).as_posix() for module in modules}
+    return found - set(_excluded())
+
+
+def _checked(run: subprocess.CompletedProcess) -> int:
+    assert "no issues found in" in run.stdout, run.stdout[-2000:]
+    return int(run.stdout.split("no issues found in")[1].split()[0])
 
 
 def _run_mypy(*args: str, cwd: Path = _BACKEND) -> subprocess.CompletedProcess:
@@ -93,27 +191,24 @@ def _platform_cache(platform: str) -> Path:
 def test_the_checked_set_type_checks_clean():
     run = _run_mypy()
     assert run.returncode == 0, (
-        "the typed-boundary pilot does not pass:\n"
+        "the type check does not pass:\n"
         + (run.stdout or run.stderr)[-3000:]
         + "\n\nFix the types. Do not add `ignore_errors` or return `Any` — a test below "
         "fails on both, because muting looks identical to fixing from outside."
     )
 
 
-def test_it_actually_checked_the_files_it_names():
-    """A config naming nothing reports success just as loudly.
+def test_it_checked_every_module_but_the_excluded_ones():
+    """A config naming nothing reports success just as loudly, and one that
+    lists modules by hand misses the next one written.
 
-    mypy prints the file count it checked, so the claim "clean" is only worth
-    anything beside the claim "and there was something to check".
+    mypy prints how many files it checked: as many as are on disk, less the
+    excluded ones, so a new module is checked without being named anywhere.
     """
 
-    run = _run_mypy()
-    assert "no issues found in" in run.stdout, run.stdout[-2000:]
-    checked = int(run.stdout.split("no issues found in")[1].split()[0])
-    assert checked >= len(FROZEN), (
-        f"mypy checked {checked} files but the frozen set names {len(FROZEN)} entries. "
-        "A path that stopped resolving makes the pilot pass by checking nothing."
-    )
+    to_check = _to_check()
+    assert _checked(_run_mypy()) == len(to_check)
+    assert "tracker/schema.py" in to_check
 
 
 def test_mypy_reports_a_planted_error(tmp_path):
@@ -138,9 +233,8 @@ def test_mypy_reports_a_planted_error(tmp_path):
 def test_no_blanket_ignore_errors_on_our_own_modules():
     config = _config()
     assert "ignore_errors" not in config, (
-        "`ignore_errors` at the top of [tool.mypy] mutes the whole pilot. Remove the "
-        "module from `files` instead — a shrunken set is at least visible, and the "
-        "ratchet below will say so."
+        "`ignore_errors` at the top of [tool.mypy] mutes the whole check. A module that "
+        "cannot pass is named in `exclude`, where it is at least visible."
     )
     muted = [
         module
@@ -173,22 +267,33 @@ def test_overrides_only_silence_third_party_imports():
 
 
 # --------------------------------------------------------------------------- #
-# 4. The set may grow and may not shrink
+# 4. The excluded list may shrink and may not grow
 # --------------------------------------------------------------------------- #
 
 
-def test_the_checked_set_only_grows():
-    configured = set(_config()["files"])
-    dropped = sorted(FROZEN - configured)
-    assert not dropped, (
-        f"these modules left the typed set: {dropped}. It expands with each extraction and "
-        "never narrows; if a module genuinely moved, update FROZEN in the same change and say "
-        "where it went."
+def test_no_module_joins_the_excluded_ones():
+    added = sorted(set(_excluded()) - NOT_YET)
+    assert not added, (
+        f"these modules left the type check: {added}. Fix their types instead; if an "
+        "excluded module was moved or split, name its new path in NOT_YET in the same change."
     )
+    fixed = sorted(NOT_YET - set(_excluded()))
+    assert not fixed, f"these modules are checked now: {fixed}. Take them out of NOT_YET too."
 
 
-def test_every_checked_path_exists():
-    missing = sorted(p for p in _config()["files"] if not (_BACKEND / p).exists())
+def test_each_exclusion_is_one_module_that_exists():
+    """A pattern that matches a folder, or part of a name, would take modules
+    nobody named out of the check."""
+
+    for pattern, path in zip(_config()["exclude"], _excluded(), strict=True):
+        assert pattern == "^" + path.replace(".", "\\.") + "$", f"{pattern} is not one literal path"
+        assert (_BACKEND / path).is_file(), f"`exclude` names {path}, which is not there: take its line out"
+
+
+def test_the_whole_app_is_checked_and_every_named_path_exists():
+    files = _config()["files"]
+    assert "tracker" in files
+    missing = sorted(p for p in files if not (_BACKEND / p).exists())
     assert not missing, f"[tool.mypy] files names paths that do not exist: {missing}"
 
 
@@ -203,11 +308,11 @@ def test_every_checked_path_exists():
         ("warn_unused_ignores", True),
     ],
 )
-def test_the_settings_the_pilot_depends_on_are_pinned(setting, value):
+def test_the_settings_the_check_depends_on_are_pinned(setting, value):
     """`follow_imports = silent` is load-bearing, not tidiness.
 
-    Dropping it does not fail loudly — it fails with errors in files nobody
-    put in the set, which reads as "typing this codebase is impossible".
+    Dropping it fails with the errors of every excluded module a checked one
+    imports.
 
     The completeness flags fail quietly the other way: without them a
     parameter left unannotated is `Any`, and so is everything its body does
@@ -243,19 +348,13 @@ def test_the_checked_set_type_checks_clean_for_every_platform(platform):
 
     run = _run_mypy(f"--platform={platform}", f"--cache-dir={_platform_cache(platform)}")
     assert run.returncode == 0, (
-        f"the typed-boundary pilot does not pass for {platform}:\n"
+        f"the type check does not pass for {platform}:\n"
         + (run.stdout or run.stderr)[-3000:]
         + f"\n\nAnnotate the gated code for {platform} as well. An annotation that names a "
         "type only that platform has fails everywhere else, so name one every platform "
         "has: `ctypes.CDLL` where the value is a `ctypes.WinDLL`."
     )
-    assert "no issues found in" in run.stdout, run.stdout[-2000:]
-    checked = int(run.stdout.split("no issues found in")[1].split()[0])
-    assert checked >= len(FROZEN), (
-        f"mypy checked {checked} files for {platform} and the frozen set names "
-        f"{len(FROZEN)} entries. A platform run that resolves nothing passes by "
-        "checking nothing."
-    )
+    assert _checked(run) == len(_to_check()), f"the run for {platform} did not read every module"
 
 
 def test_a_gate_hides_a_fault_the_platform_run_finds(tmp_path):

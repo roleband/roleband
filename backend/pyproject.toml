@@ -217,8 +217,8 @@ forbidden_modules = [
 [tool.mypy]
 python_version = "3.12"
 follow_imports = "silent"
-# Completeness, for the set alone: silent imports keep every report to the
-# files below. A half-annotated def is an error, an unannotated body is
+# Completeness, for the set alone: silent imports keep every report out of the
+# modules excluded below. A half-annotated def is an error, an unannotated body is
 # still checked, and an ignore that no longer silences anything must go.
 check_untyped_defs = true
 disallow_incomplete_defs = true
@@ -229,195 +229,127 @@ warn_unused_ignores = true
 # way the live host does, and the API may not load the SDK.
 mypy_path = "../sdk/python:../robots/python"
 files = [
+    # The whole app: a new module is checked without being named.
+    "tracker",
     "packaged.py",
+    "../sdk/python/roleband_plugin_sdk",
+    "scripts/bench_level_context.py",
+    "scripts/bench_level_identification.py",
+    "scripts/check_datasets.py",
     "scripts/check_embedded_postgres.py",
     "scripts/check_runtime_python.py",
+    "scripts/data.py",
+    "scripts/export_agent_operations.py",
     "scripts/freshness.py",
-    "scripts/upstream_http.py",
     "scripts/install_pg_contrib.py",
     "scripts/package_pg_contrib.py",
+    "scripts/plugin.py",
+    "scripts/prepare_level_review.py",
+    "scripts/reestimate.py",
+    "scripts/refresh_level_signatures.py",
+    "scripts/review_level_sources.py",
+    "scripts/smoke_model_tools.py",
+    "scripts/upstream_http.py",
     "scripts/windows_checkpoint.py",
-    "scripts/windows_suite_weights.py",
     "scripts/windows_recovery.py",
     "scripts/windows_restore.py",
-    # Vocabulary and domain contracts
-    "tracker/schema.py",
-    "tracker/pay_disclosure.py",
-    "tracker/pay_numbers.py",
-    "tracker/pay_period.py",
-    "tracker/pay_store",
-    # Usage sharing: catalogue, consent, outbox, scrub (docs/architecture.md)
-    "tracker/usage_stats",
-    "tracker/source_review.py",
-    "tracker/source_policy.py",
-    "tracker/vendored.py",
-    "tracker/blueprint.py",
-    # What a plugin manifest may declare, as the core accepts it (docs/plugins.md)
-    "tracker/plugin_manifest.py",
-    "../sdk/python/roleband_plugin_sdk",
-    # Which providers' rows the core reads
-    "tracker/plugins",
-    "tracker/db/queries/reference_pay.py",
-    # The leveling model: ladders, titles, pay
-    "tracker/levels",
-    # Daily closes for listed companies: the feed, its request budget, its key
-    "tracker/prices/provider.py",
-    "tracker/profiles/prices.py",
-    "tracker/intelligence_runtime/_profile_keys.py",
-    # Our per-level base pay and the built-in pay rows
-    "tracker/enrich/level_pay.py",
-    "tracker/enrich/builtin_pay.py",
-    "tracker/enrich/estimated_pay.py",
-    # An offer read against its role's stated and estimated pay
-    "tracker/enrich/shown_estimate.py",
-    "tracker/user_profile/offer_compare.py",
-    "tracker/analytics/comp_market.py",
-    "tracker/analytics/level_evaluation.py",
-    "tracker/analytics/signature_refresh.py",
-    "tracker/analytics/level_context.py",
-    "tracker/analytics/level_review.py",
-    "tracker/analytics/level_study_sources.py",
-    "scripts/review_level_sources.py",
-    "scripts/prepare_level_review.py",
-    "scripts/bench_level_context.py",
-    "scripts/refresh_level_signatures.py",
-    "scripts/bench_level_identification.py",
-    # The API's declared response shapes
-    "tracker/api/schemas",
-    # The application pipeline: its store, its reads and its routes
-    "tracker/agents/pursuits.py",
-    "tracker/agents/applications.py",
-    "tracker/agents/receipts.py",
-    "tracker/api/routers/applications.py",
-    # Agent operations: descriptors, envelope, policy, their routes and the client
-    "tracker/agents/operations",
-    "tracker/picks",
-    "tracker/api/routers/picks.py",
-    "tracker/agents/activity.py",
-    "tracker/api/agent_operations.py",
-    "tracker/api/routers/agent_activity.py",
-    "tracker/api/routers/agent.py",
-    "tracker/cli",
-    "scripts/export_agent_operations.py",
-    # Tool calling for a model: the wire formats, the transport and the tools from descriptors
-    "tracker/intelligence/tool_calls",
-    "tracker/agents/tool_definitions.py",
-    "scripts/smoke_model_tools.py",
-    # The one API answer each company-store refusal gets
-    "tracker/api/company_errors.py",
-    # What a notification says, as catalog keys
-    "tracker/notifications/say.py",
-    "tracker/notifications/catalog_format.py",
-    # L0 primitives and platform adapters
-    "tracker/platform/paging.py",
-    "tracker/platform/tables.py",
-    "tracker/platform/launcher.py",
-    "tracker/platform/preparation.py",
-    "tracker/platform/command_shim.py",
-    "tracker/platform/cli_context.py",
-    "tracker/platform/releases.py",
-    "tracker/platform/paths.py",
-    "tracker/platform/os_process.py",
-    "tracker/platform/backups.py",
-    "tracker/platform/windows_db.py",
-    "tracker/platform/windows_fs.py",
-    "tracker/platform/windows_leases.py",
-    "tracker/platform/windows_migration.py",
-    "tracker/platform/windows_release.py",
-    "tracker/platform/windows_packages.py",
-    "tracker/platform/windows_update_journal.py",
-    "tracker/platform/windows_updates.py",
-    "tracker/platform/windows_private.py",
-    "tracker/platform/windows_checkpoint.py",
-    "tracker/platform/windows_recovery.py",
-    "tracker/platform/windows_restore.py",
-    "tracker/platform/windows_storage.py",
-    "tracker/platform/windows_process.py",
-    "tracker/platform/windows_state.py",
-    "tracker/platform/local_http.py",
-    "tracker/platform/local_tls.py",
-    "tracker/platform/windows_tls.py",
-    "tracker/platform/browser_port.py",
-    "tracker/platform/windows_ports.py",
-    "tracker/platform/loopback.py",
-    "tracker/api/local_auth.py",
-    "tracker/api/routers/local_auth.py",
-    # The published datasets' one check command, and the app's pinned copy of them
-    "scripts/check_datasets.py",
-    "scripts/data.py",
-    "tracker/platform/ratelimit.py",
-    "tracker/platform/sitemaps.py",
-    # Whether the machine is fully awake and on mains power
-    "tracker/platform/power.py",
-    # The machine's IANA zone, for a plan nobody has edited yet
-    "tracker/platform/local_zone.py",
-    "tracker/platform/language_tags.py",
-    # The OS region the user set, the only country usage sharing sends
-    "tracker/platform/os_region.py",
-    # The machine's memory, and the database preset it picks
-    "tracker/platform/memory.py",
-    "tracker/platform/database_presets.py",
-    "tracker/connectors/extract/sitemap.py",
-    # Extracted, pure decision modules
-    "tracker/workflows/schedule_status.py",
-    "tracker/workflows/launcher_status.py",
-    # The schedule plan: when to read everyone, and the usual on-hours
-    "tracker/workflows/schedule_plan.py",
-    "tracker/db/queries/binding_attention.py",
-    "tracker/analytics/posting_reality.py",
-    "tracker/analytics/age_basis.py",
-    # Where the Hiring tab says roles are open, each once
-    "tracker/analytics/hiring.py",
-    # The companies side and disciplines an Insights read is narrowed to, and
-    # when its history starts
-    "tracker/db/queries/insights.py",
-    # The roles that opened and came down, each once, and the open roles' ages
-    "tracker/db/queries/motion.py",
-    # The listing history and role age behind the route and the agent operation
-    "tracker/db/queries/listing_history.py",
-    # The retired agent server's entry point, which imports nothing
-    "tracker/mcp/server.py",
-    "tracker/workflows/tuning.py",
-    # One role listed once per place: the rule and its rebuild
-    "tracker/lineage/place_sets.py",
-    "tracker/lineage/pairs.py",
-    "tracker/scope/axes.py",
-    "tracker/workflows/post_passes.py",
-    "tracker/semantic/aim.py",
-    # The levels_backfill pass and its stored-row reading
-    "tracker/workflows/relevel.py",
-    "tracker/connectors/recipes/outcome.py",
-    # The adapter base and every listing adapter, so a new one is checked by default
-    "tracker/connectors/listing",
-    # The one seam that pairs a company's listing adapter with its detail parser
-    "tracker/connectors/__init__.py",
-    "tracker/db/ownership.py",
-    "tracker/db/reconciliation.py",
-    # Id membership as one array parameter, which every run-sized read uses
-    "tracker/db/ids.py",
-    # The connector runtime: transports, the context, and the client each consented tier builds
-    "tracker/connectors/runtime",
-    # The one fetch of a URL a user typed, and what may activate from it
-    "tracker/platform/safe_fetch.py",
-    "tracker/board_resolve.py",
-    # Where a company's careers page moved, and what may be suggested
-    "tracker/board_relocate.py",
-    "tracker/workflows/moved_roles.py",
-    # Data retention, the one bulk delete: what it removes
-    "tracker/workflows/retention.py",
-    # The scope screens' counts from the posting inventory, and the save preview
-    "tracker/scope/inventory_joint.py",
-    "tracker/scope/preview.py",
-    # The one reader of requirement blocks and years
-    "tracker/skills/segment.py",
-    "tracker/skills/years.py",
-    # The supervisor: its store, its decisions, and the processes it runs
-    "tracker/db/job_store.py",
-    "tracker/supervisor",
-    # The documented commands for the plugin and re-estimate modules the
-    # supervisor runs (`tracker/plugins`, above)
-    "scripts/plugin.py",
-    "scripts/reestimate.py",
+    "scripts/windows_suite_weights.py",
+]
+# The modules that do not pass yet, one pattern each. Only ever shorter
+# (`tests/test_typing_pilot.py`): fix a module's types, then take its line out.
+exclude = [
+    '^tracker/analytics/comp_package\.py$',
+    '^tracker/analytics/comp_stats\.py$',
+    '^tracker/analytics/demand\.py$',
+    '^tracker/analytics/pay_table\.py$',
+    '^tracker/analytics/stock_trajectory\.py$',
+    '^tracker/api/routers/intelligence\.py$',
+    '^tracker/api/routers/jobs\.py$',
+    '^tracker/api/routers/lineage\.py$',
+    '^tracker/api/routers/notifications\.py$',
+    '^tracker/api/routers/offers\.py$',
+    '^tracker/api/routers/ops\.py$',
+    '^tracker/api/routers/plugins\.py$',
+    '^tracker/api/routers/profile\.py$',
+    '^tracker/api/routers/settings\.py$',
+    '^tracker/api/routers/statistics\.py$',
+    '^tracker/api/serializers/jobs\.py$',
+    '^tracker/cloud_llm/client\.py$',
+    '^tracker/connectors/detail/__init__\.py$',
+    '^tracker/connectors/detail/apple\.py$',
+    '^tracker/connectors/detail/ashby\.py$',
+    '^tracker/connectors/detail/base\.py$',
+    '^tracker/connectors/detail/netflix\.py$',
+    '^tracker/connectors/extract/payload\.py$',
+    '^tracker/connectors/recipes/compiler\.py$',
+    '^tracker/connectors/recipes/runner\.py$',
+    '^tracker/connectors/recipes/transforms\.py$',
+    '^tracker/connectors/sdk/context\.py$',
+    '^tracker/db/inventory_store\.py$',
+    '^tracker/db/models\.py$',
+    '^tracker/db/queries/companies\.py$',
+    '^tracker/db/queries/jobs\.py$',
+    '^tracker/db/queries/runs\.py$',
+    '^tracker/db/queries/scope\.py$',
+    '^tracker/db/queries/skills\.py$',
+    '^tracker/db/recipe_store\.py$',
+    '^tracker/db/repo\.py$',
+    '^tracker/enrich/classify\.py$',
+    '^tracker/enrich/enricher\.py$',
+    '^tracker/intelligence/apple_fm\.py$',
+    '^tracker/intelligence/duplicate_review\.py$',
+    '^tracker/intelligence/extract\.py$',
+    '^tracker/intelligence/providers/cloud\.py$',
+    '^tracker/intelligence/providers/local\.py$',
+    '^tracker/intelligence/relevance_review\.py$',
+    '^tracker/intelligence/schema\.py$',
+    '^tracker/intelligence/structured\.py$',
+    '^tracker/intelligence/telemetry\.py$',
+    '^tracker/intelligence/truncate\.py$',
+    '^tracker/intelligence_runtime/disclosed_comp\.py$',
+    '^tracker/intelligence_runtime/routing\.py$',
+    '^tracker/intelligence_runtime/selftest\.py$',
+    '^tracker/lineage/backfill\.py$',
+    '^tracker/lineage/counts\.py$',
+    '^tracker/lineage/detect\.py$',
+    '^tracker/lineage/review\.py$',
+    '^tracker/lineage/twins\.py$',
+    '^tracker/local_llm/client\.py$',
+    '^tracker/notifications/pursuit_due\.py$',
+    '^tracker/notifications/store\.py$',
+    '^tracker/platform/drift\.py$',
+    '^tracker/platform/embedded_db\.py$',
+    '^tracker/platform/filelock\.py$',
+    '^tracker/platform/http\.py$',
+    '^tracker/platform/locks\.py$',
+    '^tracker/platform/util\.py$',
+    '^tracker/profiles/store\.py$',
+    '^tracker/scope/catalog\.py$',
+    '^tracker/scope/promotion\.py$',
+    '^tracker/search/best_match\.py$',
+    '^tracker/search/fit\.py$',
+    '^tracker/search/retrieval\.py$',
+    '^tracker/semantic/backfill\.py$',
+    '^tracker/semantic/embed\.py$',
+    '^tracker/semantic/encoder\.py$',
+    '^tracker/settings_store\.py$',
+    '^tracker/skills/analytics\.py$',
+    '^tracker/skills/backfill\.py$',
+    '^tracker/skills/catalog\.py$',
+    '^tracker/skills/extract\.py$',
+    '^tracker/skills/sync\.py$',
+    '^tracker/workflows/backfill_disclosed_comp\.py$',
+    '^tracker/workflows/collection\.py$',
+    '^tracker/workflows/directory_sweep\.py$',
+    '^tracker/workflows/discover_roles\.py$',
+    '^tracker/workflows/pipeline\.py$',
+    '^tracker/workflows/posting_pages\.py$',
+    '^tracker/workflows/profile_inference_pass\.py$',
+    '^tracker/workflows/relevance_pass\.py$',
+    '^tracker/workflows/run_persistence\.py$',
+    '^tracker/workflows/scheduler\.py$',
+    '^tracker/workflows/tuning_pass\.py$',
+    '^tracker/workflows/watchdog\.py$',
 ]
 
 [[tool.mypy.overrides]]
