@@ -37,7 +37,13 @@ from tracker.api.schemas.scope import (
     SettingsSaveResponse,
 )
 from tracker.api.schemas.view_choices import ViewChoice, ViewChoices, ViewChoiceWrite
-from tracker.api.scope_saves import promote_after_save, promotion_fields, queue_follow_up
+from tracker.api.scope_saves import (
+    begin_scope_save,
+    finish_scope_save,
+    promote_after_save,
+    promotion_fields,
+    queue_follow_up,
+)
 from tracker.company_store import off_board_company_slugs
 from tracker.config import get_settings
 from tracker.db.inventory_store import retention_counts
@@ -50,12 +56,10 @@ from tracker.db.repo import apply_saved_scope_to_jobs
 from tracker.levels import LEVELS
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.profiles import prices as price_store
-from tracker.scope import first_setup as first_setup_store
 from tracker.scope.axes import AxesRequest, SavedAxes, ScopeInputError, write_scope_axes
 from tracker.scope.catalog import build_scope_catalog
 from tracker.scope.places import search_places
 from tracker.scope.preview import preview_save
-from tracker.scope.projection import recompute_saved_scope
 from tracker.scope.promotion import PromotionResult
 from tracker.semantic.aim import read_aim, save_aim
 from tracker.settings_store import (
@@ -148,6 +152,7 @@ async def create_scope_rule(payload: ScopeRulePayload, session: SessionDep) -> d
         raise api_error(422, ErrorCode.INVALID_INPUT, "rule value must be non-empty")
     if await session.get(TrackedCompany, payload.company) is None:
         raise api_error(404, ErrorCode.COMPANY_NOT_FOUND, f"unknown company: {payload.company!r}")
+    await begin_scope_save(session)
     existing = await session.scalar(
         select(CompanyScopeRule).where(
             CompanyScopeRule.company == payload.company,
@@ -163,29 +168,19 @@ async def create_scope_rule(payload: ScopeRulePayload, session: SessionDep) -> d
     rule = CompanyScopeRule(company=payload.company, kind=payload.kind, value=value)
     session.add(rule)
     await session.flush()
-    in_scope_changed = await recompute_saved_scope(session)
-    promotion = await promote_after_save(session)
-    await session.commit()
-    await queue_follow_up(session, promotion)
-    return {
-        "rule": _serialize_rule(rule), "created": True, "in_scope_changed": in_scope_changed,
-        **promotion_fields(promotion),
-    }
+    return {"rule": _serialize_rule(rule), "created": True, **await finish_scope_save(session)}
 
 
 @router.delete("/api/scope/rules/{rule_id}", response_model=ScopeRuleDeleteResponse)
 async def delete_scope_rule(rule_id: int, session: SessionDep) -> dict:
+    await begin_scope_save(session)
     rule = await session.get(CompanyScopeRule, rule_id)
     if rule is None:
         raise api_error(404, ErrorCode.RULE_NOT_FOUND, "rule not found")
     await session.delete(rule)
     await session.flush()
-    # Recompute WITHOUT the rule: rows it excluded re-enter scope right away.
-    in_scope_changed = await recompute_saved_scope(session)
-    promotion = await promote_after_save(session)
-    await session.commit()
-    await queue_follow_up(session, promotion)
-    return {"deleted": True, "in_scope_changed": in_scope_changed, **promotion_fields(promotion)}
+    # Projected WITHOUT the rule: rows it excluded re-enter scope right away.
+    return {"deleted": True, **await finish_scope_save(session)}
 
 
 @router.post(
@@ -346,7 +341,7 @@ async def write_board_scope(session: AsyncSession, payload: SettingsPayload) -> 
 
     Takes first setup's lock first, as an assistant's start does, so a save
     by hand and a start never interleave."""
-    await first_setup_store.lock(session)
+    await begin_scope_save(session)
     saved = await _write_scope_axes(session, payload)
     # The persona is the levels and the aim sentence, nothing else: the scope
     # lives in its own keys.

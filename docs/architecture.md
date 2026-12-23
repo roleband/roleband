@@ -1175,6 +1175,16 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   `platform.paging.expand_saturated`, only on facets verified to fail closed.
 - **Scope is not closure.** Leaving scope flips `jobs.in_scope`; it never closes,
   reopens or reposts a posting.
+- **One order for scope writes.** Everything that changes what `jobs.in_scope` is
+  projected from, or projects it, takes its locks before it reads: a save takes
+  first setup's lock (`api/scope_saves.begin_scope_save`), then the projection's
+  (`repo.hold_scope_projection`), which `recompute_saved_scope` takes itself. A
+  pass that writes other columns of `jobs` first takes the projection's lock
+  before that write. Read first and lock later, and a save made in between is
+  undone; write first and lock later, and the two deadlock
+  (`tests/test_scope_write_races.py`). The level re-read's refresh of printed
+  levels runs before the lock, so a save never waits for the whole table to be
+  read.
 - **Asking a posting directly closes only what no listing can.** A sweep asks
   the postings a person tracks at their own provider, up to
   `posting_checks_per_run` whose turn has come (`workflows/posting_checks`).

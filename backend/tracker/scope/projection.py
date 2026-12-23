@@ -14,7 +14,7 @@ from collections.abc import Collection
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.repo import apply_saved_scope_to_jobs
+from tracker.db.repo import apply_saved_scope_to_jobs, hold_scope_projection
 from tracker.settings_store import (
     forget_cached_settings,
     get_enabled_bands,
@@ -50,10 +50,14 @@ async def saved_scope(session: AsyncSession) -> tuple[tuple, dict]:
 
 
 async def recompute_saved_scope(session: AsyncSession, job_ids: Collection[int] | None = None) -> int:
-    """Project the saved scope onto every row, or onto `job_ids` only. A
-    caller ordering itself against saves (the run's writer) holds
-    `hold_scope_projection` from before its first write, so the scope read
-    here cannot change before it commits."""
+    """Project the saved scope onto every row, or onto `job_ids` only.
+
+    Takes the projection's lock before it reads the scope, not when it writes:
+    a save that commits between the two would be followed by a projection of the
+    filters it replaced. A caller that writes rows of `jobs` first takes
+    `hold_scope_projection` before that write: a save holds the lock while it
+    waits for rows, so taking them in the other order deadlocks."""
+    await hold_scope_projection(session)
     axes, keywords = await saved_scope(session)
     if job_ids is not None:
         keywords = {**keywords, "job_ids": job_ids}

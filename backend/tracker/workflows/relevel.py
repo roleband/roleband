@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.ids import among
 from tracker.db.models import Job
-from tracker.db.repo import refresh_listed_rungs, set_job_levels
+from tracker.db.repo import hold_scope_projection, refresh_listed_rungs, set_job_levels
 from tracker.enrich.level_mapper import LevelReading, read_level
 from tracker.levels.ladder import prints_rungs_in_text
 from tracker.plugins import reestimate
@@ -163,6 +163,10 @@ async def relevel_jobs(session: AsyncSession) -> dict[str, int]:
     the scope projected from it are the board's, not the row's first write."""
     refreshed = await refresh_listed_rungs(session)
     _, pending = await pending_relevels(session)
+    if pending:
+        # Before the levels are written, as `recompute_saved_scope` asks, and
+        # after they are derived: a save waits for the writes, not the reading.
+        await hold_scope_projection(session)
     await set_job_levels(session, level_changes(pending))
     # A band and its placement are estimate inputs no fingerprint names.
     await reestimate.refresh_jobs(session, [item.row.id for item in pending if item.estimate_moved])

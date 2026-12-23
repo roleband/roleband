@@ -280,21 +280,6 @@ async def backfill_missing_descriptions(
 RECLASSIFY_BATCH = 500
 
 
-async def _project_scope(
-    session: AsyncSession, job_ids: Collection[int] | None = None
-) -> int:
-    """Re-project the saved scope onto `job_ids` (or every row), and how many moved.
-
-    The projection lock is taken before the saved axes are read, not inside the
-    projection: a save that commits new axes in between would otherwise be
-    followed by a projection of the older ones. It costs no lock time, since the
-    projection takes the same transaction lock a moment later and holds it to
-    the caller's commit either way.
-    """
-    await hold_scope_projection(session)
-    return await recompute_saved_scope(session, job_ids=job_ids)
-
-
 async def _reclassified(
     session: AsyncSession,
     changes: list[dict],
@@ -329,8 +314,9 @@ async def _reclassified(
 
     async def work(chunk_session: AsyncSession, ids: list[int]) -> int:
         nonlocal rescoped
+        await hold_scope_projection(chunk_session)
         await write(chunk_session, [by_id[job_id] for job_id in ids])
-        rescoped += await _project_scope(chunk_session, ids)
+        rescoped += await recompute_saved_scope(chunk_session, job_ids=ids)
         return len(ids)
 
     written = await commit_in_batches(
@@ -338,7 +324,7 @@ async def _reclassified(
         report=lambda line: logger.info("reclassify: %s", line),
     )
     if changes or job_ids is None:
-        rescoped += await _project_scope(session)
+        rescoped += await recompute_saved_scope(session)
     return {"reclassified": written, "in_scope_changed": rescoped}
 
 
