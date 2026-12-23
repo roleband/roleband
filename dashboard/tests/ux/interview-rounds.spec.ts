@@ -123,3 +123,25 @@ test("a role whose only round to come has no day shows that round on its card, w
   await expect(tile.locator(".app-tile-lead-main")).toHaveText("Technical");
   await expect(tile).toContainText(msg("applications-round-no-date"));
 });
+
+/* Saved notes take the place of the button that asked for them, so there is no
+   opener left for the form to hand the keyboard back to. */
+test("notes saved from Prepare leave the keyboard on the round's edit button", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  const { writes } = await installRounds(page, [round(31, 1, "Screen", new Date(2026, 10, 9, 15, 0))]);
+  await page.goto("/company/stripe/job/505?tab=workspace");
+  const prepare = roundRow(page, "Screen").getByRole("button", { name: msg("applications-ws-round-prepare") });
+  await prepare.focus();
+  await page.keyboard.press("Enter");
+  const form = page.getByRole("dialog", { name: msg("applications-interview-edit-title") });
+  await expect(form.getByLabel(msg("applications-interview-notes"))).toBeFocused();
+  await page.keyboard.type("Priya, head of design");
+  await form.getByRole("button", { name: msg("applications-interview-edit-submit") }).focus();
+  await page.keyboard.press("Enter");
+  await expect(form).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  await expect(prepare).toHaveCount(0);
+  await expect(roundRow(page, "Screen").getByRole("button", { name: msg("applications-interview-edit-label", { label: "Screen" }) }))
+    .toBeFocused();
+});

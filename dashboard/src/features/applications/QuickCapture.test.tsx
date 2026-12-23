@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, onTestFinished, type Mock, vi } from "vitest";
 import { api, type JobDetail } from "../../api";
@@ -111,6 +111,27 @@ describe("QuickCapture: which role", () => {
 
     expect(roleShown()).toContain("Role 9");
     expect(screen.getByLabelText(msg("applications-capture-comment"))).toHaveFocus();
+  });
+
+  it("closed with Escape from the list, gives the keyboard back to what opened it", async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [capturing, setCapturing] = useState(false);
+      return (
+        <>
+          <button onClick={() => setCapturing(true)}>Capture</button>
+          {capturing && <QuickCapture kind="comment" onClose={() => setCapturing(false)} />}
+        </>
+      );
+    }
+    render(<MemoryRouter initialEntries={["/statistics/overview"]}><Page /></MemoryRouter>);
+    const opener = screen.getByRole("button", { name: "Capture" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    expect(await find()).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
   });
 
   it("stops the highlight at either end of the list", async () => {

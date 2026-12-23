@@ -160,6 +160,27 @@ describe("a round that is over", () => {
     expect(fold(3)).toHaveFocus();
   });
 
+  it("hands the focus to the round's edit when its Prepare goes with the notes it was pressed for, once the dialog lets go", async () => {
+    const { rerender, onEdit } = show([RESCHEDULED, DESIGN]);
+    const edit = () => screen.getByRole("button", { name: msg("applications-interview-edit-label", { label: RESCHEDULED.label }) });
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-ws-round-prepare") }));
+    expect(onEdit).toHaveBeenCalledWith(RESCHEDULED, "notes");
+    const dialog = document.body.appendChild(document.createElement("input"));
+    dialog.focus();
+    const written = [{ ...RESCHEDULED, notes: "Ask about on-call" }, DESIGN];
+    rerender(written);
+    expect(dialog, "an open dialog keeps the focus").toHaveFocus();
+    dialog.remove();
+    rerender(written);
+    expect(edit()).toHaveFocus();
+  });
+
+  it("takes no focus for notes that arrive on a round whose Prepare was not pressed", () => {
+    const { rerender } = show([RESCHEDULED, DESIGN]);
+    rerender([{ ...RESCHEDULED, notes: "Ask about on-call" }, DESIGN]);
+    expect(document.body).toHaveFocus();
+  });
+
   it("leaves the focus where the person has moved it when a round folds away", () => {
     const asking = { ...CODING, outcome: null };
     const { rerender } = show([SCREEN, MANAGER, asking, RESCHEDULED]);

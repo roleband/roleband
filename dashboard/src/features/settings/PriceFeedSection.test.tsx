@@ -74,6 +74,17 @@ it("adds a key in a dialog: a labelled password field, saved trimmed, never show
   expect(document.body).not.toHaveTextContent("tk_secret");
 });
 
+it("closed with Escape, gives the keyboard back to the button that opened it", async () => {
+  render(<PriceFeedSection />, { wrapper: MemoryRouter });
+  const add = await screen.findByRole("button", { name: msg("settings-price-feed-add") });
+  add.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(within(dialog()).getByLabelText(msg("settings-price-feed-dialog-field"))).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByTestId("price-feed-dialog")).not.toBeInTheDocument();
+  expect(add).toHaveFocus();
+});
+
 it("keeps the dialog open with what was typed when the save fails", async () => {
   vi.mocked(api.savePriceFeedKey).mockRejectedValue(new Error("boom"));
   render(<PriceFeedSection />, { wrapper: MemoryRouter });

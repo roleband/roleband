@@ -45,8 +45,8 @@ export function PickFeedbackDialog({
   onKeep: () => void;
 }) {
   const keepRef = useRef<HTMLButtonElement>(null);
-  // A child's effect runs before the Overlay's, which keeps focus it finds
-  // already inside.
+  // In this component's effect, which runs after the overlay inside it has
+  // noted the opener to hand focus back to.
   useEffect(() => {
     if (job) keepRef.current?.focus();
   }, [job]);

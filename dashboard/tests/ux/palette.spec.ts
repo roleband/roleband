@@ -144,6 +144,29 @@ test("a next step is captured from another tab, and the tab stays", async ({ pag
   await expect(page).toHaveURL(/\/statistics\/velocity$/);
 });
 
+/* The palette closes as the capture window opens, so the window hands focus
+   back to what held it before the palette, on the first opening and the next. */
+test("a capture opened from the palette and left with Escape gives the keyboard back to the page", async ({ page }) => {
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [] } }));
+  await page.goto("/statistics/velocity");
+  const tab = page.getByRole("tab", { name: msg("shell-tab-insights-pace") });
+  await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+  await tab.focus();
+
+  const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
+  const capture = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
+  for (const opening of ["first", "second"]) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.getByRole("combobox", { name: msg("shell-palette-query-aria") }).fill(msg("shell-palette-capture-step"));
+    await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step"), exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(capture.getByRole("combobox", { name: msg("applications-capture-find") })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(capture).toHaveCount(0);
+    await expect(tab, `the ${opening} time`).toBeFocused();
+  }
+});
+
 /* Another kind of capture chosen from the palette over an untouched window
    is a new window for that kind; over words being typed it leaves the window
    as it is. The words typed for a step are never saved as a comment, nor
