@@ -1106,6 +1106,10 @@ where the ring is drawn:
   so an Escape does not ring a button the person never reached by keyboard;
   the next key shows the ring. A cover or a dialog leaves the ring to the
   browser, so the row it came from is marked when the keyboard closes it.
+- A dialog that opens on one of its controls focuses it in an effect of the
+  component that renders the dialog. A callback ref, `autoFocus` or an effect
+  inside the dialog runs before `ui/Overlay` notes the opener, so closing would
+  leave focus on nothing.
 - `outline: none` only beside a named carrier, or on an element that only
   script focuses.
 - A question whose answers must not lean either way (the usage-sharing

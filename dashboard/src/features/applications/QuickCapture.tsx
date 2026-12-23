@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { api, DEFAULT_FILTERS } from "../../api";
 import {
@@ -159,9 +159,21 @@ export function QuickCapture({ kind, onClose, onHeld }: {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const words = useRef<HTMLTextAreaElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   useSaveOnKeys(form);
   const roleId = role?.job_id;
+  // The posting under the window is still being read, or could not be: no
+  // role yet, and no list to choose one from.
+  const reading = role == null && under != null && !choosing && (opened.loading || opened.error != null);
+  // The list opens on its search. In this component's effect, not the list's
+  // own: the overlay's effect runs between the two and notes the focused
+  // element as the one to hand focus back to on close, which has to be what
+  // opened the window.
+  const listing = role == null && !reading;
+  useEffect(() => {
+    if (listing) search.current?.focus();
+  }, [listing]);
   // Once the role is known, the words are what is left to give; words kept
   // from before a Change are taken up where they end.
   useEffect(() => {
@@ -246,7 +258,7 @@ export function QuickCapture({ kind, onClose, onHeld }: {
     </Dialog>
   );
 
-  if (role == null && under != null && !choosing && (opened.loading || opened.error)) {
+  if (reading) {
     // The posting under the dialog is read first; one that cannot be read is
     // said so, rather than a search offered as if there were no role here.
     return frame(
@@ -271,6 +283,7 @@ export function QuickCapture({ kind, onClose, onHeld }: {
     return frame(
       <RoleStep
         kind={kind}
+        field={search}
         board={board}
         chosen={left}
         title={title}
@@ -377,8 +390,10 @@ async function unsavedMatches(q: string, signal: AbortSignal): Promise<Role[]> {
  *  pipeline, every one of them listed, the one touched last on top; a role
  *  to save is one of the Radar's open roles that is not saved yet, found by
  *  the Radar's own search. */
-function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure, cancel, onPick }: {
+function RoleStep({ kind, field, board, chosen, title, query, onQuery, saving, failure, cancel, onPick }: {
   kind: CaptureKind;
+  /** The search field, which the window focuses as the list opens. */
+  field: RefObject<HTMLInputElement | null>;
   /** The pipeline's roles, the one touched last first; null to save a role. */
   board: AsyncResource<Role[] | null>;
   /** The role Change left, highlighted until the person moves or types. */
@@ -396,9 +411,7 @@ function RoleStep({ kind, board, chosen, title, query, onQuery, saving, failure,
   // keeps it once the list arrives; none (or a role not listed) is the first.
   const [cursor, setCursor] = useState<number | null>(chosen);
   const listId = useId();
-  const field = useRef<HTMLInputElement>(null);
 
-  useEffect(() => field.current?.focus(), []);
   useEffect(() => {
     const timer = window.setTimeout(() => setAsked(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);

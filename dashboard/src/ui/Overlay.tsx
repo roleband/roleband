@@ -162,8 +162,12 @@ export function Overlay({
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       ringed = !quietReturn || !restoreRef.current || showsFocusRing(restoreRef.current);
       const content = contentRef.current;
-      // Children that autofocus (callback refs run before effects) win; otherwise
-      // the container itself takes focus so keyboard users land inside.
+      // Focus already inside stays where it is; otherwise the container takes
+      // it, so keyboard users land inside. Content that wants focus on open
+      // takes it in an effect of the component that renders the overlay, which
+      // runs after this one. A callback ref, `autoFocus` or an effect inside
+      // the content runs before it: the opener noted above would be the
+      // content's own field, gone on close.
       if (content && !content.contains(document.activeElement)) content.focus();
     }
     const behind = modal && layer === "cover"

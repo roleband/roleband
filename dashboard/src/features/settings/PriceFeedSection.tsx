@@ -2,7 +2,7 @@
 // plugin dialogs on this tab do: import it rather than lean on another
 // screen's chunk having loaded it.
 import "../../design/materials/register-material.css";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LANDINGS, useLanding } from "../../routing/landing";
 import { PRICE_FEED_KEY_URL, PriceFeedState, api } from "../../api";
 import { errorText } from "../../api/errorText";
@@ -65,15 +65,15 @@ function facts(state: PriceFeedState, updating: boolean): string {
   return parts.join(" · ");
 }
 
-/** The dialog opens on its field: a child that focuses itself in a callback
- *  ref wins over the overlay's own focus capture (`ui/Overlay`). Module-level,
- *  so its identity never changes and a re-render never refocuses. */
-const takeFocus = (el: HTMLInputElement | null) => el?.focus();
-
 function KeyDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (next: PriceFeedState) => void }) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The dialog opens on its field. Focused in this component's effect, which
+  // runs after the overlay has noted the opener to hand focus back to; a
+  // callback ref would run before it.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -104,7 +104,7 @@ function KeyDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (next: 
             type="password"
             autoComplete="off"
             spellCheck={false}
-            ref={takeFocus}
+            ref={field}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             disabled={saving}

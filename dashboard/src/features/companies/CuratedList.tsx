@@ -230,8 +230,9 @@ export function FollowConfirmDialog({
   const [unfollow, setUnfollow] = useState<Set<string>>(() => new Set());
 
   // The safe answer takes focus: Enter on a dialog that just opened must never
-  // follow seventy companies — or consent to a wall. A child's effect runs
-  // before the Overlay's, which keeps focus it finds already inside.
+  // follow seventy companies — or consent to a wall. This component's effect
+  // runs after the overlay inside it has noted the opener to hand focus back
+  // to.
   useEffect(() => {
     setKeepScanning(true);
     setChoosing(false);

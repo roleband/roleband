@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApplicationInterview } from "../../api";
 import { applicationCardFixture } from "../../test/fixtures";
@@ -415,6 +415,26 @@ describe("preparing for a round", () => {
     expect(onSubmit.mock.calls[0][0].notes).toBe(
       `${prompts()[0]}\nPriya, head of design\n${prompts()[1]}\n\n${prompts()[2]}`,
     );
+  });
+
+  it("opened at the notes and closed with Escape, gives the keyboard back to what opened it", async () => {
+    function Round() {
+      const [asking, setAsking] = useState(false);
+      return (
+        <>
+          <button onClick={() => setAsking(true)}>Prepare</button>
+          {asking && <InterviewDialog card={card} interview={coming} startAt="notes" onSubmit={vi.fn()} onCancel={() => setAsking(false)} />}
+        </>
+      );
+    }
+    render(<Round />);
+    const opener = screen.getByRole("button", { name: "Prepare" });
+    opener.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(notesField(screen.getByRole("dialog"))).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
   });
 
   it("starts from the notes of the round before it, with the caret at their end, and keeps none left as offered", async () => {

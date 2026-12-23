@@ -260,16 +260,21 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
   }, [deleting]);
   useEscapeLayer(deleting, () => setDeleting(false));
 
-  // A ref, not an effect: the dialog keeps a focus its content took as it
-  // mounted, and hands focus to its first control otherwise.
-  const caretPlaced = useRef(false);
-  const placeCaret = (field: HTMLTextAreaElement | null) => {
-    if (!field || startAt !== "notes" || caretPlaced.current) return;
-    caretPlaced.current = true;
-    const at = outline && outline === interviewOutline() ? outline.indexOf("\n") + 1 : field.value.length;
+  // Opened at the notes, the caret goes there. In this component's effect,
+  // which runs after the overlay has noted the opener to hand focus back to;
+  // a callback ref on the field would run before it. Where it opens is read
+  // once: a later render never moves the caret.
+  const notesField = useRef<HTMLTextAreaElement>(null);
+  const [caretAt] = useState(() => {
+    if (startAt !== "notes") return null;
+    return outline && outline === interviewOutline() ? outline.indexOf("\n") + 1 : notes.length;
+  });
+  useEffect(() => {
+    const field = notesField.current;
+    if (caretAt == null || !field) return;
     field.focus();
-    field.setSelectionRange(at, at);
-  };
+    field.setSelectionRange(caretAt, caretAt);
+  }, [caretAt]);
 
   const onNameKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
@@ -399,7 +404,7 @@ export function InterviewDialog({ card, interview, moving = false, onCancel, onS
                 <div className="app-interview-field">
                   <label htmlFor="app-interview-notes">{applicationsInterviewNotes()}</label>
                   <textarea
-                    ref={placeCaret}
+                    ref={notesField}
                     id="app-interview-notes"
                     rows={6}
                     maxLength={20_000}
