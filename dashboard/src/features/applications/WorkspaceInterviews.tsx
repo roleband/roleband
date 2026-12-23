@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { ApplicationCard, ApplicationInterview, ApplicationProposal } from "../../api";
 import { Button, Content, ExternalLink, Icon, RouterLink, type IconName } from "../../ui";
 import {
@@ -76,12 +76,17 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
   const asking = rounds.filter((one) => !one.outcome && interviewPast(one, now));
   const [next, ...later] = rounds.filter((one) => !one.outcome && !interviewPast(one, now));
   const past = useRef<HTMLDivElement>(null);
-  useRoundsLeaving(rounds, () => past.current?.querySelector<HTMLElement>(":scope > .app-ws-done-toggle"));
+  const pressed = useRef<Pressed | null>(null);
+  useFocusKept(rounds, pressed, {
+    fold: () => past.current?.querySelector<HTMLElement>(":scope > .app-ws-done-toggle"),
+    edit: (id) => box.current?.querySelector<HTMLElement>(`[data-round-id="${id}"] [data-round-edit]`),
+  });
   const edit = (interview: ApplicationInterview) => (
     <Button
       variant="icon"
       size="sm"
       className="app-row-tool"
+      data-round-edit=""
       aria-label={applicationsInterviewEditLabel({ label: interview.label })}
       onClick={() => onEdit(interview)}
     >
@@ -135,7 +140,10 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
               {next.notes ? (
                 <p className="app-ws-round-notes"><Content text={next.notes} /></p>
               ) : (
-                <Button variant="link" className="ui-btn-quiet app-ws-round-prepare" onClick={() => onEdit(next, "notes")}>
+                <Button variant="link" className="ui-btn-quiet app-ws-round-prepare" onClick={(event) => {
+                  pressed.current = { id: next.id, control: event.currentTarget };
+                  onEdit(next, "notes");
+                }}>
                   {applicationsWsRoundPrepare()}
                 </Button>
               )}
@@ -168,21 +176,42 @@ export function Interviews({ interviews, proposals = [], role, now, prep, onAdd,
   );
 }
 
-/** A round that gets its outcome leaves the rows above for the fold, and the
- *  control that gave it, its question or its edit, goes with it: the focus
- *  would fall to the top of the page. Then the fold's line takes it, once the
- *  focus is let go: a dialog still open keeps it until it closes. Focus the
- *  person has since moved elsewhere stays where it is, and a line that has
- *  not taken it within a moment is let go. */
-function useRoundsLeaving(rounds: readonly ApplicationInterview[], line: () => HTMLElement | null | undefined) {
+/** The Prepare the person pressed, and the round it is for. */
+interface Pressed {
+  id: number;
+  control: HTMLElement;
+}
+
+/** A save can take away the control it was made from, and the focus would
+ *  fall to the top of the page. A round that gets its outcome leaves the rows
+ *  above for the fold, with its question or its edit: the fold's line takes
+ *  the focus. A round's Prepare goes once the round has notes: its edit takes
+ *  it. Either waits until the focus is let go: a dialog still open keeps it
+ *  until it closes. Focus the person has since moved elsewhere stays where it
+ *  is, and a control that has not taken it within a moment is let go. */
+function useFocusKept(
+  rounds: readonly ApplicationInterview[],
+  pressed: RefObject<Pressed | null>,
+  to: { fold: () => HTMLElement | null | undefined; edit: (id: number) => HTMLElement | null | undefined },
+) {
   const open = useRef<ReadonlySet<number> | null>(null);
   const until = useRef<number | null>(null);
+  /** The round whose edit takes the focus; null is the fold's line. */
+  const round = useRef<number | null>(null);
   // Every render, on purpose: the dialog that closes after the round has
-  // moved draws this block again, and the focus is let go only then.
+  // changed draws this block again, and the focus is let go only then.
   useEffect(() => {
     const was = open.current;
     open.current = new Set(rounds.filter((one) => !one.outcome).map((one) => one.id));
-    if (was && rounds.some((one) => one.outcome && was.has(one.id))) until.current = performance.now() + PATIENCE_MS;
+    const gone = pressed.current && !pressed.current.control.isConnected ? pressed.current.id : null;
+    if (gone != null) pressed.current = null;
+    if (was && rounds.some((one) => one.outcome && was.has(one.id))) {
+      round.current = null;
+      until.current = performance.now() + PATIENCE_MS;
+    } else if (gone != null) {
+      round.current = gone;
+      until.current = performance.now() + PATIENCE_MS;
+    }
     if (until.current == null) return;
     if (performance.now() > until.current) {
       until.current = null;
@@ -190,7 +219,7 @@ function useRoundsLeaving(rounds: readonly ApplicationInterview[], line: () => H
     }
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    const target = line();
+    const target = round.current == null ? to.fold() : to.edit(round.current);
     if (!target) return;
     until.current = null;
     target.focus();

@@ -1110,6 +1110,10 @@ where the ring is drawn:
   component that renders the dialog. A callback ref, `autoFocus` or an effect
   inside the dialog runs before `ui/Overlay` notes the opener, so closing would
   leave focus on nothing.
+- A save can take away the control its dialog was opened from (a round's
+  Prepare, once it has notes). The block that drew the control then hands focus
+  to the nearest one for the same thing (the round's edit), and only when the
+  person has not moved it elsewhere.
 - `outline: none` only beside a named carrier, or on an element that only
   script focuses.
 - A question whose answers must not lean either way (the usage-sharing
