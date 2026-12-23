@@ -403,7 +403,9 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             "GET https://www.google.com/about/careers/applications/jobs/results"
             "?page=N&sort_by=date&location=..."
         ),
-        detail_surface="GET https://www.google.com/about/careers/applications/{path}",
+        # The tracked-posting sweep asks `jobs/results/{id}` with no query and
+        # reads only the page's own state (`listing.google._page_holds`).
+        detail_surface="GET https://www.google.com/about/careers/applications/jobs/results/{id}[-{slug}]",
         robots=_robots(
             RobotsStatus.DISALLOWED,
             "https://www.google.com/robots.txt",

@@ -10,19 +10,37 @@ Google DeepMind's careers page delegates to this same endpoint with
 ``company=DeepMind``. Its company-filtered results do not support Google's
 ``target_level`` filter, so downstream title classification handles seniority
 for token-backed company boards.
+
+A posting's own page answers 200 whether or not the site still holds it, so the
+tracked-posting check (`check_postings`) reads the record the page was built
+from, never its status or its words (`_page_holds`).
 """
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
 from tracker.connectors.listing.base import BaseAdapter, country_manifest
 from tracker.platform.util import clean_location, without_query
-from tracker.schema import RawJob, WorkplaceType
+from tracker.schema import (
+    AccessSurface,
+    CheckEvidence,
+    CheckRequest,
+    CompensationFacts,
+    PostingAnswer,
+    PostingLiveness,
+    RawJob,
+    RetrievalState,
+    SourceJobFacts,
+    WorkplaceType,
+)
 from tracker.taxonomy.locations import countries_for
 
 _RESULTS = "https://www.google.com/about/careers/applications/jobs/results"
@@ -53,7 +71,14 @@ _JOB_HREF_RE = re.compile(r"jobs/results/(\d+)")
 _ARIA_TITLE_RE = re.compile(r"^Learn more about (.+)$")
 #: The card's "+2 more" for places it does not list.
 _MORE = re.compile(r"\+\s*\d+\s*more", re.IGNORECASE)
-_APPLICATIONS_BASE = "https://www.google.com/about/careers/applications/"
+_HOST = "www.google.com"
+_APPLICATIONS_BASE = f"https://{_HOST}/about/careers/applications/"
+#: What a careers page asked its data service for, one entry per record:
+#: `'ds:0' : {id:'<method>',request:["<posting id>"]}`. The number and the
+#: method name are the page build's own, so a record is found by its request.
+_PAGE_REQUEST_RE = re.compile(r"'(ds:\d+)'\s*:\s*\{id:'[^']*',\s*request:")
+#: What the service answered, one call per record, in no fixed order.
+_PAGE_RECORD_RE = re.compile(r"AF_initDataCallback\(\{key: '(ds:\d+)', hash: '[^']*', data:")
 # The results page publishes an exact per-query total in a stable
 # `aria-live="polite"` region: "Showing 1981 to 1999 of 1999 rows". Reading it
 # turns the last full page into a NATURAL stop instead of a ceiling hit: a
@@ -75,6 +100,74 @@ _ROWS_SHOWN_RE = re.compile(r"Showing\s+[\d,]+\s+to\s+([\d,]+)\s+of\s+([\d,]+)\s
 # Treating a total as a window would mark every run `truncated`, which
 # suppresses closure, so the source could never reach a complete run.
 _RESULT_WINDOW: int | None = None
+
+
+def _names_posting(url: str, posting_id: str) -> bool:
+    """Is this the page of posting `posting_id`, with or without its slug?"""
+    parts = urlsplit(url)
+    return parts.netloc == _HOST and re.fullmatch(
+        rf"/about/careers/applications/jobs/results/{re.escape(posting_id)}(-[^/]*)?", parts.path
+    ) is not None
+
+
+def _json_after(text: str, pattern: re.Pattern[str]) -> dict[str, object]:
+    """The JSON value after each match of `pattern`, by the match's key; one
+    that does not parse is left out."""
+    decoder = json.JSONDecoder()
+    out: dict[str, object] = {}
+    for match in pattern.finditer(text):
+        try:
+            out[match.group(1)], _ = decoder.raw_decode(text, match.end())
+        except ValueError:
+            continue
+    return out
+
+
+def _is_job(record: object) -> bool:
+    """A job as the data service writes one: its id, its title, then the rest."""
+    return (
+        isinstance(record, list)
+        and len(record) > 1
+        and isinstance(record[0], str)
+        and record[0].isdigit()
+        and isinstance(record[1], str)
+        and bool(record[1])
+    )
+
+
+def _lists_jobs(record: object) -> bool:
+    """Is this the answer of a search that found jobs: `[[job, ...], ...]`?"""
+    return (
+        isinstance(record, list)
+        and bool(record)
+        and isinstance(record[0], list)
+        and any(_is_job(job) for job in record[0])
+    )
+
+
+def _page_holds(page: str, posting_id: str) -> bool | None:
+    """What a posting page's own record says about `posting_id`.
+
+    The page names the posting it asked the data service for, and carries the
+    answer: the posting's record, or an empty list where the site holds none.
+    True for the first, False for the second, None for anything else.
+
+    An empty answer counts only beside the first jobs of the search, which the
+    page also loads: a service that serves no job at all has nothing to say
+    about this one. The list is known by the jobs in it (`_lists_jobs`): it
+    carries paging numbers beside them, so not being empty proves nothing.
+    """
+    asked = [key for key, request in _json_after(page, _PAGE_REQUEST_RE).items() if request == [posting_id]]
+    records = _json_after(page, _PAGE_RECORD_RE)
+    if len(asked) != 1 or asked[0] not in records:
+        return None
+    held = records.pop(asked[0])
+    if held == []:
+        return False if any(_lists_jobs(record) for record in records.values()) else None
+    record = held[0] if isinstance(held, list) else None
+    if isinstance(record, list) and _is_job(record) and record[0] == posting_id:
+        return True
+    return None
 
 
 class GoogleAdapter(BaseAdapter):
@@ -223,9 +316,46 @@ class GoogleAdapter(BaseAdapter):
                     team=team,
                     description_complete=False,
                     workplace_type=WorkplaceType.UNKNOWN,
+                    source_facts=self._facts(req_id),
                 )
             )
         return out
+
+    def _facts(self, posting_id: str) -> SourceJobFacts:
+        """The posting's identity, which is what the tracked-posting check asks
+        by. The card states nothing else about it that is not a field already."""
+        return SourceJobFacts(
+            provider=self.name,
+            access_surface=AccessSurface.HTML,
+            tenant_identity=self.board_token or _HOST,
+            posting_id=posting_id,
+            compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
+            observed_at=datetime.now(UTC),
+        )
+
+    async def check_postings(self, postings: Sequence[CheckRequest]) -> dict[int, PostingAnswer]:
+        """Read each posting's own page, one paced request each.
+
+        The page answers 200 for any id at all, so its status says nothing, and
+        only the record it was built from is read (`_page_holds`). A redirect
+        away from the posting's page says nothing about it either.
+        """
+        async def ask(posting: CheckRequest) -> PostingAnswer:
+            resp = await self.get(f"{_RESULTS}/{posting.posting_id}")
+            at = datetime.now(UTC)
+            if resp.status_code != 200 or not _names_posting(str(resp.url), posting.posting_id):
+                return PostingAnswer.unknown(at)
+            holds = _page_holds(resp.text, posting.posting_id)
+            if holds is None:
+                self.drift.note("posting page carries no readable record", req=posting.posting_id)
+                return PostingAnswer.unknown(at)
+            return PostingAnswer(
+                liveness=PostingLiveness.LISTED if holds else PostingLiveness.GONE,
+                evidence=CheckEvidence.API_SERVED if holds else CheckEvidence.API_GONE,
+                observed_at=at,
+            )
+
+        return await self.check_one_by_one(postings, ask)
 
     def _enclosing_card(self, anchor: Node) -> Node:
         """Climb to the enclosing <li> card (or a few levels up as a fallback)."""

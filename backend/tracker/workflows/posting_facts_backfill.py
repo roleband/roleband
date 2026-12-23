@@ -7,13 +7,13 @@ came from. A row whose facts name none of that is never asked about:
 - Jibe rows recorded the ATS client code behind the careers site
   (`workingatbooking`) as the board. A board is compared against the company's
   `board_token`, which is the careers host, so no such posting matched.
-- Amazon, Microsoft and Apple rows can carry no facts at all.
+- Amazon, Microsoft, Apple and Google rows can carry no facts at all.
 
 A listing read writes a row's facts, because a run's own facts win outright
 (`schema.merge_source_facts`), but only for the rows it serves in scope. A
 tracked posting that no listing read serves any more is never written again: at
 a company the person stopped following, in a place the listing is no longer
-asked for (Microsoft and Apple list one query per place the person tracks), or
+asked for (Microsoft, Apple and Google list one query per place the person tracks), or
 outside the person's scope, where a read is held and not written. That is the
 posting the sweep exists for, so those rows are repaired here instead.
 
@@ -48,6 +48,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.company_catalog import FAMILY_CONNECTORS
 from tracker.db.models import Job
 from tracker.db.session import commit_in_batches, session_scope
 from tracker.schema import (
@@ -76,6 +77,10 @@ _MICROSOFT_TENANT = "microsoft.com"
 #: names the position as one of its hyphenated parts (`200679653-2114`).
 _APPLE_HOST = "jobs.apple.com"
 _APPLE_PATH = re.compile(r"^/[a-z-]+/details/(?P<id>[^/]+)(?:/.*)?$")
+
+#: Google's one careers site, and its posting page: the id, then a slug.
+_GOOGLE_HOST = "www.google.com"
+_GOOGLE_PATH = re.compile(r"^/about/careers/applications/jobs/results/(?P<id>\d+)(?:-[^/]*)?$")
 
 
 def _host_of(url: str | None) -> str | None:
@@ -129,6 +134,26 @@ def apple_posting_id(job: Job) -> str | None:
     return position if position in (job.req_id or "").split("-") else None
 
 
+def google_posting_id(job: Job) -> str | None:
+    """The id Google's posting page takes for this row, where the row's URL and
+    its `req_id` name the same posting, else None."""
+    parts = urlsplit(job.url or "")
+    if parts.hostname != _GOOGLE_HOST:
+        return None
+    found = _GOOGLE_PATH.match(parts.path)
+    if found is None or found.group("id") != (job.req_id or ""):
+        return None
+    return job.req_id
+
+
+def _google_board(job: Job) -> str:
+    """The board a Google posting was listed under: the company filter of a
+    family member (`google-deepmind`), which the row's own company names, or the
+    site itself. The posting's address is the same either way."""
+    member = FAMILY_CONNECTORS.get(job.company, {})
+    return member.get("board_token") or _GOOGLE_HOST
+
+
 def _missing_facts(job: Job) -> SourceJobFacts | None:
     """The facts a row with none should carry, read off its own fields, or
     None where they do not name a posting. Each mirrors what that provider's
@@ -141,13 +166,17 @@ def _missing_facts(job: Job) -> SourceJobFacts | None:
         provider, tenant, posting_id = "microsoft", _MICROSOFT_TENANT, microsoft_posting_id(job)
     elif host == _APPLE_HOST:
         provider, tenant, posting_id = "apple", _APPLE_HOST, apple_posting_id(job)
+    elif host == _GOOGLE_HOST:
+        provider, tenant, posting_id = "google", _google_board(job), google_posting_id(job)
     else:
         return None
     if posting_id is None:
         return None
     return SourceJobFacts(
         provider=provider,
-        access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+        access_surface=(
+            AccessSurface.HTML if provider == "google" else AccessSurface.UNDOCUMENTED_ENDPOINT
+        ),
         tenant_identity=tenant,
         posting_id=posting_id,
         compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
@@ -202,7 +231,7 @@ async def unrepaired_ids(session: AsyncSession) -> list[int]:
                         & or_(
                             *(
                                 Job.url.startswith(f"https://{host}/", autoescape=True)
-                                for host in (_AMAZON_HOST, _MICROSOFT_HOST, _APPLE_HOST)
+                                for host in (_AMAZON_HOST, _MICROSOFT_HOST, _APPLE_HOST, _GOOGLE_HOST)
                             )
                         ),
                     )
