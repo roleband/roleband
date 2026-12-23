@@ -182,7 +182,7 @@ jobs:
       - name: ruff
         if: env.SUITE == 'whole' && matrix.shard == 1
         run: ruff check tracker tests scripts ../sdk/python ../robots/python ../examples ../launcher/macos/Tools ../launcher/macos/test-transport.py
-      - name: mypy (the typed set in [tool.mypy], not the tree)
+      - name: mypy (every module [tool.mypy] does not exclude)
         if: env.SUITE == 'whole' && matrix.shard == 1
         run: mypy
       - name: import-linter
