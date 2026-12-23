@@ -1,12 +1,13 @@
 /* THE KEYBOARD'S PLACE IN A LIST WEARS THE ONE RING. In the command
-   palette and in FilterSelect, focus stays in the field and the option a
-   keyboard user is on is marked by `aria-activedescendant` (FilterSelect) or
+   palette and in FilterSelect, focus stays in the field (or, with no field,
+   on the list) and the option a keyboard user is on is marked by `aria-activedescendant` (FilterSelect) or
    `aria-selected` (the palette). Enter acts on that option, so it is the
    keyboard's position. A tint (a hover grey, a gold wash) sits far under the
    3:1 against the list that a focus indicator needs (WCAG 1.4.11), so it
    wears the app's one ring, drawn inside, and no other option does. */
 
 import type { Locator } from "@playwright/test";
+import { levelGuideFixture } from "../../src/test/fixtures";
 import { expect, test, type Page } from "./fixtures";
 import { installEveryRoute } from "./routesHarness";
 import { installSettingsRoutes } from "./settingsHarness";
@@ -91,3 +92,68 @@ for (const theme of ["light", "dark"] as const) {
     expect(new Set(others)).toEqual(new Set(["none"]));
   });
 }
+
+/* A picker opened by the keyboard gives the keyboard its place back. The
+   field or the list that held focus goes with the panel, so focus not handed
+   to the button falls on the page and the next Tab starts from its top. */
+for (const { kind, path, searched } of [
+  { kind: "with a search", path: "/statistics/overview", searched: true },
+  { kind: "without a search", path: "/statistics/levels", searched: false },
+]) {
+  test(`Escape closes a picker ${kind} and leaves the keyboard on its button`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "the list is a keyboard surface");
+    await page.route("/api/statistics/levels", (route) => route.fulfill({ json: levelGuideFixture }));
+    await page.route("/api/settings", (route) => route.fulfill({ json: { enabled_role_tracks: [] } }));
+    await page.goto(path);
+    const trigger = page.locator(".ui-filterselect-trigger").first();
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const panel = page.locator(".ui-filterselect-pop");
+    await expect(panel.getByRole(searched ? "combobox" : "listbox")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    if (!searched) {
+      // The list holds focus and draws no ring: the option Enter acts on does.
+      const ringed = await panel.evaluate((root) =>
+        [root, ...root.querySelectorAll("*")]
+          .filter((el) => getComputedStyle(el).outlineStyle !== "none")
+          .map((el) => el.getAttribute("role") ?? el.tagName.toLowerCase()));
+      expect(ringed).toEqual(["option"]);
+    }
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect((await ring(page, trigger)).style).toBe("solid");
+  });
+}
+
+const SECTORS = [
+  "faang", "ai", "technology", "gaming", "consulting", "fintech", "quant",
+  "cybersecurity", "cloud-data-devtools", "semiconductors", "robotics", "consumer",
+];
+
+/* In a window too short for the list, the option the arrows reach scrolls into
+   sight, ring and all, and the options that slide under a resting pointer
+   leave the highlight where the keyboard put it. */
+test("the arrows keep the active option in sight, whatever the pointer rests on", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the list is a keyboard surface");
+  await page.route("/api/statistics/levels", (route) => route.fulfill({ json: levelGuideFixture }));
+  await page.route("/api/settings", (route) => route.fulfill({ json: { enabled_role_tracks: [] } }));
+  await page.route("/api/companies/discovery", (route) => route.fulfill({ json: {
+    sectors: SECTORS.map((slug) => ({ slug, display: slug, description: "", companies: [] })), companies: [],
+  } }));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/statistics/levels");
+  await page.locator(".levels-sector").click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight), "the list scrolls").toBeGreaterThan(0);
+  const box = (await list.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.move(box.x + 60, box.y + 24);
+  await page.keyboard.press("End");
+  const last = list.getByRole("option").last();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  // The browser reports the pointer's new option a frame or two after the scroll.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  await expect(page.locator(":focus")).toHaveAttribute("aria-activedescendant", (await last.getAttribute("id"))!);
+});

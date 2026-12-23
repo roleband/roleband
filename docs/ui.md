@@ -1132,7 +1132,9 @@ where the ring is drawn:
   (`aria-activedescendant` or `aria-selected`) wears the ring inside, over the
   hover fill. The command palette's field draws no ring of its own: focus
   never leaves it, the palette always has an active option, and two rings
-  would leave the eye to choose.
+  would leave the eye to choose. For the same reason a list that holds focus
+  itself, with no field over it (`FilterSelect` without a search, `TimeField`),
+  draws none: its active option does, and is kept in sight as it moves.
 
 `design/focus-ring.test.ts` checks every focus rule and suppression;
 `tests/ux/focus-ring.spec.ts` tabs through screens in both themes.
