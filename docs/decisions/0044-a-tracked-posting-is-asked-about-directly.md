@@ -96,9 +96,9 @@ anything.
 - Google's posting page answers 200 for any id, and shows other jobs beside the
   message that this one was not found. Neither the status nor the message is
   read: the page carries the record it asked its own data service for, by the
-  posting's id, and an empty record is gone. It counts only where the page's
-  other record, the first jobs of the search, is not empty, so a service with
-  nothing to say about any job is no answer. Google is walled, so it is asked
+  posting's id, and an empty record is gone. It counts only where the page
+  also carries the first jobs of the search with at least one job in them, so a
+  service with nothing to say about any job is no answer. Google is walled, so it is asked
   only with the person's agreement, like its listing.
 - The published SmartRecruiters board (`smartrecruiters`) has no measured
   per-posting signal of its own and stays out: its posting page answers 200 for

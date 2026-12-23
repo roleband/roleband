@@ -109,12 +109,24 @@ async def test_words_about_closure_say_nothing(monkeypatch):
     assert await _ask(monkeypatch, without_record, GONE) == NO_ANSWER
 
 
+def _beside(data: str) -> str:
+    """The page of a posting that came down, with `data` as its other record."""
+    return _swap(
+        NOT_HELD, _record(NOT_HELD, "ds:1"),
+        f"AF_initDataCallback({{key: 'ds:1', hash: '2', data:{data}, sideChannel: {{}}}});",
+    )
+
+
 @pytest.mark.parametrize(
     ("case", "page", "posting_id"),
     [
         ("the service answered nothing at all", NOT_HELD.replace(_record(NOT_HELD, "ds:1"), ""), GONE),
-        ("every record is empty", NOT_HELD.replace(
-            _record(NOT_HELD, "ds:1"), "AF_initDataCallback({key: 'ds:1', hash: '2', data:[], sideChannel: {}});"), GONE),
+        ("every record is empty", _beside("[]"), GONE),
+        ("the search found no jobs", _beside("[[],null,0,20]"), GONE),
+        ("the search answered null", _beside("[null,null,0,20]"), GONE),
+        ("the other record is not a list of jobs", _beside('[["en","United States"],true]'), GONE),
+        ("the other record is not a list", _beside('{"signedIn":false}'), GONE),
+        ("the jobs listed have no title", _beside('[[["120236996667810502",null]],null,2531,20]'), GONE),
         ("the page was asked about another posting", NOT_HELD, LIVE),
         ("the record is another posting's", HELD.replace(f'data:[["{LIVE}"', 'data:[["123"'), LIVE),
         ("the record is null", NOT_HELD.replace("data:[], ", "data:null, "), GONE),

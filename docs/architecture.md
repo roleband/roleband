@@ -1194,7 +1194,9 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   so shortening the cadence makes postings due sooner without making the sweep
   run more often. A slot that passed while the machine slept is not caught up.
   The queue includes postings at a company no longer followed, which no listing
-  read reaches. Two gone answers from two sweeps at least
+  read reaches. What counts as gone is each source's own signal
+  ([decision 0044](decisions/0044-a-tracked-posting-is-asked-about-directly.md)).
+  Two gone answers from two sweeps at least
   `posting_check_settle_hours` apart settle a claim
   ([decision 0043](decisions/0043-a-settled-provider-claim-closes-only-where-no-listing-can.md)).
   Where a complete listing can speak for the posting, the claim asks the

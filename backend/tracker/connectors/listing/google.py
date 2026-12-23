@@ -123,6 +123,28 @@ def _json_after(text: str, pattern: re.Pattern[str]) -> dict[str, object]:
     return out
 
 
+def _is_job(record: object) -> bool:
+    """A job as the data service writes one: its id, its title, then the rest."""
+    return (
+        isinstance(record, list)
+        and len(record) > 1
+        and isinstance(record[0], str)
+        and record[0].isdigit()
+        and isinstance(record[1], str)
+        and bool(record[1])
+    )
+
+
+def _lists_jobs(record: object) -> bool:
+    """Is this the answer of a search that found jobs: `[[job, ...], ...]`?"""
+    return (
+        isinstance(record, list)
+        and bool(record)
+        and isinstance(record[0], list)
+        and any(_is_job(job) for job in record[0])
+    )
+
+
 def _page_holds(page: str, posting_id: str) -> bool | None:
     """What a posting page's own record says about `posting_id`.
 
@@ -130,9 +152,10 @@ def _page_holds(page: str, posting_id: str) -> bool | None:
     answer: the posting's record, or an empty list where the site holds none.
     True for the first, False for the second, None for anything else.
 
-    An empty answer counts only beside another record that is not empty (the
-    page also loads the first jobs of the search): with every record empty it is
-    the service that has nothing to say, not the employer.
+    An empty answer counts only beside the first jobs of the search, which the
+    page also loads: a service that serves no job at all has nothing to say
+    about this one. The list is known by the jobs in it (`_lists_jobs`): it
+    carries paging numbers beside them, so not being empty proves nothing.
     """
     asked = [key for key, request in _json_after(page, _PAGE_REQUEST_RE).items() if request == [posting_id]]
     records = _json_after(page, _PAGE_RECORD_RE)
@@ -140,9 +163,9 @@ def _page_holds(page: str, posting_id: str) -> bool | None:
         return None
     held = records.pop(asked[0])
     if held == []:
-        return False if any(records.values()) else None
+        return False if any(_lists_jobs(record) for record in records.values()) else None
     record = held[0] if isinstance(held, list) else None
-    if isinstance(record, list) and len(record) > 1 and record[0] == posting_id and record[1]:
+    if isinstance(record, list) and _is_job(record) and record[0] == posting_id:
         return True
     return None
 
