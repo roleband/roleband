@@ -159,6 +159,8 @@ async def accept_profile_suggestion(suggestion_id: int, session: SessionDep) -> 
 async def dismiss_profile_suggestion(suggestion_id: int, session: SessionDep) -> dict:
     """Dismissed = never re-raised for this key (the pass suppresses resolved
     dedupe keys). Nothing else changes."""
+    # The lock an accept holds, so only one of the two decides it.
+    await begin_scope_save(session)
     row = await _resolve_suggestion(session, suggestion_id, "dismissed")
     await session.commit()
     return {"suggestion": _serialize_suggestion(row)}

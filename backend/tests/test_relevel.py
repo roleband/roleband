@@ -8,24 +8,31 @@ writes nothing.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from tests.barriers import until_waiting
 from tracker.db.inventory_store import write_inventory
 from tracker.db.models import Job, JobSourceIdentity, ScrapeRun, SourceBinding, TrackedCompany
 from tracker.db.repo import refresh_listed_rungs
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
 from tracker.schema import RawJob
+from tracker.scope.projection import recompute_saved_scope
 from tracker.settings_store import (
     set_enabled_bands,
     set_enabled_domains,
     set_enabled_locations,
     set_enabled_roles,
     set_enabled_tracks,
+    set_include_unstated_level,
 )
+from tracker.workflows import post_passes, relevel
 from tracker.workflows.relevel import pending_relevels, relevel_jobs
 
 _T0 = datetime(2026, 9, 1, tzinfo=UTC)
@@ -46,6 +53,14 @@ def _job(key: str, title: str, *, company: str = "google", family: str, track: s
         disclosed_currency="USD" if pay else None, disclosed_pay_basis="base" if pay else None,
         disclosed_pay_period="year" if pay else None,
     )
+
+
+async def _pass(session) -> dict:
+    """The whole post pass, committed as a run commits it."""
+    ctx = SimpleNamespace(session=session, results={})
+    await post_passes._pass_levels_backfill(ctx)
+    await session.commit()
+    return ctx.results["levels"]
 
 
 @pytest.mark.asyncio
@@ -82,10 +97,10 @@ async def test_a_stale_row_is_relevelled_once_and_its_scope_follows(db_session):
         "pm": ("mid", "pay_grade", False),
         "staff": ("staff", "company", False),
     }
-    assert result == {"rungs_refreshed": 0, "relevelled": 2, "band_moved": 2, "in_scope_changed": 1}
+    assert result == {"relevelled": 2, "band_moved": 2, "in_scope_changed": 1}
     # Caught up: the next run is a scan that writes nothing.
     assert await relevel_jobs(db_session) == {
-        "rungs_refreshed": 0, "relevelled": 0, "band_moved": 0, "in_scope_changed": 0}
+        "relevelled": 0, "band_moved": 0, "in_scope_changed": 0}
 
 
 async def _listed(db_session, company: str, postings: list[tuple[str, str, str | None]], *, at: datetime,
@@ -134,8 +149,7 @@ async def test_a_held_row_takes_the_rung_its_board_now_prints(db_session):
     await set_enabled_domains(db_session, [])
     await db_session.commit()
 
-    result = await relevel_jobs(db_session)
-    await db_session.commit()
+    result = await _pass(db_session)
 
     rows = {
         r.req_id: (r.raw_level, r.level_band, r.level_basis, r.in_scope)
@@ -150,7 +164,7 @@ async def test_a_held_row_takes_the_rung_its_board_now_prints(db_session):
     assert rows["gone"][0] is None
     assert result["rungs_refreshed"] == 1
     # Caught up: nothing left to carry, nothing to re-read.
-    again = await relevel_jobs(db_session)
+    again = await _pass(db_session)
     assert (again["rungs_refreshed"], again["relevelled"]) == (0, 0)
 
 
@@ -263,3 +277,48 @@ async def test_descriptions_are_read_only_where_a_printed_rung_could_band(db_ses
     await pending_relevels(db_session)
 
     assert read == ["microsoft"]
+
+
+@pytest.mark.asyncio
+async def test_a_save_finishes_while_the_pass_reads_the_table(db_session, monkeypatch):
+    """The pass has given a posting the rung its board prints and is reading the
+    table: a save that moves the same posting must neither wait nor deadlock."""
+    title = "Technical Lead Manager, Multiverse"
+    later = _T0 + timedelta(days=1)
+    db_session.add(_job("tlm", title, company="waymo", family="engineering_management",
+                        track="management", band="staff", basis="unmapped", status="open", in_scope=True))
+    await _listed(db_session, "waymo", [("tlm", title, "6")], at=later)
+    await set_enabled_bands(db_session, ["principal"])
+    await db_session.commit()
+
+    reading, go = asyncio.Event(), asyncio.Event()
+    real = relevel.pending_relevels
+
+    async def paused(session, **kwargs):
+        reading.set()
+        await go.wait()
+        return await real(session, **kwargs)
+
+    monkeypatch.setattr(relevel, "pending_relevels", paused)
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    async def run() -> dict:
+        async with factory() as session:
+            return await _pass(session)
+
+    async def save() -> int:
+        async with factory() as session:
+            await set_include_unstated_level(session, False)
+            moved = await recompute_saved_scope(session)
+            await session.commit()
+            return moved
+
+    running = asyncio.create_task(run())
+    await asyncio.wait_for(reading.wait(), 10)
+    saving = asyncio.create_task(save())
+    await until_waiting(db_session.bind, saving)
+    waited = not saving.done()
+    go.set()
+    counts, moved = await asyncio.wait_for(asyncio.gather(running, saving, return_exceptions=True), 30)
+    assert not waited, "the save waited for the pass to read the table"
+    assert moved == 1 and counts["rungs_refreshed"] == 1

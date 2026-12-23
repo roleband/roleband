@@ -43,6 +43,7 @@ from tracker.db.queries.scope import unplaced_level_expr
 from tracker.db.repo import (
     fill_blank_description,
     hold_scope_projection,
+    refresh_listed_rungs,
     refresh_search_vectors,
     set_job_domains,
     set_job_places,
@@ -521,7 +522,17 @@ async def _pass_roles_backfill(ctx: PostPassContext) -> None:
 
 
 async def _pass_levels_backfill(ctx: PostPassContext) -> None:
-    ctx.results["levels"] = await relevel_jobs(ctx.session)
+    """Re-read every stored level (`relevel_jobs`).
+
+    A held row the sync stopped keeping first takes the rung its board now
+    prints (`refresh_listed_rungs`), so the level re-read and the scope
+    projected from it are the board's, not the row's first write. Committed on
+    its own: held through the read of the whole table, those rows would keep a
+    save waiting, and then deadlock with it. A pass killed after it loses
+    nothing, since the re-read compares every row with what is stored."""
+    refreshed = await refresh_listed_rungs(ctx.session)
+    await ctx.session.commit()
+    ctx.results["levels"] = {"rungs_refreshed": len(refreshed), **await relevel_jobs(ctx.session)}
 
 
 async def _pass_description_backfill(ctx: PostPassContext) -> None:

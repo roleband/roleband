@@ -1182,9 +1182,9 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   pass that writes other columns of `jobs` first takes the projection's lock
   before that write. Read first and lock later, and a save made in between is
   undone; write first and lock later, and the two deadlock
-  (`tests/test_scope_write_races.py`). The level re-read's refresh of printed
-  levels runs before the lock, so a save never waits for the whole table to be
-  read.
+  (`tests/test_scope_write_races.py`). The level re-read commits its refresh of
+  printed levels before it reads the table, so no row it wrote is held while it
+  reads.
 - **Asking a posting directly closes only what no listing can.** A sweep asks
   the postings a person tracks at their own provider, up to
   `posting_checks_per_run` whose turn has come (`workflows/posting_checks`).

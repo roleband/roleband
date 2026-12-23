@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
 from tracker.api.routers.settings import SettingsPayload, write_board_scope
+from tracker.api.scope_saves import begin_scope_save
 from tracker.db.models import CompanyScopeRule, Job, ProfileSuggestion, TrackedCompany
 from tracker.scope.projection import recompute_saved_scope
 from tracker.settings_store import get_enabled_domains
@@ -223,3 +224,20 @@ async def test_the_same_rule_added_twice_at_once_is_one_rule(db_session, api_cli
     assert [answer.status_code for answer in answers] == [200, 200]
     assert sorted(answer.json()["created"] for answer in answers) == [False, True]
     assert await _on_the_radar(db_session) == {"london"}
+
+
+async def test_a_suggestion_being_accepted_cannot_be_dismissed(db_session, api_client, radar):
+    """Read as pending by both, it would end dismissed with its subject on the radar."""
+    suggestion = _suggest("payments_fintech")
+    db_session.add(suggestion)
+    await db_session.commit()
+    async with radar() as accepting:
+        await begin_scope_save(accepting)
+        (await accepting.get(ProfileSuggestion, suggestion.id)).status = "accepted"
+        await accepting.flush()
+        dismissal = asyncio.create_task(api_client.post(f"/api/profile/suggestions/{suggestion.id}/dismiss"))
+        await until_waiting(db_session.bind, dismissal)
+        await accepting.commit()
+    assert (await asyncio.wait_for(dismissal, 30)).status_code == 409
+    async with radar() as session:
+        assert (await session.get(ProfileSuggestion, suggestion.id)).status == "accepted"
