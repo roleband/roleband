@@ -11,8 +11,9 @@ from tracker.company_store import get_active_targets
 from tracker.connectors.listing.base import SchemaDriftDetector
 from tracker.db.models import TrackedCompany
 from tracker.provider_pacing import pacing_for
+from tracker.workflows import collection as collection_module
 from tracker.workflows.collection import collect_sources, collector_lanes
-from tracker.workflows.collection_types import RunLookups, SourceCost
+from tracker.workflows.collection_types import AskedCompany, RunLookups, SourceCost, SourceLookups
 
 EMPTY_SCOPE = scope_filter(bands=(), roles=(), tracks=(), locations=(), domains=())
 
@@ -48,7 +49,7 @@ class _Waiting:
     running = 0
     peak = 0
 
-    def __init__(self, company: str, release: asyncio.Event) -> None:
+    def __init__(self, company: str, release: asyncio.Event | _Joined) -> None:
         self.company, self.release = company, release
         self.drift = SchemaDriftDetector(f"fixture:{company}")
         self.truncated = False
@@ -218,3 +219,62 @@ async def test_the_run_admits_lanes_in_that_order():
         adapter_factory=lambda company, adapter, board_token=None, **kw: _Waiting(company, release),
     )
     assert started == ["longco", "richco", "midco", "slowco"]
+
+
+# --------------------------------------------------------------------------- #
+# A company a person asks for while the run reads
+# --------------------------------------------------------------------------- #
+
+
+class _Joined:
+    """Released once the run has taken in every company asked for."""
+
+    def __init__(self, asked: asyncio.Queue[AskedCompany]) -> None:
+        self._asked = asked
+
+    async def wait(self) -> None:
+        while not self._asked.empty():
+            await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_an_asked_companys_lane_takes_the_next_free_slot():
+    """Its lane waits behind another for the one slot; asked for, it goes first."""
+    started: list[str] = []
+    asked: asyncio.Queue[AskedCompany] = asyncio.Queue()
+    targets = {
+        "reading": {"adapter": "shopify", "board_token": None},
+        "waiting": {"adapter": "ashby", "board_token": "waiting"},
+        "wanted": _gh("wanted"),
+    }
+
+    def start(company: str) -> None:
+        started.append(company)
+        if company == "reading":
+            asked.put_nowait(AskedCompany("wanted", targets["wanted"], SourceLookups()))
+
+    await collect_sources(
+        targets, EMPTY_SCOPE, object(), max_list=None, hydrate=False,
+        max_concurrent_sources=1, on_source_start=start, asked=asked,
+        adapter_factory=lambda company, adapter, board_token=None, **kw: _Waiting(company, _Joined(asked)),
+    )
+    assert started == ["reading", "wanted", "waiting"]
+
+
+@pytest.mark.asyncio
+async def test_a_crashed_lane_answers_for_the_company_that_joined_it(monkeypatch):
+    """A company with no answer would read as never asked for."""
+    asked: asyncio.Queue[AskedCompany] = asyncio.Queue()
+
+    async def crashes(company, *_args, **_kwargs):
+        asked.put_nowait(AskedCompany("joined", _gh("joined"), SourceLookups()))
+        await _Joined(asked).wait()
+        raise RuntimeError("the collector itself broke")
+
+    monkeypatch.setattr(collection_module, "collect_source", crashes)
+    collections = await collect_sources(
+        {"reading": _gh("reading")}, EMPTY_SCOPE, object(), max_list=None, hydrate=False,
+        max_concurrent_sources=1, asked=asked,
+    )
+    assert set(collections) == {"reading", "joined"}
+    assert all("the collector itself broke" in c.stats["errors"][0] for c in collections.values())

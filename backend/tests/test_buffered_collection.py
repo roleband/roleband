@@ -8,13 +8,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tests.factories import scope_for
+from tests.factories import SENIOR_PM_SCOPE, Allowed, NoComp, PayingSource, scope_for
 from tracker.connectors import build_adapter
 from tracker.connectors.listing import base
 from tracker.enrich.enricher import annotate, passes_filters
 from tracker.platform.clock import SourceClock
 from tracker.platform.http import RetryDeadlineExceeded
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
+from tracker.schema import RawJob
+from tracker.workflows import collection as collection_module
 from tracker.workflows.collection import collect_source
 
 FIX = Path(__file__).parent / "fixtures/listings"
@@ -84,3 +86,24 @@ async def test_completed_rows_survive_without_post_bound_network(monkeypatch, na
     else:
         assert result.stats["bounded"]
     assert list(built[0].drain_completed()) == [], "handoff transfers ownership exactly once"
+
+
+@pytest.mark.asyncio
+async def test_rows_left_by_a_failed_page_stop_at_the_listing_cap(monkeypatch):
+    """A capped scan stays capped when its last rows come from the buffer."""
+
+    class Buffered(PayingSource):
+        async def fetch(self):
+            raise httpx.ConnectError("late failure")
+            yield
+
+        def drain_completed(self):
+            return [RawJob("google", f"pm-{n}", "Product Manager, Google Analytics", "") for n in range(3)]
+
+    monkeypatch.setattr(collection_module, "collection_access", lambda *a, **kw: Allowed())
+    result = await collect_source(
+        "google", {"adapter": "google"}, SENIOR_PM_SCOPE, NoComp(), max_list=2, hydrate=False,
+        limiter_pool=RateLimiterPool(), adapter_factory=lambda *a, **kw: Buffered({}),
+    )
+    assert result.stats["scanned"] == 2 and len(result.seen_keys) == 2
+    assert not result.list_complete
