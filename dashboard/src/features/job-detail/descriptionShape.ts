@@ -1,7 +1,9 @@
 /* The shape of a description section's text, for display only.
  *
- * A section's content is the employer's words as plain text: paragraphs apart
- * by a blank line, with the markup that set a list or a sub-heading gone. The
+ * For a section the server gives no line kinds (`sectionBlocks.ts`): a source
+ * that sends plain text, or a posting read before kinds were kept. Its content
+ * is the employer's words, paragraphs apart by a blank line, with nothing to say
+ * what is a list or a sub-heading. The
  * words are shown as stored; this reads their shape back from how the lines
  * are written, and where the signs are not clear a paragraph stays a
  * paragraph:

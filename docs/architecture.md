@@ -1109,6 +1109,11 @@ operator's guide.
   `BoardProbe`) are in `backend/tracker/connectors/listing/base.py`.
 - **Detail parsers** (`backend/tracker/connectors/detail/`) turn a source payload
   into ordered description sections, plus pay the source states in structure.
+  What each line of a section is (a heading, a list item, a paragraph) is read by
+  one reader for every source, `connectors/detail/structure.py`: a parser only
+  names the text the source sent (`text_fields`, `markup`), and a new way of
+  writing a heading is taught there, never in one parser
+  ([decision 0068](decisions/0068-one-reader-says-what-a-line-is.md)).
 - **Recipes** (`backend/tracker/connectors/recipes/`) are declarative listing
   definitions compiled to an immutable plan and run deterministically. HTML is
   parsed with selectolax's Lexbor engine. Recipe validation records its engine
@@ -1298,7 +1303,10 @@ always inside operator limits.
 `POST_PASSES` (`backend/tracker/workflows/post_passes.py`) is the one producer of
 derived data: backfills, content fingerprint, search vectors, skills, embeddings,
 disclosed pay, posting pages, place sets, lineage, twins, similarity,
-demand, pay metrics, prices, tuning. Order matters (the fingerprint gates
+demand, pay metrics, prices, tuning, and the watch on posting structure
+(`workflows/posting_structure.py`), which keeps a note of a source whose
+postings lost the headings or lists they usually show;
+`scripts/check_posting_structure.py` reports it. Order matters (the fingerprint gates
 embeddings and pay extraction). Each entry says whether it runs on capped or
 discovery scans and whether its failure is fatal. A long run also runs the
 discovery passes between companies, every `scan_refresh_minutes`, over the rows

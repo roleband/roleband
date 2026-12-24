@@ -8346,6 +8346,7 @@
    },
    "DescriptionSection": {
     "additionalProperties": true,
+    "description": "A part of a posting. `lines` is the kind of each non-empty line of\n`content`, in order; empty where the source gave no sign of its shape, and\non a posting not read since kinds were kept.",
     "properties": {
      "content": {
       "title": "Content",
@@ -8354,6 +8355,22 @@
      "key": {
       "title": "Key",
       "type": "string"
+     },
+     "lines": {
+      "default": [],
+      "items": {
+       "enum": [
+        "heading",
+        "paragraph",
+        "item",
+        "subitem",
+        "continued",
+        "wrapped"
+       ],
+       "type": "string"
+      },
+      "title": "Lines",
+      "type": "array"
      },
      "title": {
       "title": "Title",

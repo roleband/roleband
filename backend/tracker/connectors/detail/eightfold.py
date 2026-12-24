@@ -43,6 +43,7 @@ class EightfoldDetailConnector(HtmlDetailConnector):
 
     source = "eightfold"
     pay_from_text = True
+    text_fields = ("job_description", "jobDescription")
 
     def parse_payload(
         self, payload: object, raw_html: str | None = None

@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.ids import among
 from tracker.db.models import Job, JobQualification, JobSkill, JobSkillEvidence
+from tracker.schema import section_words
 from tracker.skills.catalog import AliasSpec, Catalog, get_catalog
 from tracker.skills.segment import EvidenceUnit, affirmed_text, segment_job
 from tracker.skills.sync import sync_catalog
@@ -71,7 +72,7 @@ _QUAL_RULES: tuple[tuple[str, re.Pattern], ...] = (
 def requirements_content_hash(title: str | None, sections: list[dict] | None) -> str:
     """Hash of exactly the text extraction reads: title + canonical sections JSON."""
     payload = json.dumps(
-        {"title": title or "", "sections": sections or []},
+        {"title": title or "", "sections": section_words(sections)},
         sort_keys=True, ensure_ascii=False,
     )
     return hashlib.md5(payload.encode("utf-8")).hexdigest()

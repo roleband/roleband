@@ -8,6 +8,7 @@ dashboard treat every source uniformly.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
@@ -122,6 +123,13 @@ class WorkplaceType(str, Enum):
     UNKNOWN = "unknown"
 
 
+#: What one line of a posting is. `subitem` is an item of a list inside an item;
+#: `continued` is a further line of the item or paragraph above it, after a line
+#: break the employer made; `wrapped` is the rest of the sentence above it, cut
+#: where a file or a pasted page ran out of width.
+LineKind = Literal["heading", "paragraph", "item", "subitem", "continued", "wrapped"]
+
+
 @dataclass(frozen=True)
 class JobDescriptionSection:
     """Provider-neutral, display-ready section from a source job posting."""
@@ -129,9 +137,20 @@ class JobDescriptionSection:
     key: str
     title: str
     content: str
+    #: The kind of each non-empty line of `content`, in order; empty when the
+    #: source gives no sign of its shape (`connectors/detail/structure.py`).
+    #: For display: nothing that reads the words reads it.
+    lines: tuple[LineKind, ...] = ()
 
-    def as_dict(self) -> dict[str, str]:
-        return {"key": self.key, "title": self.title, "content": self.content}
+    def as_dict(self) -> dict[str, object]:
+        words: dict[str, object] = {"key": self.key, "title": self.title, "content": self.content}
+        return {**words, "lines": list(self.lines)} if self.lines else words
+
+
+def section_words(sections: Iterable[Mapping] | None) -> list[dict]:
+    """Stored sections without the kinds of their lines, for a reader of the
+    words alone."""
+    return [{key: value for key, value in section.items() if key != "lines"} for section in sections or []]
 
 
 @dataclass(frozen=True)

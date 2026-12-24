@@ -65,6 +65,15 @@ class AppleDetailConnector(HtmlDetailConnector):
     source = "apple"
     pay_from_text = True
 
+    def markup(self, payload: object, raw_html: str | None) -> list[str]:
+        """Every text the payload holds, wherever it sits: the sections come
+        from fields at several depths, and a failover's from any of them."""
+        texts = [
+            value for mapping in _walk_mappings(payload) for value in mapping.values()
+            if isinstance(value, str) and value.strip()
+        ]
+        return texts or super().markup(payload, raw_html)
+
     def parse_payload(
         self, payload: object, raw_html: str | None = None
     ) -> DetailParseResult:

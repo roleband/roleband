@@ -25,11 +25,11 @@ export const queuedPair = {
   }),
   prior: jobDetailRowFixture({
     id: 101, req_id: "REQ-A", title: "Staff Software Engineer", url: "https://example.test/jobs/101",
-    description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Five years of platform experience` }],
+    description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Five years of platform experience`, lines: [] }],
   }),
   job: jobDetailRowFixture({
     id: 102, req_id: "REQ-B", title: "Staff Software Engineer", url: "https://example.test/jobs/102",
-    description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Experience with platform systems` }],
+    description_sections: [{ key: "qualifications", title: "Qualifications", content: `${longSharedDescription}\n- Experience with platform systems`, lines: [] }],
   }),
   diff: {},
 };

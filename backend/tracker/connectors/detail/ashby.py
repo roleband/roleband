@@ -162,6 +162,7 @@ def _source_disclosed_comp_from_salary(
 
 class AshbyDetailConnector(HtmlDetailConnector):
     source = "ashby"
+    text_fields = ("descriptionHtml",)
 
     def parse_payload(
         self, payload: object, raw_html: str | None = None

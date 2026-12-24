@@ -1,5 +1,4 @@
 import { useRef, type ReactNode } from "react";
-import type { JobDescriptionSection } from "../../api";
 import { commonTryAgain } from "../../copy/gen/common";
 import {
   roleJobDescriptionArrived,
@@ -15,11 +14,9 @@ import { Button } from "../../ui/Button";
 import { Content } from "../../ui/Content";
 import { ExternalLink } from "../../ui/ExternalLink";
 import { ProgressBar } from "../../ui/ProgressBar";
-import { shapeBlocks } from "./descriptionShape";
 import type { TextRead } from "./postingText";
+import { sectionBlocks, type DrawnSection, type Item } from "./sectionBlocks";
 import { useStuckHeadings } from "./stuckHeadings";
-
-const LIST_SECTIONS = new Set(["minimum_qualifications", "preferred_qualifications"]);
 
 export function JobDescription({
   sections,
@@ -29,7 +26,7 @@ export function JobDescription({
   company,
   postingUrl,
 }: {
-  sections?: JobDescriptionSection[];
+  sections?: DrawnSection[];
   fallback?: string | null;
   /** The posting opened with no text and its text is being read: shown in
    *  the text's place until it lands (`usePostingText`). */
@@ -63,36 +60,11 @@ export function JobDescription({
         {sections.map((section, index) => (
           <section className={`jd-section jd-section-${section.key}`} key={`${section.key}-${index}`}>
             <h2>{ownHeading(section.key, section.title) ?? <Content text={section.title} />}</h2>
-            {LIST_SECTIONS.has(section.key) ? (
-              <ul>
-                {section.content
-                  .split(/\n+/)
-                  .map((line) => line.trim())
-                  .filter(Boolean)
-                  .map((line, lineIndex) => <li key={lineIndex}><Content text={line} /></li>)}
-              </ul>
-            ) : (
-              shapeBlocks(section.content).map((block, blockIndex) => {
-                if (block.kind === "heading") return <h3 key={blockIndex}><Content text={block.text} /></h3>;
-                if (block.kind === "list") {
-                  return (
-                    <ul key={blockIndex}>
-                      {block.items.map((item, itemIndex) => <li key={itemIndex}><Content text={item} /></li>)}
-                    </ul>
-                  );
-                }
-                return (
-                  <p key={blockIndex}>
-                    {block.lines.map((line, lineIndex) => (
-                      <span key={lineIndex}>
-                        {lineIndex > 0 && <br />}
-                        <Content text={line} />
-                      </span>
-                    ))}
-                  </p>
-                );
-              })
-            )}
+            {sectionBlocks(section).map((block, blockIndex) => {
+              if (block.kind === "heading") return <h3 key={blockIndex}><Content text={block.text} /></h3>;
+              if (block.kind === "list") return <Items key={blockIndex} items={block.items} />;
+              return <p key={blockIndex}><Lines lines={block.lines} /></p>;
+            })}
           </section>
         ))}
       </div>
@@ -108,6 +80,30 @@ export function JobDescription({
       {status}
     </>
   );
+}
+
+/** A list as the employer nested it: the items of a list inside an item under it. */
+function Items({ items }: { items: Item[] }) {
+  return (
+    <ul>
+      {items.map((item, index) => (
+        <li key={index}>
+          <Lines lines={item.lines} />
+          {item.items.length > 0 && <Items items={item.items} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Lines the employer broke, kept apart inside one block. */
+function Lines({ lines }: { lines: string[] }) {
+  return lines.map((line, index) => (
+    <span key={index}>
+      {index > 0 && <br />}
+      <Content text={line} />
+    </span>
+  ));
 }
 
 /** The text's place while it is read: a running line and what is happening,

@@ -7840,12 +7840,22 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** DescriptionSection */
+        /**
+         * DescriptionSection
+         * @description A part of a posting. `lines` is the kind of each non-empty line of
+         *     `content`, in order; empty where the source gave no sign of its shape, and
+         *     on a posting not read since kinds were kept.
+         */
         DescriptionSection: {
             /** Content */
             content: string;
             /** Key */
             key: string;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: ("heading" | "paragraph" | "item" | "subitem" | "continued" | "wrapped")[];
             /** Title */
             title: string;
         } & {

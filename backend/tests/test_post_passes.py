@@ -172,6 +172,8 @@ def test_table_order_is_load_bearing():
         "disclosure_metrics",
         "prices",
         "tuning",
+        # posting_structure reads only `per_source`, as tuning does.
+        "posting_structure",
     ]
 
 
@@ -192,9 +194,13 @@ def test_capped_scan_excludes_lineage_twins_and_tuning():
     #
     # `board_moves` for a fifth: it moves a company to another board, a write
     # an operator's capped smoke must never make.
+    #
+    # `posting_structure` as `tuning`: a cap reads the first postings of each
+    # board, and those counts would move what a source usually shows.
     full_scrape_only = {p.name for p in POST_PASSES if not p.capped_ok}
     assert full_scrape_only == {
-        "lineage", "twins", "tuning", "inventory_retention", "posting_pages", "board_moves"
+        "lineage", "twins", "tuning", "inventory_retention", "posting_pages", "board_moves",
+        "posting_structure",
     }
 
 

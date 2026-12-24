@@ -240,6 +240,41 @@ test("a section's sub-headings and lists are drawn as headings and lists", async
   ]);
 });
 
+/* The server says what each line is, read from the employer's markup. The words
+   here mislead on purpose: guessed at, the headings join the lists and the
+   finished sentences are paragraphs (features/job-detail/sectionBlocks.ts). */
+test("an employer's own headings, lists and lists inside them are drawn as written", async ({ page }) => {
+  await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: { ...appleJobFixture, description_sections: [
+    { key: "job_description", title: "Job description", content: [
+      "We run forty offices", "Ten of them are new", "Your tasks:", "Own the roadmap.", "Ship every week.",
+      "Your profile", "Experience:", "10+ years in consulting", "Matrix companies", "French and English",
+    ].join("\n"), lines: [
+      "paragraph", "paragraph", "heading", "item", "item", "heading", "item", "subitem", "subitem", "item",
+    ] },
+  ] } }));
+  await page.goto("/company/apple/job/303");
+  const section = detail(page).locator(".jd-section");
+  await expect(section.getByRole("heading", { level: 3 })).toHaveText(["Your tasks", "Your profile"]);
+  await expect(section.locator("p")).toHaveText(["We run forty offices", "Ten of them are new"]);
+  const [tasks, profile] = [section.locator(":scope > ul").nth(0), section.locator(":scope > ul").nth(1)];
+  await expect(tasks.getByRole("listitem")).toHaveText(["Own the roadmap.", "Ship every week."]);
+  const inner = profile.locator("li ul");
+  await expect(inner.getByRole("listitem")).toHaveText(["10+ years in consulting", "Matrix companies"]);
+
+  // The inner list stands in from the item that holds it, and its lines keep the list's own rhythm.
+  const left = (at: import("@playwright/test").Locator) => at.evaluate((el) => el.getBoundingClientRect().left);
+  expect(await left(inner)).toBeGreaterThan(await left(profile));
+  const gaps = await profile.locator("li").evaluateAll((items) => {
+    const words = items.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(":scope > span")!);
+      return range.getBoundingClientRect();
+    });
+    return words.slice(1).map((box, i) => Math.round(box.top - words[i].bottom));
+  });
+  expect(Math.max(...gaps) - Math.min(...gaps), `gaps ${gaps}`).toBeLessThanOrEqual(1);
+});
+
 // Ragged right, words whole: justified lines stretch the spaces of a short
 // list item and break words at the line's end, and both slow reading down.
 const descriptionSetting = (page: import("@playwright/test").Page) =>

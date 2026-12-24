@@ -859,7 +859,7 @@ describe("ReviewScreen", () => {
         id,
         req_id: id === 1 ? "A" : "B",
         title: id === 1 ? "Staff SWE" : "Staff SWE, Core",
-        description_sections: [{ key: "about", title: "About", content: id === 1 ? "Own the payments API." : "Own the core API." }],
+        description_sections: [{ key: "about", title: "About", content: id === 1 ? "Own the payments API." : "Own the core API.", lines: [] }],
       });
     });
     vi.mocked(api.reviewLineageLink).mockResolvedValue(
@@ -896,11 +896,13 @@ describe("ReviewScreen", () => {
       key: "basic_qualifications",
       title: "Basic qualifications",
       content: "- Shared requirement\n- 5+ years in security compliance",
+      lines: [],
     }];
     data.items[0].job.description_sections = [{
       key: "basic_qualifications",
       title: "Basic qualifications",
       content: "• SHARED REQUIREMENT\n- Experience with security compliance",
+      lines: [],
     }];
     mockList(data);
     mockHistory();

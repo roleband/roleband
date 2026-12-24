@@ -11,7 +11,7 @@ import {
 /** A posting's sections; a bare description is one section. */
 export function descriptionSections(job: Job): JobDescriptionSection[] {
   if (job.description_sections && job.description_sections.length > 0) return job.description_sections;
-  if (job.description_text?.trim()) return [{ key: "job_description", title: jobsDescriptionPassagesDescription(), content: job.description_text }];
+  if (job.description_text?.trim()) return [{ key: "job_description", title: jobsDescriptionPassagesDescription(), content: job.description_text, lines: [] }];
   return [];
 }
 

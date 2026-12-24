@@ -364,6 +364,8 @@ SOURCE_STATS_TYPES: dict[str, tuple[type, ...]] = {
     "errors": (list,), "capped": (bool,), "bounded": (bool,), "truncated": (bool,),
     "blocked": (bool,), "suspended": (bool,), "suspended_seconds": (int, float),
     "unattempted": (bool,), "uncovered_locations": (list,), "detail_deferred": (int,),
+    # of the postings read, how many held a heading and a list
+    "structure": (dict,),
     # set when the scan ends
     "duration_seconds": (int, float), "records_dropped": (int,),
     "listing_invalidated": (bool,), "empty_proven": (bool,), "board_missing": (bool,),
@@ -430,6 +432,31 @@ async def test_a_recorded_source_keeps_its_audit_shape(
     source_run = (await db_session.scalars(select(ScrapeSourceRun))).one()
     assert source_run.stats == stored
     assert run.drift_alerts == stored["drift"] == source_run.drift
+
+
+async def test_a_source_that_went_flat_is_noted_and_never_told_as_a_failed_scan(db_session, board, monkeypatch):
+    """The watch is about how postings are written. The scan read them all, so a
+    person is told nothing, least of all that a company could not be read."""
+    from tracker.notifications.run_result import classify_sync_result
+    from tracker.settings_store import get_setting_dict, set_setting_dict
+    from tracker.workflows.posting_structure import STATE_KEY
+
+    adapter = COMPANIES["openai"]["adapter"]
+    assert adapter != "openai", "a source named as its company would hide a note taken for a company"
+    gathered = {"usual": {"headings": 0.9, "lists": 0.9}, "read": 50, "headings": 0, "lists": 45}
+    await set_setting_dict(db_session, STATE_KEY, {"sources": {adapter: gathered}})
+    await db_session.commit()
+    monkeypatch.setattr(post_passes, "POST_PASSES", tuple(p for p in _EVERY_PASS if p.name == "posting_structure"))
+    board.plans["openai"] = (["one"], "complete")
+    board.facts["one"] = {"description_html": "".join(f"<p>Line {n} of plain prose.</p>" for n in range(12))}
+
+    await pipeline.run_pipeline(companies=["openai"], hydrate=False)
+
+    [note] = (await get_setting_dict(db_session, STATE_KEY))["notes"]
+    assert (note["source"], note["sign"]) == (adapter, "headings")
+    run = (await db_session.scalars(select(ScrapeRun))).one()
+    assert (run.status, run.drift_alerts) == ("ok", [])
+    assert classify_sync_result(run) is None
 
 
 # --------------------------------------------------------------------------- #

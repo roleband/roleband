@@ -81,6 +81,7 @@ from tracker.taxonomy.locations import normalize_cities
 from tracker.workflows.board_moves import follow_moved_boards
 from tracker.workflows.collection_types import ScanMode, SourceStats
 from tracker.workflows.posting_pages import page_band, read_posting_pages
+from tracker.workflows.posting_structure import watch_structure
 from tracker.workflows.posting_text import read_text, stored_posting
 from tracker.workflows.profile_inference_pass import run_profile_inference
 from tracker.workflows.relevance_pass import run_relevance_review
@@ -785,6 +786,10 @@ async def _pass_tuning(ctx: PostPassContext) -> None:
     ctx.results["tuning"] = await learn_bounds(ctx.session, ctx.per_source, ctx.settings)
 
 
+async def _pass_posting_structure(ctx: PostPassContext) -> dict:
+    return {"lost": await watch_structure(ctx.session, ctx.per_source)}
+
+
 POST_PASSES: tuple[PostPass, ...] = (
     # FIRST, and it extends `touched_ids`: every pass below reads description
     # text (fingerprint, skills, embedding, disclosed comp), so a row filled here
@@ -867,6 +872,10 @@ POST_PASSES: tuple[PostPass, ...] = (
     # its page counts measure the cap, not the board. Learning from one would
     # ratchet every bound down to the cap and truncate the next full run.
     PostPass("tuning", _pass_tuning, capped_ok=False),
+    # `capped_ok=False`: a capped scan reads the first postings of each board,
+    # and its counts would move what a source usually shows. Never a refresh
+    # pass, which would count one scan's postings twice.
+    PostPass("posting_structure", _pass_posting_structure, capped_ok=False),
 )
 
 

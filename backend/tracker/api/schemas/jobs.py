@@ -37,7 +37,7 @@ from tracker.api.schemas.base import Built, Stored
 from tracker.api.schemas.companies import SectionSource
 from tracker.api.schemas.text_class import text
 from tracker.pay_numbers import Amount
-from tracker.schema import PostingPageOutcome, PostingTextOutcome
+from tracker.schema import LineKind, PostingPageOutcome, PostingTextOutcome
 
 # --- vocabularies --------------------------------------------------------- #
 # Each is held to the constants or the CHECK constraint it mirrors by a test.
@@ -261,9 +261,14 @@ class JobListResponse(Built):
 
 
 class DescriptionSection(Stored):
+    """A part of a posting. `lines` is the kind of each non-empty line of
+    `content`, in order; empty where the source gave no sign of its shape, and
+    on a posting not read since kinds were kept."""
+
     key: str
     title: str = Field(json_schema_extra=text("content"))
     content: str
+    lines: list[LineKind] = []
 
 
 class DisclosedComp(Built):

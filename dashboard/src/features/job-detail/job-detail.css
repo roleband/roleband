@@ -633,6 +633,16 @@
   padding-left: 3px;
 }
 
+/* A list inside an item: its first item stands under the item's words as the
+   next line of the same list would, and its last leaves the room to the item. */
+.jd-section li ul {
+  margin: var(--app-space-2) 0 0;
+}
+
+.jd-section li ul > li:last-child {
+  margin-bottom: 0;
+}
+
 .jd-section li::marker {
   color: var(--app-text-faint);
 }
