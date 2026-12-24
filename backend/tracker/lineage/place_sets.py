@@ -621,6 +621,40 @@ async def still_listed_elsewhere(
     return found
 
 
+async def relisted_in_place(
+    session: AsyncSession, elsewhere: dict[int, list[Posting]]
+) -> dict[int, int]:
+    """Of the closed postings `still_listed_elsewhere` answered for, those the
+    same role is listed again for at the same place, each with the open posting
+    that does so: the latest there, listed after the closed one in the order a
+    set tells a place's first posting by (`_listed_order`). An employer that
+    takes a posting down and lists the role again has reposted it; it does not
+    list it in another place.
+
+    A place is each posting's own when both boards name one, as the set rule
+    compares them: an employer that prints every office on every posting names
+    the same offices on two openings in different ones."""
+    if not elsewhere:
+        return {}
+    closed = await _read(session, "j.id = ANY(cast(:ids AS integer[]))", {"ids": sorted(elsewhere)})
+    found: dict[int, int] = {}
+    for posting in closed:
+        again = [
+            p
+            for p in elsewhere[posting.id]
+            if _one_place(posting, p) and _listed_order(p) > _listed_order(posting)
+        ]
+        if again:
+            found[posting.id] = max(again, key=_listed_order).id
+    return found
+
+
+def _one_place(a: Posting, b: Posting) -> bool:
+    if _uses_primaries((a, b)):
+        return primary_place_key(a) == primary_place_key(b)
+    return place_key(a) == place_key(b)
+
+
 async def closing_role_notes(
     session: AsyncSession, job_ids: Iterable[int], *, company: str
 ) -> dict[int, dict]:

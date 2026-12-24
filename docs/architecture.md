@@ -1029,6 +1029,21 @@ role in two places and never link. A posting that appeared after the other
 stopped being listed is the role listed again and links by the scoring rules,
 unless the board names a different place as each one's own.
 
+A posting closes on its second complete miss, so an employer can list a role
+again while its old posting is still open. Once that closing is confirmed, the
+old posting counts as gone from its last sighting if the first miss came before
+the new posting appeared or in the run that made its first sighting
+(`lineage.detect._MISSED_FIRST_SQL`,
+[0066](decisions/0066-a-role-relisted-before-its-closing-is-confirmed.md)). A
+first miss in a later run leaves the two overlapping, since a probe or a partial
+read that found the new posting says nothing of the old one. The closing marks
+the later posting to be read again (`_PRIOR_CLOSED_SINCE_SQL`).
+
+When a tracked posting closes and the role is listed again at the same place,
+the notification says it was reposted and opens the new posting
+(`lineage.place_sets.relisted_in_place`); "in another place" is kept for a
+posting somewhere else.
+
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the
 pipeline says it moved instead of reporting the old posting's closing. An
