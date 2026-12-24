@@ -374,19 +374,24 @@ class HtmlDetailConnector:
             section = clean_section("job_description", "Job description", preamble)
             if section:
                 sections.append(section)
-        headed = [(int(chunk[0]), *chunk[1:].partition("\n")[::2]) for chunk in chunks]
-        for index, (level, title, content) in enumerate(headed):
+        headed = [
+            (int(chunk[0]), title, section_key(title), content)
+            for chunk in chunks for title, _, content in [chunk[1:].partition("\n")]
+        ]
+        for index, (level, title, key, content) in enumerate(headed):
             if not content.strip():
                 # A heading straight above another. Over a smaller one it names
                 # the part both open; otherwise it closes the section above it.
-                # Its words are the employer's either way, so they stay.
+                # Its words are the employer's either way, so they stay. The key
+                # stays the smaller heading's: readers find pay and requirements
+                # by the heading their text stands right under.
                 below = headed[index + 1] if index + 1 < len(headed) else None
                 if below is not None and below[0] > level:
-                    headed[index + 1] = (level, title, f"{below[1]}\n\n{below[2]}")
+                    headed[index + 1] = (level, title, below[2], f"{below[1]}\n\n{below[3]}")
                 elif sections:
                     sections[-1] = replace(sections[-1], content=f"{sections[-1].content}\n\n{title.strip()}")
                 continue
-            section = clean_section(section_key(title), title, content)
+            section = clean_section(key, title, content)
             if section:
                 sections.append(section)
         return DetailParseResult(sections)

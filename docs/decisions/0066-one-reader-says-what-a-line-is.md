@@ -26,8 +26,9 @@ plain text cannot tell a heading from the first item of its list.
   reads its shape from the words, as it does for a posting read before kinds were
   kept.
 - Each scan counts how many postings showed a heading and a list, and a source
-  that falls under half its usual share is noted on the run
-  (`workflows/posting_structure.py`).
+  that falls under half its usual share is noted for a maintainer
+  (`workflows/posting_structure.py`), never as a scan problem: the postings were
+  read in full.
 
 ## Consequences
 
@@ -35,6 +36,11 @@ plain text cannot tell a heading from the first item of its list.
   with its case in `tests/test_posting_structure.py`.
 - Stored postings gain their kinds as they are read again. No migration and no
   rewrite of rows; `scripts/refetch_descriptions.py` does it sooner for one source.
+- Keeping words the parser used to drop or run together (a heading straight above
+  another, a list inside an item) does change the text of the postings that have
+  them, so those are fingerprinted and embedded again. Until two postings in the
+  same words have both been read again they can be linked as related roles; the
+  link goes when the second one is.
 - Two connectors still split sections at bold lines of their own (Eightfold,
   Microsoft). That decides where a section starts, not what a line is: the
   sections those postings are stored and compared by stay as they are.

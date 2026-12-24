@@ -434,23 +434,29 @@ async def test_a_recorded_source_keeps_its_audit_shape(
     assert run.drift_alerts == stored["drift"] == source_run.drift
 
 
-async def test_a_source_that_went_flat_is_noted_on_the_run(db_session, board, monkeypatch):
-    note = {"source": "apple", "message": "postings read flat", "sign": "headings"}
+async def test_a_source_that_went_flat_is_noted_and_never_told_as_a_failed_scan(db_session, board, monkeypatch):
+    """The watch is about how postings are written. The scan read them all, so a
+    person is told nothing, least of all that a company could not be read."""
+    from tracker.notifications.run_result import classify_sync_result
+    from tracker.settings_store import get_setting_dict, set_setting_dict
+    from tracker.workflows.posting_structure import STATE_KEY
 
-    async def went_flat(session, per_source):
-        assert set(per_source) == {"apple"}
-        return [note]
-
-    monkeypatch.setattr(post_passes, "watch_structure", went_flat)
+    adapter = COMPANIES["openai"]["adapter"]
+    assert adapter != "openai", "a source named as its company would hide a note taken for a company"
+    gathered = {"usual": {"headings": 0.9, "lists": 0.9}, "read": 50, "headings": 0, "lists": 45}
+    await set_setting_dict(db_session, STATE_KEY, {"sources": {adapter: gathered}})
+    await db_session.commit()
     monkeypatch.setattr(post_passes, "POST_PASSES", tuple(p for p in _EVERY_PASS if p.name == "posting_structure"))
-    board.plans["apple"] = (["one"], "complete")
+    board.plans["openai"] = (["one"], "complete")
+    board.facts["one"] = {"description_html": "".join(f"<p>Line {n} of plain prose.</p>" for n in range(12))}
 
-    await pipeline.run_pipeline(companies=["apple"], hydrate=False)
+    await pipeline.run_pipeline(companies=["openai"], hydrate=False)
 
+    [note] = (await get_setting_dict(db_session, STATE_KEY))["notes"]
+    assert (note["source"], note["sign"]) == (adapter, "headings")
     run = (await db_session.scalars(select(ScrapeRun))).one()
-    assert run.drift_alerts == [note]
-    # The company was read well: the note is about its source, not its scan.
-    assert run.per_source["apple"]["outcome"] == "ok"
+    assert (run.status, run.drift_alerts) == ("ok", [])
+    assert classify_sync_result(run) is None
 
 
 # --------------------------------------------------------------------------- #

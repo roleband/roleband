@@ -62,19 +62,23 @@ _BLOCK_TAGS = frozenset((
 _LIST_TAGS = frozenset(("ul", "ol"))
 _HEADING_TAGS = frozenset(("h1", "h2", "h3", "h4", "h5", "h6"))
 _SKIPPED_TAGS = frozenset(("script", "style", "template", "-comment", "_comment", "!--"))
-_HAS_BLOCKS = re.compile(r"<\s*(?:p|div|li|ul|ol|h[1-6]|table)\b", re.IGNORECASE)
+_HAS_BLOCKS = re.compile(r"<\s*(?:p|div|li|ul|ol|h[1-6]|table|dl|blockquote|section|article)\b", re.IGNORECASE)
 
 _BOLD_STYLE = re.compile(r"font-weight:\s*(?:bold|[6-9]00)", re.IGNORECASE)
-_UNDERLINE_STYLE = re.compile(r"text-decoration[^;]*underline", re.IGNORECASE)
 # A dash or an asterisk is a bullet only before a space: both also open an
 # employer's own word ("*nix experience").
 _TYPED_BULLET = re.compile(r"^\s*(?:[•·▪◦●○■‣⁃]|[-–—*](?=\s))")
+#: A bullet in a cell or block of its own, whose words are the next line.
+_LONE_BULLET = re.compile(r"[•·▪◦●○■‣⁃]")
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
+#: What a browser's `trim()` takes off a line, so both sides count the same lines.
+_TRIMMED = "\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200B)))
 _INVISIBLE = re.compile(r"[\s\u200b-\u200f\u2060\ufeff]+")
 _WORD = re.compile(r"[^\W\d_]{2}")
 _LONG_WORD = re.compile(r"[^\W\d_]{4}")
 _MONEY = re.compile(r"[$£€¥]\s?\d|\d[\d,.]*\s?(?:USD|EUR|GBP|CAD|AUD|CHF|SGD)\b")
-_FULL_STOP = re.compile(r"(?<!\.)[.!]['\"”’)\]]*$")
-_SENTENCE_END = re.compile(r"[.!?…。]['\"”’)\]]*$")
+_FULL_STOP = re.compile(r"(?<!\.)[.!。！]['\"”’)\]]*$")
+_SENTENCE_END = re.compile(r"[.!?…。！？]['\"”’)\]]*$")
 _SENTENCE_INSIDE = re.compile(r"[.!?]\s")
 _RUNS_ON = re.compile(r"[,;]$")
 _EDGE_MARKS = re.compile(r"^[^\w]+|[^\w]+$")
@@ -93,6 +97,16 @@ def normalize_phrase(text: str) -> str:
 def heading_phrases() -> frozenset[str]:
     """Phrases many employers mark as headings (`scripts/learn_heading_phrases.py`)."""
     return frozenset(json.loads(_PHRASES_PATH.read_text(encoding="utf-8"))["phrases"])
+
+
+def _word_count(text: str) -> int:
+    """Words, where a script that puts no space between them counts two
+    characters as one."""
+    return len(text.split()) + len(_CJK.findall(text)) // 2
+
+
+def _is_underlined(css: str) -> bool:
+    return any("text-decoration" in rule and "underline" in rule for rule in css.lower().split(";"))
 
 
 def line_key(text: str) -> str:
@@ -188,7 +202,7 @@ class _LineReader:
         inner = replace(
             style,
             bold=style.bold or tag in ("b", "strong") or bool(_BOLD_STYLE.search(css)),
-            underline=style.underline or tag == "u" or bool(_UNDERLINE_STYLE.search(css)),
+            underline=style.underline or tag == "u" or _is_underlined(css),
             link=style.link or tag == "a",
             heading=style.heading or tag in _HEADING_TAGS,
         )
@@ -226,7 +240,7 @@ def is_heading(
 ) -> bool:
     """Whether a line outside any list is a heading over what follows it."""
     text = line.text
-    words = len(text.split())
+    words = _word_count(text)
     if (
         following is None
         or line.link
@@ -271,7 +285,11 @@ def line_kinds(lines: Sequence[SourceLine], known: Callable[[str], bool]) -> lis
     kinds: list[LineKind] = []
     seen: set[int] = set()
     for index, line in enumerate(lines):
-        if index and _is_cut(lines[index - 1], line):
+        above = lines[index - 1] if index else None
+        if above is not None and (
+            _is_cut(above, line)
+            or (line.item is None and _LONE_BULLET.fullmatch(above.text) and not _TYPED_BULLET.match(line.text))
+        ):
             kinds.append("wrapped")
         elif line.item is not None:
             if line.item in seen and lines[index - 1].item == line.item:
@@ -394,7 +412,12 @@ def label_sections(
 
     labelled = []
     for section in sections:
-        texts = [text for line in section.content.split("\n") if (text := line.strip("\ufeff \t\xa0"))]
+        titles = by_key.get(line_key(section.title))
+        if titles and len(titles) > 1 and "heading" in titles:
+            # The title's own line is read too, and is not in the content: left
+            # in, a list item in the same words would take its reading.
+            titles.remove("heading")
+        texts = [text for line in section.content.split("\n") if (text := line.strip(_TRIMMED))]
         kinds = _settled(list(kinds_of(texts)))
         if not has_blocks:
             if not {"heading", "item"} & set(kinds):

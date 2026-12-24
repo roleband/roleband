@@ -68,8 +68,16 @@ export function sectionBlocks(section: DrawnSection): SectionBlock[] {
         blocks.push({ kind: "para", lines: [text] });
     }
   });
-  return blocks;
+  // A bullet with no words after it is a mark the employer left, not an item.
+  return blocks
+    .map((block) => (block.kind === "list" ? { ...block, items: withWords(block.items) } : block))
+    .filter((block) => block.kind !== "list" || block.items.length > 0);
 }
+
+const withWords = (items: Item[]): Item[] =>
+  items
+    .map((item) => ({ lines: item.lines.filter(Boolean), items: withWords(item.items) }))
+    .filter((item) => item.lines.length > 0 || item.items.length > 0);
 
 function guessedBlocks(section: DrawnSection, lines: string[]): SectionBlock[] {
   if (LIST_SECTIONS.has(section.key)) return [{ kind: "list", items: lines.map(plainItem) }];

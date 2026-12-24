@@ -172,8 +172,7 @@ def test_table_order_is_load_bearing():
         "disclosure_metrics",
         "prices",
         "tuning",
-        # posting_structure reads only `per_source`, as tuning does, and what
-        # it notes joins the run's own parser notes after every pass.
+        # posting_structure reads only `per_source`, as tuning does.
         "posting_structure",
     ]
 

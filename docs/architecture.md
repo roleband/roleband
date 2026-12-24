@@ -1278,7 +1278,7 @@ always inside operator limits.
 derived data: backfills, content fingerprint, search vectors, skills, embeddings,
 disclosed pay, posting pages, place sets, lineage, twins, similarity,
 demand, pay metrics, prices, tuning, and the watch on posting structure
-(`workflows/posting_structure.py`), which notes on the run a source whose
+(`workflows/posting_structure.py`), which keeps a note of a source whose
 postings lost the headings or lists they usually show;
 `scripts/check_posting_structure.py` reports it. Order matters (the fingerprint gates
 embeddings and pay extraction). Each entry says whether it runs on capped or

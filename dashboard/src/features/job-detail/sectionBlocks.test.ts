@@ -49,6 +49,14 @@ describe("sectionBlocks", () => {
     ]);
   });
 
+  it("gives a bullet from a cell of its own the words beside it, and draws no empty item", () => {
+    const content = "•\nOwn the roadmap\n•\nShip weekly\n•";
+    expect(sectionBlocks(section(content, ["item", "wrapped", "item", "wrapped", "item"]))).toEqual([
+      { kind: "list", items: [item("Own the roadmap"), item("Ship weekly")] },
+    ]);
+    expect(sectionBlocks(section("Lead\n•", ["paragraph", "item"]))).toEqual([{ kind: "para", lines: ["Lead"] }]);
+  });
+
   it("reads the shape from the words where the server gives no kinds, or kinds that do not fit", () => {
     const content = "Own a portfolio\nWrite the playbook\nReport progress";
     const guessed = [{ kind: "list", items: [item("Own a portfolio"), item("Write the playbook"), item("Report progress")] }];

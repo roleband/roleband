@@ -877,7 +877,6 @@ async def run_pipeline(
             )
             await run_post_passes(post_ctx)
             demand_slices = post_ctx.results.get("demand_slices", 0)
-            drift_all.extend(post_ctx.results.get("structure_lost", []))
 
             await record_run_finished(
                 session,

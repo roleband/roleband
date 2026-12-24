@@ -8,6 +8,8 @@ that hands the reader the wrong text fails here too.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from tracker.connectors.detail import DETAIL_CONNECTORS, SOURCE_CONNECTORS, structure_job_detail
@@ -124,6 +126,61 @@ def test_a_heading_straight_above_another_keeps_its_words():
         ("item", "Own the roadmap."), ("item", "Ship every week."),
         ("title", "Later"), ("paragraph", "You lead."), ("paragraph", "Extras"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("above", "below", "key"),
+    [
+        ("The details", "Pay &amp; Benefits", "pay_and_benefits"),
+        ("Senior Engineer", "Minimum Qualifications", "minimum_qualifications"),
+        ("Your profile", "Must have skills", "must_have_skills"),
+    ],
+)
+def test_text_is_found_by_the_heading_it_stands_right_under(above, below, key):
+    """Pay and requirements are looked up by section key, so a heading above
+    theirs names the section and never takes its key."""
+    [section] = _read(f"<h2>{above}</h2><h3>{below}</h3><p>Some words.</p>").description_sections
+    assert (section.key, section.title) == (key, above)
+    assert section.content.split("\n")[0] == below.replace("&amp;", "&")
+
+
+def test_a_list_item_in_the_words_of_its_sections_title_stays_an_item():
+    job = _read("<h2>Benefits</h2><p>A package.</p><ul><li>Salary</li><li>Benefits</li><li>Pension</li></ul>")
+    assert _lines(job) == [
+        ("title", "Benefits"), ("paragraph", "A package."),
+        ("item", "Salary"), ("item", "Benefits"), ("item", "Pension"),
+    ]
+
+
+@pytest.mark.parametrize("row", ["<table><tr><td>•</td><td>{}</td></tr></table>", "<div>•</div><div>{}</div>"])
+def test_a_bullet_in_a_cell_of_its_own_marks_the_line_beside_it(row):
+    job = _read("<p>What you do</p>" + "".join(row.format(text) for text in ("Own the roadmap", "Ship weekly")))
+    assert _lines(job)[1:] == [
+        ("heading", "What you do"), ("item", "•"), ("wrapped", "Own the roadmap"),
+        ("item", "•"), ("wrapped", "Ship weekly"),
+    ]
+
+
+def test_a_script_without_spaces_is_measured_by_its_characters():
+    prose = "我们是一家快速发展的科技公司，欢迎您的加入，我们期待与您共同成长"
+    kinds = _kinds(f"<p><strong>任职资格</strong></p>{LIST}<p><strong>{prose}</strong></p><p>{prose}</p>{LIST}")
+    assert (kinds["任职资格"], kinds[prose]) == ("heading", "paragraph")
+
+
+def test_a_definition_list_keeps_its_terms_apart_from_their_text():
+    job = _read("<dl><dt>Tasks</dt><dd>Own it.</dd><dt>Place</dt><dd>Berlin.</dd></dl>")
+    assert [text for _, text in _lines(job)[1:]] == ["Tasks", "Own it.", "Place", "Berlin."]
+
+
+def test_a_hostile_style_takes_no_time():
+    started = time.monotonic()
+    _read(f"<p style='{'text-decoration' * 20_000}'>Hello there.</p>")
+    assert time.monotonic() - started < 2
+
+
+def test_a_line_a_browser_trims_away_is_not_counted():
+    job = _read("<p>One.</p><p>\ufeff\u3000</p><p>Two.</p>")
+    assert [section.lines for section in job.description_sections] == [("paragraph", "paragraph")]
 
 
 def test_prose_paragraphs_never_turn_into_a_list():

@@ -787,9 +787,7 @@ async def _pass_tuning(ctx: PostPassContext) -> None:
 
 
 async def _pass_posting_structure(ctx: PostPassContext) -> dict:
-    lost = await watch_structure(ctx.session, ctx.per_source)
-    ctx.results["structure_lost"] = lost
-    return {"lost": lost}
+    return {"lost": await watch_structure(ctx.session, ctx.per_source)}
 
 
 POST_PASSES: tuple[PostPass, ...] = (

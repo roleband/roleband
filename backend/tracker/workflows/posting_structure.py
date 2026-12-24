@@ -11,15 +11,17 @@ A source is judged once `WINDOW` postings have gathered, over as many scans as
 that takes, and one company adds at most `PER_COMPANY` of them a scan: a large
 board that writes plain prose says nothing about its provider. A source whose
 share of postings with headings, or with lists, falls under half its usual is
-noted on the run beside its other parser notes, and
-`scripts/check_posting_structure.py` reports it. The usual share follows
-slowly, so a real change in who posts there stops being news.
+noted in the watch's own state, and `scripts/check_posting_structure.py`
+reports it. Never among the run's drift notes: those tell a person that a
+company could not be read, and these postings were read in full. The usual
+share follows slowly, so a real change in who posts there stops being news.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
 from typing import TypedDict
 
 from sqlalchemy import select
@@ -33,7 +35,8 @@ from tracker.workflows.collection_types import SourceStats, StructureCount
 logger = logging.getLogger(__name__)
 
 STATE_KEY = "posting_structure"
-LOST_MESSAGE = "postings read without the structure this source usually shows"
+#: Notes kept, newest last.
+_NOTES_KEPT = 50
 
 #: A shorter posting may well have neither a heading nor a list.
 MIN_LINES = 10
@@ -89,13 +92,14 @@ def judge(
 
     lost: list[dict] = []
     for source, held in sorted(after.items()):
-        if held["read"] < WINDOW:
+        # Shares of ten rarely add up exactly.
+        if round(held["read"], 6) < WINDOW:
             continue
         now = {"headings": held["headings"] / held["read"], "lists": held["lists"] / held["read"]}
         usual = held["usual"] or now
         lost.extend(
             {
-                "source": source, "message": LOST_MESSAGE, "sign": sign,
+                "source": source, "sign": sign,
                 "usual_share": round(usual[sign], 2), "share": round(now[sign], 2),
                 "postings": round(held["read"]),
             }
@@ -124,7 +128,9 @@ async def watch_structure(session: AsyncSession, per_source: Mapping[str, Source
     counts = [(adapter, counted[slug]) for slug, adapter in rows.all() if adapter]
     held = await get_setting_dict(session, STATE_KEY) or {}
     after, lost = judge(held.get("sources") or {}, counts)
-    await set_setting_dict(session, STATE_KEY, {"sources": after})
+    now = datetime.now(UTC).isoformat()
+    notes = [*(held.get("notes") or []), *({**note, "noted_at": now} for note in lost)]
+    await set_setting_dict(session, STATE_KEY, {"sources": after, "notes": notes[-_NOTES_KEPT:]})
     for note in lost:
-        logger.warning("structure[%s]: %s %s", note["source"], note["message"], note)
+        logger.warning("structure[%s]: postings lost their usual %s: %s", note["source"], note["sign"], note)
     return lost

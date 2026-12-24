@@ -15,7 +15,7 @@ from tracker.platform.local_zone import local_zone
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _OPENS_BLOCK_RE = re.compile(
-    r"<\s*(?:p|div|ul|ol|li|h[1-6]|section|table|tr|td|th)\b[^>]*>", re.IGNORECASE
+    r"<\s*(?:p|div|ul|ol|li|h[1-6]|section|article|blockquote|table|tr|td|th|dl|dt|dd)\b[^>]*>", re.IGNORECASE
 )
 #: Where a block opened, for as long as the text is being made. A source's own is dropped.
 _BLOCK_OPEN = "\x00"

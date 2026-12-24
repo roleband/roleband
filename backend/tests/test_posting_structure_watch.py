@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from scripts.check_posting_structure import noted
+from scripts.check_posting_structure import newest_notes
 from scripts.learn_heading_phrases import add, learn
 from tracker.connectors.detail.structure import heading_phrases, normalize_phrase
 from tracker.db.models import TrackedCompany
@@ -15,7 +15,6 @@ from tracker.schema import JobDescriptionSection
 from tracker.settings_store import get_setting_dict
 from tracker.workflows.collection_types import empty_stats
 from tracker.workflows.posting_structure import (
-    LOST_MESSAGE,
     STATE_KEY,
     WINDOW,
     count_structure,
@@ -39,7 +38,7 @@ def test_a_source_that_goes_flat_is_noted_and_its_neighbour_is_not():
 
     _, lost = judge(state, _scan("ashby", 6, headings=1) + _scan("lever", 6, headings=8))
 
-    assert [(note["source"], note["sign"], note["message"]) for note in lost] == [("ashby", "headings", LOST_MESSAGE)]
+    assert [(note["source"], note["sign"]) for note in lost] == [("ashby", "headings")]
     assert (lost[0]["usual_share"], lost[0]["share"]) == (0.9, 0.1)
 
 
@@ -64,6 +63,12 @@ def test_small_scans_gather_until_there_is_enough_to_judge():
     state, lost = judge(state, flat)
     assert {note["sign"] for note in lost} == {"headings", "lists"}
     assert state["workable"]["read"] == 0
+
+
+def test_boards_of_any_size_fill_the_window_with_ten_postings_each():
+    # 77 postings at ten a board leave shares that add up to just under fifty.
+    state, _ = judge({}, [("ashby", _count(77, 70, 70))] * 5)
+    assert state["ashby"]["usual"] is not None
 
 
 def test_a_change_that_stays_stops_being_news():
@@ -111,17 +116,19 @@ async def test_a_scan_keeps_what_it_learned_by_provider(db_session):
     assert held["sources"]["ashby"]["usual"] == {"headings": 0.9, "lists": 0.9}
     [note] = await watch_structure(db_session, scan(0))
     assert (note["source"], note["sign"]) == ("ashby", "headings")
+    [kept] = (await get_setting_dict(db_session, STATE_KEY))["notes"]
+    assert {**note, "noted_at": kept["noted_at"]} == kept
     # A company whose scan read nothing long enough says nothing.
     assert await watch_structure(db_session, {"co-1": empty_stats()}) == []
 
 
-def test_the_check_reports_the_newest_note_per_source_and_no_other_drift():
-    def note(share: float) -> dict:
-        return {"source": "ashby", "sign": "headings", "message": LOST_MESSAGE, "share": share}
+def test_the_check_reports_the_newest_note_per_source_and_drops_old_ones():
+    def note(day: int, share: float, source: str = "ashby") -> dict:
+        at = datetime(2026, 1, day, tzinfo=UTC).isoformat()
+        return {"source": source, "sign": "headings", "share": share, "noted_at": at}
 
-    early, late = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 9, tzinfo=UTC)
-    found = noted([(late, [note(0.1)]), (early, [note(0.3)]), (late, [{"source": "x", "message": "non-200 job list"}]), (late, None)])
-    assert found == {("ashby", "headings"): (late, note(0.1))}
+    found = newest_notes([note(9, 0.1), note(5, 0.3), note(1, 0.2, "lever")], datetime(2026, 1, 3, tzinfo=UTC))
+    assert found == {("ashby", "headings"): note(9, 0.1)}
 
 
 # --- the phrase list ----------------------------------------------------------------
