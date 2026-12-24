@@ -534,6 +534,55 @@ async def test_a_saved_posting_of_a_two_place_role_still_finds_the_other(db_sess
 
 
 @pytest.mark.asyncio
+async def test_a_saved_posting_listed_again_at_its_own_place_is_reposted(db_session):
+    """Broken rule caught: London listed again in London is told as "still
+    listed in another place", naming London."""
+    london = await _job(db_session, 1, "London", seen_days_ago=30)
+    await _job(db_session, 2, "Bristol", seen_days_ago=20)
+    again = await _job(db_session, 3, "London", seen_days_ago=2)
+    run = await _close_saved(db_session, london)
+
+    await generate_notifications(db_session, run, include_run=False)
+
+    row = (await db_session.scalars(select(Notification))).one()
+    assert (row.category, row.title) == ("repost", f"{_company_label('aecom')} reposted a role you saved")
+    assert row.job_id == again.id
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_posting_at_the_place_is_no_repost_of_the_saved_one(db_session):
+    """Negative control: the person saved the later of two London postings.
+    When it closes, the earlier one was not put up in its stead."""
+    earlier = await _job(db_session, 1, "London", seen_days_ago=30)
+    saved = await _job(db_session, 2, "London", seen_days_ago=2)
+    run = await _close_saved(db_session, saved)
+
+    await generate_notifications(db_session, run, include_run=False)
+
+    row = (await db_session.scalars(select(Notification))).one()
+    assert (row.category, row.job_id) == ("saved_update", earlier.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("again_in", "category"), [("London", "repost"), ("Bristol", "saved_update")])
+async def test_the_office_a_board_names_tells_a_repost_from_another_place(db_session, again_in, category):
+    """The board prints both offices on both postings: only the one each names
+    as its own says whether London is listed again or Bristol is still open."""
+    offices = ["London, United Kingdom", "Bristol, United Kingdom"]
+    saved = await _job(db_session, 1, "London", seen_days_ago=30)
+    other = await _job(db_session, 2, "London", seen_days_ago=2)
+    for job, city in ((saved, "London"), (other, again_in)):
+        job.locations, job.location_cities = offices, ["London, UK", "Bristol, UK"]
+        job.source_facts = {"locations": [{"label": o, "is_primary": o.startswith(city)} for o in offices]}
+    run = await _close_saved(db_session, saved)
+
+    await generate_notifications(db_session, run, include_run=False)
+
+    row = (await db_session.scalars(select(Notification))).one()
+    assert (row.category, row.job_id) == (category, other.id)
+
+
+@pytest.mark.asyncio
 async def test_closed_still_means_closed_when_nothing_else_is_listed(db_session):
     """Negative controls: a lone role, and a posting the person split out."""
     london, bristol, leeds, other = await _aecom(db_session)

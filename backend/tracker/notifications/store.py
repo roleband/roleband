@@ -13,7 +13,7 @@ from sqlalchemy.orm import load_only
 from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, TrackedCompany
 from tracker.db.queries.companies import display_names
 from tracker.lineage.moved import moved_to
-from tracker.lineage.place_sets import still_listed_elsewhere
+from tracker.lineage.place_sets import relisted_in_place, still_listed_elsewhere
 from tracker.notifications.channels import deliver
 from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.notifications.digest import digest_days, generate_daily_digest
@@ -207,12 +207,16 @@ async def _notify_events(
     # is not a closed role. Asked once for the closings read.
     closing = {job.id for event, job in rows if event.event_type == "closed" and job.id in tracked}
     elsewhere = await still_listed_elsewhere(session, closing)
-    # Nor is one that moved with its company to another board: its closing
-    # announces the new posting, unless that one has rung already. It may not
-    # have: linking writes no event, so a posting linked after the scan that
-    # opened it was untracked when that scan announced it. A role that only may
-    # have moved rings as closed.
-    moved = {job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain}
+    # Nor is one listed again at its own place, or one that moved with its
+    # company to another board: its closing announces the new posting, unless
+    # that one has rung already. It may not have: linking writes no event, so a
+    # posting linked after the scan that opened it was untracked when that scan
+    # announced it. A role that only may have moved rings as closed. The place
+    # rule answers for the first, not the lineage: a scan tells its closings as
+    # it saves them, before the pass that links the new posting.
+    moved = await relisted_in_place(session, elsewhere) | {
+        job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain
+    }
     announced = set(
         await session.scalars(
             select(Notification.job_id).where(
