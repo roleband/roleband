@@ -714,8 +714,8 @@ applications-documents-sent-failed = No se pudieron marcar como enviados. Intén
 applications-week-loading = Cargando esta semana…
 applications-week-load-failed = No se pudo cargar esta semana
 applications-week-span = Del { $start } al { $end }
+applications-week-none = Nada se movió y no vence nada.
 applications-week-moved = Qué se movió
-applications-week-moved-none = Nada se movió esta semana.
 applications-week-move = De { $from } a { $to }
 applications-week-joined = Guardado en { $to }
 applications-week-by-assistant = Por tu asistente
@@ -726,14 +726,12 @@ applications-week-filter-due = Vence
 applications-week-due-steps = Próximos pasos
 applications-week-due-interviews = Entrevistas
 applications-week-still = Qué no se movió
-applications-week-still-none = Todos los puestos en los que trabajas se movieron esta semana.
 applications-week-still-since = { $days ->
         [one] { $stage } desde hace { $days } día
         [many] { $stage } desde hace { $days } de días
        *[other] { $stage } desde hace { $days } días
     }
 applications-week-due = Qué vence
-applications-week-due-none = No vence nada en los próximos siete días.
 applications-week-due-overdue = Vencido
 
 applications-capture-step-title = Añadir un siguiente paso

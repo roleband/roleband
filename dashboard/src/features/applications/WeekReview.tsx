@@ -7,7 +7,6 @@ import {
   applicationsQuickOverdue,
   applicationsWeekByAssistant,
   applicationsWeekDue,
-  applicationsWeekDueNone,
   applicationsWeekDueInterviews,
   applicationsWeekDueOverdue,
   applicationsWeekDueSteps,
@@ -20,10 +19,9 @@ import {
   applicationsWeekLoading,
   applicationsWeekMove,
   applicationsWeekMoved,
-  applicationsWeekMovedNone,
+  applicationsWeekNone,
   applicationsWeekSpan,
   applicationsWeekStill,
-  applicationsWeekStillNone,
   applicationsWeekStillSince,
 } from "../../copy/gen/applications";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
@@ -64,7 +62,10 @@ import {
  * It filters as the Pipeline's other views do: the search, the Filters menu
  * and the chips of what is on in the Pipeline's row, kept in the address.
  * Under the span, a count of the moves into each stage is a shortcut to that
- * stage's filter, so a count is the rows it shows. */
+ * stage's filter, so a count is the rows it shows.
+ *
+ * A section with no rows is not drawn, and a week with none in any says so in
+ * one line under the span. */
 
 /** The reviewed week, as local days: six days back and today. */
 export function weekOf(now: Date): { start: Date; end: Date } {
@@ -156,8 +157,8 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
   const stageOf = (jobId: number) => stages.get(jobId) ?? "saved";
   const filtering = isFiltering(filter);
   const highlight = filtering && filter.mode === "highlight";
-  // Show only drops the rows that do not match, and a section left with none
-  // goes with them; Highlight keeps every row and marks which match.
+  // Show only drops the rows that do not match; Highlight keeps every row and
+  // marks which match. Either way a section with no rows is not drawn.
   const pick = <T,>(rows: readonly T[], hit: (row: T) => boolean) =>
     rows
       .map((row) => ({ row, match: filtering ? hit(row) : true }))
@@ -166,10 +167,10 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
   const moved = pick(week.moved, (m) => matchesMove(m, filter));
   const still = pick(week.still, (s) => matchesStill(s, filter));
   const due = pick(week.due, (d) => matchesDue(d, filter, now));
-  // Shown only, a section stays while rows of it match; highlighted, every
-  // section stays, as every row does.
-  const shows = (rows: readonly unknown[]) => !filtering || highlight || rows.length > 0;
-  const nothing = filtering && !shows(moved) && !shows(still) && !shows(due);
+  // An empty week is empty whatever the filters say, so they are not blamed
+  // for it.
+  const emptyWeek = week.moved.length + week.still.length + week.due.length === 0;
+  const noMatches = !emptyWeek && moved.length + still.length + due.length === 0;
   return (
     <div className="app-week" data-highlight={highlight ? "" : undefined}>
       <div className="app-week-head">
@@ -193,82 +194,71 @@ function Week({ week, stages, now, filter, counts, onToggle }: WeekProps) {
             ))}
           </ul>
         )}
+        {emptyWeek && <p className="app-week-none">{applicationsWeekNone()}</p>}
       </div>
 
-      {nothing && <NoMatches />}
+      {noMatches && <NoMatches />}
 
-      {shows(moved) && (
+      {moved.length > 0 && (
         <section className="app-week-section" aria-labelledby="week-moved">
           <h3 id="week-moved">{applicationsWeekMoved()}</h3>
-          {moved.length === 0 ? (
-            <p className="app-week-none">{applicationsWeekMovedNone()}</p>
-          ) : (
-            <ul className="app-week-list">
-              {moved.map(({ row: m, match }) => (
-                <li
-                  className="app-week-item"
-                  key={`${m.job_id}-${m.at}-${m.to_stage}`}
-                  data-job-id={m.job_id}
-                  data-match={match}
-                >
-                  <div className="app-week-what">
-                    <span className="app-week-name">
-                      <MoveWords move={m} lit={filter.quick.includes(m.to_stage as WeekFilterKind)} />
-                      {m.actor === "agent" && <span className="app-week-actor">{applicationsWeekByAssistant()}</span>}
-                    </span>
-                    <RoleName role={m} stageNow={stageOf(m.job_id)} />
-                  </div>
-                  <time className="app-week-when" dateTime={m.at}>{recordMoment(m.at, now)}</time>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="app-week-list">
+            {moved.map(({ row: m, match }) => (
+              <li
+                className="app-week-item"
+                key={`${m.job_id}-${m.at}-${m.to_stage}`}
+                data-job-id={m.job_id}
+                data-match={match}
+              >
+                <div className="app-week-what">
+                  <span className="app-week-name">
+                    <MoveWords move={m} lit={filter.quick.includes(m.to_stage as WeekFilterKind)} />
+                    {m.actor === "agent" && <span className="app-week-actor">{applicationsWeekByAssistant()}</span>}
+                  </span>
+                  <RoleName role={m} stageNow={stageOf(m.job_id)} />
+                </div>
+                <time className="app-week-when" dateTime={m.at}>{recordMoment(m.at, now)}</time>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      {shows(still) && (
+      {still.length > 0 && (
         <section className="app-week-section" aria-labelledby="week-still">
           <h3 id="week-still">{applicationsWeekStill()}</h3>
-          {still.length === 0 ? (
-            <p className="app-week-none">{applicationsWeekStillNone()}</p>
-          ) : (
-            <ul className="app-week-list">
-              {still.map(({ row: s, match }) => (
-                <li className="app-week-item" key={s.job_id} data-job-id={s.job_id} data-match={match}>
-                  <div className="app-week-what">
-                    <span className="app-week-name">
-                      {applicationsWeekStillSince({
-                        stage: stage(s.stage),
-                        days: daysSince(s.since, now),
-                      })}
-                    </span>
-                    <RoleName role={s} stageNow={s.stage} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="app-week-list">
+            {still.map(({ row: s, match }) => (
+              <li className="app-week-item" key={s.job_id} data-job-id={s.job_id} data-match={match}>
+                <div className="app-week-what">
+                  <span className="app-week-name">
+                    {applicationsWeekStillSince({
+                      stage: stage(s.stage),
+                      days: daysSince(s.since, now),
+                    })}
+                  </span>
+                  <RoleName role={s} stageNow={s.stage} />
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      {shows(due) && (
+      {due.length > 0 && (
         <section className="app-week-section" aria-labelledby="week-due">
           <h3 id="week-due">{applicationsWeekDue()}</h3>
-          {due.length === 0 ? (
-            <p className="app-week-none">{applicationsWeekDueNone()}</p>
-          ) : (
-            <ul className="app-week-list">
-              {due.map(({ row: item, match }) => (
-                <DueRow
-                  key={item.kind === "step" ? `step-${item.step_id}` : `interview-${item.interview_id}`}
-                  item={item}
-                  stageNow={stageOf(item.job_id)}
-                  now={now}
-                  match={match}
-                />
-              ))}
-            </ul>
-          )}
+          <ul className="app-week-list">
+            {due.map(({ row: item, match }) => (
+              <DueRow
+                key={item.kind === "step" ? `step-${item.step_id}` : `interview-${item.interview_id}`}
+                item={item}
+                stageNow={stageOf(item.job_id)}
+                now={now}
+                match={match}
+              />
+            ))}
+          </ul>
         </section>
       )}
     </div>

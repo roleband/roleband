@@ -851,10 +851,10 @@ applications-week-loading = Loading this week…
 applications-week-load-failed = Couldn't load this week
 # kind=heading note="The week's span: the first day to today, each a formatted day"
 applications-week-span = { $start } to { $end }
+# kind=empty note="Under the week's span, in place of every section, when no role moved, none is waiting and nothing is due in the next seven days"
+applications-week-none = Nothing moved and nothing is due.
 # kind=heading
 applications-week-moved = What moved
-# kind=empty
-applications-week-moved-none = Nothing moved this week.
 # kind=status note="A move between two stages. $from and $to are stage names"
 applications-week-move = { $from } to { $to }
 # kind=status note="A role that joined the pipeline this week, at the stage $to: Considering when it was saved, a later stage when it was recorded there at once"
@@ -875,8 +875,6 @@ applications-week-due-steps = Next steps
 applications-week-due-interviews = Interviews
 # kind=heading
 applications-week-still = What did not move
-# kind=empty
-applications-week-still-none = Every role you're working on moved this week.
 # kind=status note="How long a role has been at its stage. $stage is a stage name"
 applications-week-still-since = { $days ->
     [one] { $stage } for { $days } day
@@ -884,8 +882,6 @@ applications-week-still-since = { $days ->
 }
 # kind=heading
 applications-week-due = What is due
-# kind=empty
-applications-week-due-none = Nothing is due in the next seven days.
 # kind=status note="A step whose day has passed"
 applications-week-due-overdue = Overdue
 

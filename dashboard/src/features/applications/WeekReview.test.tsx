@@ -83,7 +83,7 @@ describe("WeekReview", () => {
 
     show([openai]);
 
-    await screen.findByText(msg("applications-week-moved-none"));
+    await screen.findByText(msg("applications-week-none"));
     const [start, end] = vi.mocked(api.week).mock.calls[0];
     expect(start).toEqual(new Date(2026, 11, 8));
     expect(end).toEqual(new Date(2026, 11, 15));
@@ -174,7 +174,9 @@ describe("WeekReview", () => {
     expect(await still.findByText(
       msg("applications-week-still-since", { stage: msg("taxonomy-stage-applied"), days: 14 }),
     )).toBeInTheDocument();
-    expect((await section(msg("applications-week-moved"))).getByText(msg("applications-week-moved-none"))).toBeInTheDocument();
+    // Nothing moved: the section is not drawn, and the week is not called empty.
+    expect(screen.queryByRole("region", { name: msg("applications-week-moved") })).toBeNull();
+    expect(screen.queryByText(msg("applications-week-none"))).toBeNull();
 
     const due = await section(msg("applications-week-due"));
     const rows = due.getAllByRole("listitem");
@@ -197,20 +199,34 @@ describe("WeekReview", () => {
     announced(1);
     rerender(tree([openai]));
 
-    expect(await (await section(msg("applications-week-due"))).findByText(msg("applications-week-due-none"))).toBeInTheDocument();
+    expect(await screen.findByText(msg("applications-week-none"))).toBeInTheDocument();
+    expect(screen.queryByText("Send the portfolio")).toBeNull();
     expect(api.week).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.week).mock.calls[1].slice(0, 2)).toEqual(vi.mocked(api.week).mock.calls[0].slice(0, 2));
   });
 
-  it("says when nothing moved, nothing waited and nothing is due", async () => {
+  it("says an empty week in one line under its span, with no section and no count", async () => {
     vi.mocked(api.week).mockResolvedValue(week());
 
     show([openai]);
 
-    expect(await screen.findByText(msg("applications-week-moved-none"))).toBeInTheDocument();
-    expect(screen.getByText(msg("applications-week-still-none"))).toBeInTheDocument();
-    expect(screen.getByText(msg("applications-week-due-none"))).toBeInTheDocument();
+    expect(await screen.findByText(msg("applications-week-none"))).toBeInTheDocument();
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.queryAllByRole("region")).toHaveLength(0);
     expect(screen.queryByRole("list", { name: msg("applications-week-entered-label") })).toBeNull();
+  });
+
+  it("draws only the sections that have rows", async () => {
+    vi.mocked(api.week).mockResolvedValue(week({
+      moved: [{ job_id: 1, company: "openai", title: "Staff PM, API", from_stage: "applied", to_stage: "interviewing",
+        at: new Date(2026, 11, 13, 9).toISOString(), actor: "user" }],
+    }));
+
+    show([openai]);
+
+    await section(msg("applications-week-moved"));
+    expect(screen.getAllByRole("region")).toHaveLength(1);
+    expect(screen.queryByText(msg("applications-week-none"))).toBeNull();
   });
 
   it("shows the empty pipeline, not an empty week, when nothing is saved", async () => {
@@ -365,7 +381,49 @@ describe("WeekReview", () => {
       expect(chip(msg("taxonomy-stage-interviewing"))).toBeNull();
     });
 
-    it("Highlight keeps every row and section, and fades what does not match", async () => {
+    it.each([
+      ["a stage", "?only=applied"],
+      ["a kind due", "?only=overdue"],
+      ["a search", "?q=nobody"],
+      ["a stage, highlighted", "?only=applied&show=highlight"],
+    ])("an empty week under %s is still an empty week, not one the filters emptied", async (_, query) => {
+      vi.mocked(api.week).mockResolvedValue(week());
+      show(cards, `/pipeline/week${query}`);
+
+      expect(await screen.findByText(msg("applications-week-none"))).toBeInTheDocument();
+      expect(screen.queryByText(msg("applications-no-matches"))).toBeNull();
+      expect(screen.queryAllByRole("region")).toHaveLength(0);
+    });
+
+    it.each([
+      ["shown only", "?only=applied"],
+      ["highlighted", "?only=applied&show=highlight"],
+    ])("a stage that is on keeps its count over an empty week, %s, and pressing it takes the filter off", async (_, query) => {
+      vi.mocked(api.week).mockResolvedValue(week());
+      show(cards, `/pipeline/week${query}`);
+
+      await screen.findByText(msg("applications-week-none"));
+      const applied = count(msg("taxonomy-stage-applied"), 0);
+      expect(applied).toHaveAttribute("aria-pressed", "true");
+      expect(applied.querySelector("svg")).not.toBeNull();
+
+      await userEvent.click(applied);
+
+      expect(address()).not.toContain("only=");
+      expect(screen.queryByRole("list", { name: msg("applications-week-entered-label") })).toBeNull();
+      expect(screen.getByText(msg("applications-week-none"))).toBeInTheDocument();
+    });
+
+    it("Highlight draws no section the week has no rows for", async () => {
+      vi.mocked(api.week).mockResolvedValue(week({ moved: busy().moved }));
+      show(cards, "/pipeline/week?only=interviewing&show=highlight");
+
+      const moved = within(await screen.findByRole("region", { name: msg("applications-week-moved") }));
+      expect(items(moved)).toHaveLength(4);
+      expect(screen.getAllByRole("region")).toHaveLength(1);
+    });
+
+    it("Highlight keeps every row and its section, and fades what does not match", async () => {
       vi.mocked(api.week).mockResolvedValue(busy());
       show(cards, "/pipeline/week?only=applied&show=highlight");
 
