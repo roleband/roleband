@@ -121,6 +121,24 @@ async def test_an_opening_at_another_office_does_not_continue_the_closed_one(db_
     assert len(await _run(db_session)) == links
 
 
+@pytest.mark.parametrize("changed", ["earlier", "again"])
+async def test_a_link_is_withdrawn_when_a_board_names_another_office(db_session, changed):
+    """The board corrects which office a posting is for and nothing else: the
+    list of offices, their order and the text stay. The two are then openings
+    at different offices, whichever of them was corrected."""
+    jobs = {
+        "earlier": await _listed(db_session, 1, "London", since=60, until=20, primary=OFFICES[0]),
+        "again": await _listed(db_session, 2, "London", since=5, primary=OFFICES[0]),
+    }
+    ids = {name: job.id for name, job in jobs.items()}
+    assert await _run(db_session) == [(ids["again"], ids["earlier"], "repost", "auto", 15)]
+
+    job = await db_session.get(Job, ids[changed])
+    job.source_facts = {"locations": [{"label": p, "is_primary": p == OFFICES[1]} for p in job.locations]}
+
+    assert await _run(db_session) == []
+
+
 async def test_a_pair_the_last_detector_turned_down_is_read_again(db_session):
     """An existing database repairs itself: a posting an earlier detector
     checked is stale by its version, so the capped catch-up reads it again

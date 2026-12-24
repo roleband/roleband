@@ -462,8 +462,8 @@ def link_fact(row) -> LinkFact:
 
 def lineage_input_key():
     """What the detector reads of a posting, as one md5: the candidate gates (family, band, places) and the scoring
-    inputs (title, raw places, stated pay, its place set, and the postings a
-    person said it is not one opening with). A change to any of them re-checks
+    inputs (title, raw places, the place its board names as its own, stated pay,
+    its place set, and the postings a person said it is not one opening with). A change to any of them re-checks
     the posting without a new vector; the text is not here because a text
     change re-embeds it. Never what a scan moves on every read (last seen,
     status, the estimate): those decide nothing here.
@@ -473,7 +473,8 @@ def lineage_input_key():
     while the postings it groups stay the same (a text edit can change the
     class key; a set that dissolves and forms again takes a new id). The
     verdicts are NULL for a posting with none, which `concat_ws` skips, so the
-    key of every such posting is what it was before verdicts were part of it."""
+    key of every such posting is what it was before verdicts were part of it.
+    The place a board names is skipped the same way when it names none."""
     member = aliased(JobPlaceSetMember)
     mate = aliased(JobPlaceSetMember)
     place_set = (
@@ -500,7 +501,8 @@ def lineage_input_key():
         .where(or_(twin.job_a_id == Job.id, twin.job_b_id == Job.id), text(TWIN_SAYS_NOT_ONE_OPENING_SQL))
         .scalar_subquery()
     )
-    return func.md5(func.concat_ws("\x1f", *[func.coalesce(part, "") for part in parts], not_one_opening))
+    own_place = literal_column("'own place: ' || " + primary_place_sql(Job.__tablename__))
+    return func.md5(func.concat_ws("\x1f", *[func.coalesce(part, "") for part in parts], not_one_opening, own_place))
 
 
 def _stale_clause():
