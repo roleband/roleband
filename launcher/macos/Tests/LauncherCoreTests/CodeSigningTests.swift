@@ -4,7 +4,7 @@ import Testing
 @testable import LauncherCore
 
 /// A tiny app signed without a certificate, its identifier standing in for a signer.
-private func signedApp(_ folder: URL, identifier: String, rule: String? = nil) throws -> URL {
+private func signedApp(_ folder: URL, identifier: String, rule: String? = nil) async throws -> URL {
     let app = folder.appendingPathComponent(identifier + ".app")
     try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
     try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: app.appendingPathComponent("Contents/MacOS/RoleBandLauncher"))
@@ -16,18 +16,18 @@ private func signedApp(_ folder: URL, identifier: String, rule: String? = nil) t
     sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
     sign.arguments = ["--force", "--sign", "-", "--identifier", identifier, app.path]
     sign.standardError = FileHandle.nullDevice
-    try sign.runWithoutTestSockets(); sign.waitUntilExit()
+    try sign.runWithoutTestSockets(); try await sign.reap()
     #expect(sign.terminationStatus == 0)
     return app
 }
 
-@Test func anOlderCopyRunsOnlyWhenItMeetsTheRunningAppsSigningRuleAndIsIntact() throws {
+@Test func anOlderCopyRunsOnlyWhenItMeetsTheRunningAppsSigningRuleAndIsIntact() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("code-signing-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let candidate = try signedApp(folder, identifier: "com.example.previous")
-    let trusting = try signedApp(folder, identifier: "com.example.running", rule: "identifier \"com.example.previous\"")
-    let other = try signedApp(folder, identifier: "com.example.other", rule: "identifier \"com.example.someone\"")
-    let unruled = try signedApp(folder, identifier: "com.example.plain")
+    let candidate = try await signedApp(folder, identifier: "com.example.previous")
+    let trusting = try await signedApp(folder, identifier: "com.example.running", rule: "identifier \"com.example.previous\"")
+    let other = try await signedApp(folder, identifier: "com.example.other", rule: "identifier \"com.example.someone\"")
+    let unruled = try await signedApp(folder, identifier: "com.example.plain")
     #expect(CodeSigning.meetsRule(candidate, of: trusting))
     #expect(!CodeSigning.meetsRule(candidate, of: other))
     // An app with no certificate and no stamped rule states no rule, so nothing meets it.
@@ -37,17 +37,17 @@ private func signedApp(_ folder: URL, identifier: String, rule: String? = nil) t
     #expect(!CodeSigning.meetsRule(candidate, of: trusting))
 }
 
-@Test func theDeveloperIDRuleIsValidAndRefusesSelfMadeAndAppleSystemSignatures() throws {
+@Test func theDeveloperIDRuleIsValidAndRefusesSelfMadeAndAppleSystemSignatures() async throws {
     var requirement: SecRequirement?
     #expect(SecRequirementCreateWithString(UpdateBundleVerifier.developerID as CFString, [], &requirement) == errSecSuccess)
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("developer-id-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
-    for app in [try signedApp(folder, identifier: "com.example.self-made"), URL(fileURLWithPath: "/usr/bin/true")] {
+    for app in [try await signedApp(folder, identifier: "com.example.self-made"), URL(fileURLWithPath: "/usr/bin/true")] {
         let check = Process()
         check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
         check.arguments = ["--verify", "-R", "=" + UpdateBundleVerifier.developerID, app.path]
         check.standardError = FileHandle.nullDevice
-        try check.runWithoutTestSockets(); check.waitUntilExit()
+        try check.runWithoutTestSockets(); try await check.reap()
         // 3: the signature is valid but does not meet the requirement.
         #expect(check.terminationStatus == 3, "\(app.lastPathComponent)")
     }

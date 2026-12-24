@@ -75,10 +75,12 @@ public actor EngineHost {
     private var attentionAt: TimeInterval = 0
     /// How often a database or port held by another program is looked at again.
     static let inUseRecheck: TimeInterval = 5
+    /// How long a killed process may take to go before a stop has failed.
+    private static let killWait: TimeInterval = 2
 
     deinit {
         monitor?.cancel()
-        if lock >= 0 { close(lock) }
+        if lock >= 0 { flock(lock, LOCK_UN); close(lock) }
     }
 
     public init(configuration: HostConfiguration) {
@@ -239,7 +241,7 @@ public actor EngineHost {
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); throw HostProblem.alreadyOwned }
         lock = fd
         var accepted = false
-        defer { if !accepted { close(fd); lock = -1 } }
+        defer { if !accepted { release() } }
         if FileManager.default.fileExists(atPath: configuration.record.path) {
             let attributes = try FileManager.default.attributesOfItem(atPath: configuration.record.path)
             guard attributes[.type] as? FileAttributeType == .typeRegular,
@@ -349,18 +351,23 @@ public actor EngineHost {
             let deadline = ProcessInfo.processInfo.systemUptime + grace
             var emptyLooks = 0
             var terminated = Set<pid_t>()
+            var killedAt: TimeInterval?
             while true {
+                let lookedAt = ProcessInfo.processInfo.systemUptime
                 let running = child?.running() == true
                 var services = try OwnedProcess.marked(token).filter { !$0.isPostgres }
                 // The child is ours even during exec, when the kernel can briefly withhold argv.
                 if running, let process = child?.identity, process.isAlive, !services.contains(process) { services.append(process) }
                 emptyLooks = services.isEmpty && !running ? emptyLooks + 1 : 0
                 if emptyLooks >= 2 { break }
-                let number = ProcessInfo.processInfo.systemUptime < deadline ? SIGTERM : SIGKILL
+                // Counted from the kill to a look made after it: on a busy Mac this loop can resume long
+                // past the deadline, before the kill was even sent.
+                if let killedAt, lookedAt > killedAt + Self.killWait { throw HostProblem.stopFailed }
+                let number = lookedAt < deadline ? SIGTERM : SIGKILL
                 for process in services where number == SIGKILL || terminated.insert(process.group).inserted {
                     try process.signal(number, group: true)
                 }
-                if ProcessInfo.processInfo.systemUptime > deadline + 2 { throw HostProblem.stopFailed }
+                if number == SIGKILL, killedAt == nil { killedAt = ProcessInfo.processInfo.systemUptime }
                 try await Task.sleep(for: .milliseconds(25))
             }
         }
@@ -371,9 +378,15 @@ public actor EngineHost {
             guard server.matchesDatabase(configuration.pgdata) else { throw HostProblem.processInspection }
             try server.signal(SIGINT)
             let deadline = ProcessInfo.processInfo.systemUptime + grace
-            while server.isAlive {
-                if ProcessInfo.processInfo.systemUptime >= deadline { try server.signal(SIGKILL) }
-                if ProcessInfo.processInfo.systemUptime > deadline + 2 { throw HostProblem.stopFailed }
+            var killedAt: TimeInterval?
+            while true {
+                let lookedAt = ProcessInfo.processInfo.systemUptime
+                guard server.isAlive else { break }
+                if let killedAt, lookedAt > killedAt + Self.killWait { throw HostProblem.stopFailed }
+                if lookedAt >= deadline {
+                    try server.signal(SIGKILL)
+                    if killedAt == nil { killedAt = ProcessInfo.processInfo.systemUptime }
+                }
                 try await Task.sleep(for: .milliseconds(25))
             }
         }
@@ -398,8 +411,10 @@ public actor EngineHost {
         release()
     }
 
+    /// Unlocks before closing: a program being started holds a copy of every open file until it runs,
+    /// and a copy of this one would keep the lock from the next owner.
     private func release() {
-        if lock >= 0 { close(lock); lock = -1 }
+        if lock >= 0 { flock(lock, LOCK_UN); close(lock); lock = -1 }
     }
 
     private func endMonitoring() {

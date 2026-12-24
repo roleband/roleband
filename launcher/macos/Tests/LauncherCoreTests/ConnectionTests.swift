@@ -151,10 +151,10 @@ private func scanCases() throws -> [[String: Any]] {
 }
 
 @Test func aStatusCarryingTheSchedulersLongListsIsReadAndOnlyAnOversizedOneIsRefused() async throws {
-    let large = try LocalEngineFixture("status-large")
+    let large = try await LocalEngineFixture("status-large")
     let status = try await StatusClient.read(large.installation)
     #expect(status.presentation.titleKey == "ready")
-    let oversized = try LocalEngineFixture("status-oversized")
+    let oversized = try await LocalEngineFixture("status-oversized")
     await #expect(throws: ConnectionProblem.invalidResponse) { try await StatusClient.read(oversized.installation) }
 }
 
@@ -229,9 +229,10 @@ private func scanCases() throws -> [[String: Any]] {
     #expect(abs(fractional - 1_793_447_852.123) < 0.001)
     for refused in ["2026-10-31T11:57:32", "2026-10-31", "2026-10-31 11:57:32Z", "", "garbage"] { #expect(Stamp.date(refused) == nil) }
     #expect(Stamp.date(nil) == nil)
-    let start = ContinuousClock.now
+    // This thread's own processor time, which other programs on a busy Mac do not add to.
+    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
     for index in 0..<3000 { _ = Stamp.date(index % 2 == 0 ? "2026-10-31T11:57:32Z" : "2026-10-31T11:57:32.123456Z") }
-    #expect(ContinuousClock.now - start < .milliseconds(150))
+    #expect(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start < 150_000_000)
 }
 
 @Test func aKeyMissingFromTheCatalogShowsAsItselfNeverAsAnotherMessage() {

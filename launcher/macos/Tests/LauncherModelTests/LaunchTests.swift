@@ -62,7 +62,7 @@ private func launchReply(_ installation: Installation) throws -> VerifiedStatus 
 private func launchDependencies(_ fixture: LaunchFixture, preferences: UserDefaults,
                                 host: OwnedEngineService? = nil) throws -> LauncherDependencies {
     let bundle = try #require(Bundle(url: fixture.app))
-    let installation = try Installation.owned(bundle: bundle, port: 58319)
+    let installation = try Installation.owned(bundle: bundle, port: 29319)
     var dependencies = LauncherDependencies(ownedEngine: host, registration: HomeLayout(fixture.home).registration,
         installation: .fixed(installation), readStatus: launchReply,
         openBrowser: { _ in true }, preferences: preferences,
@@ -427,7 +427,7 @@ func aRefusedQuitOffersTheSameUpdateAgainAndKeepsCheckingForUpdates() async thro
     let fixture = try LaunchFixture()
     defer { fixture.remove() }
     let python = try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/python3"),
-        arguments: ["-I", "-c", "import sys; print(sys.executable)"])
+        arguments: ["-I", "-c", "import sys; print(sys.executable)"], timeout: 60)
     try FileManager.default.createDirectory(at: fixture.resources.appendingPathComponent("python/bin"), withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(atPath: fixture.resources.appendingPathComponent("python/bin/python3.12").path,
         withDestinationPath: python.text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -436,25 +436,28 @@ func aRefusedQuitOffersTheSameUpdateAgainAndKeepsCheckingForUpdates() async thro
     home = pathlib.Path.home()
     assert os.environ['ROLEBAND_DATABASE_URL'] == ''
     assert pathlib.Path(os.environ['ROLEBAND_PGDATA']) == home / '.roleband/db'
-    (home / '.roleband/child.json').write_text(json.dumps({'pid': os.getpid(), 'port': os.environ['ROLEBAND_API_PORT']}))
+    partial = home / '.roleband/child.partial'
+    partial.write_text(json.dumps({'pid': os.getpid(), 'port': os.environ['ROLEBAND_API_PORT']}))
+    partial.rename(home / '.roleband/child.json')
     time.sleep(3600)
     """, at: fixture.resources.appendingPathComponent("engine/packaged.py"))
     let preferences = UserDefaults.scratch("launch-test")
     preferences.set(SetupStep.connection.id, forKey: "setupStep")
     let bundle = try #require(Bundle(url: fixture.app))
-    let configuration = try HostConfiguration(bundle: bundle, home: fixture.home, port: 58319)
+    let configuration = try HostConfiguration(bundle: bundle, home: fixture.home, port: 29319)
     let dependencies = try launchDependencies(fixture, preferences: preferences, host: .live(configuration))
     let session = LauncherMain.session(bundle: fixture.app, home: fixture.home) { _ in dependencies }
     do {
         await session.model?.launchAndWait()
         let childFile = HomeLayout(fixture.home).data.appendingPathComponent("child.json")
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        // The child names the file only once it is whole, so it can be read as soon as it exists.
+        let deadline = ProcessInfo.processInfo.systemUptime + 60
         while !FileManager.default.fileExists(atPath: childFile.path), ProcessInfo.processInfo.systemUptime < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         let child = try JSONSerialization.jsonObject(with: Data(contentsOf: childFile)) as! [String: Any]
         let pid = try #require(child["pid"] as? Int32)
-        #expect(child["port"] as? String == "58319")
+        #expect(child["port"] as? String == "29319")
         #expect(kill(pid, 0) == 0)
         #expect(await session.shutdown())
         #expect(kill(pid, 0) != 0)
@@ -481,7 +484,7 @@ func ownedAppUsesTheBundledAPIOnAMigratedScratchDatabaseAndStopsItsLeftover() as
     """).write(to: bootstrap, atomically: true, encoding: .utf8)
     let preferences = UserDefaults.scratch("launch-test")
     let bundle = try #require(Bundle(url: fixture.app))
-    let configuration = try HostConfiguration(bundle: bundle, home: fixture.home, port: 58319)
+    let configuration = try HostConfiguration(bundle: bundle, home: fixture.home, port: 29319)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.withoutEscapingSlashes]
     func literal(_ url: URL) throws -> String { String(decoding: try encoder.encode(url.path), as: UTF8.self) }

@@ -7,17 +7,24 @@ final class LocalEngineFixture {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let installation: Installation
     var registration: URL { root.appendingPathComponent("installation.json") }
-    init(_ mode: String) throws {
+    init(_ mode: String) async throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/scan-server.py")
-        let output = Pipe()
+        // The server's output goes to a file, so waiting for its address holds no thread.
+        let output = root.appendingPathComponent("origin")
+        FileManager.default.createFile(atPath: output.path, contents: nil)
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = [fixture.path, mode, root.path]
-        process.standardOutput = output
+        process.standardOutput = try FileHandle(forWritingTo: output)
         try process.runWithoutTestSockets()
-        var data = Data()
-        while let byte = try output.fileHandleForReading.read(upToCount: 1), !byte.isEmpty, byte != Data([10]) { data.append(byte) }
-        let origin = try #require(String(data: data, encoding: .utf8))
+        let server = process
+        var printed = ""
+        _ = try await eventually {
+            printed = try String(contentsOf: output, encoding: .utf8)
+            return printed.hasSuffix("\n") || !server.isRunning
+        }
+        try #require(printed.hasSuffix("\n"), "the server printed no address")
+        let origin = printed.trimmingCharacters(in: .newlines)
         installation = try JSONDecoder().decode(Installation.self, from: JSONSerialization.data(withJSONObject: [
             "product": "roleband", "instance": "0123456789abcdef01234567", "api_origin": origin, "version": "0.1.0", "format": 1,
         ]))
@@ -32,14 +39,14 @@ final class LocalEngineFixture {
         }
     }
     deinit {
-        process.stopAndReap()
+        process.discard()
         try? FileManager.default.removeItem(at: root)
     }
 }
 
 @Test(arguments: ["ready", "manual", "queued"])
 func scanControlsUseTheVerifiedOriginJSONAndTheCorrectRoute(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     let action: ScanAction = mode == "ready" ? .start : .stop
     let outcome = try await ScanClient.perform(action, installation: server.installation, source: .registration(server.registration))
     #expect(outcome == (action == .start ? .requested : .stopRequested))
@@ -52,7 +59,7 @@ func scanControlsUseTheVerifiedOriginJSONAndTheCorrectRoute(mode: String) async 
 }
 
 @Test func aStopTheEngineAnswersOnlyAfterItsFullWaitIsStillConfirmed() async throws {
-    let server = try LocalEngineFixture("stop_slow")
+    let server = try await LocalEngineFixture("stop_slow")
     let outcome = try await ScanClient.perform(.stop, installation: server.installation, source: .registration(server.registration))
     #expect(outcome == .stopRequested)
     #expect(try server.requests().map { $0["path"] } == ["/api/sync/cancel"])
@@ -60,7 +67,7 @@ func scanControlsUseTheVerifiedOriginJSONAndTheCorrectRoute(mode: String) async 
 
 @Test(arguments: ["held", "scheduled", "legacy", "mismatch", "replacement"])
 func aFreshHoldScheduledRunMissingControlFactsOrWrongIdentityPreventsAllWrites(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     for action in [ScanAction.start, .stop] {
         await #expect(throws: (any Error).self) {
             try await ScanClient.perform(action, installation: server.installation, source: .registration(server.registration))
@@ -71,7 +78,7 @@ func aFreshHoldScheduledRunMissingControlFactsOrWrongIdentityPreventsAllWrites(m
 
 @Test(arguments: ["redirect", "stop_redirect", "refused", "invalid", "stop_error"])
 func refusedRedirectedOrAmbiguousWritesNeverBecomeSuccessOrAutomaticRetries(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     let action: ScanAction = mode.hasPrefix("stop_") ? .stop : .start
     await #expect(throws: (any Error).self) {
         try await ScanClient.perform(action, installation: server.installation, source: .registration(server.registration))
@@ -91,7 +98,7 @@ func refusedRedirectedOrAmbiguousWritesNeverBecomeSuccessOrAutomaticRetries(mode
 }
 
 @Test func theAppsOwnEngineNeedsNoRegistrationFileAndAnotherIdentityIsRefused() async throws {
-    let server = try LocalEngineFixture("ready")
+    let server = try await LocalEngineFixture("ready")
     try FileManager.default.removeItem(at: server.registration)
     let other = try JSONDecoder().decode(Installation.self, from: JSONSerialization.data(withJSONObject: [
         "product": "roleband", "instance": "fedcba9876543210fedcba98", "api_origin": server.installation.apiOrigin,

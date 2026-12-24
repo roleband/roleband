@@ -144,14 +144,14 @@ func aFailureAtEachJournalBoundaryRestoresAnUsableOriginal(phase: InstallPhase) 
 func unsafeInstallationsAreRefusedWithoutRewritingTheirDatabase(problem: String) async throws {
     let f = try InstallFixture(failure: problem); defer { f.remove() }
     var server: Process?
-    defer { server?.stopAndReap() }
+    defer { server?.discard() }
     switch problem {
     case "source": try f.put("source install", at: HomeLayout(f.home).registration)
     case "foreign": try FileManager.default.removeItem(at: HomeLayout(f.home).data.appendingPathComponent("db.owner.json"))
     case "running":
-        server = try fakePostgres(in: f.root)
+        server = try await fakePostgres(in: f.root)
         try f.put("\(server!.processIdentifier)\n", at: HomeLayout(f.home).database.appendingPathComponent("postmaster.pid"))
-    case "stale-lock": try f.put("\(try exitedPid())\n", at: HomeLayout(f.home).database.appendingPathComponent("postmaster.pid"))
+    case "stale-lock": try f.put("\(try await exitedProcess())\n", at: HomeLayout(f.home).database.appendingPathComponent("postmaster.pid"))
     case "symlink":
         let link = HomeLayout(f.home).database.appendingPathComponent("external")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: f.root)
@@ -194,7 +194,7 @@ func aNewTransactionInstanceRecoversAnInterruptedReplacementFromItsJournal(phase
 
 /// A live program whose executable is named `postgres`, as `OwnedProcess.isPostgres` reads it. Built
 /// rather than copied: macOS kills a system binary run from another folder.
-private func fakePostgres(in root: URL) throws -> Process {
+private func fakePostgres(in root: URL) async throws -> Process {
     let folder = root.appendingPathComponent("bin")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let source = folder.appendingPathComponent("postgres.c")
@@ -203,21 +203,13 @@ private func fakePostgres(in root: URL) throws -> Process {
     compile.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
     compile.arguments = ["clang", "-o", folder.appendingPathComponent("postgres").path, source.path]
     try compile.runWithoutTestSockets()
-    compile.reap()
+    try await compile.reap()
     try #require(compile.terminationStatus == 0)
     let process = Process()
     process.executableURL = folder.appendingPathComponent("postgres")
     try process.runWithoutTestSockets()
     try #require(process.isRunning, "the fake server did not stay up")
     return process
-}
-
-private func exitedPid() throws -> pid_t {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
-    try process.runWithoutTestSockets()
-    process.reap()
-    return process.processIdentifier
 }
 
 /// Leaves a Unix socket file at `path`, as a killed Postgres leaves its own in the database folder.
@@ -261,12 +253,12 @@ func recoveryAfterPowerLossRestoresPastTheLeftoversOfAKilledPostgres(lock: Strin
     let database = HomeLayout(f.home).database
     #expect(try f.text(database.appendingPathComponent("base/history")) == "migrated database")
     var server: Process?
-    defer { server?.stopAndReap() }
+    defer { server?.discard() }
     let pid: pid_t
     switch lock {
-    case "exited", "standalone-exited": pid = try exitedPid()
+    case "exited", "standalone-exited": pid = try await exitedProcess()
     case "recycled": pid = getpid()
-    default: server = try fakePostgres(in: f.root); pid = server!.processIdentifier
+    default: server = try await fakePostgres(in: f.root); pid = server!.processIdentifier
     }
     let recorded = lock.hasPrefix("standalone") ? -pid : pid
     try f.put("\(recorded)\n\(database.path)\n\(Int(Date().timeIntervalSince1970))\n", at: database.appendingPathComponent("postmaster.pid"))
@@ -357,7 +349,7 @@ finally:
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = prefix + ["import sys,pathlib;sys.path.insert(0,sys.argv[1]);from tracker.platform.embedded_db import stop_server;stop_server(pathlib.Path.home()/'.roleband/db')", engine.path]
             process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
-            try? process.runWithoutTestSockets(); process.reap()
+            try? process.runWithoutTestSockets(); while process.isRunning { usleep(10_000) }
         }
         f.remove()
     }
@@ -474,9 +466,7 @@ private actor TransactionPause {
     operations.pause = { await pause.wait() }
     let tx = UpdateTransaction(paths: f.paths, operations: operations)
     let task = Task { try await tx.install(candidate: f.candidate, from: "0.1.0", to: "0.1.1") }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while await !pause.entered && ContinuousClock.now < deadline { await Task.yield() }
-    guard await pause.entered else {
+    guard try await eventually({ await pause.entered }) else {
         task.cancel(); await pause.release(); _ = try? await task.value
         Issue.record("The transaction never reached its health pause"); return
     }
