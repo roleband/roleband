@@ -435,6 +435,8 @@ launcher-first-login-approval = macOS necesita tu aprobación en Ítems de inici
 
 launcher-first-updates-caption = Busca una nueva versión una vez al día.
 
+launcher-first-notifications-caption = Nuevos destacados y problemas de escaneo. macOS te pedirá permiso.
+
 launcher-first-settings-note = Puedes volver a estas opciones desde la barra de menús.
 
 launcher-first-done-title = Tu radar está listo
@@ -548,6 +550,16 @@ launcher-panel-all-settings = Todos los ajustes
 launcher-panel-opens-browser = Se abre en tu navegador
 # kind=sentence
 launcher-panel-login-approval = Esperando tu aprobación en Ajustes del Sistema.
+
+launcher-notifications = Notificaciones
+
+launcher-notifications-caption = Nuevos destacados y problemas de escaneo.
+
+launcher-notifications-refused = Las notificaciones de esta app están desactivadas en Ajustes del Sistema.
+
+launcher-notifications-waiting = macOS espera tu respuesta. Mira arriba a la derecha de la pantalla o haz clic en el reloj.
+
+launcher-notifications-settings = Abrir ajustes de notificaciones
 launcher-panel-port = Puerto
 launcher-panel-port-caption = Radar se abre en 127.0.0.1:{ $port }.
 launcher-panel-port-change = Cambiar

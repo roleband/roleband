@@ -93,6 +93,11 @@ WINDOWS_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "an existing one and never links (tests/test_cli_commands.py)",
     ),
     (
+        re.compile(r"Windows folders carry no POSIX mode"),
+        "who may read the alerts folder on a shared Mac; on Windows it takes the state folder's own access "
+        "(tests/test_osnotify.py)",
+    ),
+    (
         re.compile(r"macOS bundle state redirects through HOME"),
         "the Mac app bundle's state; the Windows package keeps its own (tests/test_windows_state.py)",
     ),

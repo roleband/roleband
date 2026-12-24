@@ -69,6 +69,11 @@ enum PanelPreview {
             },
             launcherVersion: notice.map { $0.kind == .updated ? $0.to : $0.from } ?? "0.1.0", openBrowser: { _ in false }, preferences: preferences, loginService: service,
             bundleURL: home.appendingPathComponent("Applications/RoleBand.app"), homeURL: home, language: language)
+        // `--notifications=refused` is a Mac whose System Settings refuse this app's notifications;
+        // `--notifications=waiting` is one where macOS's question is still unanswered.
+        if value("notifications") == "refused" { dependencies.notificationService.permission = { .refused } }
+        let waiting = value("notifications") == "waiting"
+        if waiting { dependencies.notificationService = .unanswered }
         dependencies.updates = updates
         dependencies.updateNotice = notice
         dependencies.installOperations = inert
@@ -84,6 +89,8 @@ enum PanelPreview {
         if let installer = model.installer, let activity = activity(update) { installer.show(activity, version: "0.1.1") }
         if scan == "requesting" { model.showRequest(.start) }
         if scan == "stopping" { model.showRequest(.stop) }
+        await model.notifications.refresh()
+        if waiting { await model.notifications.showWaiting() }
         return model
     }
 

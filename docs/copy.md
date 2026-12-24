@@ -375,7 +375,7 @@ reporting a database failure never needs a database read for the language. A new
 A producer asks for its banner with `post_after_commit`
 (`backend/tracker/notifications/desktop.py`), which posts it once the write that
 made the row commits, and only for a row that write created: `deliver` says
-whether it did.
+whether it did. The RoleBand app shows it; `opens` is the dashboard path a click on it leads to.
 
 **Top picks** rings in two kinds. A `top_pick` opens its posting in full, over
 Top picks, so closing the posting lands where the pick's reasons are; one whose

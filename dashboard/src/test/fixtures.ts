@@ -442,7 +442,7 @@ export const statsFixture: Stats = {
 export function launcherFixture(status: Partial<NonNullable<SystemStatus["launcher"]>["status"]> = {}): NonNullable<SystemStatus["launcher"]> {
   return {
     product: "roleband", instance: "0123456789abcdef01234567", api_origin: "http://127.0.0.1:58221",
-    version: "0.1.0", format: 1,
+    version: "0.1.0", format: 1, top_picks_on: false,
     status: {
       observed_at: "2026-10-27T18:00:00Z", activity: "idle", activity_since: null, hold: null,
       attention: [], queued: null, coverage_at: null, last_scan_at: null, last_scan_outcome: null,

@@ -4,7 +4,13 @@ import SwiftUI
 
 struct SetupView: View {
     @ObservedObject var model: LauncherModel
+    @ObservedObject private var notifications: LauncherNotifications
     let close: () -> Void
+    init(model: LauncherModel, close: @escaping () -> Void) {
+        self.model = model
+        notifications = model.notifications
+        self.close = close
+    }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     private var palette: LaunchPalette { LaunchPalette(dark: scheme == .dark, increasedContrast: contrast == .increased) }
@@ -141,6 +147,12 @@ struct SetupView: View {
                     }
                     if model.loginError { Text(model.text("login-error")).font(.system(size: 11)).padding(10).announces(model.text("login-error")) }
                     rowDivider
+                    row("bell", title: "notifications", caption: awaitsMacOS ? "notifications-waiting" : "first-notifications-caption") {
+                        Toggle(model.text("notifications"), isOn: Binding(get: { notifications.isOn },
+                            set: { notifications.choose($0) }))
+                            .labelsHidden().toggleStyle(InkSwitchStyle())
+                    }
+                    rowDivider
                     row("arrow.triangle.2.circlepath", title: "update-automatic", caption: "first-updates-caption") {
                         Toggle(model.text("update-automatic"), isOn: Binding(get: { model.updates.automatic },
                             set: { model.updates.setAutomaticChecks($0) }))
@@ -159,6 +171,12 @@ struct SetupView: View {
                         Text(model.text("first-menu-hint")).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }.padding(10)
+                    // Continue asked macOS and led here, so its question is up beside this page.
+                    if awaitsMacOS {
+                        rowDivider
+                        row("bell", title: "notifications", caption: "notifications-waiting") { EmptyView() }
+                            .announces(model.text("notifications-waiting"))
+                    }
                 }
                 if model.setupOpenFailed {
                     Label(model.text("setup-browser-error"), systemImage: "exclamationmark.triangle.fill")
@@ -179,6 +197,7 @@ struct SetupView: View {
         default: model.preparation?.reason == "offline" ? "first-model-offline" : "first-waiting"
         }
     }
+    private var awaitsMacOS: Bool { notifications.isOn && notifications.waiting }
     private var loginCaption: String {
         switch model.loginState {
         case .approval: "first-login-approval"

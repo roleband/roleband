@@ -19,6 +19,7 @@ extension LauncherModel {
                      openBrowser: @escaping (URL) -> Bool = { _ in true },
                      preferences: UserDefaults? = nil,
                      loginService: LoginService = LoginService(state: { .off }, setEnabled: { _ in }, openSettings: {}),
+                     notificationService: NotificationService = .none,
                      bundleURL: URL? = nil, homeURL: URL? = nil, language: String? = nil,
                      updates: LauncherUpdates? = nil, installOperations: UpdateInstallerOperations? = nil,
                      updateNotice: UpdateNotice? = nil, portFree: @escaping @Sendable (Int) -> Bool = EnginePort.isUnused,
@@ -33,7 +34,7 @@ extension LauncherModel {
             performScan: performScan, readSchedule: readSchedule, performPause: performPause, timezone: timezone,
             engine: engine, readNotes: readNotes, launcherVersion: launcherVersion, openBrowser: openBrowser,
             preferences: preferences,
-            loginService: loginService, bundleURL: bundleURL ?? scratch.appendingPathComponent("RoleBand.app"),
+            loginService: loginService, notificationService: notificationService, bundleURL: bundleURL ?? scratch.appendingPathComponent("RoleBand.app"),
             homeURL: home, language: language, updates: updates ?? .offline(preferences), installOperations: installOperations,
             updateNotice: updateNotice, portFree: portFree)
         dependencies.decideMode = decideMode

@@ -12966,6 +12966,11 @@ export interface components {
             product: "roleband";
             scan?: components["schemas"]["LauncherScan"] | null;
             status: components["schemas"]["LauncherPresentation"];
+            /**
+             * Top Picks On
+             * @default false
+             */
+            top_picks_on: boolean;
             /** Version */
             version: string;
         };

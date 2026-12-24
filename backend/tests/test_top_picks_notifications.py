@@ -78,6 +78,7 @@ async def test_each_pick_rings_once_and_its_call_posts_one_banner_naming_the_fir
     assert staff.meta["say"]["title"] == {"k": "notif-top-pick", "p": {"company": "Google"}}
     # One banner for the call, not one per pick: the count, and the first pick by name.
     assert desktop_banners == [("2 new top picks", "Staff Product Manager, Pricing at Google")]
+    assert desktop_banners.opens == ["/top-picks"], "several picks open the list that holds them all"
 
 
 async def test_a_replay_rings_nothing_and_a_posting_picked_again_keeps_its_one_notification(
@@ -88,6 +89,7 @@ async def test_a_replay_rings_nothing_and_a_posting_picked_again_keeps_its_one_n
     key = _key()
     await _decide(api_client, run, [_pick(jobs["staff"])], key=key)
     assert desktop_banners == [("New top pick", "Staff Product Manager, Pricing at Google")]
+    assert desktop_banners.opens == [f"/job/{jobs['staff']}"], "one pick opens its own role"
 
     # The same call again under its key: the receipt answers, and nothing runs.
     response, body = await _decide(api_client, run, [_pick(jobs["staff"])], key=key)
@@ -183,6 +185,7 @@ async def test_a_stall_rings_once_while_it_lasts_and_again_after_the_checks_caug
     [first] = await _rows(db_session, "picks_stalled")
     assert (first.title, first.body) == ("No top picks check has run yet", "3 roles are waiting to be read.")
     assert desktop_banners == [("No top picks check has run yet", "3 roles are waiting to be read.")]
+    assert desktop_banners.opens == ["/top-picks"]
 
     # Every later check while it lasts refreshes the row in place, read state
     # kept, and rings nothing.

@@ -1,43 +1,22 @@
-"""Desktop notifications: the macOS notifier's argv, and the alert files the Windows app shows."""
+"""Desktop notifications: the alert files the RoleBand app takes and shows."""
 
 from __future__ import annotations
 
 import json
+import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 from tracker import osnotify
-from tracker.osnotify import build_command
+from tracker.notifications.desktop import _show as show_banner
 
 CONTRACT = json.loads(
     (Path(__file__).resolve().parents[2] / "launcher/windows/contracts/engine-alerts.json").read_text(encoding="utf-8")
 )
-
-
-def test_osascript_fallback_shape():
-    cmd = build_command("RoleBand", "hi there", has_terminal_notifier=False)
-    assert cmd == ["osascript", "-e", 'display notification "hi there" with title "RoleBand"']
-
-
-def test_osascript_downgrades_double_quotes():
-    # Embedded double quotes would break the AppleScript string literal; they
-    # must be downgraded to single quotes.
-    cmd = build_command('T"t', 'm"g', has_terminal_notifier=False)
-    assert cmd == ["osascript", "-e", "display notification \"m'g\" with title \"T't\""]
-
-
-def test_osascript_includes_subtitle():
-    cmd = build_command("RoleBand", "body", subtitle="sub", has_terminal_notifier=False)
-    assert cmd[2].endswith('subtitle "sub"')
-
-
-def test_terminal_notifier_preferred_when_available():
-    cmd = build_command("RoleBand", "body", subtitle="sub", has_terminal_notifier=True)
-    assert cmd[0] == "terminal-notifier"
-    assert "-subtitle" in cmd and "sub" in cmd
 
 
 @pytest.fixture
@@ -52,32 +31,52 @@ def _alerts(folder: Path) -> list[Path]:
     return sorted(entry for entry in folder.glob("*.json") if not entry.name.startswith("."))
 
 
-def test_macos_still_posts_the_banner_itself(monkeypatch, commands, tmp_path):
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setenv(osnotify.ALERTS_ENV, str(tmp_path / "alerts"))
-    monkeypatch.setattr(osnotify.shutil, "which", lambda _name: None)
-
-    assert osnotify.notify("RoleBand", "The scan failed.")
-
-    assert commands == [["osascript", "-e", 'display notification "The scan failed." with title "RoleBand"']]
-    assert not (tmp_path / "alerts").exists(), "macOS never writes alert files"
+@pytest.fixture(params=["darwin", "win32"])
+def platform(request, monkeypatch) -> str:
+    monkeypatch.setattr(sys, "platform", request.param)
+    return request.param
 
 
-def test_windows_hands_the_alert_to_the_app_and_starts_no_program(monkeypatch, commands, tmp_path):
+def test_the_engine_hands_the_alert_to_the_app_and_starts_no_program(platform, monkeypatch, commands, tmp_path):
+    """A program the engine started, such as osascript, would be the notification's sender, and a click would open it."""
     folder = tmp_path / "alerts"
-    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv(CONTRACT["environment"], str(folder))
 
-    assert osnotify.notify("RoleBand", "Scan \"failed\" <again> & é", subtitle="Today")
+    assert osnotify.notify("RoleBand", "Scan \"failed\" <again> & é", subtitle="Today", opens="/job/12")
 
-    assert commands == [], "no osascript, which Windows does not have"
+    assert commands == []
     [alert] = _alerts(folder)
     record = json.loads(alert.read_text(encoding="utf-8"))
     assert set(record) == set(CONTRACT["example"])
     assert record["format"] == CONTRACT["format"]
     assert (record["title"], record["message"], record["subtitle"]) == ("RoleBand", "Scan \"failed\" <again> & é", "Today")
+    assert record["opens"] == "/job/12"
     assert record["created_at"].endswith("+00:00")
     assert not list(folder.glob(".*")), "no partial file is left behind"
+
+
+def test_a_banner_a_producer_posts_reaches_the_app_with_what_a_click_opens(monkeypatch, tmp_path):
+    folder = tmp_path / "alerts"
+    monkeypatch.setenv(osnotify.ALERTS_ENV, str(folder))
+
+    show_banner("New top pick", "Staff Engineer at Acme", "/job/7")
+    for thread in threading.enumerate():
+        if thread.name == "desktop-banner":
+            thread.join(timeout=10)
+
+    [alert] = _alerts(folder)
+    record = json.loads(alert.read_text(encoding="utf-8"))
+    assert (record["title"], record["message"], record["opens"]) == ("New top pick", "Staff Engineer at Acme", "/job/7")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows folders carry no POSIX mode")
+def test_only_the_owner_reads_the_alerts_folder_on_a_shared_mac(monkeypatch, tmp_path):
+    folder = tmp_path / "alerts"
+    monkeypatch.setenv(osnotify.ALERTS_ENV, str(folder))
+
+    assert osnotify.notify("New top pick", "Staff Engineer at Acme")
+
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
 def test_windows_alerts_of_one_clock_tick_all_arrive_in_order(monkeypatch, commands, tmp_path):
@@ -95,15 +94,16 @@ def test_windows_alerts_of_one_clock_tick_all_arrive_in_order(monkeypatch, comma
     ]
 
 
-def test_a_windows_engine_no_app_started_shows_nothing_and_does_not_fail(monkeypatch, commands, tmp_path):
-    monkeypatch.setattr(sys, "platform", "win32")
+def test_an_engine_no_app_started_shows_nothing_and_does_not_fail(platform, monkeypatch, commands, tmp_path, caplog):
+    caplog.set_level("DEBUG")
     monkeypatch.delenv(osnotify.ALERTS_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
 
-    assert osnotify.notify("RoleBand", "The scan failed.") is False
+    assert osnotify.notify("New top pick", "Staff Engineer at Acme", subtitle="Acme", opens="/job/7") is False
 
     assert commands == []
     assert list(tmp_path.iterdir()) == []
+    assert "not shown" in caplog.text and "Acme" not in caplog.text, "the log says it was skipped, not whose news it was"
 
 
 def test_alerts_the_app_is_not_taking_stop_piling_up(monkeypatch, commands, tmp_path):

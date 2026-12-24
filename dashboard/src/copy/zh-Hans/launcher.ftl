@@ -435,6 +435,8 @@ launcher-first-login-approval = macOS 需要你在登录项中批准。
 
 launcher-first-updates-caption = 每天检查一次新版本。
 
+launcher-first-notifications-caption = 新的首选和扫描问题。macOS 会请你允许。
+
 launcher-first-settings-note = 你可以从菜单栏重新调整这些选项。
 
 launcher-first-done-title = 你的雷达已准备就绪
@@ -548,6 +550,16 @@ launcher-panel-all-settings = 全部设置
 launcher-panel-opens-browser = 在浏览器中打开
 # kind=sentence
 launcher-panel-login-approval = 正在等待你在系统设置中批准。
+
+launcher-notifications = 通知
+
+launcher-notifications-caption = 新的首选和扫描问题。
+
+launcher-notifications-refused = 此应用的通知已在系统设置中关闭。
+
+launcher-notifications-waiting = macOS 正在等你回答。请看屏幕右上角，或点按时钟。
+
+launcher-notifications-settings = 打开通知设置
 launcher-panel-port = 端口
 launcher-panel-port-caption = 雷达在 127.0.0.1:{ $port } 打开。
 launcher-panel-port-change = 更改
