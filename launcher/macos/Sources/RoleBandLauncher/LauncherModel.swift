@@ -233,6 +233,8 @@ final class LauncherModel: ObservableObject {
     private var openFailed: (() -> Void)?
     /// A page a click asked for while the engine was still starting.
     private var openWhenRunning: BrowserRoute?
+    /// A delivery is under way, which lasts as long as macOS's question does.
+    private var deliveringAlerts = false
     private var task: Task<Void, Never>?
     private var controlTask: Task<Void, Never>?
     private var timer: Timer?
@@ -600,9 +602,14 @@ final class LauncherModel: ObservableObject {
     /// the switch, so alerts from before then are dropped; the dashboard keeps its own list.
     func takeAlerts() {
         guard ownsEngine, !shuttingDown else { return }
-        let alerts = EngineAlerts.take(EngineAlerts.folder(HomeLayout(homeURL).data))
-        guard !alerts.isEmpty, setupCompleted, notifications.isOn else { return }
-        Task { await notifications.deliver(alerts) }
+        let folder = EngineAlerts.folder(HomeLayout(homeURL).data)
+        guard setupCompleted, notifications.isOn else { _ = EngineAlerts.take(folder); return }
+        guard !deliveringAlerts, EngineAlerts.waiting(folder) else { return }
+        deliveringAlerts = true
+        Task {
+            await notifications.deliver { shuttingDown ? [] : EngineAlerts.take(folder) }
+            deliveringAlerts = false
+        }
     }
 
     func refreshHost() async {

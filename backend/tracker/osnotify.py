@@ -84,7 +84,8 @@ def notify(title: str, message: str, *, subtitle: str | None = None, opens: str 
     `opens` is the dashboard path a click leads to; without one the app opens itself."""
     folder = os.environ.get(ALERTS_ENV)
     if not folder:
-        logger.info("desktop notification not shown (no RoleBand app): %s", message)
+        # Without the words: an alert can name a role and a company, and a log outlives the news.
+        logger.info("desktop notification not shown: no RoleBand app started this engine")
         return False
     try:
         return write_alert(Path(folder), title, message, subtitle=subtitle, opens=opens) is not None

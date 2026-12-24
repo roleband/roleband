@@ -94,14 +94,16 @@ def test_windows_alerts_of_one_clock_tick_all_arrive_in_order(monkeypatch, comma
     ]
 
 
-def test_an_engine_no_app_started_shows_nothing_and_does_not_fail(platform, monkeypatch, commands, tmp_path):
+def test_an_engine_no_app_started_shows_nothing_and_does_not_fail(platform, monkeypatch, commands, tmp_path, caplog):
+    caplog.set_level("DEBUG")
     monkeypatch.delenv(osnotify.ALERTS_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
 
-    assert osnotify.notify("RoleBand", "The scan failed.") is False
+    assert osnotify.notify("New top pick", "Staff Engineer at Acme", subtitle="Acme", opens="/job/7") is False
 
     assert commands == []
     assert list(tmp_path.iterdir()) == []
+    assert "not shown" in caplog.text and "Acme" not in caplog.text, "the log says it was skipped, not whose news it was"
 
 
 def test_alerts_the_app_is_not_taking_stop_piling_up(monkeypatch, commands, tmp_path):

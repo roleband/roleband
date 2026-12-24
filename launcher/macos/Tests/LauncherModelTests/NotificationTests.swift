@@ -13,10 +13,12 @@ private final class Center {
     var shown: [EngineAlert] = []
     /// While set, the question stays on screen until `answer`.
     var holds = false
+    /// Runs while macOS's permission is being read.
+    var whileReading: () -> Void = {}
     private var waiting: [CheckedContinuation<Bool, Never>] = []
     init(_ permission: NotificationPermission) { self.permission = permission }
     var service: NotificationService {
-        NotificationService(permission: { self.permission }, request: {
+        NotificationService(permission: { self.whileReading(); return self.permission }, request: {
             self.questions += 1
             if self.holds { return await withCheckedContinuation { self.waiting.append($0) } }
             self.permission = .allowed
@@ -70,8 +72,8 @@ private func scratchHome() -> URL {
     let center = Center(.undecided)
     center.holds = true
     let notifications = LauncherNotifications(preferences: .scratch("notifications"), service: center.service)
-    let first = Task { await notifications.deliver([alert("first")]) }
-    let second = Task { await notifications.deliver([alert("second")]) }
+    let first = Task { await notifications.deliver { [alert("first")] } }
+    let second = Task { await notifications.deliver { [alert("second")] } }
     try await until { center.questions == 1 }
     #expect(center.shown.isEmpty)
     #expect(notifications.waiting, "the person is told that macOS waits for them")
@@ -88,7 +90,7 @@ private func scratchHome() -> URL {
     let center = Center(.undecided)
     let notifications = LauncherNotifications(preferences: .scratch("notifications"), service: center.service,
                                               now: { Date().addingTimeInterval(3700) })
-    await notifications.deliver([alert("old")])
+    await notifications.deliver { [alert("old")] }
     #expect(center.questions == 1 && center.shown.isEmpty)
 }
 
@@ -97,17 +99,17 @@ private func scratchHome() -> URL {
     let center = Center(.undecided)
     center.holds = true
     let notifications = LauncherNotifications(preferences: .scratch("notifications"), service: center.service)
-    let delivery = Task { await notifications.deliver([alert("one")]) }
+    let delivery = Task { await notifications.deliver { [alert("one")] } }
     try await until { center.questions == 1 }
     center.answer(false)
     await delivery.value
-    await notifications.deliver([alert("two")])
+    await notifications.deliver { [alert("two")] }
     #expect(center.questions == 1 && center.shown.isEmpty && notifications.refused && !notifications.waiting)
 
     center.permission = .allowed
     await notifications.refresh()
     #expect(!notifications.refused)
-    await notifications.deliver([alert("three")])
+    await notifications.deliver { [alert("three")] }
     #expect(center.shown.map(\.message) == ["three"])
 }
 
@@ -138,6 +140,57 @@ private func scratchHome() -> URL {
 }
 
 @MainActor
+@Test func turningTheSwitchOffWhileThePermissionIsReadStopsTheQuestion() async throws {
+    let center = Center(.undecided)
+    let notifications = LauncherNotifications(preferences: .scratch("notifications"), service: center.service)
+    center.whileReading = { notifications.choose(false) }
+    #expect(await notifications.ask() == false)
+    #expect(center.questions == 0 && !notifications.waiting)
+}
+
+@MainActor
+@Test func anAlertStaysInItsFileUntilMacOSIsAnsweredSoTheNextOpenStillHasIt() async throws {
+    let home = scratchHome()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let folder = EngineAlerts.folder(HomeLayout(home).data)
+    let host = OwnedEngineService(start: {}, restart: {}, stop: {}, snapshot: { OwnedEngineSnapshot(state: .running) })
+    func open(_ center: Center) -> LauncherModel {
+        let preferences = UserDefaults.scratch("notifications")
+        preferences.set(true, forKey: "setupCompleted")
+        return LauncherModel(ownedEngine: host, preferences: preferences, notificationService: center.service, homeURL: home)
+    }
+    let unanswered = Center(.undecided)
+    unanswered.holds = true
+    let first = open(unanswered)
+    try leaveAlert(in: home, "Staff Engineer at Acme")
+    await first.refreshHost()
+    try await until { unanswered.questions == 1 }
+    await first.refreshHost()
+    #expect(EngineAlerts.waiting(folder) && unanswered.shown.isEmpty)
+    // The app quits with the question up: the alert is not taken by an answer that comes with it.
+    #expect(await first.shutdown())
+    unanswered.answer(true)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(EngineAlerts.waiting(folder) && unanswered.shown.isEmpty)
+
+    let answered = Center(.allowed)
+    let next = open(answered)
+    defer { next.stop() }
+    await next.refreshHost()
+    try await until { answered.shown.count == 1 }
+    #expect(answered.shown.map(\.message) == ["Staff Engineer at Acme"] && !EngineAlerts.waiting(folder))
+
+    // A refusal takes what waits, so allowing notifications later brings no old news back.
+    let refusing = Center(.refused)
+    let last = open(refusing)
+    defer { last.stop() }
+    try leaveAlert(in: home, "Designer at Acme")
+    await last.refreshHost()
+    try await until { !EngineAlerts.waiting(folder) }
+    #expect(refusing.shown.isEmpty)
+}
+
+@MainActor
 @Test func aRequestMacOSTurnsDownWithoutAskingLeavesNothingToWaitFor() async throws {
     // macOS does this to an app it has not registered: no question, and the permission stays undecided.
     var service = Center(.undecided).service
@@ -155,11 +208,11 @@ private func scratchHome() -> URL {
     let notifications = LauncherNotifications(preferences: preferences, service: center.service)
     #expect(notifications.isOn)
     notifications.set(false)
-    await notifications.deliver([alert("one")])
+    await notifications.deliver { [alert("one")] }
     notifications.picksAreOn()
     let reopened = LauncherNotifications(preferences: preferences, service: center.service)
     #expect(!reopened.isOn)
-    await reopened.deliver([alert("two")])
+    await reopened.deliver { [alert("two")] }
     #expect(center.questions == 0 && center.shown.isEmpty)
     reopened.set(true)
     try await until { center.questions == 1 }
@@ -287,6 +340,19 @@ private actor StartingEngine {
     clickFirst.reopened { events.append("app") }
     try await Task.sleep(for: .milliseconds(100))
     #expect(events == ["role"])
+
+    // Opening the app right after a click is not that click's report, whichever came first.
+    for reopenLeads in [true, false] {
+        events = []
+        let gate = ReopenGate(wait: .milliseconds(20))
+        if reopenLeads { gate.reopened { events.append("duplicate") } }
+        gate.clicked { events.append("role") }
+        if !reopenLeads { gate.reopened { events.append("duplicate") } }
+        gate.reopened { events.append("app") }
+        try await until { events.count == 2 }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(events == ["role", "app"], "reopen first: \(reopenLeads)")
+    }
 
     events = []
     let alone = ReopenGate(wait: .milliseconds(1))

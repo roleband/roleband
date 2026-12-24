@@ -76,6 +76,8 @@ final class LauncherNotifications: ObservableObject {
             case .allowed: return true
             case .refused: return false
             case .undecided:
+                // The person may have turned the switch off while the permission was read.
+                guard isOn else { return false }
                 waiting = true
                 defer { waiting = false }
                 return await service.request()
@@ -101,10 +103,13 @@ final class LauncherNotifications: ObservableObject {
         askedForPicks = true
         Task { await ask() }
     }
-    /// Shows `alerts`, in order. One that arrives before macOS's answer waits for it.
-    func deliver(_ alerts: [EngineAlert]) async {
-        for alert in alerts {
-            guard await ask(), isOn, !alert.isStale(at: now()) else { continue }
+    /// Takes the alerts once macOS has answered and shows them, in order. Until then they stay
+    /// where they are, so an app that quits while its question is up leaves them for the next one.
+    /// What cannot be shown is taken all the same: a later permission brings no old news back.
+    func deliver(_ take: () -> [EngineAlert]) async {
+        let allowed = await ask()
+        for alert in take() {
+            guard allowed, isOn, !alert.isStale(at: now()) else { continue }
             await service.post(alert)
         }
     }
@@ -165,29 +170,34 @@ final class NativeNotifications: NSObject, UNUserNotificationCenterDelegate {
 }
 
 /// Tells a click on a notification from opening the app again. macOS can report one click as both,
-/// in either order; the click alone says what to open, so a reopen waits a moment for one.
+/// in either order; the click alone says what to open, so a reopen waits a moment for one. A click
+/// accounts for one reopen: another is the person opening the app.
 @MainActor
 final class ReopenGate {
     private let wait: Duration
     private let quiet: Duration
     private var pending: Task<Void, Never>?
-    private var clickedAt: ContinuousClock.Instant?
+    /// Until when a reopen may be the report of a click whose reopen has not come yet.
+    private var owedUntil: ContinuousClock.Instant?
     init(wait: Duration = .milliseconds(250), quiet: Duration = .seconds(1)) {
         self.wait = wait
         self.quiet = quiet
     }
     func reopened(_ action: @escaping @MainActor () -> Void) {
-        if let clickedAt, ContinuousClock.now - clickedAt < quiet { return }
+        let owed = owedUntil.map { ContinuousClock.now < $0 } ?? false
+        owedUntil = nil
+        if owed { return }
         pending?.cancel()
-        pending = Task { [wait] in
+        pending = Task { [weak self, wait] in
             do { try await Task.sleep(for: wait) } catch { return }
+            self?.pending = nil
             action()
         }
     }
     func clicked(_ action: () -> Void) {
+        owedUntil = pending == nil ? .now + quiet : nil
         pending?.cancel()
         pending = nil
-        clickedAt = .now
         action()
     }
 }

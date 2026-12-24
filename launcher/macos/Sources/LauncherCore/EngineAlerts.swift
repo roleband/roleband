@@ -43,9 +43,8 @@ public enum EngineAlerts {
     /// file cannot be deleted is not returned, so it is not shown again on every look; a malformed
     /// or stale one is deleted unshown.
     public static func take(_ folder: URL, now: Date = Date()) -> [EngineAlert] {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         var taken: [EngineAlert] = []
-        for name in names.filter({ $0.hasSuffix(".json") && !$0.hasPrefix(".") }).sorted() {
+        for name in names(folder) {
             let file = folder.appendingPathComponent(name)
             let data = read(file)
             // `unlink` removes a file only, never a folder and what is in it.
@@ -53,6 +52,14 @@ public enum EngineAlerts {
             if taken.count < maxShown, let data, let alert = parse(data, now: now) { taken.append(alert) }
         }
         return taken
+    }
+
+    /// Whether anything waits in `folder`. It reads no alert.
+    public static func waiting(_ folder: URL) -> Bool { !names(folder).isEmpty }
+
+    private static func names(_ folder: URL) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }.sorted()
     }
 
     private static func read(_ file: URL) -> Data? {

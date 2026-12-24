@@ -134,13 +134,13 @@ when the person continues past the page with the switch on, and setup goes on be
 
 The Mac app shows the engine's desktop alerts under its own name and icon: a new top
 pick, Top picks checks that fell behind, a scan problem, a finished re-ranking. A click on
-one new pick opens that role, several open Top picks, and any other alert opens the app as
-opening it again does. A click while the engine starts shows the panel, and the page opens
+one new pick opens that role; several, or checks that fell behind, open Top picks; any other
+alert opens the app as opening it again does. A click while the engine starts shows the panel, and the page opens
 once the engine runs. The same news replaces its earlier notification.
 
 macOS's permission is asked for once: in setup, or when the person turns Notifications on
 in the panel's Settings. A person whose setup never asked meets the question when Top picks
-is on or the first alert arrives, and that alert waits for the answer. macOS's question
+is on or the first alert arrives, and that alert waits for the answer, in its file. macOS's question
 leaves the screen on its own, so until the person answers, setup and the Settings row say
 that macOS is waiting and where to find the question. When macOS refuses,
 the Settings row says so and opens System Settings. A source install has no such row: its
