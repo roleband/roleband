@@ -40,7 +40,7 @@ private final class HelperFixture: @unchecked Sendable {
         installed = home.appendingPathComponent("Applications/RoleBand.app")
         parent = Process()
         parent.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        parent.arguments = ["600"]
+        parent.arguments = ["120"]
         try parent.runWithoutTestSockets()
         let trust = InstalledUpdateIdentity(version: "0.1.0", commit: String(repeating: "a", count: 40),
                                             publicKey: Data(repeating: 7, count: 32), certificateSHA256: String(repeating: "c", count: 64))
@@ -300,7 +300,7 @@ private final class HelperFixture: @unchecked Sendable {
     }
 }
 
-@Test func aLaunchedAppIsAskedToQuitThenKilledWhenItIgnoresTheRequest() async throws {
+@Test(.timeLimit(.minutes(2))) func aLaunchedAppIsAskedToQuitThenKilledWhenItIgnoresTheRequest() async throws {
     let polite = Process()
     polite.executableURL = URL(fileURLWithPath: "/bin/sleep"); polite.arguments = ["600"]
     try polite.runWithoutTestSockets()
@@ -315,11 +315,11 @@ private final class HelperFixture: @unchecked Sendable {
     }
     #expect(try await eventually { FileManager.default.fileExists(atPath: ignoring.path) })
     // An app that quits when asked is not waited for any longer, however long it was given.
-    let patient = LaunchedApp(grace: patience)
+    let patient = LaunchedApp(grace: 600)
     await patient.track(polite.processIdentifier)
     let started = ProcessInfo.processInfo.systemUptime
     try await patient.stop()
-    #expect(ProcessInfo.processInfo.systemUptime - started < patience)
+    #expect(ProcessInfo.processInfo.systemUptime - started < 30)
     try await polite.reap()
     #expect(polite.terminationReason == .uncaughtSignal && polite.terminationStatus == SIGTERM)
     let hasty = LaunchedApp(grace: 0.5)

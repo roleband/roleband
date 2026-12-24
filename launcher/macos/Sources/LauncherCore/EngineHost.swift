@@ -64,6 +64,8 @@ public actor EngineHost {
     private let automatic: Bool
     private let grace: TimeInterval
     private let monitorInterval: Duration
+    /// How long a stop waits between looks at what still runs.
+    private let stopInterval: Duration
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Error>?
     private var child: OwnedChild?
@@ -77,6 +79,8 @@ public actor EngineHost {
     static let inUseRecheck: TimeInterval = 5
     /// How long a killed process may take to go before a stop has failed.
     private static let killWait: TimeInterval = 2
+    /// How long a stop goes on killing processes that keep appearing.
+    private static let killLimit: TimeInterval = 10
 
     deinit {
         monitor?.cancel()
@@ -89,22 +93,25 @@ public actor EngineHost {
 
     init(configuration: HostConfiguration, now: @escaping @Sendable () -> TimeInterval,
          readStatus: @escaping @Sendable (Installation) async throws -> VerifiedStatus,
-         automatic: Bool = true, stopGrace: TimeInterval = 10, monitorInterval: Duration = .seconds(3)) {
+         automatic: Bool = true, stopGrace: TimeInterval = 10, monitorInterval: Duration = .seconds(3),
+         stopInterval: Duration = .milliseconds(25)) {
         self.init(configuration: configuration, now: now, readHealth: {
             _ = try await readStatus($0)
             return EngineHealth()
-        }, automatic: automatic, stopGrace: stopGrace, monitorInterval: monitorInterval)
+        }, automatic: automatic, stopGrace: stopGrace, monitorInterval: monitorInterval, stopInterval: stopInterval)
     }
 
     init(configuration: HostConfiguration, now: @escaping @Sendable () -> TimeInterval,
          readHealth: @escaping @Sendable (Installation) async throws -> EngineHealth,
-         automatic: Bool = true, stopGrace: TimeInterval = 10, monitorInterval: Duration = .seconds(3)) {
+         automatic: Bool = true, stopGrace: TimeInterval = 10, monitorInterval: Duration = .seconds(3),
+         stopInterval: Duration = .milliseconds(25)) {
         self.configuration = configuration
         self.now = now
         self.readHealth = readHealth
         self.automatic = automatic
         self.grace = stopGrace
         self.monitorInterval = monitorInterval
+        self.stopInterval = stopInterval
     }
 
     /// A caller cancelled before this reaches the host starts nothing. A quit cancels the work that
@@ -351,7 +358,8 @@ public actor EngineHost {
             let deadline = ProcessInfo.processInfo.systemUptime + grace
             var emptyLooks = 0
             var terminated = Set<pid_t>()
-            var killedAt: TimeInterval?
+            var killed: [OwnedProcess: TimeInterval] = [:]
+            var firstKill: TimeInterval?
             while true {
                 let lookedAt = ProcessInfo.processInfo.systemUptime
                 let running = child?.running() == true
@@ -360,15 +368,21 @@ public actor EngineHost {
                 if running, let process = child?.identity, process.isAlive, !services.contains(process) { services.append(process) }
                 emptyLooks = services.isEmpty && !running ? emptyLooks + 1 : 0
                 if emptyLooks >= 2 { break }
-                // Counted from the kill to a look made after it: on a busy Mac this loop can resume long
-                // past the deadline, before the kill was even sent.
-                if let killedAt, lookedAt > killedAt + Self.killWait { throw HostProblem.stopFailed }
-                let number = lookedAt < deadline ? SIGTERM : SIGKILL
-                for process in services where number == SIGKILL || terminated.insert(process.group).inserted {
-                    try process.signal(number, group: true)
+                if lookedAt < deadline {
+                    for process in services where terminated.insert(process.group).inserted { try process.signal(SIGTERM, group: true) }
+                } else {
+                    // Each process's time counts from its own kill to a look made after it: on a busy Mac this
+                    // loop can resume long past the deadline, and a job can be first seen then.
+                    let failed = services.contains { process in killed[process].map { lookedAt > $0 + Self.killWait } ?? false }
+                        || firstKill.map { lookedAt > $0 + Self.killLimit } ?? false
+                    for process in services { try process.signal(SIGKILL, group: true) }
+                    let sentAt = ProcessInfo.processInfo.systemUptime
+                    for process in services where killed[process] == nil { killed[process] = sentAt }
+                    firstKill = firstKill ?? sentAt
+                    // Thrown only after the kill, so a stop that fails still leaves nothing unsignalled.
+                    if failed { throw HostProblem.stopFailed }
                 }
-                if number == SIGKILL, killedAt == nil { killedAt = ProcessInfo.processInfo.systemUptime }
-                try await Task.sleep(for: .milliseconds(25))
+                try await Task.sleep(for: stopInterval)
             }
         }
         // PostgreSQL's fast shutdown is SIGINT; SIGTERM is smart shutdown and can wait
@@ -387,10 +401,20 @@ public actor EngineHost {
                     try server.signal(SIGKILL)
                     if killedAt == nil { killedAt = ProcessInfo.processInfo.systemUptime }
                 }
-                try await Task.sleep(for: .milliseconds(25))
+                try await Task.sleep(for: stopInterval)
             }
         }
-        if let token, !(try OwnedProcess.marked(token)).isEmpty { throw HostProblem.stopFailed }
+        if let token {
+            // A killed server's own processes end only once they notice that it is gone.
+            var firstLook: TimeInterval?
+            while true {
+                let lookedAt = ProcessInfo.processInfo.systemUptime
+                if try OwnedProcess.marked(token).isEmpty { break }
+                if let firstLook, lookedAt > firstLook + Self.killWait { throw HostProblem.stopFailed }
+                firstLook = firstLook ?? ProcessInfo.processInfo.systemUptime
+                try await Task.sleep(for: stopInterval)
+            }
+        }
         _ = child?.running()
         child = nil
         if token != nil { try FileManager.default.removeItem(at: configuration.record) }

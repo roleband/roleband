@@ -46,14 +46,14 @@ private struct HostFixture: Sendable {
     }
 
     func host(clock: HostClock = HostClock(), healthy: Bool = false, grace: TimeInterval = 0.1,
-              automatic: Bool = false) -> EngineHost {
+              automatic: Bool = false, stopInterval: Duration = .milliseconds(25)) -> EngineHost {
         EngineHost(configuration: configuration, now: { clock.read() }, readStatus: { installation in
             if !healthy { throw ConnectionProblem.unavailable }
             var identity = try JSONSerialization.jsonObject(with: JSONEncoder().encode(installation)) as! [String: Any]
             identity["status"] = ["observed_at": "2026-10-29T12:00:00Z", "activity": "idle", "attention": [], "model": "ready"]
             return try StatusClient.decode(JSONSerialization.data(withJSONObject: ["db": "ok", "launcher": identity]),
                                            status: 200, installation: installation)
-        }, automatic: automatic, stopGrace: grace, monitorInterval: .milliseconds(10))
+        }, automatic: automatic, stopGrace: grace, monitorInterval: .milliseconds(10), stopInterval: stopInterval)
     }
 
     func token() throws -> String {
@@ -365,9 +365,9 @@ func bundledPostgresStopsAfterClientsAndALeftoverStopsBeforeTheNextEngine() asyn
                                 environment: fixture.configuration.environment(token: saved), log: fixture.configuration.log)
     try await host.start()
     do {
+        #expect(try OwnedProcess.marked(saved).isEmpty)
         // The kernel can stop reporting the process before waitpid returns its status.
         #expect(try await eventually { !orphan.running() })
-        #expect(try OwnedProcess.marked(saved).isEmpty)
         #expect(try fixture.token() != saved)
     } catch { try? await host.stop(); throw error }
     try await host.stop()
@@ -381,20 +381,23 @@ func bundledPostgresStopsAfterClientsAndALeftoverStopsBeforeTheNextEngine() asyn
     try FileManager.default.createDirectory(at: fixture.configuration.log.deletingLastPathComponent(), withIntermediateDirectories: true)
     try JSONSerialization.data(withJSONObject: ["token": saved]).write(to: fixture.configuration.record)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fixture.configuration.record.path)
-    let orphan = try OwnedChild(executable: fixture.configuration.python, arguments: ["-c", "import time; time.sleep(3600)"],
+    // It ignores the request to end, so it is gone only if the reclaim waited for it and killed it.
+    let script = "import pathlib,signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); (pathlib.Path.home() / '.roleband/orphan-ready').write_text('ready'); time.sleep(3600)"
+    let orphan = try OwnedChild(executable: fixture.configuration.python, arguments: ["-c", script],
                                 environment: fixture.configuration.environment(token: saved), log: fixture.configuration.log)
     defer { if orphan.running() { kill(orphan.pid, SIGKILL); _ = orphan.running() } }
     let lock = fixture.configuration.record.deletingLastPathComponent().appendingPathComponent("owned-engine.lock")
     let owner = open(lock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
     #expect(flock(owner, LOCK_EX | LOCK_NB) == 0)
+    _ = try await fixture.waitFor("orphan-ready")
     await #expect(throws: HostProblem.alreadyOwned) { try await fixture.host().reclaim() }
     #expect(orphan.running())
     // Unlocked first: a program being started can hold a copy of the closed file for a moment.
     flock(owner, LOCK_UN)
     close(owner)
     try await fixture.host().reclaim()
-    #expect(try await eventually { !orphan.running() })
     #expect(try OwnedProcess.marked(saved).isEmpty)
+    #expect(try await eventually { !orphan.running() })
     #expect(!FileManager.default.fileExists(atPath: fixture.configuration.record.path))
     #expect(!FileManager.default.fileExists(atPath: fixture.data.appendingPathComponent("engine-ready").path))
     let next = open(lock.path, O_RDWR | O_CLOEXEC)
@@ -433,19 +436,45 @@ func bundledPostgresStopsAfterClientsAndALeftoverStopsBeforeTheNextEngine() asyn
     try await host.stop()
 }
 
-/// A server from a checkout: an executable named postgres, outside any app bundle, serving the app's
-/// database. Built here rather than copied: macOS kills a system binary run from another folder.
-private struct ForeignServer {
+/// An executable named postgres serving the app's database: from a checkout, outside any app bundle, or
+/// the app's own. Built here rather than copied: macOS kills a system binary run from another folder.
+private struct FakeServer {
     let process = Process()
-    init(_ fixture: HostFixture) async throws {
+
+    static func foreign(_ fixture: HostFixture) async throws -> Self {
+        try await Self(fixture, in: fixture.root.appendingPathComponent("checkout/bin"))
+    }
+    /// The app's own server, started by the engine that owns `token`. It ignores every request to stop;
+    /// with a `lingering` child, that child ends half a second after it.
+    static func owned(_ fixture: HostFixture, token: String, lingering: Bool) async throws -> Self {
+        try await Self(fixture, in: fixture.configuration.resources.appendingPathComponent("engine/bin"),
+                       environment: [OwnedProcess.marker: token], arguments: lingering ? ["lingering"] : [])
+    }
+
+    private init(_ fixture: HostFixture, in folder: URL, environment: [String: String]? = nil, arguments: [String] = []) async throws {
         let pgdata = fixture.configuration.pgdata
         try FileManager.default.createDirectory(at: pgdata, withIntermediateDirectories: true)
         try Data("16\n".utf8).write(to: pgdata.appendingPathComponent("PG_VERSION"))
         try Data(#"{"owner": "app"}"#.utf8).write(to: pgdata.deletingLastPathComponent().appendingPathComponent("db.owner.json"))
-        let folder = fixture.root.appendingPathComponent("checkout/bin")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let source = folder.appendingPathComponent("postgres.c")
-        try Data("#include <unistd.h>\nint main(void) { sleep(120); return 0; }\n".utf8).write(to: source)
+        try Data("""
+        #include <signal.h>
+        #include <stdlib.h>
+        #include <unistd.h>
+        int main(int count, char **words) {
+            pid_t server = getpid();
+            if (getenv("\(OwnedProcess.marker)")) signal(SIGINT, SIG_IGN);
+            if (count > 1 && fork() == 0) {
+                while (getppid() == server) usleep(10000);
+                usleep(500000);
+                return 0;
+            }
+            sleep(120);
+            return 0;
+        }
+
+        """.utf8).write(to: source)
         let compile = Process()
         compile.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
         compile.arguments = ["clang", "-o", folder.appendingPathComponent("postgres").path, source.path]
@@ -453,9 +482,11 @@ private struct ForeignServer {
         try await compile.reap()
         try #require(compile.terminationStatus == 0)
         process.executableURL = folder.appendingPathComponent("postgres")
+        process.arguments = arguments
+        if let environment { process.environment = environment }
         try process.runWithoutTestSockets()
-        try Data("\(process.processIdentifier)\n\(pgdata.path)\n".utf8).write(to: pgdata.appendingPathComponent("postmaster.pid"))
-        try #require(process.isRunning, "the foreign server did not stay up")
+        let started = try #require(OwnedProcess.read(process.processIdentifier)?.seconds, "the server did not stay up")
+        try Data("\(process.processIdentifier)\n\(pgdata.path)\n\(started)\n".utf8).write(to: pgdata.appendingPathComponent("postmaster.pid"))
     }
     func end() async throws { process.terminate(); try await process.reap() }
 }
@@ -463,7 +494,7 @@ private struct ForeignServer {
 @Test func theAppsDatabaseServedFromOutsideTheAppIsReportedAsInUseAndLeftRunning() async throws {
     let fixture = try await HostFixture()
     defer { fixture.remove() }
-    let server = try await ForeignServer(fixture)
+    let server = try await FakeServer.foreign(fixture)
     defer { server.process.discard() }
     let host = fixture.host()
     await #expect(throws: HostProblem.databaseInUse) { try await host.start() }
@@ -492,7 +523,7 @@ private struct ForeignServer {
             if case .backingOff = await host.state { return true }
             return false
         }) else { Issue.record("the host did not back off"); try await host.stop(); return }
-        let server = try await ForeignServer(fixture)
+        let server = try await FakeServer.foreign(fixture)
         defer { server.process.discard() }
         clock.advance(60)
         try await host.check()
@@ -527,16 +558,18 @@ private struct ForeignServer {
     #expect(!FileManager.default.fileExists(atPath: fixture.data.appendingPathComponent("engine-ready").path), "no engine on a taken port")
     #expect(!FileManager.default.fileExists(atPath: fixture.configuration.record.path))
     let suggestion = try #require(conflict.suggestion)
-    let moved = try await host.use(port: suggestion)
-    #expect(moved.apiOrigin == "http://127.0.0.1:\(suggestion)" && moved.instance == fixture.configuration.installation.instance)
-    let cleared = await host.problem
-    let gone = await host.portConflict
-    #expect(cleared == nil && gone == nil)
     do {
-        // The conflict's own look at the suggested port can keep it for a moment, as `onceLetGo` says.
-        #expect(try await onceLetGo {
+        // The conflict's own look at the suggested port can keep it for a moment, as `onceLetGo` says, so a
+        // refusal is tried again. Each try moves the port anew: the first start after a move must work.
+        let started = try await onceLetGo {
+            let moved = try await host.use(port: suggestion)
+            #expect(moved.apiOrigin == "http://127.0.0.1:\(suggestion)" && moved.instance == fixture.configuration.installation.instance)
+            let cleared = await host.problem
+            let gone = await host.portConflict
+            #expect(cleared == nil && gone == nil)
             do { try await host.start(); return true } catch HostProblem.portInUse { return false }
-        })
+        }
+        #expect(started)
         try await fixture.waitForEngine()
         #expect(String(decoding: try await fixture.waitFor("engine-port"), as: UTF8.self) == String(suggestion))
         // A running engine keeps its port: moving waits for a stop.
@@ -581,7 +614,7 @@ private struct ForeignServer {
     defer { fixture.remove() }
     let clock = HostClock()
     let host = fixture.host(clock: clock, healthy: true)
-    let server = try await ForeignServer(fixture)
+    let server = try await FakeServer.foreign(fixture)
     do {
         await #expect(throws: HostProblem.databaseInUse) { try await host.start() }
         clock.advance(EngineHost.inUseRecheck)
@@ -611,7 +644,7 @@ private struct ForeignServer {
     defer { fixture.remove() }
     let clock = HostClock()
     let host = fixture.host(clock: clock, healthy: true, automatic: true)
-    let server = try await ForeignServer(fixture)
+    let server = try await FakeServer.foreign(fixture)
     do {
         await #expect(throws: HostProblem.databaseInUse) { try await host.start() }
         try await server.end()
@@ -773,6 +806,62 @@ func bundledSupervisorServesVerifiedStatusAndQuitLeavesNoEngineProcesses() async
     #expect(try OwnedProcess.marked(token).isEmpty)
 }
 
+@Test func aJobFirstSeenLongAfterTheKillIsKilledToo() async throws {
+    // The watcher does not carry the engine's mark, and starts a marked job once the engine is gone. The
+    // looks lie further apart than a killed process is given, as on a busy Mac, so the job is first seen
+    // when the engine's own time is over.
+    let fixture = try await HostFixture(script: """
+    import os, pathlib, subprocess, sys, time
+    folder = pathlib.Path.home() / '.roleband'
+    token = os.environ['ROLEBAND_ENGINE_OWNER']
+    watcher = '''
+    import os, pathlib, subprocess, sys, time
+    engine, token, note = int(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
+    print('watching', flush=True)
+    while os.getppid() == engine: time.sleep(0.01)
+    subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(3600)'], start_new_session=True,
+                     env=dict(os.environ, ROLEBAND_ENGINE_OWNER=token), stdout=subprocess.DEVNULL)
+    note.write_text('started')
+    '''
+    unmarked = {name: value for name, value in os.environ.items() if name != 'ROLEBAND_ENGINE_OWNER'}
+    started = subprocess.Popen([sys.executable, '-I', '-c', watcher, str(os.getpid()), token, str(folder / 'late-job')],
+                               start_new_session=True, env=unmarked, stdout=subprocess.PIPE)
+    started.stdout.readline()
+    (folder / 'engine-ready').write_text(token)
+    time.sleep(3600)
+    """)
+    defer { fixture.remove() }
+    let host = fixture.host(grace: -30, stopInterval: .milliseconds(2200))
+    try await host.start()
+    try await fixture.waitForEngine()
+    let token = try fixture.token()
+    var failure: (any Error)?
+    do { try await host.stop() } catch { failure = error }
+    _ = try await fixture.waitFor("late-job")
+    #expect(try OwnedProcess.marked(token).isEmpty, "the late job was killed")
+    #expect(failure == nil)
+}
+
+@Test(arguments: [false, true])
+func aServerKilledLongAfterItsDeadlineIsGivenTimeToGoAndSoAreItsOwnProcesses(lingering: Bool) async throws {
+    let fixture = try await HostFixture()
+    defer { fixture.remove() }
+    // The negative grace is a busy Mac, as in the engine's own late stop.
+    let host = fixture.host(grace: -30)
+    try await host.start()
+    do {
+        try await fixture.waitForEngine()
+        let token = try fixture.token()
+        let server = try await FakeServer.owned(fixture, token: token, lingering: lingering)
+        defer { server.process.discard() }
+        #expect(try await eventually { try OwnedProcess.marked(token).count == (lingering ? 3 : 2) })
+        try await host.stop()
+        #expect(OwnedProcess.read(server.process.processIdentifier) == nil)
+        #expect(try OwnedProcess.marked(token).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.configuration.record.path))
+    } catch { try? await host.stop(); throw error }
+}
+
 @Test func aReusedPidOrForeignProcessGroupNeverReceivesASignal() throws {
     let own = try #require(OwnedProcess.read(getpid()))
     let stale = OwnedProcess(pid: own.pid, group: own.group, seconds: own.seconds - 1, microseconds: own.microseconds)
@@ -861,11 +950,13 @@ private actor HealthSequence {
         try await host.check()
         #expect(await host.state == .needsAttention, "it looks again only every few seconds")
         // Nothing here calls check() again: only the host's own monitoring can start the engine. A program
-        // another test is starting can hold the port a moment longer, so the clock moves on until it is free.
-        #expect(try await eventually {
+        // another test is starting can hold the port at the first look, so there is time for two more.
+        var started = false
+        for _ in 0..<3 where !started {
             clock.advance(EngineHost.inUseRecheck)
-            return await host.state == .running
-        })
+            started = try await eventually(within: patience / 3) { await host.state == .running }
+        }
+        #expect(started)
         let problem = await host.problem
         let conflict = await host.portConflict
         #expect(problem == nil && conflict == nil)

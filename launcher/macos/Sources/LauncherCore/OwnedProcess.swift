@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// PID and kernel start time together prevent a recycled PID from receiving a stop.
-struct OwnedProcess: Equatable, Sendable {
+struct OwnedProcess: Hashable, Sendable {
     let pid: pid_t
     let group: pid_t
     let seconds: UInt64

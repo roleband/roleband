@@ -132,7 +132,7 @@ func onceLetGo(_ condition: () async throws -> Bool) async throws -> Bool { try 
     #expect(!EnginePort.isFree(0) && !EnginePort.isFree(70000))
 }
 
-@Test func theProgramHoldingAPortIsNamedWhenItIsThisAccounts() throws {
+@Test func theProgramHoldingAPortIsNamedWhenItIsThisAccounts() async throws {
     let listener = try Listener(port: try quietPort())
     defer { listener.close() }
     #expect(EnginePort.listener(on: listener.port) == getpid())
@@ -140,7 +140,9 @@ func onceLetGo(_ condition: () async throws -> Bool) async throws -> Bool { try 
     #expect(!(EnginePort.holder(of: listener.port) ?? "").isEmpty)
     let conflict = PortConflict.find(listener.port)
     #expect(conflict.port == listener.port && conflict.holder != nil)
-    #expect(conflict.suggestion.map { $0 > listener.port && EnginePort.isFree($0) } == true)
+    let suggestion = try #require(conflict.suggestion)
+    #expect(suggestion > listener.port)
+    #expect(try await onceLetGo { EnginePort.isFree(suggestion) })
 }
 
 @Test func nothingHoldsAPortNoProgramListensOn() async throws {
