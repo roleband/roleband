@@ -3368,7 +3368,9 @@
   white-space: nowrap;
 }
 
+/* The one line of a week with nothing in it, under its span. */
 .app-week-none {
   margin: 0;
   color: var(--app-text-muted);
+  font-size: var(--app-type-body);
 }
