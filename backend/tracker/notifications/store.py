@@ -12,6 +12,7 @@ from sqlalchemy.orm import load_only
 
 from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, TrackedCompany
 from tracker.db.queries.companies import display_names
+from tracker.lineage.detect import listed_again_as
 from tracker.lineage.moved import moved_to
 from tracker.lineage.place_sets import relisted_in_place, still_listed_elsewhere
 from tracker.notifications.channels import deliver
@@ -211,12 +212,15 @@ async def _notify_events(
     # company to another board: its closing announces the new posting, unless
     # that one has rung already. It may not have: linking writes no event, so a
     # posting linked after the scan that opened it was untracked when that scan
-    # announced it. A role that only may have moved rings as closed. The place
-    # rule answers for the first, not the lineage: a scan tells its closings as
-    # it saves them, before the pass that links the new posting.
-    moved = await relisted_in_place(session, elsewhere) | {
-        job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain
-    }
+    # announced it. A role that only may have moved rings as closed. A scan
+    # tells its closings as it saves them, before the pass that links the new
+    # posting, so the detector is asked here. The place rule adds a role listed
+    # again in the same words that the detector cannot tell from a sibling.
+    moved = (
+        await listed_again_as(session, closing)
+        | await relisted_in_place(session, elsewhere)
+        | {job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain}
+    )
     # And the other way round: one scan can open the new posting and confirm the
     # old one's closing, which tells the new one before it is linked and so
     # tracked. Its opening, read again at the end of the run, is then no news.

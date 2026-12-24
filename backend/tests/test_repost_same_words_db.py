@@ -17,9 +17,18 @@ from sqlalchemy import select, text
 
 from tests.place_set_rows import BODY, NOW, place_set_job
 from tracker.config import get_settings
-from tracker.db.models import Job, JobLifecycleEvent, JobLineageLink, ScrapeRun
+from tracker.db.models import (
+    Favorite,
+    Job,
+    JobLifecycleEvent,
+    JobLineageLink,
+    JobTwinLink,
+    Notification,
+    ScrapeRun,
+)
 from tracker.lineage.detect import fetch_candidates
 from tracker.lineage.score import SAME_PLACE_SET_REASON
+from tracker.notifications.store import announce_run_events
 from tracker.workflows.post_passes import PostPassContext, _pass_lineage, _pass_place_sets
 
 pytestmark = pytest.mark.asyncio
@@ -277,3 +286,74 @@ async def test_a_pair_is_read_again_when_the_old_posting_closes(db_session, body
     await _run(db_session)
     again = await db_session.scalar(select(Job.lineage_checked_at).where(Job.id == ids[1]))
     assert again == checked, "one closing asks for one reading"
+
+
+# --------------------------------------------------------------------------
+# What the closing tells the person who saved the old posting
+# --------------------------------------------------------------------------
+
+REWRITTEN = (
+    "We are hiring a leader for programme controls. The person appointed answers for cost and time on "
+    "rail, water and energy schemes, reports monthly to clients, and coaches eight planners. "
+) * 4
+STUB = "Lead controls analytics for our infrastructure portfolio."
+
+
+async def _told_at_the_closing(session, old: int) -> list[tuple[str, int | None]]:
+    """What a scan tells as it saves the closing of a saved posting: before its
+    lineage pass, so nothing links the new posting yet."""
+    session.add(Favorite(job_id=old))
+    run = await _scan(session, since=CLOSED + AN_HOUR / 2)
+    closing = (await session.scalars(select(JobLifecycleEvent).where(
+        JobLifecycleEvent.job_id == old, JobLifecycleEvent.event_type == "closed"))).one()
+    closing.run_id = run.id
+    await session.flush()
+    await announce_run_events(session, run.id, after=0)
+    return [(n.category, n.job_id) for n in await session.scalars(select(Notification))]
+
+
+@pytest.mark.parametrize("body", [pytest.param(REWRITTEN, id="rewritten"), pytest.param(STUB, id="too short a text")])
+async def test_the_closing_of_a_role_listed_again_in_other_words_says_so(db_session, body):
+    """The place-set rule reads neither pair, so only the detector can tell."""
+    old, new = await _relisted(db_session, first_missed=4.5, body=body)
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
+    assert [link[:4] for link in await _run(db_session)] == [(new, old, "repost", "auto")], "the notice and the link agree"
+
+
+@pytest.mark.parametrize("case", ["missed only by a later scan", "waits for review", "called different roles",
+                                  "follows another posting", "closed too"])
+async def test_a_closing_the_detector_would_not_link_is_told_as_closed(db_session, case):
+    """Negative controls: one opening like it is not the role listed again."""
+    old, new = await _relisted(db_session, body=REWRITTEN,
+                               first_missed=3 if case == "missed only by a later scan" else 4.5)
+    job = await db_session.get(Job, new)
+    if case == "waits for review":
+        job.embedding = [0.9, 0.19 ** 0.5, *job.embedding[2:]]
+    elif case == "called different roles":
+        db_session.add(JobTwinLink(job_a_id=old, job_b_id=new, score=0.99, method="embedding", confidence="suspected",
+                                   status="rejected", detector_version="twin/v2",
+                                   evidence={"review_outcome": "different"}))
+    elif case == "follows another posting":
+        # Older than the saved one, which the detector alone would choose.
+        other = await _listed(db_session, 3, "London", since=90, until=70)
+        db_session.add(JobLineageLink(job_id=new, prior_job_id=other.id, relation="repost", method="title+embedding",
+                                      score=0.99, title_similarity=1.0, confidence="suspected", status="confirmed",
+                                      detector_version="lineage/v7", evidence={}))
+    elif case == "closed too":
+        job.status, job.closed_at = "closed", _ago(1)
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [("closed", old)]
+
+
+async def test_the_closing_of_a_posting_a_person_linked_opens_the_other(db_session):
+    """The two were listed at once, so the detector only suspects them. The
+    person said they are one role, and it is still listed."""
+    old, new = await _relisted(db_session, first_missed=3, body=REWRITTEN)
+    db_session.add(JobLineageLink(job_id=new, prior_job_id=old, relation="duplicate", method="title+embedding",
+                                  score=0.99, title_similarity=1.0, confidence="suspected", status="confirmed",
+                                  detector_version="lineage/v7", evidence={}))
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
