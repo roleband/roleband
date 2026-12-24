@@ -39,10 +39,15 @@ it back.
 
 Inside a set, a pending machine proposal between two members (a suspected
 duplicate, a pending twin) is withdrawn, as re-detection withdraws a proposal
-the current rules do not support. Human verdicts are never touched, and an
-automatic lineage link (which counts toward a lineage while pending) cannot
-join two members: a set's postings overlap in time, and only a closed posting
-can be reposted.
+the current rules do not support. Human verdicts are never touched, and
+neither is an automatic lineage link (which counts toward a lineage while
+pending): it joins two members only when one is listed again after the other
+stopped being listed, as after a move to a new careers page, where the old
+posting stays open until the new page has been read in full.
+
+The rule compares title, text and places and knows nothing of time, so it also
+claims a role that closed and was listed again. Whoever asks it about a closed
+posting decides what the time between the two means (`lineage.detect`).
 """
 
 from __future__ import annotations
@@ -151,9 +156,9 @@ _ARRANGEMENT_WORDS = frozenset(
 )
 
 
-def primary_place_key(posting: Posting) -> str | None:
-    """The posting's own place, as one comparable key, or None when it states
-    no usable one.
+def own_place_key(primary: str | None, locations: Iterable[str]) -> str | None:
+    """A posting's own place, as one comparable key, from the primary its board
+    states and the places it lists, or None when it states no usable one.
 
     Unusable: no primary; a primary the posting's places do not hold (a board
     arrangement word the adapter dropped: a board that records "Hybrid" as
@@ -163,15 +168,20 @@ def primary_place_key(posting: Posting) -> str | None:
     remote place whose label names no country keeps its whole label: bare
     "Remote" would make every such place one.
     """
-    label = (posting.primary or "").strip()
+    label = (primary or "").strip()
     if not label or label.casefold() in _ARRANGEMENT_WORDS:
         return None
-    if label.casefold() not in {p.strip().casefold() for p in posting.locations}:
+    if label.casefold() not in {p.strip().casefold() for p in locations}:
         return None
     canonical = normalize_cities([label])
     if canonical and canonical[0] != "Remote":
         return canonical[0].casefold()
     return label.casefold()
+
+
+def primary_place_key(posting: Posting) -> str | None:
+    """`own_place_key` of a posting."""
+    return own_place_key(posting.primary, posting.locations)
 
 
 def _uses_primaries(postings: Sequence[Posting]) -> bool:
@@ -343,19 +353,24 @@ def _company_clause(alias: str, companies: set[str] | None) -> str:
     return f" AND {alias}.company = ANY(:companies)" if companies is not None else ""
 
 
+def primary_place_sql(alias: str) -> str:
+    """The primary location label the board states for the posting `alias`, or NULL."""
+    return f"""(SELECT l->>'label'
+                  FROM jsonb_array_elements(
+                         CASE jsonb_typeof({alias}.source_facts->'locations')
+                              WHEN 'array' THEN {alias}.source_facts->'locations'
+                              ELSE '[]'::jsonb END) l
+                 WHERE (l->>'is_primary')::boolean
+                 LIMIT 1)"""
+
+
 _POSTINGS_SQL = f"""
     WITH t AS (
         SELECT j.id, j.company, j.title, j.locations, j.location_cities,
                j.family, j.level_band, j.first_seen, j.first_posted_at,
                j.source_facts->>'requisition_label' AS employer_label,
                j.source_facts->>'source_job_id' AS employer_job,
-               (SELECT l->>'label'
-                  FROM jsonb_array_elements(
-                         CASE jsonb_typeof(j.source_facts->'locations')
-                              WHEN 'array' THEN j.source_facts->'locations'
-                              ELSE '[]'::jsonb END) l
-                 WHERE (l->>'is_primary')::boolean
-                 LIMIT 1) AS primary_place,
+               {primary_place_sql("j")} AS primary_place,
                {TEXT_HASH_SQL} AS text_hash
           FROM jobs j
          WHERE j.description_text IS NOT NULL
