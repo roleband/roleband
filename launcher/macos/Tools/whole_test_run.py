@@ -17,8 +17,11 @@ ESCAPES = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 REPORT = r'[^\w\s] +Test '
 RUN_STARTED = re.compile(REPORT + r'run started\.')
 RUN_ENDED = re.compile(REPORT + r'run with \d+ tests? .*?(?:passed|failed|cancelled) after ')
-STARTED = re.compile(REPORT + r'(?!run |case )(.+?) started\.[ \t]*$', re.M)
-ENDED = re.compile(REPORT + r'(?!run |case )(.+?)(?: with \d+ test cases?)? (?:passed|failed|was cancelled) after ')
+# A display name in quotes, or a function with its argument labels. A test's own words can follow
+# its name in a report ("recorded an issue: ... started."), so the name's shape is matched whole.
+NAME = r'(".*?"(?: \(aka .*?\))?|(?:`[^`\n]+`|\w+)\([^\s()]*\))'
+STARTED = re.compile(REPORT + NAME + r' started\.[ \t]*$', re.M)
+ENDED = re.compile(REPORT + NAME + r'(?: with \d+ test cases?)? (?:passed|failed|was cancelled) after [\d.]+ seconds')
 
 
 def problems(text, bundles=None):
@@ -27,7 +30,7 @@ def problems(text, bundles=None):
     found = []
     if ends < runs:
         found.append(f'{runs} test runs started and {ends} printed "Test run with N tests"')
-    elif bundles is None and not ends:
+    elif not ends:
         found.append('no test run printed "Test run with N tests"')
     if bundles is not None and ends < bundles:
         found.append(f'{bundles} test bundles are built and {ends} printed "Test run with N tests" '

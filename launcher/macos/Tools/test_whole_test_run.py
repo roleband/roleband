@@ -46,11 +46,22 @@ class WholeRunTests(unittest.TestCase):
 
     def test_a_bundle_that_printed_nothing_is_reported(self):
         self.assertIn('3 test bundles are built and 2 printed', problems(CHECKS + MODEL, 3)[0])
-        self.assertEqual(len(problems('Build complete!\n')), 1)
+        for bundles in (None, 0):
+            self.assertEqual(problems('Build complete!\n', bundles), ['no test run printed "Test run with N tests"'])
 
     def test_the_same_name_in_two_files_has_to_end_twice(self):
         twice = MODEL.replace('◇ Test "a name', '◇ Test aQuitLetsTheShutdownRun() started.\n◇ Test "a name')
         self.assertEqual(problems(twice), ['started and never ended: aQuitLetsTheShutdownRun()'])
+
+    def test_words_of_a_test_that_read_like_a_report_do_not_count_as_one(self):
+        self.assertEqual(problems(MODEL.replace('✘ Test aQuitLetsTheShutdownRun() failed', """\
+━ Test aQuitLetsTheShutdownRun() recorded a known issue at A.swift:6:58: Caught error: the engine never started.
+- Test server started.
+✘ Test aQuitLetsTheShutdownRun() failed""")), [])
+        self.assertEqual(problems(MODEL.replace('"a name of its own"', '"says it passed after a retry"')), [])
+
+    def test_a_cancelled_test_has_ended(self):
+        self.assertEqual(problems(MODEL.replace('✔ Test "a name of its own" passed', '✘ Test "a name of its own" was cancelled')), [])
 
     def test_a_terminal_s_colours_line_ends_and_a_test_s_own_output_change_nothing(self):
         def terminal(text):
@@ -70,7 +81,10 @@ class ScriptTests(unittest.TestCase):
             for number in range(bundles):
                 (root / f'products/{number}.xctest').mkdir(parents=True)
             (root / 'printed').write_text(printed)
-            tools = {'swift': f'case "$1" in build) echo "{root}/products" ;; test) cat "{root}/printed"; exit {status} ;; esac',
+            tools = {'swift': 'case "$1" in\n'
+                              f'build) echo "{root}/products" ;;\n'
+                              'test) if [ -t 1 ]; then echo "on a terminal"; else echo "through a pipe"; fi\n'
+                              f'echo "arguments: $*"; cat "{root}/printed"; exit {status} ;;\nesac',
                      'xcrun': 'echo /nowhere/bin/swiftc'}
             (root / 'bin').mkdir()
             for name, body in tools.items():
@@ -88,14 +102,21 @@ class ScriptTests(unittest.TestCase):
                 whole = self.run_script(CHECKS + MODEL, '--no-parallel', terminal=terminal)
                 self.assertEqual(whole.returncode, 0, whole.stdout + whole.stderr)
                 self.assertIn('Test run with 3 tests', whole.stdout)
+                self.assertIn('on a terminal' if terminal else 'through a pipe', whole.stdout)
                 cut = self.run_script(CHECKS + CUT_SHORT, '--no-parallel', terminal=terminal)
                 self.assertNotEqual(cut.returncode, 0)
                 self.assertIn('started and never ended: "a name of its own"', cut.stdout + cut.stderr)
 
     def test_every_bundle_must_report_unless_tests_are_selected(self):
-        self.assertNotEqual(self.run_script(MODEL).returncode, 0)
-        self.assertEqual(self.run_script(MODEL, '--filter', 'aQuit').returncode, 0)
+        for options in ([], ['--no-parallel'], ['--skip-build', '--no-parallel']):
+            self.assertNotEqual(self.run_script(MODEL, *options).returncode, 0, options)
+        selected = self.run_script(MODEL, '--filter', 'aQuit')
+        self.assertEqual(selected.returncode, 0)
+        self.assertRegex(selected.stdout, r'arguments: test .* --filter aQuit\n')
         self.assertNotEqual(self.run_script(CUT_BETWEEN, '--filter', 'aQuit').returncode, 0)
+
+    def test_a_build_that_ran_no_tests_fails(self):
+        self.assertNotEqual(self.run_script('Build complete!\n', bundles=0).returncode, 0)
 
     def test_a_failed_run_keeps_its_status(self):
         for terminal in (False, True):

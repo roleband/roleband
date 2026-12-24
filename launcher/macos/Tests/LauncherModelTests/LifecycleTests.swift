@@ -163,11 +163,18 @@ private enum QuitCopy {
         copy.standardError = output
         try copy.run()
         defer { if copy.isRunning { copy.terminate() } }
-        while copy.isRunning { try await Task.sleep(for: .milliseconds(20)) }
-        let said = try String(contentsOf: log, encoding: .utf8)
-        let lines = try #require(try? String(contentsOf: report, encoding: .utf8),
-                                 "the copy ended with status \(copy.terminationStatus) and no report: \(said)")
-        return lines.components(separatedBy: "\n")
+        var said: String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
+        var endings: [String] {
+            ((try? String(contentsOf: report, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
+        do {
+            while copy.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+        } catch {
+            Issue.record("the copy did not end; its quits so far: \(endings), and it said: \(said)")
+            throw error
+        }
+        try #require(copy.terminationStatus == 0, "the copy's quits: \(endings), and it said: \(said)")
+        return endings
     }
 
     /// Runs the main thread in AppKit's event loop, as the app does, until the process ends.
@@ -185,12 +192,17 @@ private enum QuitCopy {
 @Test(.timeLimit(.minutes(1))) func aQuitAskedForFromATaskOrASignalLetsTheShutdownItWaitsForRun() async throws {
     if let report = QuitCopy.report {
         await QuitCopy.runApp()
-        let endings = [
-            await quit { body in Task { @MainActor in body() } },
-            await quit { body in Task { @MainActor in AppQuit.request(body) } },
-            await quit { body in DispatchQueue.main.async { MainActor.assumeIsolated { AppQuit.request(body) } } },
+        let quits: [@MainActor (@escaping @MainActor () -> Void) -> Void] = [
+            { body in Task { @MainActor in body() } },
+            { body in Task { @MainActor in AppQuit.request(body) } },
+            { body in DispatchQueue.main.async { MainActor.assumeIsolated { AppQuit.request(body) } } },
         ]
-        try endings.map { $0 ?? "none" }.joined(separator: "\n").write(to: report, atomically: true, encoding: .utf8)
+        // Written after each quit, so a copy that hangs says which one it is stuck in.
+        var endings = ""
+        for start in quits {
+            endings += (await quit(start) ?? "none") + "\n"
+            try endings.write(to: report, atomically: true, encoding: .utf8)
+        }
         return
     }
     let endings = try await QuitCopy.run("aQuitAskedForFromATaskOrASignalLetsTheShutdownItWaitsForRun")

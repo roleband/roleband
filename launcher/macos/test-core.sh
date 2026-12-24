@@ -28,6 +28,6 @@ for option in "$@"; do
 done
 if [ -n "$WHOLE" ]; then
   PRODUCTS="$(swift build --package-path "$LAUNCHER_ROOT" --show-bin-path)"
-  BUNDLES=("$(find "$PRODUCTS" -maxdepth 1 -name '*.xctest' | wc -l)")
+  BUNDLES=("$(find -L "$PRODUCTS" -maxdepth 1 -name '*.xctest' | wc -l)")
 fi
 python3 "$LAUNCHER_ROOT/Tools/whole_test_run.py" "$LOG" ${BUNDLES[@]+"${BUNDLES[@]}"}
