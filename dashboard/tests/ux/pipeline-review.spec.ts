@@ -124,12 +124,22 @@ test("a week with nothing in it is one line under its dates, filtered or not", a
     return route.fulfill({ json: { start: params.get("start"), end: params.get("end"), moved: [], still: [], due: [] } });
   });
 
-  for (const query of ["", "?only=applied"]) {
+  const applied = page.getByRole("button", {
+    name: msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 0 }),
+  });
+  for (const query of ["", "?only=applied", "?only=applied&show=highlight"]) {
     await page.goto(`/pipeline/week${query}`);
 
     await expect(page.getByText(msg("applications-week-none"))).toBeVisible();
     await expect(page.locator(".app-week").getByRole("heading")).toHaveCount(1);
     await expect(page.getByText(msg("applications-no-matches"))).toHaveCount(0);
+    // A stage that is on keeps its count, the way to take it off.
+    if (query === "") {
+      await expect(applied).toHaveCount(0);
+    } else {
+      await expect(applied).toHaveAttribute("aria-pressed", "true");
+      await expect(applied.locator("svg")).toBeVisible();
+    }
   }
 });
 

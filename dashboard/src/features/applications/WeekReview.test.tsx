@@ -395,6 +395,25 @@ describe("WeekReview", () => {
       expect(screen.queryAllByRole("region")).toHaveLength(0);
     });
 
+    it.each([
+      ["shown only", "?only=applied"],
+      ["highlighted", "?only=applied&show=highlight"],
+    ])("a stage that is on keeps its count over an empty week, %s, and pressing it takes the filter off", async (_, query) => {
+      vi.mocked(api.week).mockResolvedValue(week());
+      show(cards, `/pipeline/week${query}`);
+
+      await screen.findByText(msg("applications-week-none"));
+      const applied = count(msg("taxonomy-stage-applied"), 0);
+      expect(applied).toHaveAttribute("aria-pressed", "true");
+      expect(applied.querySelector("svg")).not.toBeNull();
+
+      await userEvent.click(applied);
+
+      expect(address()).not.toContain("only=");
+      expect(screen.queryByRole("list", { name: msg("applications-week-entered-label") })).toBeNull();
+      expect(screen.getByText(msg("applications-week-none"))).toBeInTheDocument();
+    });
+
     it("Highlight draws no section the week has no rows for", async () => {
       vi.mocked(api.week).mockResolvedValue(week({ moved: busy().moved }));
       show(cards, "/pipeline/week?only=interviewing&show=highlight");
