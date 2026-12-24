@@ -21,6 +21,7 @@ from tracker.platform.util import html_to_text
 class WorkdayDetailConnector(HtmlDetailConnector):
     source = "workday"
     pay_from_text = True
+    text_fields = ("jobDescription",)
 
     def parse_payload(
         self, payload: object, raw_html: str | None = None

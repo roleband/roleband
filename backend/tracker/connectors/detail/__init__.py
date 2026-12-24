@@ -21,6 +21,7 @@ from tracker.connectors.detail.lever import LeverDetailConnector
 from tracker.connectors.detail.microsoft import MicrosoftDetailConnector
 from tracker.connectors.detail.netflix import NetflixDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
+from tracker.connectors.detail.structure import label_sections
 from tracker.connectors.detail.tiktok import TikTokDetailConnector
 from tracker.connectors.detail.workday import WorkdayDetailConnector
 from tracker.platform.util import html_to_text
@@ -87,7 +88,9 @@ def structure_job_detail(
         if payload is not None
         else connector.parse_html(job.description_html)
     )
-    job.description_sections = result.sections
+    job.description_sections = label_sections(
+        result.sections, connector.markup(payload, job.description_html), connector.template_headings
+    )
     if result.sections:
         job.description_html = sections_to_html(result.sections)
     job.source_disclosed_comp = result.source_disclosed_comp

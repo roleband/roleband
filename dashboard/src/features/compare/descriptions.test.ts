@@ -12,7 +12,7 @@ import { columnDescriptions, nothingShared, nothingToRead } from "./descriptions
 const withSections = (id: number, sections: { key: string; title: string; content: string }[]): Job => ({
   ...jobFixture,
   id,
-  description_sections: sections,
+  description_sections: sections.map((section) => ({ ...section, lines: [] })),
 });
 const plain = (id: number, text: string | null): Job => ({ ...jobFixture, id, description_sections: undefined, description_text: text });
 

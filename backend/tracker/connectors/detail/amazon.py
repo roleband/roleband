@@ -62,6 +62,13 @@ _FIELDS = (
 class AmazonDetailConnector(HtmlDetailConnector):
     source = "amazon"
     pay_from_text = True
+    text_fields = tuple(field for field, _, _ in _FIELDS)
+    template_headings = (
+        "Key job responsibilities", "A day in the life", "About the team", "About AWS", "Why AWS",
+        "Why Amazon Security", "Diverse Experiences", "Inclusive Team Culture", "Work/Life Balance",
+        "Mentorship and Career Growth", "Mentorship & Career Growth", "Training & Career Growth",
+        "Training and Career Growth", "Export Control Requirement",
+    )
 
     def parse_payload(
         self, payload: object, raw_html: str | None = None

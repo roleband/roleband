@@ -14,6 +14,12 @@ from dateutil import parser as date_parser
 from tracker.platform.local_zone import local_zone
 
 _TAG_RE = re.compile(r"<[^>]+>")
+_OPENS_BLOCK_RE = re.compile(
+    r"<\s*(?:p|div|ul|ol|li|h[1-6]|section|table|tr|td|th)\b[^>]*>", re.IGNORECASE
+)
+#: Where a block opened, for as long as the text is being made. A source's own is dropped.
+_BLOCK_OPEN = "\x00"
+_GLUED_BLOCK_RE = re.compile(rf"(?<=[^\s{_BLOCK_OPEN}])[ \t]*{_BLOCK_OPEN}[{_BLOCK_OPEN} \t]*+(?!\n)")
 _WS_RE = re.compile(r"[ \t\r\f\v]+")
 _MULTINL_RE = re.compile(r"\n\s*\n\s*")
 
@@ -52,7 +58,12 @@ def html_to_text(raw: str | None) -> str | None:
     text = html.unescape(raw)
     # Preserve block boundaries as newlines before stripping tags.
     text = re.sub(r"(?i)<\s*(br|/p|/li|/div|/h[1-6])\s*/?>", "\n", text)
+    # A block starts a line of its own wherever nothing above it ended one, so a
+    # list item's words never run into the first item of the list inside it.
+    # Anywhere else its opening adds nothing.
+    text = _OPENS_BLOCK_RE.sub(_BLOCK_OPEN, text.replace(_BLOCK_OPEN, ""))
     text = _TAG_RE.sub("", text)
+    text = _GLUED_BLOCK_RE.sub("\n", text).replace(_BLOCK_OPEN, "")
     text = html.unescape(text)  # second pass for entities revealed inside tags
     text = _WS_RE.sub(" ", text)
     text = _MULTINL_RE.sub("\n\n", text)

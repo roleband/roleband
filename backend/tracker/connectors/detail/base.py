@@ -10,8 +10,9 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from tracker.connectors.detail.structure import HEADING_MAX_CHARS
 from tracker.platform.util import html_to_text
 from tracker.schema import JobDescriptionSection, SourceDisclosedComp
 
@@ -311,6 +312,19 @@ class HtmlDetailConnector:
     #: structured salary field leaves this False: an absent field is not a
     #: withdrawn band.
     pay_from_text = False
+    #: The payload keys that hold the posting's text, where a source sends it in
+    #: fields rather than as the one HTML text on the posting.
+    text_fields: tuple[str, ...] = ()
+    #: Headings this source's own template prints with no mark, for a source
+    #: that sends plain text.
+    template_headings: tuple[str, ...] = ()
+
+    def markup(self, payload: object, raw_html: str | None) -> list[str]:
+        """The posting's text as the source wrote it, for the one reader that
+        says what each line is (`structure.label_sections`)."""
+        held = [payload.get(field) for field in self.text_fields] if isinstance(payload, Mapping) else []
+        texts = [text for text in held if isinstance(text, str) and text.strip()]
+        return texts or ([raw_html] if raw_html else [])
 
     def parse_payload(
         self, payload: object, raw_html: str | None = None
@@ -338,8 +352,13 @@ class HtmlDetailConnector:
         decoded = html.unescape(raw)
 
         def mark_heading(match: re.Match[str]) -> str:
-            title = html_to_text(match.group(2)) or "Job description"
-            return f"\n\n{_MARKER}{title}\n\n"
+            title = html_to_text(match.group(2))
+            if not title:
+                return "\n\n"
+            # Some employers set whole paragraphs in a heading tag. Those are the
+            # text of the section they stand in, never the title of one.
+            marker = f"{_MARKER}{match.group(1)}" if len(title) <= HEADING_MAX_CHARS else ""
+            return f"\n\n{marker}{title}\n\n"
 
         marked = _HEADING_RE.sub(mark_heading, decoded)
         text = html_to_text(marked)
@@ -355,9 +374,17 @@ class HtmlDetailConnector:
             section = clean_section("job_description", "Job description", preamble)
             if section:
                 sections.append(section)
-        for chunk in chunks:
-            title, separator, content = chunk.partition("\n")
-            if not separator:
+        headed = [(int(chunk[0]), *chunk[1:].partition("\n")[::2]) for chunk in chunks]
+        for index, (level, title, content) in enumerate(headed):
+            if not content.strip():
+                # A heading straight above another. Over a smaller one it names
+                # the part both open; otherwise it closes the section above it.
+                # Its words are the employer's either way, so they stay.
+                below = headed[index + 1] if index + 1 < len(headed) else None
+                if below is not None and below[0] > level:
+                    headed[index + 1] = (level, title, f"{below[1]}\n\n{below[2]}")
+                elif sections:
+                    sections[-1] = replace(sections[-1], content=f"{sections[-1].content}\n\n{title.strip()}")
                 continue
             section = clean_section(section_key(title), title, content)
             if section:

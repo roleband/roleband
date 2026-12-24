@@ -66,6 +66,7 @@ from tracker.db.models import CompanyProfile, Favorite, Job, Pursuit
 from tracker.health import REFRESHED_STATUSES
 from tracker.plugins.registry import COMPANY_FACTS, reader_providers
 from tracker.profiles import store as profile_store
+from tracker.schema import section_words
 
 _DIAGNOSTIC: JsonDict = {"x-text": "diagnostic"}
 
@@ -569,7 +570,7 @@ async def context_packet(
         "department": job.department,
         "team": job.team,
         "description": job.description_text,
-        "description_sections": job.description_sections or [],
+        "description_sections": section_words(job.description_sections),
         "employer_published_at": dates["employer_published_at"],
         "employer_first_published_at": dates["employer_first_published_at"],
         "closed_at": dates["closed_at"],

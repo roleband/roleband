@@ -1692,7 +1692,9 @@ the way, offered at the end of the read and by the Workspace's step.
   directly. The role requirements panel is off the screen
   (`SHOW_REQUIREMENTS`) while its worth there is decided.
 - **The text is set for reading**: `--app-type-read`, the text colour, across
-  its column, left-aligned with no automatic hyphenation. `descriptionShape.ts` reads a section's shape back from its
+  its column, left-aligned with no automatic hyphenation. `sectionBlocks.ts` draws each line as what the server says it is
+  (`lines`: a heading, a list item, an item of a list inside one, a paragraph).
+  Where the server gives none, `descriptionShape.ts` reads the shape back from the
   plain text for display only: bullet marks and runs of three or more
   unfinished one-line paragraphs are lists, a paragraph of three or more lines
   is a list, a short line ending in a colon is

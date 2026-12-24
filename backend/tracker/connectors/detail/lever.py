@@ -35,6 +35,15 @@ class LeverDetailConnector(HtmlDetailConnector):
     source = "lever"
     pay_from_text = True
 
+    def markup(self, payload: object, raw_html: str | None) -> list[str]:
+        if not isinstance(payload, Mapping):
+            return super().markup(payload, raw_html)
+        lists = payload.get("lists")
+        entries = [entry.get("content") for entry in lists if isinstance(entry, Mapping)] if isinstance(lists, list) else []
+        description = payload.get("description")
+        texts = [description if isinstance(description, str) else raw_html, *entries, payload.get("additional")]
+        return [text for text in texts if isinstance(text, str) and text.strip()]
+
     def parse_payload(
         self, payload: object, raw_html: str | None = None
     ) -> DetailParseResult:

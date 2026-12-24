@@ -139,7 +139,8 @@ async def test_apply_saves_the_new_parse_and_leaves_unselected_rows_alone(scoped
     for key in ("r1", "r2"):
         assert rows[key].description_sections == [
             {"key": "about_the_job", "title": "About the job",
-             "content": "You guide the way.\nWith expertise, you lead."},
+             "content": "You guide the way.\nWith expertise, you lead.",
+             "lines": ["paragraph", "paragraph"]},
         ]
         assert "way.With" not in rows[key].description_text
         assert rows[key].description_fetched_at > CUTOFF

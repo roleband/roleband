@@ -22,6 +22,7 @@ _SECTIONS = (
 class TikTokDetailConnector(HtmlDetailConnector):
     source = "tiktok"
     pay_from_text = True
+    text_fields = (*(field for field, _, _ in _SECTIONS), "pay")
 
     def parse_payload(self, payload: object, raw_html: str | None = None) -> DetailParseResult:
         if not isinstance(payload, Mapping):

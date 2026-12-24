@@ -33,6 +33,27 @@ describe("JobDescription", () => {
       .toHaveClass("jd-section-pay_and_benefits");
   });
 
+  it("draws an employer's sub-headings as headings and its nested lists inside their items", () => {
+    render(
+      <JobDescription
+        sections={[
+          {
+            key: "job_description",
+            title: "Job description",
+            content: "Your profile:\nExperience:\n10+ years in consulting\nFrench and English",
+            lines: ["heading", "item", "subitem", "item"],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { level: 3, name: "Your profile" })).toBeVisible();
+    const [outer, inner] = screen.getAllByRole("list");
+    expect(within(outer).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(inner).getAllByRole("listitem")).toHaveLength(1);
+    expect(inner.closest("li")).toHaveTextContent("Experience:");
+  });
+
   it("falls back to legacy plain text when sections are absent", () => {
     render(<JobDescription fallback="Legacy complete description." />);
     expect(screen.getByText("Legacy complete description.")).toBeVisible();

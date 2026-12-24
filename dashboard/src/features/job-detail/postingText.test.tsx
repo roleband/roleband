@@ -13,7 +13,7 @@ const answer = (outcome: PostingTextResult["outcome"]): PostingTextResult => ({
   description_text: outcome === "read" || outcome === "already_read" ? "Lead the platform." : null,
   description_sections:
     outcome === "read" || outcome === "already_read"
-      ? [{ key: "summary", title: "Summary", content: "Lead the platform." }]
+      ? [{ key: "summary", title: "Summary", content: "Lead the platform.", lines: [] }]
       : [],
 });
 

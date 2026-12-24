@@ -5,7 +5,7 @@ import { DescriptionComparison } from "./DescriptionComparison";
 
 const posting = (content: string) => ({
   ...jobFixture,
-  description_sections: [{ key: "basic_qualifications", title: "Basic qualifications", content }],
+  description_sections: [{ key: "basic_qualifications", title: "Basic qualifications", content, lines: [] }],
 });
 
 it("counts differing passages with a verb that agrees", () => {

@@ -72,6 +72,7 @@ from tracker.workflows.collection_types import (
     failed_collection,
     judge_listing,
 )
+from tracker.workflows.posting_structure import count_structure
 from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places, picks_for
 
 if TYPE_CHECKING:
@@ -214,6 +215,7 @@ async def collect_source(
         assert adapter is not None
         structure_job_detail(raw, adapter.drift, payload=raw.detail_payload, source=cfg["adapter"])
         raw.detail_payload = None
+        count_structure(stats, raw.description_sections)
 
     async def retain(raw, *, network: bool) -> None:
         nonlocal catalog_unplaced, catalog_unsorted

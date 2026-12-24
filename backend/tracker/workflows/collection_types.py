@@ -39,6 +39,15 @@ class ScanMode(StrEnum):
     SHADOW = "shadow"
 
 
+class StructureCount(TypedDict):
+    """Of the postings one source's scan read, how many held a heading and how
+    many a list (`posting_structure.count_structure`)."""
+
+    read: int
+    headings: int
+    lists: int
+
+
 class SourceStats(TypedDict):
     """One source's record, stored as built: `scrape_runs.per_source[company]`
     and `scrape_source_runs.stats` (JSONB), read back by health, retry, tuning
@@ -67,6 +76,7 @@ class SourceStats(TypedDict):
     unattempted: bool
     uncovered_locations: list[str]
     detail_deferred: int
+    structure: StructureCount
     # When the scan ends (`collection.collect_source`).
     duration_seconds: NotRequired[float]
     records_dropped: NotRequired[int]
@@ -143,6 +153,9 @@ def empty_stats() -> SourceStats:
         # picks match (its level, work mode or place). Also ours, also
         # health-inert. Counted so a cap can never read as complete coverage.
         "detail_deferred": 0,
+        # What the postings read showed of their shape, for the watch on a
+        # source that goes flat (`posting_structure`).
+        "structure": {"read": 0, "headings": 0, "lists": 0},
     }
 
 

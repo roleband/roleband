@@ -165,8 +165,8 @@ it("lays the three descriptions out under their roles, differences first", async
 it("keeps each posting in its own order under its role, and says when a role has none", async () => {
   compareIds = new Set([1, 2]);
   const a: JobDetail = { ...job(1, "A"), description_sections: [
-    { key: "summary", title: "Summary", content: "Same summary." },
-    { key: "quals", title: "Qualifications", content: "Ten years." },
+    { key: "summary", title: "Summary", content: "Same summary.", lines: [] },
+    { key: "quals", title: "Qualifications", content: "Ten years.", lines: [] },
   ] };
   // The route sends [] for a posting with no sections; the key is never absent.
   const b: JobDetail = { ...job(2, "B"), description_sections: [], description_text: null };

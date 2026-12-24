@@ -36,6 +36,7 @@ _SECTIONS = (
 class AtlassianDetailConnector(HtmlDetailConnector):
     source = "atlassian"
     pay_from_text = True
+    text_fields = (*(field for field, _, _ in _SECTIONS), "payRanges")
 
     def parse_payload(self, payload: object, raw_html: str | None = None) -> DetailParseResult:
         if not isinstance(payload, Mapping):

@@ -364,6 +364,8 @@ SOURCE_STATS_TYPES: dict[str, tuple[type, ...]] = {
     "errors": (list,), "capped": (bool,), "bounded": (bool,), "truncated": (bool,),
     "blocked": (bool,), "suspended": (bool,), "suspended_seconds": (int, float),
     "unattempted": (bool,), "uncovered_locations": (list,), "detail_deferred": (int,),
+    # of the postings read, how many held a heading and a list
+    "structure": (dict,),
     # set when the scan ends
     "duration_seconds": (int, float), "records_dropped": (int,),
     "listing_invalidated": (bool,), "empty_proven": (bool,), "board_missing": (bool,),
@@ -430,6 +432,25 @@ async def test_a_recorded_source_keeps_its_audit_shape(
     source_run = (await db_session.scalars(select(ScrapeSourceRun))).one()
     assert source_run.stats == stored
     assert run.drift_alerts == stored["drift"] == source_run.drift
+
+
+async def test_a_source_that_went_flat_is_noted_on_the_run(db_session, board, monkeypatch):
+    note = {"source": "apple", "message": "postings read flat", "sign": "headings"}
+
+    async def went_flat(session, per_source):
+        assert set(per_source) == {"apple"}
+        return [note]
+
+    monkeypatch.setattr(post_passes, "watch_structure", went_flat)
+    monkeypatch.setattr(post_passes, "POST_PASSES", tuple(p for p in _EVERY_PASS if p.name == "posting_structure"))
+    board.plans["apple"] = (["one"], "complete")
+
+    await pipeline.run_pipeline(companies=["apple"], hydrate=False)
+
+    run = (await db_session.scalars(select(ScrapeRun))).one()
+    assert run.drift_alerts == [note]
+    # The company was read well: the note is about its source, not its scan.
+    assert run.per_source["apple"]["outcome"] == "ok"
 
 
 # --------------------------------------------------------------------------- #

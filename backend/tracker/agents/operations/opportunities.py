@@ -63,6 +63,7 @@ from tracker.db.queries.listing_history import listing_history
 from tracker.pay_disclosure import disclosure_known
 from tracker.pay_numbers import Amount
 from tracker.pay_period import effective_period
+from tracker.schema import section_words
 
 View = Literal["summary", "detail", "evidence"]
 
@@ -462,7 +463,7 @@ async def opportunity(
             "department": job.department,
             "team": job.team,
             "description": job.description_text,
-            "description_sections": job.description_sections or [],
+            "description_sections": section_words(job.description_sections),
             "excerpt": None,
         }
         return OpportunityView(bounded_detail(detail, tier=params.tier, start=params.description_from))
