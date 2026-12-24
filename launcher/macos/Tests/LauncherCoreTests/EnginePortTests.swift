@@ -66,16 +66,24 @@ private let portBlock = PortBlock()
 func quietPort() throws -> Int {
     for _ in 0..<500 {
         guard let port = portBlock.next() else { break }
-        if !EnginePort.browserRefused.contains(port) && !answers(port) { return port }
+        if !EnginePort.browserRefused.contains(port) && refuses(port) { return port }
     }
     throw POSIXError(.EADDRINUSE)
 }
 
-/// Whether a program takes connections on 127.0.0.1 at `port`.
-private func answers(_ port: Int) -> Bool {
+/// Whether nothing listens on 127.0.0.1 at `port`. Only a refusal says so: macOS leaves a connection to a
+/// listener whose queue is full unanswered, so the wait is short and no answer counts as taken.
+private func refuses(_ port: Int) -> Bool {
     let fd = testSocket(AF_INET)
     defer { close(fd) }
-    return connects(fd, to: port)
+    _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+    if connects(fd, to: port) { return false }
+    guard errno == EINPROGRESS else { return errno == ECONNREFUSED }
+    var answer = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+    guard poll(&answer, 1, 1000) == 1 else { return false }
+    var problem: Int32 = 0
+    var length = socklen_t(MemoryLayout<Int32>.size)
+    return getsockopt(fd, SOL_SOCKET, SO_ERROR, &problem, &length) == 0 && problem == ECONNREFUSED
 }
 
 private func connects(_ fd: Int32, to port: Int) -> Bool {
@@ -123,6 +131,21 @@ final class Listener {
 /// a moment after the close. The limit stays well below the 30 s a port spends in TIME_WAIT, so a check
 /// that wrongly calls such a port taken still fails.
 func onceLetGo(_ condition: () async throws -> Bool) async throws -> Bool { try await eventually(within: 10, condition) }
+
+@Test func aPortWhoseListenerTakesNoMoreConnectionsIsNotGivenToATest() throws {
+    let listener = try Listener(port: try quietPort())
+    var waiting: [Int32] = []
+    defer { waiting.forEach { close($0) }; listener.close() }
+    // More than the listener's queue holds, and it accepts none.
+    for _ in 0..<16 {
+        let fd = testSocket(AF_INET)
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        _ = connects(fd, to: listener.port)
+        waiting.append(fd)
+    }
+    #expect(!refuses(listener.port))
+    #expect(refuses(try quietPort()))
+}
 
 @Test func aListeningPortIsNotFreeAndIsFreeAgainOnceItsProgramLetsGo() async throws {
     let listener = try Listener(port: try quietPort())

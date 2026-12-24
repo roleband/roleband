@@ -485,8 +485,10 @@ private struct FakeServer {
         process.arguments = arguments
         if let environment { process.environment = environment }
         try process.runWithoutTestSockets()
-        let started = try #require(OwnedProcess.read(process.processIdentifier)?.seconds, "the server did not stay up")
-        try Data("\(process.processIdentifier)\n\(pgdata.path)\n\(started)\n".utf8).write(to: pgdata.appendingPathComponent("postmaster.pid"))
+        do {
+            let started = try #require(OwnedProcess.read(process.processIdentifier)?.seconds, "the server did not stay up")
+            try Data("\(process.processIdentifier)\n\(pgdata.path)\n\(started)\n".utf8).write(to: pgdata.appendingPathComponent("postmaster.pid"))
+        } catch { process.discard(); throw error }
     }
     func end() async throws { process.terminate(); try await process.reap() }
 }

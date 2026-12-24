@@ -17,19 +17,26 @@ final class LocalEngineFixture {
         process.arguments = [fixture.path, mode, root.path]
         process.standardOutput = try FileHandle(forWritingTo: output)
         try process.runWithoutTestSockets()
-        let server = process
-        var printed = ""
-        _ = try await eventually {
-            printed = try String(contentsOf: output, encoding: .utf8)
-            return printed.hasSuffix("\n") || !server.isRunning
+        // A fixture that fails here is never complete, so its `deinit` does not run.
+        do {
+            let server = process
+            var printed = ""
+            _ = try await eventually {
+                printed = try String(contentsOf: output, encoding: .utf8)
+                return printed.hasSuffix("\n") || !server.isRunning
+            }
+            try #require(printed.hasSuffix("\n"), "the server printed no address")
+            let origin = printed.trimmingCharacters(in: .newlines)
+            installation = try JSONDecoder().decode(Installation.self, from: JSONSerialization.data(withJSONObject: [
+                "product": "roleband", "instance": "0123456789abcdef01234567", "api_origin": origin, "version": "0.1.0", "format": 1,
+            ]))
+            try JSONEncoder().encode(installation).write(to: registration)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: registration.path)
+        } catch {
+            process.discard()
+            try? FileManager.default.removeItem(at: root)
+            throw error
         }
-        try #require(printed.hasSuffix("\n"), "the server printed no address")
-        let origin = printed.trimmingCharacters(in: .newlines)
-        installation = try JSONDecoder().decode(Installation.self, from: JSONSerialization.data(withJSONObject: [
-            "product": "roleband", "instance": "0123456789abcdef01234567", "api_origin": origin, "version": "0.1.0", "format": 1,
-        ]))
-        try JSONEncoder().encode(installation).write(to: registration)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: registration.path)
     }
     func requests() throws -> [[String: String]] {
         let path = root.appendingPathComponent("requests.jsonl")

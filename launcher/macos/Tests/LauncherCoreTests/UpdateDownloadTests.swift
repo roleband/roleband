@@ -108,8 +108,10 @@ server.serve_forever()
         let portPath = root.appendingPathComponent("port")
         // The file exists before the server has written the port into it, so wait for a number.
         var port: String? { (try? String(contentsOf: portPath, encoding: .utf8)).flatMap { Int($0) != nil ? $0 : nil } }
-        guard try await eventually({ port != nil }), let port else {
+        // A wait cut short by cancellation ends the server too.
+        guard (try? await eventually { port != nil }) == true, let port else {
             process.discard()
+            try? FileManager.default.removeItem(at: root)
             throw DownloadProblem.response
         }
         origin = AssetOrigin(base: URL(string: "http://127.0.0.1:\(port)/")!, loopback: true)

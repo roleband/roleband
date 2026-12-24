@@ -42,16 +42,22 @@ private final class HelperFixture: @unchecked Sendable {
         parent.executableURL = URL(fileURLWithPath: "/bin/sleep")
         parent.arguments = ["120"]
         try parent.runWithoutTestSockets()
-        let trust = InstalledUpdateIdentity(version: "0.1.0", commit: String(repeating: "a", count: 40),
-                                            publicKey: Data(repeating: 7, count: 32), certificateSHA256: String(repeating: "c", count: 64))
-        plan = try UpdatePlan(id: UUID(), installed: installed, home: home, trust: trust, to: "0.1.1",
-                              toCommit: String(repeating: "b", count: 40), parent: parent.processIdentifier)
-        try put("0.1.0", at: installed.appendingPathComponent("version"))
-        try put("0.1.1", at: plan.candidate.appendingPathComponent("version"))
-        try put("16\n", at: database.appendingPathComponent("PG_VERSION"))
-        try put("original observation history", at: database.appendingPathComponent("base/history"))
-        try put("{\"owner\":\"app\"}", at: HomeLayout(home).data.appendingPathComponent("db.owner.json"))
-        try plan.save()
+        do {
+            let trust = InstalledUpdateIdentity(version: "0.1.0", commit: String(repeating: "a", count: 40),
+                                                publicKey: Data(repeating: 7, count: 32), certificateSHA256: String(repeating: "c", count: 64))
+            plan = try UpdatePlan(id: UUID(), installed: installed, home: home, trust: trust, to: "0.1.1",
+                                  toCommit: String(repeating: "b", count: 40), parent: parent.processIdentifier)
+            try put("0.1.0", at: installed.appendingPathComponent("version"))
+            try put("0.1.1", at: plan.candidate.appendingPathComponent("version"))
+            try put("16\n", at: database.appendingPathComponent("PG_VERSION"))
+            try put("original observation history", at: database.appendingPathComponent("base/history"))
+            try put("{\"owner\":\"app\"}", at: HomeLayout(home).data.appendingPathComponent("db.owner.json"))
+            try plan.save()
+        } catch {
+            parent.discard()
+            try? FileManager.default.removeItem(at: root)
+            throw error
+        }
     }
 
     var database: URL { HomeLayout(home).database }
