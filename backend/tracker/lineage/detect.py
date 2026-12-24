@@ -166,7 +166,10 @@ def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, gone_before
 #: The prior `n` is closed, and the first of the two misses that closed it came
 #: before the posting `j` appeared or in the very run that first listed `j`. A
 #: run reads a company once, so a miss inside that run is the same read naming
-#: one posting and not the other.
+#: one posting and not the other. The run counts only if it made that first
+#: sighting: `first_seen` is an earlier read's when the inventory held the
+#: posting before a scan stored it (`db.arrival`), and that read may have listed
+#: both.
 #:
 #: `last_seen` cannot say this: a discovery probe leaves an open posting it sees
 #: unstamped, and so does a scan for one outside the person's scope. A miss is
@@ -179,6 +182,7 @@ _MISSED_FIRST_SQL = """(n.status = 'closed' AND coalesce((
                                         FROM job_lifecycle_events o
                                         JOIN scrape_runs r ON r.id = o.run_id
                                        WHERE o.job_id = j.id AND o.event_type = 'opened'
+                                         AND r.started_at <= j.first_seen
                                        ORDER BY o.id
                                        LIMIT 1))
       FROM job_lifecycle_events e

@@ -228,6 +228,18 @@ async def test_an_old_posting_not_known_to_be_gone_was_listed_beside_the_new_one
     assert [(s.candidate.prior_job_id, s.verdict.reasons) for s in scored] == [(old, [SAME_PLACE_SET_REASON])]
 
 
+async def test_a_scan_that_stores_a_posting_seen_earlier_says_nothing_of_that_earlier_day(db_session):
+    """Negative control: a scan reads every posting and stores those in scope,
+    so one stored today can have been seen days ago, and `first_seen` is that
+    day (`db.arrival`). The scan that stores it is the first to miss the old
+    posting, which the earlier read may have listed beside it."""
+    _, new = await _relisted(db_session, first_missed=FOUND - AN_HOUR / 4)
+    job = await db_session.get(Job, new)
+    job.first_seen = job.embedded_at = _ago(FOUND + 0.5)
+
+    assert await _run(db_session) == []
+
+
 @pytest.mark.parametrize(("again_in", "links"), [(OFFICES[0], 1), (OFFICES[1], 0)])
 async def test_an_opening_at_another_office_does_not_follow_one_already_missed(db_session, again_in, links):
     """Negative control: the old posting was gone in time, and the new one is

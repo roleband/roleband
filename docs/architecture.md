@@ -1028,7 +1028,7 @@ unless the board names a different place as each one's own.
 A posting closes on its second complete miss, so an employer can list a role
 again while its old posting is still open. Once that closing is confirmed, the
 old posting counts as gone from its last sighting if the first miss came before
-the new posting appeared or in the run that first listed it
+the new posting appeared or in the run that made its first sighting
 (`lineage.detect._MISSED_FIRST_SQL`,
 [0066](decisions/0066-a-role-relisted-before-its-closing-is-confirmed.md)). A
 first miss in a later run leaves the two overlapping, since a probe or a partial

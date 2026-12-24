@@ -4,9 +4,9 @@
 
 A posting closes on its second complete miss, and `closed_at` is the time of
 that second one. An employer can take a posting down and list the role again
-under a new id between the two. By `closed_at` the pair overlaps, so it read as
-one role listed in two places, or as a duplicate waiting for a person, and the
-role lost its history.
+under a new id between the two. `closed_at` then falls after the new posting
+appeared, so on its own it cannot tell a repost from two postings listed at
+once.
 
 `last_seen` cannot settle it. A discovery probe does not stamp the open postings
 it sees, a scan does not stamp one outside the person's scope, and one scan
@@ -16,11 +16,14 @@ stamps its own postings moments apart.
 
 - **The first miss says when the old posting was gone.** Once its closing is
   confirmed, it counts as gone from its last sighting if that miss came before
-  the new posting appeared, or in the run that first listed the new one.
+  the new posting appeared, or in the run that first listed the new one. A
+  posting the inventory held before a scan stored it appeared at that earlier
+  sighting.
 - **Nothing is decided while the closing is unconfirmed.** One miss is not a
   closing, and the posting may come back. The closing has the pair read again.
 - **The ordinary scoring rules still judge the pair**, as for any repost: title,
-  text, places and pay, and the place a board names as each posting's own.
+  text, places and posted range, and the place a board names as each posting's
+  own.
 
 ## Consequences
 

@@ -22,6 +22,7 @@ from tracker.db.models import (
     Job,
     JobFeedback,
     JobLifecycleEvent,
+    JobLineage,
     Notification,
     ScrapeRun,
     TrackedCompany,
@@ -37,6 +38,7 @@ from tracker.lineage.place_sets import (
 )
 from tracker.notifications import generate_notifications
 from tracker.notifications.render import _company_label
+from tracker.notifications.store import announce_run_events
 from tracker.platform.util import local_day_start_utc
 
 NOW = datetime.now(UTC)
@@ -561,6 +563,58 @@ async def test_an_earlier_posting_at_the_place_is_no_repost_of_the_saved_one(db_
 
     row = (await db_session.scalars(select(Notification))).one()
     assert (row.category, row.job_id) == ("saved_update", earlier.id)
+
+
+@pytest.mark.asyncio
+async def test_an_older_advert_found_late_is_no_repost_of_the_saved_one(db_session):
+    """Negative control: a posting first seen after the saved one can be the
+    older advert, by the employer's own date."""
+    saved = await _job(db_session, 1, "London", seen_days_ago=30)
+    older = await _job(db_session, 2, "London", seen_days_ago=2)
+    saved.first_posted_at, older.first_posted_at = NOW - timedelta(days=31), NOW - timedelta(days=90)
+    run = await _close_saved(db_session, saved)
+
+    await generate_notifications(db_session, run, include_run=False)
+
+    row = (await db_session.scalars(select(Notification))).one()
+    assert (row.category, row.job_id) == ("saved_update", older.id)
+
+
+@pytest.mark.asyncio
+async def test_one_scan_that_opens_and_closes_a_repost_tells_it_once(db_session):
+    """Broken rule caught: the closing announces the new posting as the scan
+    saves it, the lineage pass then links the two, and the end of the run
+    tells the new posting's opening as a second repost. A later reopening is
+    news of its own."""
+    saved = await _job(db_session, 1, "London", seen_days_ago=30)
+    again = await _job(db_session, 2, "London", seen_days_ago=0)
+    run = ScrapeRun(status="ok", started_at=NOW, finished_at=NOW, per_source={}, drift_alerts=[])
+    db_session.add_all([run, Favorite(job_id=saved.id)])
+    await db_session.flush()
+    db_session.add(JobLifecycleEvent(job_id=again.id, run_id=run.id, event_type="opened", created_at=NOW))
+    saved.status, saved.closed_at = "closed", NOW
+    await db_session.flush()
+    db_session.add(JobLifecycleEvent(job_id=saved.id, run_id=run.id, event_type="closed", created_at=NOW))
+    await db_session.flush()
+    await announce_run_events(db_session, run.id, after=0)
+    lineage = JobLineage(company="aecom", root_job_id=saved.id, size=2, open_members=1,
+                         first_seen=saved.first_seen, last_seen=NOW)
+    db_session.add(lineage)
+    await db_session.flush()
+    for job, role in ((saved, "original"), (again, "repost")):
+        job.lineage_id, job.lineage_role = lineage.id, role
+    await db_session.commit()
+
+    async def told() -> list[tuple[str, int | None]]:
+        await generate_notifications(db_session, run, include_run=False)
+        rows = await db_session.scalars(select(Notification).order_by(Notification.id))
+        return [(row.category, row.job_id) for row in rows]
+
+    assert await told() == [("repost", again.id)]
+
+    db_session.add(JobLifecycleEvent(job_id=again.id, run_id=run.id, event_type="reopened", created_at=NOW))
+    await db_session.commit()
+    assert await told() == [("repost", again.id)] * 2
 
 
 @pytest.mark.asyncio

@@ -626,9 +626,10 @@ async def relisted_in_place(
 ) -> dict[int, int]:
     """Of the closed postings `still_listed_elsewhere` answered for, those the
     same role is listed again for at the same place, each with the open posting
-    that does so: the latest there, listed after the closed one. An employer
-    that takes a posting down and lists the role again has reposted it; it does
-    not list it in another place.
+    that does so: the latest there, listed after the closed one in the order a
+    set tells a place's first posting by (`_listed_order`). An employer that
+    takes a posting down and lists the role again has reposted it; it does not
+    list it in another place.
 
     A place is each posting's own when both boards name one, as the set rule
     compares them: an employer that prints every office on every posting names
@@ -641,10 +642,10 @@ async def relisted_in_place(
         again = [
             p
             for p in elsewhere[posting.id]
-            if _one_place(posting, p) and p.first_seen and posting.first_seen and p.first_seen > posting.first_seen
+            if _one_place(posting, p) and _listed_order(p) > _listed_order(posting)
         ]
         if again:
-            found[posting.id] = again[-1].id
+            found[posting.id] = max(again, key=_listed_order).id
     return found
 
 

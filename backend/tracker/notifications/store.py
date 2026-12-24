@@ -217,17 +217,22 @@ async def _notify_events(
     moved = await relisted_in_place(session, elsewhere) | {
         job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain
     }
+    # And the other way round: one scan can open the new posting and confirm the
+    # old one's closing, which tells the new one before it is linked and so
+    # tracked. Its opening, read again at the end of the run, is then no news.
+    opened = {job.id for event, job in rows if event.event_type == "opened"}
     announced = set(
         await session.scalars(
             select(Notification.job_id).where(
-                Notification.job_id.in_(sorted(set(moved.values()))), Notification.category == "repost"
+                Notification.job_id.in_(sorted({*moved.values(), *opened})), Notification.category == "repost"
             )
         )
-    ) if moved else set()
+    ) if moved or opened else set()
     attempted = 0
     for event, job in rows:
         relisted_as = moved.get(job.id) if event.event_type == "closed" else None
-        if relisted_as in announced and relisted_as is not None:
+        continues_as = job.id if event.event_type == "opened" else relisted_as
+        if continues_as is not None and continues_as in announced:
             continue
         classified = classify_event(
             event.event_type,
@@ -247,6 +252,8 @@ async def _notify_events(
         if classified is None:
             continue
         attempted += 1
+        if classified.category == "repost":
+            announced.add(classified.job_id or job.id)
         await _insert_notification(
             session,
             {
