@@ -28,7 +28,7 @@ from tracker.db.models import (
 )
 from tracker.lineage.detect import fetch_candidates
 from tracker.lineage.score import SAME_PLACE_SET_REASON
-from tracker.notifications.store import announce_run_events
+from tracker.notifications.store import announce_run_events, generate_notifications
 from tracker.workflows.post_passes import PostPassContext, _pass_lineage, _pass_place_sets
 
 pytestmark = pytest.mark.asyncio
@@ -347,13 +347,103 @@ async def test_a_closing_the_detector_would_not_link_is_told_as_closed(db_sessio
     assert await _told_at_the_closing(db_session, old) == [("closed", old)]
 
 
-async def test_the_closing_of_a_posting_a_person_linked_opens_the_other(db_session):
+async def _person_links(session, new: int, old: int) -> None:
+    session.add(JobLineageLink(job_id=new, prior_job_id=old, relation="duplicate", method="title+embedding",
+                               score=0.99, title_similarity=1.0, confidence="suspected", status="confirmed",
+                               detector_version="lineage/v7", evidence={}))
+    await session.flush()
+
+
+@pytest.mark.parametrize("detector", [pytest.param(True, id="detector on"), pytest.param(False, id="detector off")])
+async def test_the_closing_of_a_posting_a_person_linked_opens_the_other(db_session, monkeypatch, detector):
     """The two were listed at once, so the detector only suspects them. The
-    person said they are one role, and it is still listed."""
+    person said they are one role, and it is still listed. Their word stands
+    with the detector switched off."""
+    monkeypatch.setattr(get_settings(), "lineage_enabled", detector)
     old, new = await _relisted(db_session, first_missed=3, body=REWRITTEN)
-    db_session.add(JobLineageLink(job_id=new, prior_job_id=old, relation="duplicate", method="title+embedding",
-                                  score=0.99, title_similarity=1.0, confidence="suspected", status="confirmed",
-                                  detector_version="lineage/v7", evidence={}))
-    await db_session.flush()
+    await _person_links(db_session, new, old)
 
     assert await _told_at_the_closing(db_session, old) == [("repost", new)]
+
+
+async def test_a_linked_posting_that_closed_too_is_not_opened(db_session):
+    """Negative control: the person linked the two, and neither is listed."""
+    old, new = await _relisted(db_session, first_missed=3, body=REWRITTEN)
+    await _person_links(db_session, new, old)
+    job = await db_session.get(Job, new)
+    job.status, job.closed_at = "closed", _ago(1)
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [("closed", old)]
+
+
+async def test_a_role_listed_again_twice_opens_the_latest(db_session):
+    old, _ = await _relisted(db_session, first_missed=4.5, body=REWRITTEN)
+    latest = await _listed(db_session, 3, "London", since=3)
+    latest.description_text = STUB
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", latest.id)]
+
+
+@pytest.mark.parametrize("linked", [pytest.param(False, id="by the detector"), pytest.param(True, id="by a person")])
+async def test_a_posting_linked_to_the_closed_one_comes_before_one_beside_it(db_session, linked):
+    """Another posting in the same words stood beside the saved one all along.
+    The one that followed it is the one its closing opens, as the link says."""
+    old, new = await _relisted(db_session, first_missed=4.5, body=REWRITTEN)
+    await _listed(db_session, 3, "London", since=50)
+    if linked:
+        await _person_links(db_session, new, old)
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
+
+
+async def test_two_saved_postings_one_role_continues_are_each_told(db_session):
+    """The new posting was announced by the first closing. The second is of
+    another posting the person saved, and says so for itself."""
+    old, new = await _relisted(db_session, first_missed=4.5, body=REWRITTEN)
+    second = await _listed(db_session, 3, "London", since=50)
+    second.last_seen, second.description_text = _ago(5), STUB
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
+
+    await _close(db_session, second, first_missed=4.5)
+
+    assert await _told_at_the_closing(db_session, second.id) == [("repost", new)] * 2
+
+
+async def test_a_posting_that_comes_back_and_closes_again_is_told_again(db_session):
+    """Without it the last word the person has is that the posting is back."""
+    old, new = await _relisted(db_session, first_missed=3, body=REWRITTEN)
+    await _person_links(db_session, new, old)
+    await _told_at_the_closing(db_session, old)
+
+    for event_type, status in (("reopened", "open"), ("closed", "closed")):
+        run = await _scan(db_session, since=1)
+        (await db_session.get(Job, old)).status = status
+        db_session.add(JobLifecycleEvent(job_id=old, run_id=run.id, event_type=event_type, created_at=_ago(1)))
+        await db_session.flush()
+        await announce_run_events(db_session, run.id, after=0)
+
+    told = [(n.category, n.job_id) for n in await db_session.scalars(select(Notification).order_by(Notification.id))]
+    assert told == [("repost", new), ("repost", old), ("repost", new)]
+
+
+async def test_both_postings_saved_and_told_at_the_end_of_the_run(db_session):
+    """The end of a run tells what the scan could not, from rows that hold only
+    what a notification names, and the detector reads far more of a posting."""
+    old, new = await _relisted(db_session, first_missed=4.5, body=REWRITTEN)
+    run = await _scan(db_session, since=CLOSED + AN_HOUR / 2)
+    closing = (await db_session.scalars(select(JobLifecycleEvent).where(
+        JobLifecycleEvent.job_id == old, JobLifecycleEvent.event_type == "closed"))).one()
+    closing.run_id = run.id
+    db_session.add_all([
+        Favorite(job_id=old), Favorite(job_id=new),
+        JobLifecycleEvent(job_id=new, run_id=run.id, event_type="changed", detail={"team": ["a", "b"]}, created_at=NOW),
+    ])
+    await db_session.commit()
+    run_id = run.id
+    db_session.expunge_all()
+
+    await generate_notifications(db_session, await db_session.get(ScrapeRun, run_id), include_run=False)
+
+    told = {(n.category, n.job_id) for n in await db_session.scalars(select(Notification))}
+    assert told == {("repost", new), ("changed", new)}

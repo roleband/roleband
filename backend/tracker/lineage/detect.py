@@ -455,17 +455,22 @@ async def _predecessor(session: AsyncSession, job_id: int, scored: list[ScoredCa
     ]
 
 
-async def listed_again_as(session: AsyncSession, closed: Collection[int]) -> dict[int, int]:
-    """The open posting each of the `closed` postings continues as: one linked
-    to it, or one this detector links on its own now that the closing is known;
-    the latest when there are several. Writes nothing.
+async def listed_again_as(
+    session: AsyncSession, closed: Collection[int], *, place_sets: PlaceSetReads | None = None
+) -> dict[int, int]:
+    """The open posting each of the `closed` postings continues as: the latest
+    already linked as following it, else the latest this detector links on its
+    own now that the closing is known. Writes nothing.
 
     For a reader that cannot wait for the lineage pass: a scan tells a closing
     in the commit that saves it, and the pass runs once the scan is over. A
     pair that would wait for a person is left out, and so is a posting not
-    embedded yet, as one the same scan opened is.
+    embedded yet, as one the same scan opened usually is. With the detector
+    switched off, the links there are still count.
+
+    `place_sets` is the place rule's reads when the caller has asked it already.
     """
-    if not closed or not get_settings().lineage_enabled:
+    if not closed:
         return {}
     ids = sorted(closed)
     linked = await session.execute(
@@ -475,6 +480,8 @@ async def listed_again_as(session: AsyncSession, closed: Collection[int]) -> dic
         .order_by(Job.first_seen, Job.id)
     )
     found = {prior: job_id for prior, job_id in linked.all()}
+    if not get_settings().lineage_enabled:
+        return found
     cfg = thresholds_from_settings()
     near = (
         await session.execute(
@@ -492,11 +499,13 @@ async def listed_again_as(session: AsyncSession, closed: Collection[int]) -> dic
             {"ids": [i for i in ids if i not in found], "lowest_auto": min(cfg.cos_auto, cfg.cos_title_equal)},
         )
     ).all()
-    place_sets = PlaceSetReads()
+    place_sets = place_sets if place_sets is not None else PlaceSetReads()
     for prior, job_id in near:
         if prior in found:
             continue
-        job = await session.get_one(Job, job_id)
+        # In full: a caller may hold the posting with a few columns loaded, and
+        # an async session cannot fetch the others as they are read.
+        job = await session.get_one(Job, job_id, populate_existing=True)
         scored = await fetch_candidates(session, job, k=get_settings().lineage_candidates_k, place_sets=place_sets)
         if any(
             sc.candidate.prior_job_id == prior and sc.verdict.decision == "auto"
