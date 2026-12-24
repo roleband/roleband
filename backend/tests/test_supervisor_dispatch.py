@@ -529,17 +529,22 @@ async def test_a_power_reading_is_reused_for_a_while_and_read_again_after_a_slee
     await _until_settled(dispatcher)
 
 
-async def test_settle_says_whether_a_run_ended_or_a_stop_began(db_session, tmp_path):
+async def test_settle_says_whether_a_run_ended_or_a_stop_began(db_session, tmp_path, monkeypatch):
     """The busy loop's cheap turn: the service follows it with a full look, which
     publishes and starts, only when it says something changed."""
+    from tracker.supervisor import dispatch
+
     await job_store.ring(db_session, "sleeper", requested_by="cli")
     await db_session.commit()
     dispatcher = _dispatcher(db_session, tmp_path, jobs=(SLEEPER,))
     await dispatcher.tick()
-    assert len(dispatcher.watched) == 1
+    [watched] = dispatcher.watched.values()
+    # The test says how long the job has run: by the real clock, a stall here is already its timeout.
+    awake = [watched.launched.since_awake + SLEEPER.timeout_seconds - 0.1]
+    monkeypatch.setattr(dispatch, "awake_seconds", lambda: awake[0])
     assert await dispatcher.settle() is False, "nothing ended and nothing is due to stop"
 
-    await asyncio.sleep(1.2)
+    awake[0] += 0.2
     assert await dispatcher.settle() is True, "its timeout began a stop"
     ended = None
     deadline = time.monotonic() + 10
