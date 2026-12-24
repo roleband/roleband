@@ -22,27 +22,79 @@ func testSocket(_ family: Int32) -> Int32 {
     }
 }
 
-/// The port engine-host tests serve on when a test names none. No test is given it by `quietPort()`.
-let fixturePort = 47391
-
-/// The ports `quietPort()` has given out in this run.
-private final class GivenPorts: @unchecked Sendable {
+/// The ports of this test process, below the kernel's range for chosen ports (49152 and up): one block of
+/// 1000, whose file it keeps locked until it ends, so test runs side by side on one Mac never share a port.
+/// The file says how many the block has given, so a run starts after the ports the last one used, which can
+/// still be in TIME_WAIT.
+private final class PortBlock: @unchecked Sendable {
     private let lock = NSLock()
-    private var given: Set<Int> = [fixturePort]
-    /// Records `port` and says whether it was still unclaimed.
-    func claim(_ port: Int) -> Bool { lock.withLock { given.insert(port).inserted } }
-}
-private let givenPorts = GivenPorts()
+    private var file: Int32 = -1
+    private var first = 0
+    private var given = 0
 
-/// A free loopback port below the kernel's range for chosen ports (49152 and up). No socket another
-/// test opens on port 0, or connects from, is given it while a test closes it and looks again, and
-/// no two tests running at once are given the same one.
+    init() {
+        let folder = FileManager.default.temporaryDirectory
+        for first in stride(from: 30000, to: 49000, by: 1000) {
+            let path = folder.appendingPathComponent("roleband-test-ports-\(first)").path
+            let file = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+            guard file >= 0 else { continue }
+            guard flock(file, LOCK_EX | LOCK_NB) == 0 else { close(file); continue }
+            self.file = file
+            self.first = first
+            given = (try? String(contentsOfFile: path, encoding: .utf8)).flatMap { Int($0) } ?? 0
+            return
+        }
+    }
+
+    func next() -> Int? {
+        lock.withLock {
+            guard file >= 0 else { return nil }
+            let port = first + given * 2
+            given = (given + 1) % 500
+            let count = Array(String(format: "%03d", given).utf8)
+            pwrite(file, count, count.count, 0)
+            return port
+        }
+    }
+}
+private let portBlock = PortBlock()
+
+/// A free loopback port, given once. No socket another test opens on port 0, or connects from, is given
+/// it while a test closes it and looks again. Only even ports are given, so the next port up, which a
+/// conflict suggests first, is no other test's. Nothing binds the port to look at it: a program being
+/// started could hold on to that socket, and the test would find its own port taken.
 func quietPort() throws -> Int {
     for _ in 0..<500 {
-        let port = Int.random(in: 40000..<49000)
-        if !EnginePort.browserRefused.contains(port) && EnginePort.isFree(port) && givenPorts.claim(port) { return port }
+        guard let port = portBlock.next() else { break }
+        if !EnginePort.browserRefused.contains(port) && refuses(port) { return port }
     }
     throw POSIXError(.EADDRINUSE)
+}
+
+/// Whether nothing listens on 127.0.0.1 at `port`. Only a refusal says so: macOS leaves a connection to a
+/// listener whose queue is full unanswered, so the wait is short and no answer counts as taken.
+private func refuses(_ port: Int) -> Bool {
+    let fd = testSocket(AF_INET)
+    defer { close(fd) }
+    _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+    if connects(fd, to: port) { return false }
+    guard errno == EINPROGRESS else { return errno == ECONNREFUSED }
+    var answer = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+    guard poll(&answer, 1, 1000) == 1 else { return false }
+    var problem: Int32 = 0
+    var length = socklen_t(MemoryLayout<Int32>.size)
+    return getsockopt(fd, SOL_SOCKET, SO_ERROR, &problem, &length) == 0 && problem == ECONNREFUSED
+}
+
+private func connects(_ fd: Int32, to port: Int) -> Bool {
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+    address.sin_port = in_port_t(UInt16(port).bigEndian)
+    return withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
+    }
 }
 
 /// A TCP listener on a free loopback port, owned by this test process.
@@ -60,7 +112,11 @@ final class Listener {
         let ok = withUnsafePointer(to: &bound) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
         }
-        try #require(ok && listen(fd, 4) == 0, "could not listen: \(errno)")
+        guard ok && listen(fd, 4) == 0 else {
+            let problem = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            Darwin.close(fd)
+            throw problem
+        }
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         _ = withUnsafeMutablePointer(to: &bound) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
@@ -70,15 +126,36 @@ final class Listener {
     func close() { Darwin.close(fd) }
 }
 
-@Test func aListeningPortIsNotFreeAndIsFreeAgainOnceItsProgramLetsGo() throws {
+/// Whether `condition` comes to hold once a test closed a socket. A program being started, by this test or
+/// another, holds a copy of every open socket until it runs, close-on-exec or not, so the port is let go
+/// a moment after the close. The limit stays well below the 30 s a port spends in TIME_WAIT, so a check
+/// that wrongly calls such a port taken still fails.
+func onceLetGo(_ condition: () async throws -> Bool) async throws -> Bool { try await eventually(within: 10, condition) }
+
+@Test func aPortWhoseListenerTakesNoMoreConnectionsIsNotGivenToATest() throws {
+    let listener = try Listener(port: try quietPort())
+    var waiting: [Int32] = []
+    defer { waiting.forEach { close($0) }; listener.close() }
+    // More than the listener's queue holds, and it accepts none.
+    for _ in 0..<16 {
+        let fd = testSocket(AF_INET)
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        _ = connects(fd, to: listener.port)
+        waiting.append(fd)
+    }
+    #expect(!refuses(listener.port))
+    #expect(refuses(try quietPort()))
+}
+
+@Test func aListeningPortIsNotFreeAndIsFreeAgainOnceItsProgramLetsGo() async throws {
     let listener = try Listener(port: try quietPort())
     #expect(!EnginePort.isFree(listener.port))
     listener.close()
-    #expect(EnginePort.isFree(listener.port))
+    #expect(try await onceLetGo { EnginePort.isFree(listener.port) })
     #expect(!EnginePort.isFree(0) && !EnginePort.isFree(70000))
 }
 
-@Test func theProgramHoldingAPortIsNamedWhenItIsThisAccounts() throws {
+@Test func theProgramHoldingAPortIsNamedWhenItIsThisAccounts() async throws {
     let listener = try Listener(port: try quietPort())
     defer { listener.close() }
     #expect(EnginePort.listener(on: listener.port) == getpid())
@@ -86,20 +163,22 @@ final class Listener {
     #expect(!(EnginePort.holder(of: listener.port) ?? "").isEmpty)
     let conflict = PortConflict.find(listener.port)
     #expect(conflict.port == listener.port && conflict.holder != nil)
-    #expect(conflict.suggestion.map { $0 > listener.port && EnginePort.isFree($0) } == true)
+    let suggestion = try #require(conflict.suggestion)
+    #expect(suggestion > listener.port)
+    #expect(try await onceLetGo { EnginePort.isFree(suggestion) })
 }
 
-@Test func nothingHoldsAPortNoProgramListensOn() throws {
+@Test func nothingHoldsAPortNoProgramListensOn() async throws {
     let listener = try Listener(port: try quietPort())
     listener.close()
-    #expect(EnginePort.holder(of: listener.port) == nil)
+    #expect(try await onceLetGo { EnginePort.holder(of: listener.port) == nil })
 }
 
-@Test func aProgramThatHasQuitIsNotNamed() throws {
+@Test func aProgramThatHasQuitIsNotNamed() async throws {
     let program = Process()
     program.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try program.runWithoutTestSockets()
-    program.waitUntilExit()
+    try await program.reap()
     #expect(EnginePort.name(program.processIdentifier) == nil)
 }
 
@@ -158,13 +237,15 @@ private final class IPv6Listener {
     func close() { Darwin.close(fd) }
 }
 
-@Test func aListenerOnAnotherAddressIsNotNamedAsTheHolder() throws {
+@Test func aListenerOnAnotherAddressIsNotNamedAsTheHolder() async throws {
     let other = try IPv6Listener(port: try quietPort())
     defer { other.close() }
     // The port number is taken on ::1 only: 127.0.0.1 is free, and no program holds it.
     #expect(EnginePort.isFree(other.port))
     #expect(EnginePort.listener(on: other.port) == nil)
-    let loopback = try Listener(port: other.port)
+    var bound: Listener?
+    #expect(try await onceLetGo { bound = try? Listener(port: other.port); return bound != nil }, "the check above let go of the port")
+    let loopback = try #require(bound)
     defer { loopback.close() }
     #expect(EnginePort.listener(on: other.port) == getpid(), "the 127.0.0.1 listener is the holder")
 }
@@ -201,20 +282,12 @@ private final class IPv6Listener {
     #expect(!EnginePort.isUnused(0) && !EnginePort.isUnused(70000))
 }
 
-@Test func aPortTheEngineJustLeftCountsAsUnused() throws {
+@Test func aPortTheEngineJustLeftCountsAsUnused() async throws {
     // The side that closes first keeps the port in TIME_WAIT: moving back to the engine's last
     // port must not be refused for it.
     let server = try Listener(port: try quietPort())
     let client = testSocket(AF_INET)
-    var address = sockaddr_in()
-    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-    address.sin_family = sa_family_t(AF_INET)
-    address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
-    address.sin_port = in_port_t(UInt16(server.port).bigEndian)
-    let connected = withUnsafePointer(to: &address) {
-        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
-    }
-    try #require(connected)
+    try #require(connects(client, to: server.port))
     // As for `testSocket`: a program another test starts must not inherit the connection and keep it open.
     let accepted = testSocketLock.withLock {
         let fd = accept(server.fd, nil, nil)
@@ -226,12 +299,12 @@ private final class IPv6Listener {
     server.close()
     // The end of the stream shows the engine's side closed first, so its port lingers in TIME_WAIT
     // once the client closes. A bounded read: a close that never arrives fails the test.
-    var limit = timeval(tv_sec: 5, tv_usec: 0)
+    var limit = timeval(tv_sec: Int(patience), tv_usec: 0)
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
     var byte: UInt8 = 0
     #expect(recv(client, &byte, 1, 0) == 0, "the engine's close reaches the client")
     Darwin.close(client)
-    #expect(EnginePort.isUnused(server.port))
+    #expect(try await onceLetGo { EnginePort.isUnused(server.port) })
 }
 
 @Test func onlyAListenerOn127001HoldsTheEnginesAddress() {

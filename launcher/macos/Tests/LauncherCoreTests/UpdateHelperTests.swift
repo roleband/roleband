@@ -30,24 +30,34 @@ private final class HelperFixture: @unchecked Sendable {
     var watchLease = false
     var health: Gate?
 
-    init(parentSeconds: String = "0.3") throws {
+    /// The parent runs until the helper is waiting for it, then quits; with `parentQuits` off it stays.
+    private let parentQuits: Bool
+
+    init(parentQuits: Bool = true) throws {
+        self.parentQuits = parentQuits
         root = FileManager.default.temporaryDirectory.appendingPathComponent("update-helper-" + UUID().uuidString)
         home = root.appendingPathComponent("home")
         installed = home.appendingPathComponent("Applications/RoleBand.app")
         parent = Process()
         parent.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        parent.arguments = [parentSeconds]
+        parent.arguments = ["120"]
         try parent.runWithoutTestSockets()
-        let trust = InstalledUpdateIdentity(version: "0.1.0", commit: String(repeating: "a", count: 40),
-                                            publicKey: Data(repeating: 7, count: 32), certificateSHA256: String(repeating: "c", count: 64))
-        plan = try UpdatePlan(id: UUID(), installed: installed, home: home, trust: trust, to: "0.1.1",
-                              toCommit: String(repeating: "b", count: 40), parent: parent.processIdentifier)
-        try put("0.1.0", at: installed.appendingPathComponent("version"))
-        try put("0.1.1", at: plan.candidate.appendingPathComponent("version"))
-        try put("16\n", at: database.appendingPathComponent("PG_VERSION"))
-        try put("original observation history", at: database.appendingPathComponent("base/history"))
-        try put("{\"owner\":\"app\"}", at: HomeLayout(home).data.appendingPathComponent("db.owner.json"))
-        try plan.save()
+        do {
+            let trust = InstalledUpdateIdentity(version: "0.1.0", commit: String(repeating: "a", count: 40),
+                                                publicKey: Data(repeating: 7, count: 32), certificateSHA256: String(repeating: "c", count: 64))
+            plan = try UpdatePlan(id: UUID(), installed: installed, home: home, trust: trust, to: "0.1.1",
+                                  toCommit: String(repeating: "b", count: 40), parent: parent.processIdentifier)
+            try put("0.1.0", at: installed.appendingPathComponent("version"))
+            try put("0.1.1", at: plan.candidate.appendingPathComponent("version"))
+            try put("16\n", at: database.appendingPathComponent("PG_VERSION"))
+            try put("original observation history", at: database.appendingPathComponent("base/history"))
+            try put("{\"owner\":\"app\"}", at: HomeLayout(home).data.appendingPathComponent("db.owner.json"))
+            try plan.save()
+        } catch {
+            parent.discard()
+            try? FileManager.default.removeItem(at: root)
+            throw error
+        }
     }
 
     var database: URL { HomeLayout(home).database }
@@ -61,7 +71,7 @@ private final class HelperFixture: @unchecked Sendable {
     func text(_ url: URL) throws -> String { try String(contentsOf: url, encoding: .utf8) }
     func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
     func remove() {
-        parent.stopAndReap()
+        parent.discard()
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -70,7 +80,7 @@ private final class HelperFixture: @unchecked Sendable {
             guard try text(app.appendingPathComponent("version")) == version else { throw HelperFailure.injected }
             if refuseCandidate && version == "0.1.1" { throw HelperFailure.injected }
         }, stop: { [self] in
-            record(parent.isRunning ? "stop-while-parent-runs" : "stop")
+            record(OwnedProcess.read(parent.processIdentifier) != nil ? "stop-while-parent-runs" : "stop")
         }, launch: { [self] app in
             let version = try text(app.appendingPathComponent("version"))
             if watchLease && HelperLease.held(plan.paths.directory) { record("launch-under-lease") }
@@ -82,13 +92,16 @@ private final class HelperFixture: @unchecked Sendable {
         }, now: { [self] in lock.withLock { clock } }, pause: { [self] in lock.withLock { clock += 60 } })
     }
 
-    func helper(timeout: TimeInterval = 10) -> UpdateHelper {
-        UpdateHelper(plan: plan, operations: operations, parentTimeout: timeout, pause: { try await Task.sleep(for: .milliseconds(20)) })
+    func helper(timeout: TimeInterval = patience) -> UpdateHelper {
+        UpdateHelper(plan: plan, operations: operations, parentTimeout: timeout, pause: { [self] in
+            if parentQuits && parent.isRunning { parent.terminate() }
+            try await Task.sleep(for: .milliseconds(20))
+        })
     }
 }
 
 @Test func theHelperWaitsForTheQuittingAppThenCommitsAndDropsOnlyAppCopies() async throws {
-    let f = try HelperFixture(parentSeconds: "0.5"); defer { f.remove() }
+    let f = try HelperFixture(); defer { f.remove() }
     #expect(await f.helper().apply() == .committed)
     #expect(f.allEvents == ["stop", "launch-0.1.1"])
     #expect(try f.text(f.installed.appendingPathComponent("version")) == "0.1.1")
@@ -99,7 +112,7 @@ private final class HelperFixture: @unchecked Sendable {
 }
 
 @Test func anAppThatNeverQuitsIsLeftExactlyAsItWas() async throws {
-    let f = try HelperFixture(parentSeconds: "30"); defer { f.remove() }
+    let f = try HelperFixture(parentQuits: false); defer { f.remove() }
     #expect(await f.helper(timeout: 0.3).apply() == .parentRunning)
     #expect(f.allEvents.isEmpty)
     #expect(try f.text(f.installed.appendingPathComponent("version")) == "0.1.0")
@@ -209,9 +222,7 @@ private final class HelperFixture: @unchecked Sendable {
     let lease = try HelperLease(f.plan.paths.directory)
     let transaction = UpdateTransaction(paths: f.plan.paths, operations: f.operations)
     let update = Task { try await transaction.install(candidate: f.plan.candidate, from: "0.1.0", to: "0.1.1") }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while await !gate.entered && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-    guard await gate.entered else { update.cancel(); await gate.open(); _ = try? await update.value; Issue.record("No health check"); return }
+    guard try await eventually({ await gate.entered }) else { update.cancel(); await gate.open(); _ = try? await update.value; Issue.record("No health check"); return }
     // The version under check starts its engine; anything else waits for the helper.
     #expect(UpdateStartup.decide(installed: f.installed, home: f.home, version: "0.1.1") == .proceed)
     #expect(UpdateStartup.decide(installed: f.installed, home: f.home, version: "0.1.0") == .helperAtWork)
@@ -229,8 +240,7 @@ private final class HelperFixture: @unchecked Sendable {
     f.health = gate
     let transaction = UpdateTransaction(paths: f.plan.paths, operations: f.operations)
     let update = Task { try await transaction.install(candidate: f.plan.candidate, from: "0.1.0", to: "0.1.1") }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while await !gate.entered && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(try await eventually { await gate.entered })
     // The same journal phase, but no helper holds its lease: even the new version must not start.
     #expect(UpdateStartup.decide(installed: f.installed, home: f.home, version: "0.1.1") == .recover(f.plan.id))
     await gate.open()
@@ -296,27 +306,46 @@ private final class HelperFixture: @unchecked Sendable {
     }
 }
 
-@Test func aLaunchedAppIsAskedToQuitThenKilledWhenItIgnoresTheRequest() async throws {
+@Test(.timeLimit(.minutes(2))) func aLaunchedAppIsAskedToQuitThenKilledWhenItIgnoresTheRequest() async throws {
     let polite = Process()
-    polite.executableURL = URL(fileURLWithPath: "/bin/sleep"); polite.arguments = ["30"]
+    polite.executableURL = URL(fileURLWithPath: "/bin/sleep"); polite.arguments = ["600"]
     try polite.runWithoutTestSockets()
     let stubborn = Process()
     stubborn.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-    stubborn.arguments = ["-e", "$SIG{TERM}='IGNORE'; sleep 30"]
+    let ignoring = FileManager.default.temporaryDirectory.appendingPathComponent("ignoring-" + UUID().uuidString)
+    stubborn.arguments = ["-e", "$SIG{TERM}='IGNORE'; mkdir $ARGV[0]; sleep 600", ignoring.path]
     try stubborn.runWithoutTestSockets()
-    defer { for process in [polite, stubborn] where process.isRunning { kill(process.processIdentifier, SIGKILL) } }
-    try await Task.sleep(for: .milliseconds(300))
-    let app = LaunchedApp(grace: 0.5)
-    await app.track(polite.processIdentifier)
-    let started = ContinuousClock.now
-    try await app.stop()
-    polite.reap()
+    defer {
+        for process in [polite, stubborn] { process.discard() }
+        try? FileManager.default.removeItem(at: ignoring)
+    }
+    #expect(try await eventually { FileManager.default.fileExists(atPath: ignoring.path) })
+    // An app that quits when asked is not waited for any longer, however long it was given.
+    let patient = LaunchedApp(grace: 600)
+    await patient.track(polite.processIdentifier)
+    let started = ProcessInfo.processInfo.systemUptime
+    try await patient.stop()
+    #expect(ProcessInfo.processInfo.systemUptime - started < 30)
+    try await polite.reap()
     #expect(polite.terminationReason == .uncaughtSignal && polite.terminationStatus == SIGTERM)
-    #expect(ContinuousClock.now - started < .milliseconds(450))
-    await app.track(stubborn.processIdentifier)
-    try await app.stop()
-    stubborn.reap()
+    let hasty = LaunchedApp(grace: 0.5)
+    await hasty.track(stubborn.processIdentifier)
+    try await hasty.stop()
+    try await stubborn.reap()
     #expect(stubborn.terminationStatus == SIGKILL)
+}
+
+@Test func aLaunchedAppKilledLongAfterItsDeadlineIsStillGivenTimeToGo() async throws {
+    // The negative grace is a busy Mac: the stop gets to run only well after its deadline and all the
+    // time a killed app is given. The kill it sends then still counts from when it is sent.
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sleep"); process.arguments = ["600"]
+    try process.runWithoutTestSockets()
+    defer { process.discard() }
+    let app = LaunchedApp(grace: -30)
+    await app.track(process.processIdentifier)
+    try await app.stop()
+    #expect(OwnedProcess.read(process.processIdentifier) == nil)
 }
 
 @Test func theHelperRunsInItsOwnSessionWithOnlyTheEnvironmentItIsGiven() async throws {
@@ -332,11 +361,9 @@ private final class HelperFixture: @unchecked Sendable {
     defer { unsetenv(OwnedProcess.marker) }
     let id = UUID()
     try UpdateHelperProcess.spawn(executable: script, recovering: true, id: id, home: home)
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while !FileManager.default.fileExists(atPath: home.appendingPathComponent("pid").path) && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-    }
     let read = { (name: String) in try String(contentsOf: home.appendingPathComponent(name), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) }
+    // Written last, and created empty before it is written.
+    #expect(try await eventually { (try? read("pid"))?.isEmpty == false })
     #expect(try read("args") == "--recover-update \(id.uuidString)")
     #expect(try read("group") == read("pid"))
     let environment = try read("env")
@@ -405,7 +432,7 @@ private final class HelperFixture: @unchecked Sendable {
     // The helper alone gives up 0.5 s in. A Retry hands the same plan over again at 0.3 s and the app
     // quits at 0.6 s, so only a helper whose wait restarted at the Retry is still there to install.
     // Both happen inside the helper's own pauses, so a busy machine cannot reorder them.
-    let f = try HelperFixture(parentSeconds: "30"); defer { f.remove() }
+    let f = try HelperFixture(parentQuits: false); defer { f.remove() }
     try f.plan.markHandOff()
     let step = Steps()
     let start = ProcessInfo.processInfo.systemUptime
@@ -413,7 +440,7 @@ private final class HelperFixture: @unchecked Sendable {
         try await Task.sleep(for: .milliseconds(20))
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         if step.next(when: elapsed >= 0.3, from: 0) { try f.plan.markHandOff() }
-        else if step.next(when: elapsed >= 0.6, from: 1) { f.parent.terminate(); f.parent.waitUntilExit() }
+        else if step.next(when: elapsed >= 0.6, from: 1) { f.parent.terminate(); try await f.parent.reap() }
     })
     #expect(await helper.apply() == .committed)
     #expect(step.count == 2)
@@ -434,7 +461,7 @@ private final class Steps: @unchecked Sendable {
 }
 
 @Test func withoutAnotherHandOffTheHelperStillGivesUpOnAnAppThatNeverQuits() async throws {
-    let f = try HelperFixture(parentSeconds: "30"); defer { f.remove() }
+    let f = try HelperFixture(parentQuits: false); defer { f.remove() }
     try f.plan.markHandOff()
     #expect(await f.helper(timeout: 0.3).apply() == .parentRunning)
     #expect(try f.text(f.installed.appendingPathComponent("version")) == "0.1.0")
@@ -567,18 +594,13 @@ private actor Pauses {
     var waiting: Bool { held != nil }
 }
 
-private func until(_ condition: () async -> Bool) async -> Bool {
-    for _ in 0..<500 where !(await condition()) { await Task.yield() ; try? await Task.sleep(for: .milliseconds(5)) }
-    return await condition()
-}
-
 @Test func aSetAsidePlanIsDeletedOnlyOnceItsWaitingHelperGivesUp() async throws {
     let f = try HelperFixture(); defer { f.remove() }
     var helper: HelperLease? = try HelperLease(f.plan.paths.directory)
     let pauses = Pauses()
     let retire = Task { await f.plan.retire(pause: { await pauses.pause(); try Task.checkCancellation() }) }
     // Its lease attempt failed while the helper held it, and the plan is still there.
-    #expect(await until { await pauses.waiting })
+    #expect(try await eventually { await pauses.waiting })
     #expect(FileManager.default.fileExists(atPath: f.plan.candidate.path))
     helper = nil
     await pauses.resume()
@@ -594,7 +616,7 @@ private func until(_ condition: () async -> Bool) async -> Bool {
     let waiting = try HelperLease(g.plan.paths.directory)
     let held = Pauses()
     let cancelled = Task { await g.plan.retire(pause: { await held.pause(); try Task.checkCancellation() }) }
-    #expect(await until { await held.waiting })
+    #expect(try await eventually { await held.waiting })
     cancelled.cancel()
     await held.resume()
     #expect(await cancelled.value == false)

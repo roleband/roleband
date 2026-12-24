@@ -394,9 +394,16 @@ actor LaunchedApp {
         self.process = nil
         try process.signal(SIGTERM)
         let deadline = ProcessInfo.processInfo.systemUptime + grace
-        while process.isAlive {
-            if ProcessInfo.processInfo.systemUptime >= deadline { try process.signal(SIGKILL) }
-            if ProcessInfo.processInfo.systemUptime > deadline + 5 { throw HostProblem.stopFailed }
+        var killedAt: TimeInterval?
+        while true {
+            let lookedAt = ProcessInfo.processInfo.systemUptime
+            guard process.isAlive else { return }
+            // Counted from the kill to a look made after it, as `EngineHost` counts it.
+            if let killedAt, lookedAt > killedAt + 5 { throw HostProblem.stopFailed }
+            if lookedAt >= deadline {
+                try process.signal(SIGKILL)
+                if killedAt == nil { killedAt = ProcessInfo.processInfo.systemUptime }
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
     }

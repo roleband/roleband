@@ -15,7 +15,7 @@ import Testing
 
 @Test(arguments: ["ready", "notes-missing"])
 func installedNotesUseOnlyTheVerifiedLocalEngineAndExplicitEmptyNotesRemainEmpty(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     let status = try await StatusClient.read(server.installation)
     let notes = try await ReleaseClient.read(status, source: .registration(server.registration))
     #expect(notes.version == "0.1.0")
@@ -27,7 +27,7 @@ func installedNotesUseOnlyTheVerifiedLocalEngineAndExplicitEmptyNotesRemainEmpty
 
 @Test(arguments: ["notes-mismatch", "notes-version", "notes-replacement", "notes-redirect"])
 func notesFromAnotherInstanceVersionRedirectOrReplacedRegistrationNeverArrive(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     let status = try await StatusClient.read(server.installation)
     await #expect(throws: (any Error).self) { try await ReleaseClient.read(status, source: .registration(server.registration)) }
     let reads = try String(contentsOf: server.root.appendingPathComponent("reads.jsonl"), encoding: .utf8)

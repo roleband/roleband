@@ -33,7 +33,8 @@ private final class Center {
 }
 
 @MainActor private func until(_ met: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
+    // Ends as soon as `met` holds: a busy Mac can take many seconds to run the main actor's other work.
+    let deadline = ContinuousClock.now + .seconds(60)
     while !met(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
     #expect(met())
 }

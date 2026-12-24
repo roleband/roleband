@@ -133,30 +133,48 @@ func anAnsweringButIncorrectHTTPServiceIsNeverAReasonToStartAnEngine(problem: Co
 }
 
 @Test func commandExecutionBoundsTimeAndOutputAndPreservesArgumentBoundaries() async throws {
-    let result = try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", "a space; $(literal)"])
+    let result = try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", "a space; $(literal)"],
+                                             timeout: patience)
     #expect(result.text == "a space; $(literal)" && result.exitCode == 0)
     await #expect(throws: ConnectionProblem.unavailable) {
         try await CommandRunner.run(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["10"], timeout: 0.02)
     }
     await #expect(throws: ConnectionProblem.invalidResponse) {
-        try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", String(repeating: "x", count: 65537)])
+        try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", String(repeating: "x", count: 65537)],
+                                    timeout: patience)
     }
 }
 
 @Test func waitingCommandsLeaveSwiftsSharedThreadsFree() async throws {
-    // Four times as many waits as the shared pool has threads. Blocking waits would hold
-    // every thread and take four rounds (12 s); suspended waits all end after one (3 s).
-    // The limit leaves room for other tests holding threads briefly in a parallel run.
+    // Four times as many waits as the shared pool has threads. Each command signs in and then reads a
+    // line, and the lines come only once every command has signed in. Blocking waits would hold every
+    // thread with the first commands, and the rest would not start until those gave up on their line.
     let waits = ProcessInfo.processInfo.activeProcessorCount * 4
-    let clock = ContinuousClock()
-    let began = clock.now
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("waiting-commands-" + UUID().uuidString)
+    let signedIn = folder.appendingPathComponent("signed-in")
+    try FileManager.default.createDirectory(at: signedIn, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let lines = folder.appendingPathComponent("lines")
+    try #require(mkfifo(lines.path, 0o600) == 0)
+    // Open for reading too, so opening does not wait and a line stays until a command takes it.
+    let writer = open(lines.path, O_RDWR | O_CLOEXEC)
+    try #require(writer >= 0)
+    defer { close(writer) }
     try await withThrowingTaskGroup(of: Int32.self) { group in
         for _ in 0..<waits {
-            group.addTask { try await CommandRunner.run(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["3"], timeout: 30).exitCode }
+            group.addTask {
+                try await CommandRunner.run(executable: URL(fileURLWithPath: "/bin/bash"),
+                                            arguments: ["-c", ": > \"$0/signed-in/$$\"; read -t 30 line < \"$0/lines\"", folder.path],
+                                            timeout: patience).exitCode
+            }
         }
+        #expect(try await eventually(within: patience / 2) {
+            try FileManager.default.contentsOfDirectory(atPath: signedIn.path).count == waits
+        }, "every command runs at once")
+        let released = [UInt8](repeating: 10, count: waits)
+        #expect(write(writer, released, waits) == waits)
         for try await code in group { #expect(code == 0) }
     }
-    #expect(clock.now - began < .seconds(9))
 }
 
 @Test func anEngineThatAnswersBeforeTheClickNeverReceivesAStartCommand() async throws {

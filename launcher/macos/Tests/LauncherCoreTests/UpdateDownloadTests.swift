@@ -88,7 +88,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)));self.end_headers()
         if kind=='image' and mode in ('interrupt','slow') and not (root/'cut').exists():
             self.wfile.write(body[:65536]);self.wfile.flush();(root/'cut').write_text('sent')
-            deadline=time.monotonic()+5
+            deadline=time.monotonic()+60
             while not (root/'ack').exists() and time.monotonic()<deadline: threading.Event().wait(.01)
             if mode=='slow': threading.Event().wait()
             self.connection.shutdown(socket.SHUT_RDWR);self.connection.close();return
@@ -105,21 +105,19 @@ server.serve_forever()
         process.standardOutput = try FileHandle(forWritingTo: log)
         process.standardError = process.standardOutput
         try process.runWithoutTestSockets()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         let portPath = root.appendingPathComponent("port")
         // The file exists before the server has written the port into it, so wait for a number.
         var port: String? { (try? String(contentsOf: portPath, encoding: .utf8)).flatMap { Int($0) != nil ? $0 : nil } }
-        while port == nil && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard let port else {
-            process.stopAndReap()
+        // A wait cut short by cancellation ends the server too.
+        guard (try? await eventually { port != nil }) == true, let port else {
+            process.discard()
+            try? FileManager.default.removeItem(at: root)
             throw DownloadProblem.response
         }
         origin = AssetOrigin(base: URL(string: "http://127.0.0.1:\(port)/")!, loopback: true)
     }
     func stop() {
-        process.stopAndReap()
+        process.discard()
         try? FileManager.default.removeItem(at: root)
     }
     func requests() throws -> [[String: Any]] {
@@ -237,10 +235,7 @@ func anImageOfAnotherSizeFailsItsCheckAtOnceButABrokenRangeIsADownloadProblem(mo
     let progress = ProgressLog(acknowledgement: server.root.appendingPathComponent("ack"))
     let downloader = UpdateDownloader(cache: server.cache, pause: {})
     let task = Task { try await downloader.download(version: "0.1.1", publicKey: server.key, origin: server.origin, progress: progress.add) }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while !progress.all.contains(where: { $0.phase == .downloading && $0.received > 0 }), ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    #expect(try await eventually { progress.all.contains { $0.phase == .downloading && $0.received > 0 } })
     let competing = UpdateDownloader(cache: server.cache, pause: {})
     await #expect(throws: DownloadProblem.self) {
         _ = try await competing.download(version: "0.1.1", publicKey: server.key, origin: server.origin, progress: { _ in })

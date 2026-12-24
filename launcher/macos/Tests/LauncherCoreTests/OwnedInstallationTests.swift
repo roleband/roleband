@@ -29,7 +29,7 @@ private struct OwnedBundleFixture {
 private func pythonIdentity(_ resources: URL) async throws -> String {
     let code = "import hashlib,os,sys; from pathlib import Path; print(hashlib.sha256(os.fsencode(Path(sys.argv[1]).resolve())).hexdigest()[:24])"
     let result = try await CommandRunner.run(executable: URL(fileURLWithPath: "/usr/bin/python3"),
-                                             arguments: ["-I", "-c", code, resources.path])
+                                             arguments: ["-I", "-c", code, resources.path], timeout: patience)
     #expect(result.exitCode == 0)
     return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
 }

@@ -4,7 +4,7 @@ import Testing
 
 @Test(arguments: PauseAction.allCases)
 func pauseAndResumeChangeOnlyThePauseChoiceAndUseTheMacTimezone(action: PauseAction) async throws {
-    let server = try LocalEngineFixture(action == .resume ? "paused" : "ready")
+    let server = try await LocalEngineFixture(action == .resume ? "paused" : "ready")
     let state = try await ScheduleClient.perform(action, installation: server.installation,
                                                source: .registration(server.registration), timezone: "Europe/Stockholm")
     #expect(state.isPaused() == (action != .resume))
@@ -22,7 +22,7 @@ func pauseAndResumeChangeOnlyThePauseChoiceAndUseTheMacTimezone(action: PauseAct
 
 @Test(arguments: ["schedule-invalid", "schedule-disabled", "schedule-mismatch", "schedule-replacement", "paused"])
 func unknownDisabledChangedOrAlreadyPausedSchedulesPreventPauseWrites(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     await #expect(throws: (any Error).self) {
         try await ScheduleClient.perform(.tomorrow, installation: server.installation,
                                          source: .registration(server.registration), timezone: "Europe/Stockholm")
@@ -31,7 +31,7 @@ func unknownDisabledChangedOrAlreadyPausedSchedulesPreventPauseWrites(mode: Stri
 }
 
 @Test func aResumeThatHasAlreadyHappenedDoesNotSendAnotherWrite() async throws {
-    let server = try LocalEngineFixture("ready")
+    let server = try await LocalEngineFixture("ready")
     await #expect(throws: ControlProblem.stateChanged) {
         try await ScheduleClient.perform(.resume, installation: server.installation,
                                          source: .registration(server.registration), timezone: "UTC")
@@ -41,7 +41,7 @@ func unknownDisabledChangedOrAlreadyPausedSchedulesPreventPauseWrites(mode: Stri
 
 @Test(arguments: ["held", "scheduled", "manual"])
 func pausingFutureWorkDoesNotStopAnActiveScanOrRequireRemovingAnotherHold(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     _ = try await ScheduleClient.perform(.hour, installation: server.installation,
                                          source: .registration(server.registration), timezone: "UTC")
     let status = try await StatusClient.read(server.installation)
@@ -52,7 +52,7 @@ func pausingFutureWorkDoesNotStopAnActiveScanOrRequireRemovingAnotherHold(mode: 
 
 @Test(arguments: ["schedule-refused", "schedule-redirect", "schedule-uncertain"])
 func scheduleRefusalsRedirectsAndUnconfirmedPausesAreNotSuccessAndNeverRepeatWrites(mode: String) async throws {
-    let server = try LocalEngineFixture(mode)
+    let server = try await LocalEngineFixture(mode)
     await #expect(throws: (any Error).self) {
         try await ScheduleClient.perform(.hour, installation: server.installation,
                                          source: .registration(server.registration), timezone: "UTC")
@@ -61,7 +61,7 @@ func scheduleRefusalsRedirectsAndUnconfirmedPausesAreNotSuccessAndNeverRepeatWri
 }
 
 @Test func aLargeExistingRosterDoesNotBreakTheSmallPlanRead() async throws {
-    let server = try LocalEngineFixture("schedule-large")
+    let server = try await LocalEngineFixture("schedule-large")
     let status = try await StatusClient.read(server.installation)
     let plan = try await ScheduleClient.read(status, source: .registration(server.registration), timezone: "UTC")
     #expect(plan.enabled && !plan.isPaused())
@@ -69,7 +69,7 @@ func scheduleRefusalsRedirectsAndUnconfirmedPausesAreNotSuccessAndNeverRepeatWri
 }
 
 @Test func aTimeZoneWithAPlusSignReachesTheEngineAsWritten() async throws {
-    let server = try LocalEngineFixture("ready")
+    let server = try await LocalEngineFixture("ready")
     let status = try await StatusClient.read(server.installation)
     _ = try await ScheduleClient.read(status, source: .registration(server.registration), timezone: "Etc/GMT+5")
     let reads = try String(contentsOf: server.root.appendingPathComponent("reads.jsonl"), encoding: .utf8)

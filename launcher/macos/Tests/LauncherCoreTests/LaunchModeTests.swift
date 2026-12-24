@@ -27,11 +27,11 @@ struct LaunchModeFixture {
     func serverRuns(_ pid: pid_t) throws { try write(".roleband/db/postmaster.pid", "\(pid)\n/db\n") }
 }
 
-func exitedProcess() throws -> pid_t {
+func exitedProcess() async throws -> pid_t {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try process.runWithoutTestSockets()
-    process.reap()
+    try await process.reap()
     return process.processIdentifier
 }
 
@@ -75,9 +75,9 @@ func exitedProcess() throws -> pid_t {
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home, executable: { _ in otherApp }) == .attach)
 }
 
-@Test func aStaleServerFileOrAReusedProcessNumberDoesNotBlockTheAppsOwnEngine() throws {
+@Test func aStaleServerFileOrAReusedProcessNumberDoesNotBlockTheAppsOwnEngine() async throws {
     let fixture = try LaunchModeFixture()
-    try fixture.serverRuns(try exitedProcess())
+    try fixture.serverRuns(try await exitedProcess())
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home, executable: { _ in nil }) == .owned(leftover: nil))
     try fixture.serverRuns(getpid())
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home) == .owned(leftover: nil))
@@ -114,7 +114,7 @@ func exitedProcess() throws -> pid_t {
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home, executable: { _ in checkout }) == .attach)
 }
 
-@Test func theAppsOwnDatabaseServedFromOutsideTheAppIsInUseNotASourceInstall() throws {
+@Test func theAppsOwnDatabaseServedFromOutsideTheAppIsInUseNotASourceInstall() async throws {
     let fixture = try LaunchModeFixture()
     try fixture.write(".roleband/db/PG_VERSION", "16\n")
     let live = getpid()
@@ -132,7 +132,7 @@ func exitedProcess() throws -> pid_t {
     // The app's own server is still a leftover to stop, and a server that has gone is no obstacle.
     let ownServer = try fixture.app(fixture.installed)
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home, executable: { _ in ownServer }) == .owned(leftover: live))
-    try fixture.serverRuns(try exitedProcess())
+    try fixture.serverRuns(try await exitedProcess())
     #expect(LaunchMode.decide(bundle: fixture.installed, home: fixture.home, executable: { _ in checkout }) == .owned(leftover: nil))
 }
 
