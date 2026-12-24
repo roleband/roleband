@@ -95,6 +95,8 @@ jobs:
       # status. A run still going after STALL_SECONDS is stalled (a whole run takes about a
       # minute): the step prints every thread of the test process, then ends the run, so the
       # log names the test and the wait it is stuck in.
+      # test-core.sh also fails a run that ended early with status 0: every test that started must
+      # have ended, and every test bundle must have printed its summary.
       - name: Native behavior tests
         timeout-minutes: 10
         env:

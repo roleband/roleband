@@ -63,6 +63,18 @@ def test_the_built_app_http_client_is_tested_against_the_binary_the_build_produc
     assert '"$RUNNER_TEMP/launcher-build/RoleBand Launcher.app/Contents/MacOS/RoleBandLauncher"' in commands[transport[0]]
 
 
+def test_the_native_tests_run_through_the_script_that_fails_an_incomplete_run():
+    """A test process can exit with status 0 before its last test. Only test-core.sh notices,
+    so CI never calls `swift test` itself, and the step ends with that script's status."""
+    steps = [step.get('run', '') for job in yaml.safe_load(WORKFLOW.read_text())['jobs'].values() for step in job['steps']]
+    native = [step for step in steps if 'launcher/macos/test-core.sh' in step]
+    assert len(native) == 1
+    assert not any('swift test' in step for step in steps)
+    assert native[0].strip().splitlines()[-1] == 'wait "$tests"'
+    script = (ROOT / 'launcher/macos/test-core.sh').read_text()
+    assert script.strip().splitlines()[-1].startswith('python3 "$LAUNCHER_ROOT/Tools/whole_test_run.py"')
+
+
 def test_the_bundle_restores_its_verified_downloads_and_wheels_keyed_on_their_pins():
     steps = yaml.safe_load(WORKFLOW.read_text())['jobs']['bundle']['steps']
     caches = [(i, step['with']) for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/cache@')]
