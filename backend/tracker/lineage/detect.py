@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -437,6 +438,83 @@ def _choose(scored: list[ScoredCandidate]) -> list[ScoredCandidate]:
     return suspected[:1]
 
 
+async def _predecessor(session: AsyncSession, job_id: int, scored: list[ScoredCandidate]) -> list[ScoredCandidate]:
+    """`_choose`, held to a person's word: a job a person already linked has
+    its predecessor, and proposing another only invites a second one."""
+    linked_by_a_person = set(
+        (
+            await session.scalars(
+                select(JobLineageLink.prior_job_id).where(
+                    JobLineageLink.job_id == job_id, JobLineageLink.status == "confirmed"
+                )
+            )
+        ).all()
+    )
+    return [
+        sc for sc in _choose(scored) if not linked_by_a_person or sc.candidate.prior_job_id in linked_by_a_person
+    ]
+
+
+async def listed_again_as(
+    session: AsyncSession, closed: Collection[int], *, place_sets: PlaceSetReads | None = None
+) -> dict[int, int]:
+    """The open posting each of the `closed` postings continues as: the latest
+    already linked as following it, else the latest this detector links on its
+    own now that the closing is known. Writes nothing.
+
+    For a reader that cannot wait for the lineage pass: a scan tells a closing
+    in the commit that saves it, and the pass runs once the scan is over. A
+    pair that would wait for a person is left out, and so is a posting not
+    embedded yet, as one the same scan opened usually is. With the detector
+    switched off, the links there are still count.
+
+    `place_sets` is the place rule's reads when the caller has asked it already.
+    """
+    if not closed:
+        return {}
+    ids = sorted(closed)
+    linked = await session.execute(
+        select(JobLineageLink.prior_job_id, Job.id)
+        .join(Job, Job.id == JobLineageLink.job_id)
+        .where(among(JobLineageLink.prior_job_id, ids), effective_link_clause(), Job.status == "open")
+        .order_by(Job.first_seen, Job.id)
+    )
+    found = {prior: job_id for prior, job_id in linked.all()}
+    if not get_settings().lineage_enabled:
+        return found
+    cfg = thresholds_from_settings()
+    near = (
+        await session.execute(
+            text(
+                f"""
+                SELECT n.id AS prior, j.id AS job_id
+                  FROM jobs n JOIN jobs j ON {_may_precede_sql("n", "j")}
+                 WHERE n.id = ANY(cast(:ids AS integer[]))
+                   AND n.status = 'closed' AND n.last_seen < j.first_seen
+                   AND j.status = 'open' AND j.embedding IS NOT NULL
+                   AND 1 - (n.embedding <=> j.embedding) >= :lowest_auto
+                 ORDER BY n.id, j.first_seen DESC, j.id DESC
+                """
+            ),
+            {"ids": [i for i in ids if i not in found], "lowest_auto": min(cfg.cos_auto, cfg.cos_title_equal)},
+        )
+    ).all()
+    place_sets = place_sets if place_sets is not None else PlaceSetReads()
+    for prior, job_id in near:
+        if prior in found:
+            continue
+        # In full: a caller may hold the posting with a few columns loaded, and
+        # an async session cannot fetch the others as they are read.
+        job = await session.get_one(Job, job_id, populate_existing=True)
+        scored = await fetch_candidates(session, job, k=get_settings().lineage_candidates_k, place_sets=place_sets)
+        if any(
+            sc.candidate.prior_job_id == prior and sc.verdict.decision == "auto"
+            for sc in await _predecessor(session, job_id, scored)
+        ):
+            found[prior] = job_id
+    return found
+
+
 async def _persist_link(session: AsyncSession, sc: ScoredCandidate, job_title: str) -> bool:
     c, v = sc.candidate, sc.verdict
     evidence = {
@@ -642,23 +720,9 @@ async def detect_lineage(
                     revised = await adjudicator(session, sc.candidate)
                     if revised is not None:
                         sc.verdict = revised
-        chosen = _choose(scored)
+        chosen = await _predecessor(session, job.id, scored)
         if auto_only:
             chosen = [sc for sc in chosen if sc.verdict.decision == "auto"]
-        # A job a person already linked has its predecessor: proposing another
-        # only invites a second one. Its stale proposals are still
-        # withdrawn below.
-        linked_by_a_person = set(
-            (
-                await session.scalars(
-                    select(JobLineageLink.prior_job_id).where(
-                        JobLineageLink.job_id == job.id, JobLineageLink.status == "confirmed"
-                    )
-                )
-            ).all()
-        )
-        if linked_by_a_person:
-            chosen = [sc for sc in chosen if sc.candidate.prior_job_id in linked_by_a_person]
 
         for sc in chosen:
             if sc.verdict.decision == "auto":

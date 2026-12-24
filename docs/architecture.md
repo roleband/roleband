@@ -1039,10 +1039,15 @@ first miss in a later run leaves the two overlapping, since a probe or a partial
 read that found the new posting says nothing of the old one. The closing marks
 the later posting to be read again (`_PRIOR_CLOSED_SINCE_SQL`).
 
-When a tracked posting closes and the role is listed again at the same place,
-the notification says it was reposted and opens the new posting
-(`lineage.place_sets.relisted_in_place`); "in another place" is kept for a
-posting somewhere else.
+When a tracked posting closes and the role is listed again, the notification
+says it was reposted and opens the new posting. A scan tells its closings as it
+saves them, before the lineage pass, so the detector is asked there and then:
+the open posting already linked as following it, or one the detector links on
+its own (`lineage.detect.listed_again_as`). A pair that would wait for review
+does not count, nor does a posting with no embedding yet, as one the same scan
+opened usually is. Where neither names one, the place-set rule may: a posting in
+the same words at the same place (`lineage.place_sets.relisted_in_place`). "In
+another place" is kept for a posting somewhere else.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the

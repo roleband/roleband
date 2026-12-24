@@ -160,8 +160,8 @@ def classify_event(
     other places, as (job id, place), earliest first
     (`lineage.place_sets.still_listed_elsewhere`).
     `relisted_as` is, for a closing, the open posting the role continues as: on
-    its company's new board (`lineage.moved`), or at the same place
-    (`lineage.place_sets.relisted_in_place`).
+    its company's new board (`lineage.moved`), or listed again on the same one
+    (`lineage.detect.listed_again_as`, `lineage.place_sets.relisted_in_place`).
     `names` is the register's `slug -> display` (`tracked_company.display`,
     the name the user follows the company by); a slug it lacks falls back to
     `_company_label`.

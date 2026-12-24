@@ -12,8 +12,9 @@ from sqlalchemy.orm import load_only
 
 from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, TrackedCompany
 from tracker.db.queries.companies import display_names
+from tracker.lineage.detect import listed_again_as
 from tracker.lineage.moved import moved_to
-from tracker.lineage.place_sets import relisted_in_place, still_listed_elsewhere
+from tracker.lineage.place_sets import PlaceSetReads, relisted_in_place, still_listed_elsewhere
 from tracker.notifications.channels import deliver
 from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.notifications.digest import digest_days, generate_daily_digest
@@ -206,33 +207,47 @@ async def _notify_events(
     # A tracked posting that closed while its role stays listed at other places
     # is not a closed role. Asked once for the closings read.
     closing = {job.id for event, job in rows if event.event_type == "closed" and job.id in tracked}
-    elsewhere = await still_listed_elsewhere(session, closing)
+    place_sets = PlaceSetReads()
+    elsewhere = await still_listed_elsewhere(session, closing, reads=place_sets)
     # Nor is one listed again at its own place, or one that moved with its
     # company to another board: its closing announces the new posting, unless
     # that one has rung already. It may not have: linking writes no event, so a
     # posting linked after the scan that opened it was untracked when that scan
-    # announced it. A role that only may have moved rings as closed. The place
-    # rule answers for the first, not the lineage: a scan tells its closings as
-    # it saves them, before the pass that links the new posting.
-    moved = await relisted_in_place(session, elsewhere) | {
-        job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain
-    }
-    # And the other way round: one scan can open the new posting and confirm the
-    # old one's closing, which tells the new one before it is linked and so
-    # tracked. Its opening, read again at the end of the run, is then no news.
+    # announced it. A role that only may have moved rings as closed. A scan
+    # tells its closings as it saves them, before the pass that links the new
+    # posting, so the detector is asked here. The place rule adds a role listed
+    # again in the same words that the detector cannot tell from a sibling, and
+    # gives way to it: a link names the one posting that follows.
+    moved = (
+        await relisted_in_place(session, elsewhere)
+        | await listed_again_as(session, closing, place_sets=place_sets)
+        | {job_id: to.job_id for job_id, to in (await moved_to(session, closing)).items() if to.certain}
+    )
+    # A new posting has rung (`rang`) when an event of its own told the repost.
+    # The closing of another posting telling it (`told`) does not silence this
+    # one, which the person saved as well or which has come back since. It does
+    # silence the new posting's opening: one scan can open it and confirm the
+    # old one's closing, and the opening is read again at the end of the run,
+    # when the two are linked and so both tracked.
     opened = {job.id for event, job in rows if event.event_type == "opened"}
-    announced = set(
-        await session.scalars(
-            select(Notification.job_id).where(
-                Notification.job_id.in_(sorted({*moved.values(), *opened})), Notification.category == "repost"
+    told: set[int | None] = set()
+    rang: set[int | None] = set()
+    if moved or opened:
+        for job_id, by_event in await session.execute(
+            select(Notification.job_id, JobLifecycleEvent.event_type)
+            .outerjoin(
+                JobLifecycleEvent,
+                (Notification.source_type == "event") & (Notification.source_id == JobLifecycleEvent.id),
             )
-        )
-    ) if moved or opened else set()
+            .where(Notification.job_id.in_(sorted({*moved.values(), *opened})), Notification.category == "repost")
+        ):
+            told.add(job_id)
+            if by_event != "closed":
+                rang.add(job_id)
     attempted = 0
     for event, job in rows:
         relisted_as = moved.get(job.id) if event.event_type == "closed" else None
-        continues_as = job.id if event.event_type == "opened" else relisted_as
-        if continues_as is not None and continues_as in announced:
+        if (event.event_type == "opened" and job.id in told) or (relisted_as is not None and relisted_as in rang):
             continue
         classified = classify_event(
             event.event_type,
@@ -253,7 +268,10 @@ async def _notify_events(
             continue
         attempted += 1
         if classified.category == "repost":
-            announced.add(classified.job_id or job.id)
+            target = classified.job_id or job.id
+            told.add(target)
+            if event.event_type != "closed":
+                rang.add(target)
         await _insert_notification(
             session,
             {
