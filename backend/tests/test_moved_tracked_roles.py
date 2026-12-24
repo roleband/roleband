@@ -36,6 +36,7 @@ from tracker.db.models import (
 from tracker.db.repo import record_source_identity
 from tracker.lineage import detect
 from tracker.lineage.moved import MovedTo, load_left_behind, moved_to
+from tracker.lineage.place_sets import rebuild_place_sets
 from tracker.schema import RawJob
 from tracker.settings_store import set_enabled_locations
 from tracker.workflows import pipeline, post_passes
@@ -46,6 +47,18 @@ TITLE = "Staff Product Manager, Notebooks"
 OTHER = "Staff Product Manager, Billing"
 NOW = datetime.now(UTC)
 MOVED_AT = NOW - timedelta(days=5)
+
+
+#: As long as a real posting's: the place-set rule reads no shorter text, and
+#: it claims two postings in the same words.
+DUTIES = (
+    "Own the notebook editor and its collaboration roadmap, from the first sketch to the release. "
+    "You will work with design and engineering on how people write, run and share an analysis, talk to "
+    "customers every week, and decide what we build next. You will set the measures the team reads, "
+    "write the plans the company follows, and explain the choices to people who disagree with them. "
+    "You have shipped tools that technical people use every day, you read SQL and Python with ease, "
+    "and you would rather remove a step than document it."
+)
 
 
 def _vector() -> list[float]:
@@ -69,7 +82,7 @@ def board(scratch_scope, monkeypatch):
                 yield RawJob(
                     company="hex", req_id=req_id, title=title, url=f"https://jobs.example.test/hex/{req_id}",
                     locations=["San Francisco, CA, USA"],
-                    description_html="<p>Own the notebook editor and its collaboration roadmap.</p>",
+                    description_html=f"<p>{DUTIES}</p>",
                 )
 
     class Compensation:
@@ -133,6 +146,8 @@ async def _leave_for_a_new_board(db_session, board, *, track: bool) -> None:
 async def _link(db_session) -> None:
     await db_session.execute(update(Job).values(embedding=_vector(), embedded_at=datetime.now(UTC)))
     await db_session.commit()
+    # A run's order: the stored place sets are there when the detector asks.
+    await rebuild_place_sets(db_session)
     await detect.detect_lineage(db_session, None)
     await detect.rebuild_lineage_projection(db_session)
     await db_session.commit()
@@ -163,6 +178,11 @@ async def test_a_tracked_role_outside_the_places_is_found_on_the_new_board(db_se
     assert set(held) == {"gh-1", "as-1"}, "only the tracked role's title is kept, not the rest of the board"
     assert held["as-1"].in_scope is False, "kept for the person's pipeline; the Board shows what it did"
 
+    assert len(held["as-1"].description_text) > get_settings().place_set_min_text_chars
+    await _link(db_session)
+    # The next run reads both again, now stored as one place set while the old
+    # posting is still open: the link stands.
+    await db_session.execute(update(Job).values(lineage_checked_at=None))
     await _link(db_session)
     old = await _close_the_old_one(db_session, board, {"as-1": TITLE, "as-2": OTHER})
 

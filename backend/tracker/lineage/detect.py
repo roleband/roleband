@@ -55,7 +55,12 @@ from tracker.lineage.normalize import (
     titles_equal,
 )
 from tracker.lineage.pairs import TWIN_SAYS_NOT_ONE_OPENING_SQL
-from tracker.lineage.place_sets import PlaceSetReads, still_listed_elsewhere
+from tracker.lineage.place_sets import (
+    PlaceSetReads,
+    own_place_key,
+    primary_place_sql,
+    still_listed_elsewhere,
+)
 from tracker.lineage.project import JobFact, LineageProjection, LinkFact, build_projection
 from tracker.lineage.score import Candidate, LineageThresholds, Verdict, score_pair
 from tracker.pay_period import effective_period
@@ -63,7 +68,7 @@ from tracker.platform.locks import advisory_xact_lock
 
 logger = logging.getLogger(__name__)
 
-DETECTOR_VERSION = "lineage/v5"
+DETECTOR_VERSION = "lineage/v6"
 
 # The effective-link predicate, in one place. A link counts toward a lineage when
 # the machine auto-linked it and a human hasn't rejected it, OR a human confirmed it.
@@ -152,6 +157,21 @@ def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, boards_reti
     if boards_retired and (prior_closed_at is None or prior_closed_at >= job_first_seen):
         return prior_last_seen
     return prior_closed_at
+
+
+def _listed_side_by_side(concurrent: bool, own_place: str | None, prior_own_place: str | None) -> bool:
+    """Whether two postings the place-set rule calls one role are that role
+    listed once per place, rather than the role closed and listed again.
+
+    The rule compares title, text and places, never time. Two postings listed
+    at once are siblings. When one stopped being listed before the other
+    appeared, the later one is the role listed again, unless each states a
+    place of its own and the places differ: an employer that prints every
+    office on every posting then filled one office and opened another. Without
+    two such places the scorer's location overlap decides."""
+    if concurrent:
+        return True
+    return own_place is not None and prior_own_place is not None and own_place != prior_own_place
 
 
 def _gap_days(job_first_seen, concurrent, prior_closed_at, prior_first_seen) -> int | None:
@@ -276,6 +296,8 @@ async def fetch_candidates(
                                AND (b.status <> 'retired' OR b.retired_at IS NULL
                                     OR b.retired_at > j.first_seen))) AS boards_retired,
                        n.description_text,
+                       {primary_place_sql("n")} AS primary_place,
+                       {primary_place_sql("j")} AS job_primary_place,
                        n.disclosed_base_min, n.disclosed_base_max,
                        n.disclosed_currency, n.disclosed_pay_period,
                        1 - (n.embedding <=> j.embedding) AS cosine,
@@ -300,7 +322,9 @@ async def fetch_candidates(
                   AND (n.location_groups && j.location_groups
                        OR (cardinality(n.location_groups) = 0
                            AND cardinality(j.location_groups) = 0))
-                ORDER BY n.embedding <=> j.embedding
+                -- Postings in the same words tie: the latest is the one this
+                -- posting follows (`_choose` keeps the first of a tie).
+                ORDER BY n.embedding <=> j.embedding, n.first_seen DESC, n.id DESC
                 LIMIT :k
                 """
             ).columns(disclosed_base_min=PayAmount, disclosed_base_max=PayAmount),
@@ -314,7 +338,9 @@ async def fetch_candidates(
     # set, and the pair would come back to the queue as a suspected duplicate.
     # For a pair with a closed side, ask the rule instead, the
     # way a saved posting's closing does (`still_listed_elsewhere`).
-    # Only a pair of one title can be one set, so only those are asked.
+    # Only a pair of one title can be one set, so only those are asked. The
+    # rule has no sense of time, so what it claims is weighed against when each
+    # was listed (`_listed_side_by_side`).
     one_title = [r for r in rows if normalize_title(r.title, r.locations or []) == job_display_title]
     closed = {r.nid for r in one_title if r.status != "open"}
     if job.status != "open" and one_title:
@@ -342,7 +368,12 @@ async def fetch_candidates(
             concurrent=concurrent,
             gap_days=_gap_days(job.first_seen, concurrent, ended, r.first_seen),
             prior_lineage_size=int(r.prior_links) + 1,
-            same_place_set=bool(r.same_place_set) or rule_says_one_set(r.nid),
+            same_place_set=(bool(r.same_place_set) or rule_says_one_set(r.nid))
+            and _listed_side_by_side(
+                concurrent,
+                own_place_key(r.job_primary_place, job.locations or []),
+                own_place_key(r.primary_place, r.locations or []),
+            ),
             human_said_not_one_opening=bool(r.human_not_one),
         )
         scored.append(

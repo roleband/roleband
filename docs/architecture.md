@@ -162,7 +162,7 @@ enrich (level, family, location, pay) -> scope filter
    v
 persist: jobs (current) + job_observations (append-only) + lifecycle events
    v
-post-passes: embeddings, skills, lineage, place sets, demand, pay metrics, ...
+post-passes: embeddings, skills, place sets, lineage, demand, pay metrics, ...
    v
 Postgres -> api/routers -> dashboard/src/api -> screens
          -> api/routers/agent -> cli (roleband) -> your agent
@@ -1017,6 +1017,13 @@ last sighting (`lineage.detect._listing_ended`): the pair is a repost, not a
 duplicate, and it links on its own when it passes the ordinary scoring rules
 (`lineage.score.score_pair`), so the role keeps its history. A pair the scoring
 gates or demotes is rejected or waits for review as any other.
+
+The place-set rule claims every pair of one title and one text, and it has no
+sense of time, so the detector weighs it against when each posting was listed
+(`lineage.detect._listed_side_by_side`). Two postings listed at once are one
+role in two places and never link. A posting that appeared after the other
+stopped being listed is the role listed again and links by the scoring rules,
+unless the board names a different place as each one's own.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the
