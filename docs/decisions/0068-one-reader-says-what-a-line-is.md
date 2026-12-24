@@ -1,4 +1,4 @@
-# 0066: One reader says what each line of a posting is
+# 0068: One reader says what each line of a posting is
 
 ## Context
 

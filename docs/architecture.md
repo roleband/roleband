@@ -1113,7 +1113,7 @@ operator's guide.
   one reader for every source, `connectors/detail/structure.py`: a parser only
   names the text the source sent (`text_fields`, `markup`), and a new way of
   writing a heading is taught there, never in one parser
-  ([decision 0066](decisions/0066-one-reader-says-what-a-line-is.md)).
+  ([decision 0068](decisions/0068-one-reader-says-what-a-line-is.md)).
 - **Recipes** (`backend/tracker/connectors/recipes/`) are declarative listing
   definitions compiled to an immutable plan and run deterministically. HTML is
   parsed with selectolax's Lexbor engine. Recipe validation records its engine
