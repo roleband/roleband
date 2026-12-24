@@ -371,6 +371,9 @@ class LauncherScan(Built):
 class LauncherStatus(LauncherIdentity):
     status: LauncherPresentation
     scan: LauncherScan | None = None
+    # Whether Top picks is on, whose news arrives as desktop notifications: the Mac
+    # app asks macOS to allow them once it is.
+    top_picks_on: bool = False
 
 
 class ReleaseNotesResponse(Built):

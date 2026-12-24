@@ -5,7 +5,8 @@ by the posting (`source_type` "pick"), written by the `picks.decide` call that
 saved the pick, in its transaction. A trial is a rehearsal of the brief and
 rings nothing. A posting picked again, after its text or the brief changed,
 already has its row, so it rings once; a replayed call runs no write at all.
-One desktop banner per call names the first new pick and how many there are.
+One desktop banner per call names the first new pick and how many there are; a
+click opens that role, or Top picks when there are several.
 
 **`picks_stalled`.** The checks stopped doing their job while roles wait for
 them. One row at most (`source_type` "picks"), reconciled like `coverage.py`:
@@ -58,6 +59,9 @@ PICK_SOURCE = "pick"
 STALL_SOURCE = "picks"
 #: The stall row's key: there is at most one.
 STALL_ID = 0
+
+#: The dashboard's Top picks screen.
+TOP_PICKS_PATH = "/top-picks"
 
 #: The banner's word for each kind of stall (`banner-picks-stalled`).
 _BANNER_REASON = {"late": "late", "stopped_early": "stopped", "never_ran": "never"}
@@ -165,6 +169,7 @@ async def generate_top_pick_notifications(
             session,
             banner("banner-top-pick-title", count=len(fresh)),
             banner("banner-top-pick-body", title=first.title, company=company_namer(names)(first.company)),
+            opens=f"/job/{first.id}" if len(fresh) == 1 else TOP_PICKS_PATH,
         )
     return len(fresh)
 
@@ -232,5 +237,6 @@ async def reconcile_picks_stalled(session: AsyncSession, *, now: datetime | None
             session,
             banner("banner-picks-stalled", reason=_BANNER_REASON[stall.health]),
             banner("banner-picks-waiting", count=stall.waiting),
+            opens=TOP_PICKS_PATH,
         )
     return 1

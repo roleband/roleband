@@ -1,0 +1,279 @@
+"""A role that closed and is listed again in the same words continues its
+history, over real Postgres and in the order a run works in: place sets first,
+then lineage.
+
+The place-set rule calls two postings of one title and one text the same role,
+listed once per place, and the detector never links two such postings. The rule
+has no sense of time and reads only texts longer than a stub, so every posting
+here carries a text of a real posting's length: a shorter one never meets it.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import select, text
+
+from tests.place_set_rows import BODY, NOW, place_set_job
+from tracker.config import get_settings
+from tracker.db.models import Job, JobLifecycleEvent, JobLineageLink, ScrapeRun
+from tracker.lineage.detect import fetch_candidates
+from tracker.lineage.score import SAME_PLACE_SET_REASON
+from tracker.workflows.post_passes import PostPassContext, _pass_lineage, _pass_place_sets
+
+pytestmark = pytest.mark.asyncio
+
+OFFICES = ["London, United Kingdom", "Bristol, United Kingdom"]
+
+
+def _ago(days: float) -> datetime:
+    return NOW - timedelta(days=days)
+
+
+async def _listed(session, n: int, city: str, *, since: float, until: float | None = None,
+                  primary: str | None = None) -> Job:
+    """Posting `n` listed `since` days ago and, with `until`, closed that many
+    days ago. With `primary`, its board prints every office on it and names
+    that one as its own."""
+    job = await place_set_job(session, n, city, status="open" if until is None else "closed")
+    job.first_seen = job.embedded_at = _ago(since)
+    job.last_seen = NOW if until is None else _ago(until)
+    job.closed_at = None if until is None else _ago(until)
+    if primary is not None:
+        job.locations = [primary, *(office for office in OFFICES if office != primary)]
+        job.location_cities = ["London, UK", "Bristol, UK"]
+        job.source_facts = {"locations": [{"label": p, "is_primary": p == primary} for p in job.locations]}
+    await session.flush()
+    return job
+
+
+async def _run(session) -> list[tuple[int, int, str, str, int | None]]:
+    """One run's place-set and lineage passes, and the links they leave."""
+    await session.commit()
+    ctx = PostPassContext(session=session, touched_ids=[], per_source={"aecom": {"errors": []}},
+                          settings=get_settings(), max_list=None)
+    await _pass_place_sets(ctx)
+    await _pass_lineage(ctx)
+    await session.commit()
+    session.expire_all()
+    links = await session.scalars(select(JobLineageLink).order_by(JobLineageLink.job_id))
+    return [(link.job_id, link.prior_job_id, link.relation, link.confidence, link.gap_days) for link in links]
+
+
+async def test_a_role_listed_again_in_the_same_words_is_a_repost(db_session):
+    assert len(BODY) > get_settings().place_set_min_text_chars, "a shorter text never meets the rule"
+    earlier = await _listed(db_session, 1, "London", since=60, until=20)
+    again = await _listed(db_session, 2, "London", since=5)
+    ids = earlier.id, again.id
+
+    assert await _run(db_session) == [(ids[1], ids[0], "repost", "auto", 15)]
+    roles = {r.id: r.lineage_role for r in (await db_session.execute(select(Job.id, Job.lineage_role))).all()}
+    assert roles == {ids[0]: "original", ids[1]: "repost"}
+
+
+async def test_a_repost_is_linked_while_the_role_stays_open_in_another_city(db_session):
+    """London closes and is listed again; Bristol stays open throughout. London's
+    new posting follows London's old one, and Bristol is nobody's predecessor."""
+    london = await _listed(db_session, 1, "London", since=60, until=20)
+    await _listed(db_session, 2, "Bristol", since=50)
+    again = await _listed(db_session, 3, "London", since=5)
+    wanted = [(again.id, london.id, "repost", "auto", 15)]
+
+    assert await _run(db_session) == wanted
+
+
+async def test_a_role_listed_a_third_time_follows_its_latest_posting(db_session):
+    first = await _listed(db_session, 1, "London", since=90, until=70)
+    second = await _listed(db_session, 2, "London", since=50, until=30)
+    third = await _listed(db_session, 3, "London", since=10)
+    wanted = [
+        (second.id, first.id, "repost", "auto", 20),
+        (third.id, second.id, "repost", "auto", 20),
+    ]
+
+    assert await _run(db_session) == wanted
+
+
+@pytest.mark.parametrize("closing", ["earlier", "later"])
+async def test_a_sibling_that_closes_while_the_other_stays_open_is_no_repost(db_session, closing):
+    """Negative control: the two were listed at once, in two offices of one
+    list. Neither follows the other, and the pair never reaches the queue."""
+    earlier = await _listed(db_session, 1, "London", since=60, primary=OFFICES[0],
+                            until=2 if closing == "earlier" else None)
+    later = await _listed(db_session, 2, "London", since=50, primary=OFFICES[1],
+                          until=2 if closing == "later" else None)
+    pair = earlier.id, later.id
+
+    assert await _run(db_session) == []
+    scored = await fetch_candidates(db_session, await db_session.get(Job, pair[1]), k=5)
+    assert [(s.candidate.prior_job_id, s.verdict.reasons) for s in scored] == [(pair[0], [SAME_PLACE_SET_REASON])]
+
+
+@pytest.mark.parametrize(("again_in", "links"), [(OFFICES[0], 1), (OFFICES[1], 0)])
+async def test_an_opening_at_another_office_does_not_continue_the_closed_one(db_session, again_in, links):
+    """The board prints both offices on every posting, so by the full lists the
+    places are the same: only the office each names as its own tells London
+    listed again from Bristol opened after London was filled."""
+    await _listed(db_session, 1, "London", since=60, until=20, primary=OFFICES[0])
+    await _listed(db_session, 2, "London", since=5, primary=again_in)
+
+    assert len(await _run(db_session)) == links
+
+
+@pytest.mark.parametrize("changed", ["earlier", "again"])
+async def test_a_link_is_withdrawn_when_a_board_names_another_office(db_session, changed):
+    """The board corrects which office a posting is for and nothing else: the
+    list of offices, their order and the text stay. The two are then openings
+    at different offices, whichever of them was corrected."""
+    jobs = {
+        "earlier": await _listed(db_session, 1, "London", since=60, until=20, primary=OFFICES[0]),
+        "again": await _listed(db_session, 2, "London", since=5, primary=OFFICES[0]),
+    }
+    ids = {name: job.id for name, job in jobs.items()}
+    assert await _run(db_session) == [(ids["again"], ids["earlier"], "repost", "auto", 15)]
+
+    job = await db_session.get(Job, ids[changed])
+    job.source_facts = {"locations": [{"label": p, "is_primary": p == OFFICES[1]} for p in job.locations]}
+
+    assert await _run(db_session) == []
+
+
+async def test_a_pair_the_last_detector_turned_down_is_read_again(db_session):
+    """An existing database repairs itself: a posting an earlier detector
+    checked is stale by its version, so the capped catch-up reads it again
+    though no scan touched it."""
+    earlier = await _listed(db_session, 1, "London", since=60, until=20)
+    again = await _listed(db_session, 2, "London", since=5)
+    wanted = [(again.id, earlier.id, "repost", "auto", 15)]
+    await _run(db_session)
+    await db_session.execute(text("DELETE FROM job_lineage_link"))
+    assert await _run(db_session) == [], "control: a posting this detector checked is not read again"
+
+    await db_session.execute(text("UPDATE jobs SET lineage_detector_version = 'lineage/v5'"))
+
+    assert await _run(db_session) == wanted
+
+
+# --------------------------------------------------------------------------
+# Listed again before the old posting's closing was confirmed
+# --------------------------------------------------------------------------
+
+# A posting closes on the second complete read that misses it. In every case
+# here the role's new posting appears four days ago and the old one closes two
+# days ago, so by `closed_at` alone the two overlap.
+FOUND, CLOSED = 4, 2
+AN_HOUR = 1 / 24
+
+
+async def _scan(session, *, since: float) -> ScrapeRun:
+    run = ScrapeRun(status="ok", started_at=_ago(since), finished_at=_ago(since - AN_HOUR),
+                    per_source={}, drift_alerts=[])
+    session.add(run)
+    await session.flush()
+    return run
+
+
+async def _found_by_a_scan(session, job: Job) -> Job:
+    """`job` first listed in the middle of a scan."""
+    run = await _scan(session, since=FOUND + AN_HOUR / 2)
+    session.add(JobLifecycleEvent(job_id=job.id, run_id=run.id, event_type="opened", created_at=job.first_seen))
+    await session.flush()
+    return job
+
+
+async def _close(session, job: Job, *, first_missed: float | None) -> None:
+    job.status, job.closed_at = "closed", _ago(CLOSED)
+    detail = {} if first_missed is None else {"first_missed_at": _ago(first_missed).isoformat()}
+    session.add(JobLifecycleEvent(job_id=job.id, event_type="closed", detail=detail, created_at=_ago(CLOSED)))
+    await session.flush()
+
+
+async def _relisted(session, *, first_missed: float | None, last_seen: float = 5,
+                    places: tuple[str | None, str | None] = (None, None), body: str = BODY) -> tuple[int, int]:
+    """The old London posting and the new one, once the old one has closed."""
+    old = await _listed(session, 1, "London", since=60, primary=places[0])
+    new = await _listed(session, 2, "London", since=FOUND, primary=places[1])
+    old.last_seen, new.description_text = _ago(last_seen), body
+    await _found_by_a_scan(session, new)
+    await _close(session, old, first_missed=first_missed)
+    return old.id, new.id
+
+
+@pytest.mark.parametrize("first_missed", [
+    pytest.param(4.5, id="by an earlier scan"),
+    pytest.param(FOUND - AN_HOUR / 4, id="by the scan that found the new posting"),
+])
+async def test_a_role_listed_again_after_its_old_posting_was_missed_is_a_repost(db_session, first_missed):
+    old, new = await _relisted(db_session, first_missed=first_missed)
+
+    # The gap runs from the last sighting: a closing after the new posting
+    # appeared would make it negative.
+    assert await _run(db_session) == [(new, old, "repost", "auto", 1)]
+
+
+@pytest.mark.parametrize(("first_missed", "last_seen"), [
+    pytest.param(3, FOUND + 0.0001, id="one scan listed both"),
+    pytest.param(3, 5, id="last stamped before, missed only by a later scan"),
+    pytest.param(None, 5, id="closed with no miss on record"),
+])
+async def test_an_old_posting_not_known_to_be_gone_was_listed_beside_the_new_one(db_session, first_missed, last_seen):
+    """Negative controls. `last_seen` is before the new posting in all three
+    and proves nothing: one scan stamps its postings moments apart, and a probe
+    leaves an open posting it sees unstamped."""
+    old, new = await _relisted(db_session, first_missed=first_missed, last_seen=last_seen)
+
+    assert await _run(db_session) == []
+    scored = await fetch_candidates(db_session, await db_session.get(Job, new), k=5)
+    assert [(s.candidate.prior_job_id, s.verdict.reasons) for s in scored] == [(old, [SAME_PLACE_SET_REASON])]
+
+
+async def test_a_scan_that_stores_a_posting_seen_earlier_says_nothing_of_that_earlier_day(db_session):
+    """Negative control: a scan reads every posting and stores those in scope,
+    so one stored today can have been seen days ago, and `first_seen` is that
+    day (`db.arrival`). The scan that stores it is the first to miss the old
+    posting, which the earlier read may have listed beside it."""
+    _, new = await _relisted(db_session, first_missed=FOUND - AN_HOUR / 4)
+    job = await db_session.get(Job, new)
+    job.first_seen = job.embedded_at = _ago(FOUND + 0.5)
+
+    assert await _run(db_session) == []
+
+
+@pytest.mark.parametrize(("again_in", "links"), [(OFFICES[0], 1), (OFFICES[1], 0)])
+async def test_an_opening_at_another_office_does_not_follow_one_already_missed(db_session, again_in, links):
+    """Negative control: the old posting was gone in time, and the new one is
+    for the other of the two offices the board prints on both."""
+    await _relisted(db_session, first_missed=4.5, places=(OFFICES[0], again_in))
+
+    assert len(await _run(db_session)) == links
+
+
+@pytest.mark.parametrize(("body", "while_open"), [
+    pytest.param(BODY, [], id="the same words"),
+    pytest.param(
+        BODY + "You will report to the regional director and travel to sites across the south of England weekly.",
+        [("duplicate", "suspected")], id="a paragraph more",
+    ),
+])
+async def test_a_pair_is_read_again_when_the_old_posting_closes(db_session, body, while_open):
+    """While the closing waits for its second miss the pair is no repost: the
+    old posting may come back. No later scan touches the new posting. In the
+    same words, the place set they shared ends with the closing and marks it;
+    a pair in no set has only the closing itself to say it must be read again."""
+    old = await _listed(db_session, 1, "London", since=60)
+    new = await _listed(db_session, 2, "London", since=FOUND)
+    old.last_seen, new.description_text = _ago(5), body
+    old.absent_scans, old.absent_since = 1, _ago(4.5)
+    await _found_by_a_scan(db_session, new)
+    ids = old.id, new.id
+    assert [link[2:4] for link in await _run(db_session)] == while_open
+    await db_session.execute(text("UPDATE jobs SET lineage_checked_at = :at"), {"at": _ago(3)})
+
+    await _close(db_session, await db_session.get(Job, ids[0]), first_missed=4.5)
+
+    assert await _run(db_session) == [(ids[1], ids[0], "repost", "auto", 1)]
+    checked = await db_session.scalar(select(Job.lineage_checked_at).where(Job.id == ids[1]))
+    await _run(db_session)
+    again = await db_session.scalar(select(Job.lineage_checked_at).where(Job.id == ids[1]))
+    assert again == checked, "one closing asks for one reading"

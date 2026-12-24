@@ -144,8 +144,10 @@ on a throwaway folder, where a source build has no release identity and asks not
 `EngineAlertTests` and `tests/test_osnotify.py` both read `launcher/windows/contracts/engine-alerts.json`:
 the engine is given the folder the app reads, an alert is shown once in the order written and its
 file is gone, a file still being written waits, a malformed, stale or undeletable one is never
-shown, a burst shows the first few, the words reach Windows as text, and macOS still posts its
-own banner. Windows notifications themselves need an installed package; a source run takes the
+shown, a burst shows the first few, and the words reach Windows as text. The Mac app's own
+`EngineAlertTests` hold it to the same contract, and `NotificationTests` hold when macOS is asked,
+what a refusal or the switch stops, and what a click opens. Neither reaches Notification Center, so
+the question and a real click need an installed app. Windows notifications themselves need an installed package; a source run takes the
 alerts without showing them. `SessionEndTests` send Windows' end-of-session messages to a real
 window on its own message loop, whose posted work arrives as window messages, as the app's
 dispatcher's does: when Windows confirms the end (an install's or a sign-out's), and never on the

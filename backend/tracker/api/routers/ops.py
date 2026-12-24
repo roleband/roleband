@@ -76,7 +76,11 @@ from tracker.plugins import runtime as plugin_runtime
 from tracker.plugins import status as plugin_status
 from tracker.semantic import matching
 from tracker.semantic.embed import model_warming
-from tracker.settings_store import SCHEDULE_PLAN_KEY, update_schedule_plan_settings
+from tracker.settings_store import (
+    SCHEDULE_PLAN_KEY,
+    get_top_picks_settings,
+    update_schedule_plan_settings,
+)
 from tracker.source_policy import collection_access, scanned_automatically
 from tracker.workflows import schedule_plan
 from tracker.workflows.collection_types import ScanMode
@@ -643,7 +647,10 @@ async def status(session: SessionDep) -> dict:
             if last_finished else None,
             schedule=bound.schedule, now=now,
         )
-        body["launcher"] = {**identity, "status": projection, "scan": scan}
+        body["launcher"] = {
+            **identity, "status": projection, "scan": scan,
+            "top_picks_on": (await get_top_picks_settings(session)).state == "on",
+        }
     return body
 
 

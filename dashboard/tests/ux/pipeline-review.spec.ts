@@ -104,8 +104,8 @@ test("This week lists what moved, what waited and what is due, and a row opens i
     msg("applications-week-move", { from: msg("taxonomy-stage-saved"), to: msg("taxonomy-stage-applied") })
       + msg("applications-week-by-assistant"),
   );
-  await expect(page.getByRole("region", { name: msg("applications-week-still") }))
-    .toContainText(msg("applications-week-still-none"));
+  // Nothing waited, so that section is not drawn.
+  await expect(page.getByRole("region", { name: msg("applications-week-still") })).toHaveCount(0);
   const due = page.getByRole("region", { name: msg("applications-week-due") });
   await expect(due.getByRole("listitem")).toContainText("Email the recruiter");
   await expect(due.getByRole("listitem")).toContainText(msg("applications-week-due-overdue"));
@@ -114,6 +114,33 @@ test("This week lists what moved, what waited and what is due, and a row opens i
   await expect(page).toHaveURL(/tab=workspace/);
   await expect(page.getByRole("button", { name: msg("role-job-detail-back-to", { view: msg("shell-tab-pipeline-week") }) }))
     .toBeVisible();
+});
+
+test("a week with nothing in it is one line under its dates, filtered or not", async ({ page }) => {
+  await mockGet(page, "/api/applications", (route) =>
+    route.fulfill({ json: { applications: [applicationCardFixture({ pursuit_id: 10, stage: "saved" })] } }));
+  await mockGet(page, "/api/applications/week**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { start: params.get("start"), end: params.get("end"), moved: [], still: [], due: [] } });
+  });
+
+  const applied = page.getByRole("button", {
+    name: msg("applications-week-entered", { stage: msg("taxonomy-stage-applied"), count: 0 }),
+  });
+  for (const query of ["", "?only=applied", "?only=applied&show=highlight"]) {
+    await page.goto(`/pipeline/week${query}`);
+
+    await expect(page.getByText(msg("applications-week-none"))).toBeVisible();
+    await expect(page.locator(".app-week").getByRole("heading")).toHaveCount(1);
+    await expect(page.getByText(msg("applications-no-matches"))).toHaveCount(0);
+    // A stage that is on keeps its count, the way to take it off.
+    if (query === "") {
+      await expect(applied).toHaveCount(0);
+    } else {
+      await expect(applied).toHaveAttribute("aria-pressed", "true");
+      await expect(applied.locator("svg")).toBeVisible();
+    }
+  }
 });
 
 test("This week's counts are its stage filters: a pressed count narrows the week where it stands, wears its ×, and a second press puts it back", async ({ page }) => {

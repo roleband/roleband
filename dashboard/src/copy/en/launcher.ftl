@@ -523,6 +523,9 @@ launcher-first-login-approval = macOS needs your approval in Login Items.
 launcher-first-updates-caption = Checks for a new version once a day.
 
 # kind=sentence
+launcher-first-notifications-caption = New top picks and scan problems. macOS asks you to allow them.
+
+# kind=sentence
 launcher-first-settings-note = You can revisit these choices from the menu bar.
 
 # kind=heading
@@ -698,6 +701,21 @@ launcher-panel-opens-browser = Opens in your browser
 
 # kind=sentence
 launcher-panel-login-approval = Waiting for your approval in System Settings.
+
+# kind=label
+launcher-notifications = Notifications
+
+# kind=sentence
+launcher-notifications-caption = New top picks and scan problems.
+
+# kind=sentence
+launcher-notifications-refused = Notifications are off for this app in System Settings.
+
+# kind=sentence
+launcher-notifications-waiting = macOS is waiting for your answer. Look at the top right of the screen, or click the clock.
+
+# kind=button
+launcher-notifications-settings = Open notification settings
 
 # kind=label
 launcher-panel-port = Port

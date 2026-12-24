@@ -1,5 +1,5 @@
 {
-  "description": "An engine alert the Windows app shows as a notification. The app names the folder in the engine's environment; the engine writes one file per alert there (backend/tracker/osnotify.py), and the app takes, shows and deletes them (RoleBand.EngineHost/EngineAlerts.cs). backend/tests/test_osnotify.py and the native EngineAlertTests both read this file.",
+  "description": "An engine alert the RoleBand app shows as a notification, on Windows and macOS. The app names the folder in the engine's environment; the engine writes one file per alert there (backend/tracker/osnotify.py), and the app takes, shows and deletes them (RoleBand.EngineHost/EngineAlerts.cs, LauncherCore/EngineAlerts.swift). opens is the dashboard path a click leads to, or null for the app itself; the Windows app does not read it. backend/tests/test_osnotify.py and both apps' EngineAlertTests read this file.",
   "environment": "ROLEBAND_ALERTS_DIR",
   "folder": "alerts",
   "format": 1,
@@ -9,6 +9,7 @@
     "title": "RoleBand",
     "message": "The last scan failed. Your saved roles are unchanged.",
     "subtitle": null,
+    "opens": null,
     "created_at": "2026-01-01T09:00:00+00:00"
   }
 }

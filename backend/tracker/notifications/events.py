@@ -159,8 +159,9 @@ def classify_event(
     `listed_elsewhere` is, for a closing, the open postings of the same role at
     other places, as (job id, place), earliest first
     (`lineage.place_sets.still_listed_elsewhere`).
-    `relisted_as` is, for a closing, the open posting the role continues as on
-    its company's new board (`lineage.moved`).
+    `relisted_as` is, for a closing, the open posting the role continues as: on
+    its company's new board (`lineage.moved`), or at the same place
+    (`lineage.place_sets.relisted_in_place`).
     `names` is the register's `slug -> display` (`tracked_company.display`,
     the name the user follows the company by); a slug it lacks falls back to
     `_company_label`.
@@ -176,7 +177,7 @@ def classify_event(
     base_meta = {"company": job.company, "tracked": True, "lineage_role": lineage_role}
 
     if event_type == "closed" and relisted_as is not None:
-        # The company left the page, not the role: the row opens the new posting.
+        # The posting is gone, not the role: the row opens the new one.
         return ClassifiedNotif(
             priority="high",
             category="repost",

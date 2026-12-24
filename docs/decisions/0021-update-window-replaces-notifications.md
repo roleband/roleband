@@ -17,7 +17,8 @@ middle of the screen, with Later and Update. It never takes focus or the keyboar
   menu-bar badge carries the offer; a newer version starts again.
 - Check now never opens the window; its answer stays in About.
 - About's notices switch becomes the window's switch and keeps its stored value.
-- The app no longer posts desktop notifications or asks macOS for their permission.
+- The app no longer posts desktop notifications for updates. Whether it posts any, and when
+  it asks macOS for permission, is [0067](0067-the-app-shows-its-own-notifications.md).
   This replaces the notices bullet of [0019](0019-update-checks-on-by-default.md).
 - The Windows app opens the same window by the same rules. It never told anyone of an
   update outside its flyout and Settings, so there the window replaces nothing: a switch

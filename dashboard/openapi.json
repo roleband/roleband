@@ -26280,6 +26280,11 @@
      "status": {
       "$ref": "#/components/schemas/LauncherPresentation"
      },
+     "top_picks_on": {
+      "default": false,
+      "title": "Top Picks On",
+      "type": "boolean"
+     },
      "version": {
       "title": "Version",
       "type": "string",

@@ -37,7 +37,7 @@ person presses Update.
 Check now never opens the window; its answer is the status row.
 The window waits while setup is open or unfinished and while an update runs, and About's
 update-window switch turns it off. A source checkout gets no window: its offer stays in the
-banner and the badge. The app asks macOS for no notification permission.
+banner and the badge. Updates never use a macOS notification.
 
 An offer and every step of an update (download, check, failure, and the result
 on the next open) share one banner above the tabs, on every tab including About;
@@ -127,6 +127,25 @@ off, not unavailable: macOS reports it as not found until the first registration
 Show the actual approval state and an inline System Settings action when approval
 is needed. Automatic
 update checks start on and share the same choice as Settings.
+Notifications start on too. The switch asks nothing by itself: macOS shows its question
+when the person continues past the page with the switch on, and setup goes on beside it.
+
+## Mac notifications
+
+The Mac app shows the engine's desktop alerts under its own name and icon: a new top
+pick, Top picks checks that fell behind, a scan problem, a finished re-ranking. A click on
+one new pick opens that role; several, or checks that fell behind, open Top picks; any other
+alert opens the app as opening it again does. A click while the engine starts shows the panel, and the page opens
+once the engine runs. The same news replaces its earlier notification.
+
+macOS's permission is asked for once: in setup, or when the person turns Notifications on
+in the panel's Settings. A person whose setup never asked meets the question when Top picks
+is on or the first alert arrives, and that alert waits for the answer, in its file. macOS's question
+leaves the screen on its own, so until the person answers, setup and the Settings row say
+that macOS is waiting and where to find the question. When macOS refuses,
+the Settings row says so and opens System Settings. A source install has no such row: its
+engine was not started by the app and shows no notifications
+([decision 0067](decisions/0067-the-app-shows-its-own-notifications.md)).
 
 Ready is a concise completion page with Open Radar as the primary action and
 Not now as the quiet secondary action. Omit repeated checklists, optional settings,
@@ -1963,7 +1982,10 @@ did not change in the week, longest waiting first. What is due lists the open
 dated steps due by a week from tomorrow, overdue ones first as Overdue (a step
 whose calendar day has passed, by the rule the Board's Overdue filter reads,
 `dueState`), and the rounds coming before then. Each row opens its role over the view, as the
-other views do, so Back names This week.
+other views do, so Back names This week. A section with no rows is not drawn.
+A week with none in any section is its span and one line that says so; it
+says the same under a filter, which is not why the week is empty, and a stage
+that is on keeps its count above the line, as the way to take it off.
 
 It filters as the Pipeline's other views do, in the same row and the same
 address (`?q=`, `?only=`, `?show=highlight`, `features/applications/weekFilters.ts`),
@@ -1981,7 +2003,7 @@ as every filter of the other views has. A move is of the stage
 it went into and a due row of its kind; the kinds that are on add up, as a
 notification's categories do, and a role that did not move is of none. Shown
 only, a section with no rows left goes, and the stage word of each move left
-is lit; highlighted, every section and row stays and the rest fade.
+is lit; highlighted, every row stays, with its section, and the rest fade.
 
 Every day word and day count on the Pipeline that says how long ago something
 happened or when something is due counts the reader's calendar days, not
@@ -2156,7 +2178,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Filter register type grammar, and no boxes in it | `design/filter-grammar.test.ts` |
 | Every tab wears `PageHeader`; the Pipeline's is off screen, and Top picks' only in its onboarding; the Radar and Top picks start their title, toolbar and list on one line | `patterns/page-header.test.ts`, `page-header.spec.ts`, `top-picks.spec.ts` |
 | The Pipeline's star opens Considering and is chosen with the view on screen; elsewhere its views drop out of it on a resting pointer and push the rail down | `shell/NavRail.test.tsx`, `pipeline-rail.spec.ts` |
-| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, pressed with its × and no chip, a due kind keeping its chip, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
+| Insights' Pipeline tab lists every stage, one no application reached at zero, and an empty pipeline leads to the Radar; This week lists what moved, waited and is due, drawing only the sections with rows and saying an empty week in one line, each row opening its role over the view, and each move says its day and time, newest first; its counts are moves, each a shortcut to its stage's filter, pressed with its × and no chip, a due kind keeping its chip, and its filters keep the Pipeline's row and address, the kinds that are on adding up; day words count calendar days; an Applied card names its late or close step | `FunnelPanel.test.tsx`, `WeekReview.test.tsx`, `weekFilters.test.ts`, `PipelineToolbar.test.tsx`, `board.test.ts`, `ApplicationTile.test.tsx`, `PipelineSection.test.tsx`, `pipeline-review.spec.ts`, `applications.spec.ts` |
 | Rail boundary named once | `patterns/rail-shell.test.ts` |
 | Sticky offsets derived, container queries kept | `features/companies/register.test.ts`, `features/opportunities/board-shell.test.ts` |
 | Register screens match the rest | `material-parity.spec.ts` |

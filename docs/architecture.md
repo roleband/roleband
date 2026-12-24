@@ -83,7 +83,9 @@ picture: while a run executes, its heartbeat progress (percent, the companies
 read longest, roles pending and recorded); always, the last finished run's
 companies, new roles, postings and whether the person stopped it, and the next
 scheduled scan when scheduling is on. An engine without the field, or with a
-malformed one, leaves the panel on its status card. The panel has Scan, Settings
+malformed one, leaves the panel on its status card. `/api/status.launcher.top_picks_on`
+says whether Top picks is on, which is when the app asks macOS to allow notifications if
+setup never did. The panel has Scan, Settings
 and About tabs, with the update banner above them on every tab.
 
 The canonical release version is `dashboard/package.json`; the backend's
@@ -162,7 +164,7 @@ enrich (level, family, location, pay) -> scope filter
    v
 persist: jobs (current) + job_observations (append-only) + lifecycle events
    v
-post-passes: embeddings, skills, lineage, place sets, demand, pay metrics, ...
+post-passes: embeddings, skills, place sets, lineage, demand, pay metrics, ...
    v
 Postgres -> api/routers -> dashboard/src/api -> screens
          -> api/routers/agent -> cli (roleband) -> your agent
@@ -244,16 +246,18 @@ Windows ends it, and PostgreSQL recovers on the next start, as after a power cut
 
 The engine's desktop alerts (`tracker/osnotify.py`: a failed scan, a health
 condition that starts firing, a finished re-ranking, a top pick, Top picks checks
-that fell behind) reach the screen through the app. On macOS the engine posts
-them itself. On Windows the app names a folder in
-the engine's environment (`ROLEBAND_ALERTS_DIR`, `alerts` in the state folder);
-each engine process writes one JSON file there per alert, whole and in order, and
+that fell behind) reach the screen through the app
+([decision 0067](decisions/0067-the-app-shows-its-own-notifications.md)). The app names a folder in
+the engine's environment (`ROLEBAND_ALERTS_DIR`, `alerts` in the state folder, `~/.roleband/alerts`
+on macOS); each engine process writes one JSON file there per alert, whole and in order, and
 the app takes them on its own one-second clock, deletes them and shows each as a
-Windows notification under the package's identity. Alerts reach the app this way
+notification under its own identity: a Windows notification under the package's, or a macOS
+one (`EngineAlerts.swift`, `LauncherNotifications.swift`), whose click opens the dashboard
+path the alert names. Alerts reach the app this way
 even while the API does not answer, which is one thing they report. An engine no
 app started has no folder and shows nothing; at most 20 alerts wait, and the app
 drops one older than an hour and shows at most three from one look. Both sides
-read `launcher/windows/contracts/engine-alerts.json`.
+read `launcher/windows/contracts/engine-alerts.json`, on both systems.
 
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so
@@ -1017,6 +1021,28 @@ last sighting (`lineage.detect._listing_ended`): the pair is a repost, not a
 duplicate, and it links on its own when it passes the ordinary scoring rules
 (`lineage.score.score_pair`), so the role keeps its history. A pair the scoring
 gates or demotes is rejected or waits for review as any other.
+
+The place-set rule claims every pair of one title and one text, and it has no
+sense of time, so the detector weighs it against when each posting was listed
+(`lineage.detect._listed_side_by_side`). Two postings listed at once are one
+role in two places and never link. A posting that appeared after the other
+stopped being listed is the role listed again and links by the scoring rules,
+unless the board names a different place as each one's own.
+
+A posting closes on its second complete miss, so an employer can list a role
+again while its old posting is still open. Once that closing is confirmed, the
+old posting counts as gone from its last sighting if the first miss came before
+the new posting appeared or in the run that made its first sighting
+(`lineage.detect._MISSED_FIRST_SQL`,
+[0066](decisions/0066-a-role-relisted-before-its-closing-is-confirmed.md)). A
+first miss in a later run leaves the two overlapping, since a probe or a partial
+read that found the new posting says nothing of the old one. The closing marks
+the later posting to be read again (`_PRIOR_CLOSED_SINCE_SQL`).
+
+When a tracked posting closes and the role is listed again at the same place,
+the notification says it was reposted and opens the new posting
+(`lineage.place_sets.relisted_in_place`); "in another place" is kept for a
+posting somewhere else.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the

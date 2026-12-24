@@ -55,7 +55,12 @@ from tracker.lineage.normalize import (
     titles_equal,
 )
 from tracker.lineage.pairs import TWIN_SAYS_NOT_ONE_OPENING_SQL
-from tracker.lineage.place_sets import PlaceSetReads, still_listed_elsewhere
+from tracker.lineage.place_sets import (
+    PlaceSetReads,
+    own_place_key,
+    primary_place_sql,
+    still_listed_elsewhere,
+)
 from tracker.lineage.project import JobFact, LineageProjection, LinkFact, build_projection
 from tracker.lineage.score import Candidate, LineageThresholds, Verdict, score_pair
 from tracker.pay_period import effective_period
@@ -63,7 +68,7 @@ from tracker.platform.locks import advisory_xact_lock
 
 logger = logging.getLogger(__name__)
 
-DETECTOR_VERSION = "lineage/v5"
+DETECTOR_VERSION = "lineage/v7"
 
 # The effective-link predicate, in one place. A link counts toward a lineage when
 # the machine auto-linked it and a human hasn't rejected it, OR a human confirmed it.
@@ -135,23 +140,84 @@ def _is_concurrent(job_first_seen, prior_closed_at) -> bool:
     return prior_closed_at is None or prior_closed_at >= job_first_seen
 
 
-def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, boards_retired: bool):
+def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, gone_before: bool):
     """When the prior stopped being listed, as far as the posting at
-    `job_first_seen` can tell: its `closed_at`, or, for a prior whose every
-    board retired before that posting appeared (`boards_retired`), the last
-    time it was seen. A prior seen after the posting appeared overlaps it
-    either way.
+    `job_first_seen` can tell: its `closed_at`, or, for a prior something shows
+    was gone before that posting appeared (`gone_before`), the last time it was
+    seen. A prior seen after the posting appeared overlaps it either way.
 
-    A company that moves its careers page keeps the old board's postings open
-    until the new board has been read in full without them
-    (`company_store.record_board_move`), so a role the new board lists again
-    appears while its old posting is still open. Nothing lists that posting
-    any more: by `closed_at` alone the pair would be two live listings, a
-    duplicate that waits for a person, and the role would lose its history.
+    `closed_at` alone comes too late twice, and would make each pair two live
+    listings, a duplicate that waits for a person or a sibling that never
+    links, so the role would lose its history:
+
+    - a company that moves its careers page keeps the old board's postings open
+      until the new board has been read in full without them
+      (`company_store.record_board_move`), though nothing lists them
+      (`boards_retired`);
+    - a posting closes on the second complete read that misses it
+      (`repo.record_absence`), and an employer can list the role again between
+      the two (`_MISSED_FIRST_SQL`).
     """
-    if boards_retired and (prior_closed_at is None or prior_closed_at >= job_first_seen):
+    if gone_before and (prior_closed_at is None or prior_closed_at >= job_first_seen):
         return prior_last_seen
     return prior_closed_at
+
+
+#: The prior `n` is closed, and the first of the two misses that closed it came
+#: before the posting `j` appeared or in the very run that first listed `j`. A
+#: run reads a company once, so a miss inside that run is the same read naming
+#: one posting and not the other. The run counts only if it made that first
+#: sighting: `first_seen` is an earlier read's when the inventory held the
+#: posting before a scan stored it (`db.arrival`), and that read may have listed
+#: both.
+#:
+#: `last_seen` cannot say this: a discovery probe leaves an open posting it sees
+#: unstamped, and so does a scan for one outside the person's scope. A miss is
+#: counted only by a complete listing. A prior first missed by a later run may
+#: have been listed beside `j` until then, so it overlaps; so does one whose
+#: closing records no miss.
+_MISSED_FIRST_SQL = """(n.status = 'closed' AND coalesce((
+    SELECT (e.detail->>'first_missed_at')::timestamptz
+           <= greatest(j.first_seen, (SELECT r.finished_at
+                                        FROM job_lifecycle_events o
+                                        JOIN scrape_runs r ON r.id = o.run_id
+                                       WHERE o.job_id = j.id AND o.event_type = 'opened'
+                                         AND r.started_at <= j.first_seen
+                                       ORDER BY o.id
+                                       LIMIT 1))
+      FROM job_lifecycle_events e
+     WHERE e.job_id = n.id AND e.event_type = 'closed'
+     ORDER BY e.id DESC
+     LIMIT 1), false))"""
+
+
+def _may_precede_sql(prior: str, job: str) -> str:
+    """The candidate gates, over two `jobs` aliases: one company, `prior` the
+    older, one family and level band, and a shared place group or neither
+    placed."""
+    return f"""{prior}.company = {job}.company AND {prior}.id <> {job}.id
+          AND {prior}.embedding IS NOT NULL
+          AND {prior}.first_seen < {job}.first_seen
+          AND {prior}.family IS NOT DISTINCT FROM {job}.family
+          AND {prior}.level_band = {job}.level_band
+          AND ({prior}.location_groups && {job}.location_groups
+               OR (cardinality({prior}.location_groups) = 0
+                   AND cardinality({job}.location_groups) = 0))"""
+
+
+def _listed_side_by_side(concurrent: bool, own_place: str | None, prior_own_place: str | None) -> bool:
+    """Whether two postings the place-set rule calls one role are that role
+    listed once per place, rather than the role closed and listed again.
+
+    The rule compares title, text and places, never time. Two postings listed
+    at once are siblings. When one stopped being listed before the other
+    appeared, the later one is the role listed again, unless each states a
+    place of its own and the places differ: an employer that prints every
+    office on every posting then filled one office and opened another. Without
+    two such places the scorer's location overlap decides."""
+    if concurrent:
+        return True
+    return own_place is not None and prior_own_place is not None and own_place != prior_own_place
 
 
 def _gap_days(job_first_seen, concurrent, prior_closed_at, prior_first_seen) -> int | None:
@@ -275,7 +341,10 @@ async def fetch_candidates(
                              WHERE i.job_id = n.id
                                AND (b.status <> 'retired' OR b.retired_at IS NULL
                                     OR b.retired_at > j.first_seen))) AS boards_retired,
+                       {_MISSED_FIRST_SQL} AS missed_first,
                        n.description_text,
+                       {primary_place_sql("n")} AS primary_place,
+                       {primary_place_sql("j")} AS job_primary_place,
                        n.disclosed_base_min, n.disclosed_base_max,
                        n.disclosed_currency, n.disclosed_pay_period,
                        1 - (n.embedding <=> j.embedding) AS cosine,
@@ -290,17 +359,12 @@ async def fetch_candidates(
                                        OR (t.job_a_id = n.id AND t.job_b_id = j.id))
                                   AND {TWIN_SAYS_NOT_ONE_OPENING_SQL}) AS human_not_one
                 FROM jobs j
-                JOIN jobs n ON n.id <> j.id AND n.company = j.company
+                JOIN jobs n ON {_may_precede_sql("n", "j")}
                 WHERE j.id = :job_id
                   AND j.embedding IS NOT NULL
-                  AND n.embedding IS NOT NULL
-                  AND n.first_seen < j.first_seen
-                  AND n.family IS NOT DISTINCT FROM j.family
-                  AND n.level_band = j.level_band
-                  AND (n.location_groups && j.location_groups
-                       OR (cardinality(n.location_groups) = 0
-                           AND cardinality(j.location_groups) = 0))
-                ORDER BY n.embedding <=> j.embedding
+                -- Postings in the same words tie: the latest is the one this
+                -- posting follows (`_choose` keeps the first of a tie).
+                ORDER BY n.embedding <=> j.embedding, n.first_seen DESC, n.id DESC
                 LIMIT :k
                 """
             ).columns(disclosed_base_min=PayAmount, disclosed_base_max=PayAmount),
@@ -314,7 +378,9 @@ async def fetch_candidates(
     # set, and the pair would come back to the queue as a suspected duplicate.
     # For a pair with a closed side, ask the rule instead, the
     # way a saved posting's closing does (`still_listed_elsewhere`).
-    # Only a pair of one title can be one set, so only those are asked.
+    # Only a pair of one title can be one set, so only those are asked. The
+    # rule has no sense of time, so what it claims is weighed against when each
+    # was listed (`_listed_side_by_side`).
     one_title = [r for r in rows if normalize_title(r.title, r.locations or []) == job_display_title]
     closed = {r.nid for r in one_title if r.status != "open"}
     if job.status != "open" and one_title:
@@ -332,7 +398,7 @@ async def fetch_candidates(
 
     scored: list[ScoredCandidate] = []
     for r in rows:
-        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, bool(r.boards_retired))
+        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, r.boards_retired or r.missed_first)
         concurrent = _is_concurrent(job.first_seen, ended)
         cand = pair_candidate(
             job, r,
@@ -342,7 +408,12 @@ async def fetch_candidates(
             concurrent=concurrent,
             gap_days=_gap_days(job.first_seen, concurrent, ended, r.first_seen),
             prior_lineage_size=int(r.prior_links) + 1,
-            same_place_set=bool(r.same_place_set) or rule_says_one_set(r.nid),
+            same_place_set=(bool(r.same_place_set) or rule_says_one_set(r.nid))
+            and _listed_side_by_side(
+                concurrent,
+                own_place_key(r.job_primary_place, job.locations or []),
+                own_place_key(r.primary_place, r.locations or []),
+            ),
             human_said_not_one_opening=bool(r.human_not_one),
         )
         scored.append(
@@ -431,8 +502,8 @@ def link_fact(row) -> LinkFact:
 
 def lineage_input_key():
     """What the detector reads of a posting, as one md5: the candidate gates (family, band, places) and the scoring
-    inputs (title, raw places, stated pay, its place set, and the postings a
-    person said it is not one opening with). A change to any of them re-checks
+    inputs (title, raw places, the place its board names as its own, stated pay,
+    its place set, and the postings a person said it is not one opening with). A change to any of them re-checks
     the posting without a new vector; the text is not here because a text
     change re-embeds it. Never what a scan moves on every read (last seen,
     status, the estimate): those decide nothing here.
@@ -442,7 +513,8 @@ def lineage_input_key():
     while the postings it groups stay the same (a text edit can change the
     class key; a set that dissolves and forms again takes a new id). The
     verdicts are NULL for a posting with none, which `concat_ws` skips, so the
-    key of every such posting is what it was before verdicts were part of it."""
+    key of every such posting is what it was before verdicts were part of it.
+    The place a board names is skipped the same way when it names none."""
     member = aliased(JobPlaceSetMember)
     mate = aliased(JobPlaceSetMember)
     place_set = (
@@ -469,7 +541,20 @@ def lineage_input_key():
         .where(or_(twin.job_a_id == Job.id, twin.job_b_id == Job.id), text(TWIN_SAYS_NOT_ONE_OPENING_SQL))
         .scalar_subquery()
     )
-    return func.md5(func.concat_ws("\x1f", *[func.coalesce(part, "") for part in parts], not_one_opening))
+    own_place = literal_column("'own place: ' || " + primary_place_sql(Job.__tablename__))
+    return func.md5(func.concat_ws("\x1f", *[func.coalesce(part, "") for part in parts], not_one_opening, own_place))
+
+
+#: A posting this one may follow closed since the detector last read the pair,
+#: last seen before this one appeared: what the pair is can now be told
+#: (`_MISSED_FIRST_SQL`). The closing is not part of `lineage_input_key`, which
+#: holds what this posting says, and marks it only where the two shared a place
+#: set. Read once for all postings, not once per posting: beside the other ways
+#: to be stale a correlated EXISTS would scan each posting's company.
+_PRIOR_CLOSED_SINCE_SQL = f"""jobs.id IN (
+    SELECT j.id FROM jobs j JOIN jobs n ON {_may_precede_sql("n", "j")}
+     WHERE n.status = 'closed' AND n.closed_at > j.lineage_checked_at
+       AND n.last_seen < j.first_seen AND n.closed_at >= j.first_seen)"""
 
 
 def _stale_clause():
@@ -478,6 +563,7 @@ def _stale_clause():
         Job.embedded_at > Job.lineage_checked_at,
         Job.lineage_detector_version != DETECTOR_VERSION,
         Job.lineage_input_key.is_distinct_from(lineage_input_key()),
+        text(_PRIOR_CLOSED_SINCE_SQL),
     )
 
 
@@ -488,21 +574,15 @@ async def _recheck_successors(session: AsyncSession, job: Job) -> None:
     per run, so an interrupted run resumes from the marks."""
     await session.execute(
         text(
-            """
+            f"""
             UPDATE jobs SET lineage_checked_at = NULL
             WHERE id IN (
                 SELECT job_id FROM job_lineage_link
                 WHERE prior_job_id = :job_id AND status = 'pending'
               UNION
-                SELECT n.id FROM jobs p JOIN jobs n ON n.company = p.company AND n.id <> p.id
+                SELECT n.id FROM jobs p JOIN jobs n ON {_may_precede_sql("p", "n")}
                 WHERE p.id = :job_id
                   AND n.embedding IS NOT NULL
-                  AND n.first_seen > p.first_seen
-                  AND n.family IS NOT DISTINCT FROM p.family
-                  AND n.level_band = p.level_band
-                  AND (n.location_groups && p.location_groups
-                       OR (cardinality(n.location_groups) = 0
-                           AND cardinality(p.location_groups) = 0))
             )
             """
         ),

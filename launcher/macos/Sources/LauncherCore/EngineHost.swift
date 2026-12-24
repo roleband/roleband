@@ -42,7 +42,8 @@ public struct HostConfiguration: Sendable {
         ["HOME": home.path, "PATH": "\(resources.appendingPathComponent("python/bin").path):/usr/bin:/bin:/usr/sbin:/sbin",
          "LANG": "en_US.UTF-8", "ROLEBAND_PACKAGED": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "PYTHONUNBUFFERED": "1",
          "ROLEBAND_DATABASE_URL": "", "ROLEBAND_DB_EMBEDDED": "true", "ROLEBAND_PGDATA": pgdata.path,
-         "ROLEBAND_API_HOST": "127.0.0.1", "ROLEBAND_API_PORT": String(port), OwnedProcess.marker: token]
+         "ROLEBAND_API_HOST": "127.0.0.1", "ROLEBAND_API_PORT": String(port),
+         EngineAlerts.variable: EngineAlerts.folder(data).path, OwnedProcess.marker: token]
     }
 }
 
