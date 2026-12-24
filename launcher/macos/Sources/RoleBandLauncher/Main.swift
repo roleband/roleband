@@ -148,7 +148,7 @@ enum LauncherMain {
                 let language = CommandLine.arguments.first(where: { $0.hasPrefix("--lang=") }).map { String($0.dropFirst(7)) }
                 let model: LauncherModel
                 if renderStep != nil {
-                    guard let preview = try? FirstOpenPreview.model(preferences: preferences, language: language, arguments: arguments) else { exit(1) }
+                    guard let preview = try? await FirstOpenPreview.model(preferences: preferences, language: language, arguments: arguments) else { exit(1) }
                     model = preview
                     await model.launchAndWait()
                 } else if (renderPanel || renderOffered) && arguments.contains(where: { $0.hasPrefix("--tab=") || $0.hasPrefix("--update=") || $0.hasPrefix("--scan=") || $0.hasPrefix("--setup=") }) {
@@ -378,6 +378,8 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     private var installerWatch: AnyCancellable?
     private var updateWindow: UpdatePanel?
     private var termination: DispatchSourceSignal?
+    private var nativeNotifications: NativeNotifications?
+    private let reopenGate = ReopenGate()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // A rollback stops this app with SIGTERM; quitting through AppKit stops the engine first.
@@ -412,6 +414,12 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
             notes: { [weak self] in self?.showNotes() }, offered: { [weak self] in self?.showOffered() },
             setup: { [weak self] in self?.showSetup() }))
         updateIcon()
+        if model.ownsEngine {
+            nativeNotifications = NativeNotifications { [weak self] path in
+                guard let self else { return }
+                self.reopenGate.clicked { self.openNotification(path) }
+            }
+        }
         session.launch()
         model.updates.didCheck = { [weak self] release, automatic in
             guard let self, self.model.updateFound(release.version, automatic: automatic) else { return }
@@ -577,7 +585,16 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         model.becameActive()
         if popover.isShown { popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil) }
     }
+    /// A clicked notification opens its own page, or the app when it names none.
+    private func openNotification(_ path: String?) {
+        guard let path else { reopen(); return }
+        model.openClicked(.page(path), otherwise: { [weak self] in self?.showStatusWindow() })
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reopenGate.reopened { [weak self] in self?.reopen() }
+        return true
+    }
+    private func reopen() {
         if notesWindow?.isVisible == true { notesWindow?.makeKeyAndOrderFront(nil) }
         else if offeredWindow?.isVisible == true { offeredWindow?.makeKeyAndOrderFront(nil) }
         else if setupWindow?.isVisible == true { setupWindow?.makeKeyAndOrderFront(nil) }
@@ -587,7 +604,6 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         // comes up instead when it has something to say or the radar does not open.
         else if model.reopenOpensRadar { model.open(.radar, otherwise: { [weak self] in self?.showStatusWindow() }) }
         else { showStatusWindow() }
-        return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminating else { return .terminateLater }

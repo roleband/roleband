@@ -470,6 +470,8 @@ struct SettingsTab: View {
                 // A source install's port is its own configuration's, not this app's to change.
                 if model.ownsEngine {
                     RowDivider()
+                    NotificationsRow(model: model, notifications: model.notifications)
+                    RowDivider()
                     PortRow(model: model)
                 }
             }
@@ -516,6 +518,35 @@ private struct LoginRow: View {
     private var toggle: some View {
         Toggle(model.text("first-login-toggle"), isOn: binding).toggleStyle(InkSwitchStyle()).labelsHidden()
             .disabled(model.loginBusy)
+    }
+}
+
+/// The engine's alerts as notifications. When macOS refuses them the switch alone cannot bring
+/// them back, so the row says so and leads to System Settings. While macOS waits for the
+/// person's answer, the row says where its question is.
+private struct NotificationsRow: View {
+    let model: LauncherModel
+    @ObservedObject var notifications: LauncherNotifications
+    var body: some View {
+        PaletteReader { p in
+            if notifications.isOn && notifications.refused {
+                VStack(alignment: .leading, spacing: 6) {
+                    PanelRow(symbol: "bell.slash", title: model.text("notifications"), caption: model.text("notifications-refused"),
+                             symbolTint: p.warning, captionTint: p.warning) { toggle }
+                    Button(model.text("notifications-settings")) { notifications.openSettings() }
+                        .buttonStyle(MiniButtonStyle())
+                        .padding(.leading, PanelMetrics.separatorInset).padding(.bottom, 9).padding(.top, -4)
+                }
+            } else {
+                PanelRow(symbol: "bell", title: model.text("notifications"),
+                         caption: model.text(notifications.isOn && notifications.waiting ? "notifications-waiting" : "notifications-caption"),
+                         symbolTint: notifications.isOn ? p.ink : nil) { toggle }
+            }
+        }
+    }
+    private var toggle: some View {
+        Toggle(model.text("notifications"), isOn: Binding(get: { notifications.isOn }, set: { notifications.set($0) }))
+            .toggleStyle(InkSwitchStyle()).labelsHidden()
     }
 }
 

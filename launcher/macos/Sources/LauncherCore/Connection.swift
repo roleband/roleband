@@ -195,6 +195,7 @@ public struct VerifiedStatus: Sendable {
     public let scanState: ScanState?
     public let engineVersion: String
     public let scan: ScanPicture?
+    public let topPicksOn: Bool
     public var scanAction: ScanAction? { scanState?.action(for: presentation) }
 }
 
@@ -209,7 +210,11 @@ private struct Reply: Decodable {
         let format: Int
         let status: Presentation
         let scan: ScanPicture?
-        enum CodingKeys: String, CodingKey { case product, instance, api_origin, version, format, status, scan }
+        let topPicksOn: Bool
+        enum CodingKeys: String, CodingKey {
+            case product, instance, api_origin, version, format, status, scan
+            case topPicksOn = "top_picks_on"
+        }
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             product = try values.decode(String.self, forKey: .product)
@@ -220,6 +225,7 @@ private struct Reply: Decodable {
             status = try values.decode(Presentation.self, forKey: .status)
             // The picture is decoration: a block this app cannot read leaves the status usable.
             scan = try? values.decodeIfPresent(ScanPicture.self, forKey: .scan)
+            topPicksOn = (try? values.decodeIfPresent(Bool.self, forKey: .topPicksOn)) ?? false
         }
     }
 }
@@ -248,7 +254,7 @@ public enum StatusClient {
             }
         }
         return VerifiedStatus(installation: installation, presentation: launcher.status, receivedAt: Date(), scanState: scan, engineVersion: launcher.version,
-                              scan: launcher.scan)
+                              scan: launcher.scan, topPicksOn: launcher.topPicksOn)
     }
     public static func read(_ installation: Installation) async throws -> VerifiedStatus {
         let target = try installation.target()
@@ -292,8 +298,20 @@ enum LocalHTTP {
     }
 }
 
-public enum BrowserRoute: Sendable {
+public enum BrowserRoute: Sendable, Equatable {
     case radar, newRoles, settings, schedule
+    /// A dashboard page by its path, such as a role's.
+    case page(String)
+    /// Whether `path` is a plain path inside the dashboard, never another address.
+    public static func isPage(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.contains("//") && path.utf8.allSatisfy {
+            switch $0 {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "/"), UInt8(ascii: "-"), UInt8(ascii: "_"): true
+            default: false
+            }
+        }
+    }
     public func url(for installation: Installation) throws -> URL {
         let root = try installation.target().pageURL
         switch self {
@@ -302,6 +320,9 @@ public enum BrowserRoute: Sendable {
         case .newRoles: return root.appending(queryItems: [URLQueryItem(name: "lens", value: "new")])
         case .settings: return root.appendingPathComponent("settings")
         case .schedule: return root.appendingPathComponent("settings/schedule")
+        case .page(let path):
+            guard Self.isPage(path) else { throw ConnectionProblem.invalidInstallation }
+            return root.appendingPathComponent(String(path.dropFirst()))
         }
     }
 }

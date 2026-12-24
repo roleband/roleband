@@ -49,6 +49,21 @@ async def test_http_identity_uses_configured_port_and_preserves_hold_with_pendin
     assert launcher["status"]["activity"] == "idle"
 
 
+@pytest.mark.asyncio
+async def test_the_app_learns_whether_top_picks_is_on(api_client, db_session, monkeypatch):
+    # The Mac app asks macOS to allow notifications on this, so only `on` may say yes.
+    from tracker.settings_store import TOP_PICKS_STATES, update_top_picks_settings
+
+    await _launcher_status(api_client, monkeypatch)
+    assert (await api_client.get("/api/status")).json()["launcher"]["top_picks_on"] is False
+    told = {}
+    for state in TOP_PICKS_STATES:
+        await update_top_picks_settings(db_session, state=state)
+        await db_session.commit()
+        told[state] = (await api_client.get("/api/status")).json()["launcher"]["top_picks_on"]
+    assert told == {state: state == "on" for state in TOP_PICKS_STATES} and any(told.values())
+
+
 async def _launcher_status(api_client, monkeypatch, **settings_update):
     import tracker.api.routers.ops as ops
 

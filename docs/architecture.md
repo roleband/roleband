@@ -83,7 +83,9 @@ picture: while a run executes, its heartbeat progress (percent, the companies
 read longest, roles pending and recorded); always, the last finished run's
 companies, new roles, postings and whether the person stopped it, and the next
 scheduled scan when scheduling is on. An engine without the field, or with a
-malformed one, leaves the panel on its status card. The panel has Scan, Settings
+malformed one, leaves the panel on its status card. `/api/status.launcher.top_picks_on`
+says whether Top picks is on, which is when the app asks macOS to allow notifications if
+setup never did. The panel has Scan, Settings
 and About tabs, with the update banner above them on every tab.
 
 The canonical release version is `dashboard/package.json`; the backend's
@@ -244,16 +246,18 @@ Windows ends it, and PostgreSQL recovers on the next start, as after a power cut
 
 The engine's desktop alerts (`tracker/osnotify.py`: a failed scan, a health
 condition that starts firing, a finished re-ranking, a top pick, Top picks checks
-that fell behind) reach the screen through the app. On macOS the engine posts
-them itself. On Windows the app names a folder in
-the engine's environment (`ROLEBAND_ALERTS_DIR`, `alerts` in the state folder);
-each engine process writes one JSON file there per alert, whole and in order, and
+that fell behind) reach the screen through the app
+([decision 0067](decisions/0067-the-app-shows-its-own-notifications.md)). The app names a folder in
+the engine's environment (`ROLEBAND_ALERTS_DIR`, `alerts` in the state folder, `~/.roleband/alerts`
+on macOS); each engine process writes one JSON file there per alert, whole and in order, and
 the app takes them on its own one-second clock, deletes them and shows each as a
-Windows notification under the package's identity. Alerts reach the app this way
+notification under its own identity: a Windows notification under the package's, or a macOS
+one (`EngineAlerts.swift`, `LauncherNotifications.swift`), whose click opens the dashboard
+path the alert names. Alerts reach the app this way
 even while the API does not answer, which is one thing they report. An engine no
 app started has no folder and shows nothing; at most 20 alerts wait, and the app
 drops one older than an hour and shows at most three from one look. Both sides
-read `launcher/windows/contracts/engine-alerts.json`.
+read `launcher/windows/contracts/engine-alerts.json`, on both systems.
 
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so

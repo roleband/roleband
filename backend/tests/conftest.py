@@ -398,15 +398,28 @@ def _no_test_probes_the_network(monkeypatch):
     monkeypatch.setattr(outage, "_reach", reachable)
 
 
+class DesktopBanners(list[tuple[str, str]]):
+    """Banners as (title, message), with the dashboard path a click on each opens."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.opens: list[str | None] = []
+
+
 @pytest.fixture(autouse=True)
-def desktop_banners(monkeypatch) -> list[tuple[str, str]]:
+def desktop_banners(monkeypatch) -> DesktopBanners:
     """The desktop banners code under test posted, as (title, message), in
     order. No test puts a banner on this machine's screen: a producer's banner
     (`notifications.desktop`) is recorded here instead of shown."""
     from tracker.notifications import desktop
 
-    posted: list[tuple[str, str]] = []
-    monkeypatch.setattr(desktop, "_show", lambda title, message: posted.append((title, message)))
+    posted = DesktopBanners()
+
+    def record(title: str, message: str, opens: str | None = None) -> None:
+        posted.append((title, message))
+        posted.opens.append(opens)
+
+    monkeypatch.setattr(desktop, "_show", record)
     return posted
 
 

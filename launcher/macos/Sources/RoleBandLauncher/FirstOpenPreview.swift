@@ -3,7 +3,7 @@ import LauncherCore
 
 @MainActor
 enum FirstOpenPreview {
-    static func model(preferences: UserDefaults, language: String?, arguments: [String]) throws -> LauncherModel {
+    static func model(preferences: UserDefaults, language: String?, arguments: [String]) async throws -> LauncherModel {
         let phase = arguments.first(where: { $0.hasPrefix("--prepare-state=") }).map { String($0.dropFirst(16)) } ?? "downloading"
         let login = arguments.first(where: { $0.hasPrefix("--login-state=") }).map { String($0.dropFirst(14)) } ?? "off"
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("setup-render-\(UUID().uuidString)")
@@ -26,14 +26,34 @@ enum FirstOpenPreview {
         let service = LoginService(state: {
             switch login { case "on": .on; case "approval": .approval; default: .off }
         }, setEnabled: { _ in }, openSettings: {})
-        let model = LauncherModel(LauncherDependencies(mode: .owned(leftover: nil), ownedEngine: host,
+        // `--notifications=waiting`: macOS's question is still unanswered.
+        let waiting = arguments.contains("--notifications=waiting")
+        var dependencies = LauncherDependencies(mode: .owned(leftover: nil), ownedEngine: host,
             registration: HomeLayout(home).registration, installation: .fixed(identity), readStatus: { installation in
                 var response = try JSONSerialization.jsonObject(with: JSONEncoder().encode(installation)) as! [String: Any]
                 response["status"] = ["observed_at": "2026-10-30T12:00:00Z", "activity": "idle", "attention": [], "model": "preparing"]
                 return try StatusClient.decode(JSONSerialization.data(withJSONObject: ["db": "ok", "launcher": response]),
                                                status: 200, installation: installation)
             }, openBrowser: { _ in false }, preferences: preferences, loginService: service,
-            bundleURL: home.appendingPathComponent("Applications/RoleBand.app"), homeURL: home, language: language))
+            bundleURL: home.appendingPathComponent("Applications/RoleBand.app"), homeURL: home, language: language)
+        if waiting { dependencies.notificationService = .unanswered }
+        let model = LauncherModel(dependencies)
+        if waiting { await model.notifications.showWaiting() }
         return model
+    }
+}
+
+extension NotificationService {
+    /// A Mac whose question nobody answers, for previews.
+    static var unanswered: Self {
+        Self(permission: { .undecided }, request: { try? await Task.sleep(for: .seconds(3600)); return false },
+             post: { _ in }, openSettings: {})
+    }
+}
+extension LauncherNotifications {
+    /// Asks and returns once the question is up.
+    func showWaiting() async {
+        Task { await ask() }
+        while !waiting { await Task.yield() }
     }
 }

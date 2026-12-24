@@ -49,6 +49,8 @@ struct LauncherDependencies {
     var openBrowser: (URL) -> Bool
     var preferences: UserDefaults
     var loginService: LoginService
+    /// Owned mode only: the engine leaves its alerts for the app that started it.
+    var notificationService: NotificationService = .none
     var bundleURL: URL
     var homeURL: URL
     var language: String?
@@ -85,6 +87,7 @@ struct LauncherDependencies {
                 dependencies.installation = identity.source
                 dependencies.ownedEngine = .live(configuration, identity: identity)
             } else { dependencies.ownedEngine = .unavailable }
+            dependencies.notificationService = .system
             let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             dependencies.installOperations = .live(installed: bundle.bundleURL, home: home,
                                                    cache: caches.appendingPathComponent("RoleBand"), bundle: bundle)
@@ -162,6 +165,7 @@ final class LauncherModel: ObservableObject {
     }
     let copy: LauncherCopy
     let updates: LauncherUpdates
+    let notifications: LauncherNotifications
     @Published private(set) var verified: VerifiedStatus?
     private(set) var installer: UpdateInstaller?
     @Published private(set) var updateNotice: UpdateNotice?
@@ -227,6 +231,8 @@ final class LauncherModel: ObservableObject {
     private var scheduleInstallation: Installation?
     private var openAfterRead: BrowserRoute?
     private var openFailed: (() -> Void)?
+    /// A page a click asked for while the engine was still starting.
+    private var openWhenRunning: BrowserRoute?
     private var task: Task<Void, Never>?
     private var controlTask: Task<Void, Never>?
     private var timer: Timer?
@@ -269,6 +275,7 @@ final class LauncherModel: ObservableObject {
         copy = LauncherCopy(language: dependencies.language)
         updates = dependencies.updates
             ?? UpdateDemo.updates(preferences: dependencies.preferences, copy: LauncherCopy(language: dependencies.language))
+        notifications = LauncherNotifications(preferences: dependencies.preferences, service: dependencies.notificationService)
         registrationURL = dependencies.registration
         installationSource = dependencies.installation
         readStatus = dependencies.readStatus
@@ -316,6 +323,12 @@ final class LauncherModel: ObservableObject {
         guard mayReadStatus else { otherwise(); return }
         openFailed = otherwise
         refresh(open: route)
+    }
+    /// Opens the page a clicked notification is about. A click can launch the app or find the engine
+    /// starting: the panel shows that, and the page opens once the engine runs.
+    func openClicked(_ route: BrowserRoute, otherwise: @escaping () -> Void) {
+        if !mayReadStatus, permitsActivity, hostState != .needsAttention { openWhenRunning = route }
+        open(route, otherwise: otherwise)
     }
     /// Opening the app again leads straight to the radar when the panel has nothing the person
     /// needs to see first: the engine answered, nothing asks for attention, and no update is
@@ -480,6 +493,7 @@ final class LauncherModel: ObservableObject {
                     try installationSource.confirm(installation)
                 }
                 verified = result
+                if ownsEngine, setupCompleted, result.topPicksOn { notifications.picksAreOn() }
                 // The engine answering is the response a start request waits for.
                 if controlMessage == "engine-requested" { controlMessage = nil }
                 observeVersion(result)
@@ -499,7 +513,7 @@ final class LauncherModel: ObservableObject {
                 // A browser that does not open says nothing about the engine, which just answered.
                 if let route = openAfterRead {
                     // A reopen decided on the last status; this fresh one may have something to say.
-                    if openFailed != nil && !reopenOpensRadar { openFailed?() }
+                    if route == .radar && openFailed != nil && !reopenOpensRadar { openFailed?() }
                     else if openBrowser(try route.url(for: installation)) { noteRadarOpened() }
                     else { controlMessage = "setup-browser-error"; openFailed?() }
                 }
@@ -582,8 +596,18 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    /// Shows what the engine left since the last look. Until setup is done the person has not met
+    /// the switch, so alerts from before then are dropped; the dashboard keeps its own list.
+    func takeAlerts() {
+        guard ownsEngine, !shuttingDown else { return }
+        let alerts = EngineAlerts.take(EngineAlerts.folder(HomeLayout(homeURL).data))
+        guard !alerts.isEmpty, setupCompleted, notifications.isOn else { return }
+        Task { await notifications.deliver(alerts) }
+    }
+
     func refreshHost() async {
         guard let ownedEngine, !shuttingDown else { return }
+        takeAlerts()
         let snapshot = await ownedEngine.snapshot()
         guard !shuttingDown, !Task.isCancelled else { return }
         let previous = hostState
@@ -612,7 +636,9 @@ final class LauncherModel: ObservableObject {
         if previous != hostState {
             failures = 0
             changed?()
-            if mayReadStatus, !controlBusy { refresh() }
+            let held = openWhenRunning
+            if hostState == .running || hostState == .needsAttention { openWhenRunning = nil }
+            if mayReadStatus, held != nil || !controlBusy { refresh(open: held) }
         }
     }
 
@@ -655,6 +681,7 @@ final class LauncherModel: ObservableObject {
     /// activation that showing the panel causes.
     func panelShown() {
         panelOpen = true
+        Task { await notifications.refresh() }
         refresh()
     }
     /// Try again makes the startup decision again before it reads the status: when the source
@@ -665,6 +692,7 @@ final class LauncherModel: ObservableObject {
         refresh(includeSchedule: true)
     }
     func becameActive() {
+        Task { await notifications.refresh() }
         if !checking { refresh() }
     }
     func refreshAndWait(includeSchedule: Bool = false, includeNotes: Bool = false) async {
@@ -912,6 +940,8 @@ final class LauncherModel: ObservableObject {
             let registered = loginState == .on || loginState == .approval
             if registered != setupLoginChoice { await setLogin(setupLoginChoice, openApprovalSettings: false) }
             guard !loginError else { return }
+            // macOS's question stays up until it is answered, so setup goes on beside it.
+            if notifications.isOn { Task { await notifications.ask() } }
         }
         advance()
     }
