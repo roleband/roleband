@@ -118,8 +118,10 @@ export function PickList<T>({
     if (!option) return;
     // `scrollIntoView` scrolls the page as well as the list, which is right
     // only while the keyboard is in the field. A list drawn open further down
-    // a page scrolls its own rows and leaves the page where the person is.
-    if (document.activeElement?.getAttribute("aria-controls") === id) {
+    // a page scrolls its own rows and leaves the page where the person is. In
+    // a window the box that scrolls can be the window's body, and the page
+    // under it stays put.
+    if (document.activeElement?.getAttribute("aria-controls") === id || option.closest(".ui-overlay-content")) {
       option.scrollIntoView?.({ block: "nearest" });
       return;
     }

@@ -300,8 +300,18 @@ test("quick capture lists every role inside its frame, and its second step keeps
   expect(overflow).toBeLessThanOrEqual(0);
   expect(await frameOf(capture)).toEqual(before);
 
+  // Change goes back to the role it left, in sight in a list the window scrolls.
+  const change = capture.getByRole("button", { name: msg("applications-capture-change") });
+  await change.click();
+  const last = options.nth(11);
+  await expect(last, "every row fits, so nothing would have to scroll").not.toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await change.click();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await expect(last).toBeInViewport({ ratio: 1 });
+
   // Beside Change, the long title takes two lines before it ends, inside the frame.
-  await capture.getByRole("button", { name: msg("applications-capture-change") }).click();
   await options.nth(1).click();
   const title = capture.locator(".capture-role .capture-face-title");
   const lines = await title.evaluate((el) => {
