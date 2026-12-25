@@ -112,7 +112,10 @@ class RememberedModel:
     def __init__(self, model: embed.OnnxEncoder, kept: Path) -> None:
         self.tier = model.tier
         self._model, self._kept = model, kept
-        self._vectors: dict[str, list[float]] = json.loads(kept.read_text()) if kept.is_file() else {}
+        try:
+            self._vectors: dict[str, list[float]] = json.loads(kept.read_text())
+        except (OSError, ValueError):  # none yet, or one that cannot be read: ask the model again
+            self._vectors = {}
 
     def encode(self, texts: list[str], kind: str) -> list[list[float]]:
         keys = [hashlib.sha256(f"{self.tier}|{kind}|{text}".encode()).hexdigest() for text in texts]
@@ -123,7 +126,9 @@ class RememberedModel:
 
     def keep(self) -> None:
         self._kept.parent.mkdir(parents=True, exist_ok=True)
-        self._kept.write_text(json.dumps(self._vectors))
+        partial = self._kept.with_suffix(".tmp")
+        partial.write_text(json.dumps(self._vectors))
+        partial.replace(self._kept)
 
 
 def remember_vectors(kept: Path) -> RememberedModel:

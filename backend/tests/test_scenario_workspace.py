@@ -9,8 +9,10 @@ and need no workspace.
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -214,6 +216,145 @@ def test_a_contributors_own_settings_never_reach_the_workspace(monkeypatch, tmp_
                           cwd=environment.BACKEND, capture_output=True, text=True, timeout=120)
 
     assert done.stdout.split() == ["True", "None", str(tmp_path / "w" / "pg"), "localhost", "None"], done.stderr[-2000:]
+
+
+#: Runs one of the workspace's own programs as the command does, with an env file of the test's.
+_PROGRAM = """
+import sys
+from tracker.config import Settings
+Settings.model_config["env_file"] = {env_file!r}
+from scripts.scenarios import program
+raise SystemExit(program.main(["program", {command!r}]))
+"""
+
+
+def _program(command: str, given: dict[str, str], env_file: str | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, "-c", _PROGRAM.format(env_file=env_file, command=command)], env=given,
+                          cwd=environment.BACKEND, capture_output=True, text=True, timeout=120)
+
+
+@pytest.mark.parametrize("wrong", [
+    {"ROLEBAND_DATABASE_URL": "postgresql+asyncpg://db.team.test/roleband_scenarios"},
+    {"ROLEBAND_POSTGRES_DB": "roleband"},
+    {"ROLEBAND_DB_EMBEDDED": "false"},
+    {"ROLEBAND_PGDATA": "elsewhere"},
+], ids=lambda wrong: next(iter(wrong)))
+def test_a_build_pointed_at_any_other_database_refuses_before_it_connects(monkeypatch, tmp_path, wrong):
+    """What `build` replaces is proved by the settings it resolves, not by who started it."""
+    environment.claim(tmp_path / "w")
+    if "ROLEBAND_PGDATA" in wrong:
+        wrong = {"ROLEBAND_PGDATA": str(tmp_path / "elsewhere" / "pg")}
+    given = {**environment.environment(tmp_path / "w"), **wrong}
+    monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
+
+    done = _program("build", given)
+
+    assert done.returncode != 0
+    assert "NotAWorkspace: This is not a scenario workspace's database" in done.stderr, done.stderr[-2000:]
+    assert not (tmp_path / "w" / "pg").exists() and not (tmp_path / "elsewhere").exists()
+
+
+def test_a_program_of_the_workspace_reads_no_env_file(monkeypatch, tmp_path):
+    environment.claim(tmp_path / "w")
+    (tmp_path / "env").write_text("ROLEBAND_DATABASE_URL=postgresql+asyncpg://db.team.test/roleband\n")
+    given = {name: value for name, value in environment.environment(tmp_path / "w").items() if name != "ROLEBAND_DATABASE_URL"}
+    monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
+
+    done = _program("stop", given, env_file=str(tmp_path / "env"))
+
+    assert done.returncode == 0, done.stderr[-2000:]
+
+
+def test_stop_leaves_a_program_that_took_the_servers_old_process_number(monkeypatch, tmp_path):
+    """After a restart of the machine, the number in the lock file can be anyone's."""
+    environment.claim(tmp_path / "w")
+    pgdata = tmp_path / "w" / "pg"
+    pgdata.mkdir()
+    given = environment.environment(tmp_path / "w")
+    monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    try:
+        (pgdata / "postmaster.pid").write_text(f"{bystander.pid}\n{pgdata}\n1700000000\n5432\n{pgdata}\n\n\nready\n")
+
+        done = _program("stop", given)
+
+        assert done.returncode == 0, done.stderr[-2000:]
+        assert bystander.poll() is None
+    finally:
+        bystander.kill()
+        bystander.wait()
+
+
+#: Starts one child as the command does, and says its process number.
+_WAITING = """
+import sys
+from pathlib import Path
+from scripts import scenario_workspace as command
+command._stop_on_a_signal()
+command._finish([sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(120)"], cwd=Path.cwd(), env=None)
+"""
+
+
+def test_a_stopped_command_stops_what_it_started(monkeypatch):
+    monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
+    command = subprocess.Popen([sys.executable, "-c", _WAITING], cwd=environment.BACKEND, stdout=subprocess.PIPE, text=True)
+    assert command.stdout is not None
+    child = int(command.stdout.readline())
+
+    command.terminate()
+
+    assert command.wait(timeout=30) == 128 + signal.SIGTERM
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+
+
+def test_a_second_build_of_a_folder_is_refused_while_one_runs(tmp_path, capsys):
+    environment.claim(tmp_path / "w")
+    (tmp_path / "w" / "state").mkdir()
+
+    with scenario_workspace._only_build(tmp_path / "w"):
+        assert scenario_workspace.main(["build", "--home", str(tmp_path / "w")]) == 1
+
+    assert "Another build" in capsys.readouterr().err
+    assert (tmp_path / "w" / "state").is_dir()
+
+
+def test_kept_vectors_that_were_cut_off_are_asked_for_again(tmp_path):
+    class Model:
+        tier = "t"
+
+        def encode(self, texts, kind):
+            return [[float(len(text))] for text in texts]
+
+    kept = tmp_path / "vectors.json"
+    kept.write_text('{"a": [0.1, 0.')
+
+    model = boards.RememberedModel(Model(), kept)
+    assert model.encode(["four"], "passage") == [[4.0]]
+    model.keep()
+
+    assert list(json.loads(kept.read_text()).values()) == [[4.0]]
+    assert [one.name for one in tmp_path.iterdir()] == ["vectors.json"]
+
+
+def test_the_shells_locale_is_the_one_setting_kept(monkeypatch, tmp_path):
+    monkeypatch.setenv("ROLEBAND_DB_LOCALE", "C.UTF-8")
+    monkeypatch.setenv("ROLEBAND_ANTHROPIC_API_KEY", "k")
+
+    given = environment.environment(tmp_path)
+
+    assert given["ROLEBAND_DB_LOCALE"] == "C.UTF-8"
+    assert "ROLEBAND_ANTHROPIC_API_KEY" not in given
+
+
+def test_search_compares_words_until_there_are_weights(tmp_path):
+    models = tmp_path / "state" / "models"
+    models.mkdir(parents=True)
+    (models / "provision.json").write_text('{"tier": "fp32"}')
+    assert environment.environment(tmp_path)["ROLEBAND_SEARCH_SEMANTIC_ENABLED"] == "false"
+
+    (models / "model.onnx").write_bytes(b"w" * 200_000)
+    assert "ROLEBAND_SEARCH_SEMANTIC_ENABLED" not in environment.environment(tmp_path)
 
 
 def test_the_borrowed_model_is_never_written_through(monkeypatch, tmp_path):

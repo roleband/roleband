@@ -36,7 +36,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -53,15 +53,50 @@ from scripts.scenarios.environment import (
     environment,
     read_marker,
 )
+from tracker.platform import filelock
+
+
+def _stop(children: Sequence[subprocess.Popen[bytes]]) -> None:
+    for one in children:
+        if one.poll() is None:
+            one.terminate()
+    for one in children:
+        one.wait(timeout=20)
+
+
+def _finish(command: list[str], *, cwd: Path, env: dict[str, str]) -> int:
+    """Run a command to its end, and stop it when this one is stopped: a killed
+    `subprocess.run` takes npm with it and leaves what npm started."""
+    child = subprocess.Popen(command, cwd=cwd, env=env)
+    try:
+        return child.wait()
+    finally:
+        _stop([child])
 
 
 def _run(home: Path, module: str, *args: str) -> int:
     """One of the workspace's own programs, in a process that can reach nothing else."""
-    return subprocess.run([sys.executable, "-m", module, *args], cwd=BACKEND, env=environment(home), check=False).returncode
+    return _finish([sys.executable, "-m", module, *args], cwd=BACKEND, env=environment(home))
+
+
+@contextmanager
+def _only_build(home: Path) -> Iterator[None]:
+    """Two builds of one folder would each drop the other's database."""
+    with (home / "build.lock").open("a+b") as held:
+        try:
+            filelock.lock(held.fileno(), blocking=False)
+        except filelock.LockHeld:
+            raise NotAWorkspace(f"Another build of {home} is running.") from None
+        yield
 
 
 def build(home: Path) -> int:
     claim(home)
+    with _only_build(home):
+        return _build(home)
+
+
+def _build(home: Path) -> int:
     for folder in ("state", "assistants", "plugins"):
         # Linked model weights are unlinked, never followed.
         if (home / folder).exists():
@@ -118,11 +153,7 @@ def _served(home: Path, api_port: int, dashboard_port: int, *, built: Path | Non
     try:
         yield running
     finally:
-        for one in running:
-            if one.poll() is None:
-                one.terminate()
-        for one in running:
-            one.wait(timeout=20)
+        _stop(running)
 
 
 def serve(home: Path, api_port: int, dashboard_port: int) -> int:
@@ -130,8 +161,6 @@ def serve(home: Path, api_port: int, dashboard_port: int) -> int:
         return code
     if old := _of_another_day(home):
         print(f"{old} `build` starts over from today.")
-    # A preview pane stops the command with a signal, which must stop what it started too.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with _served(home, api_port, dashboard_port) as running:
         print(f"Dashboard  http://localhost:{dashboard_port}\nChecklist  http://localhost:{dashboard_port + 1}\n"
               "Ctrl-C stops both.", flush=True)
@@ -150,29 +179,31 @@ def walk(home: Path) -> int:
     output, built = home / "walkthrough", home / "dist"
     if built.exists():
         shutil.rmtree(built)
-    if code := subprocess.run([_npm(), "run", "build:serve"], cwd=ROOT / "dashboard", check=False,
-                              env={**os.environ, "ROLEBAND_DIST_OUT": str(built)}).returncode:
+    if code := _finish([_npm(), "run", "build:serve"], cwd=ROOT / "dashboard",
+                       env={**os.environ, "ROLEBAND_DIST_OUT": str(built)}):
         return code
     with _served(home, api_port, dashboard_port, built=built) as running:
         for address in (f"http://127.0.0.1:{api_port}/api/status", f"http://localhost:{dashboard_port}/"):
             if not _answers(address, running):
                 print(f"{address} did not answer.", file=sys.stderr)
                 return 1
-        done = subprocess.run(
-            [_npm(), "run", "test:scenarios"], cwd=ROOT / "dashboard", check=False,
+        code = _finish(
+            [_npm(), "run", "test:scenarios"], cwd=ROOT / "dashboard",
             env={**os.environ, "ROLEBAND_SCENARIOS_URL": f"http://localhost:{dashboard_port}",
                  "ROLEBAND_SCENARIOS_FILE": str(output / "scenarios.json"), "ROLEBAND_SCENARIOS_OUTPUT": str(output)},
         )
     print(f"A picture of each page is in {output / 'pictures'}")
-    return done.returncode
+    return code
 
 
 def _answers(address: str, running: list[subprocess.Popen[bytes]]) -> bool:
+    # A proxy named in the shell would be asked for this machine's own address.
+    straight = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for _ in range(240):
         if any(one.poll() is not None for one in running):
             return False
         try:
-            with urllib.request.urlopen(address, timeout=5):
+            with straight.open(address, timeout=5):
                 return True
         except OSError:
             time.sleep(0.5)
@@ -213,5 +244,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _stop_on_a_signal() -> None:
+    """A preview pane or a time limit stops the command with a signal, which must
+    stop what it started too: leave by the same way out as Ctrl-C."""
+    def leave(signum: int, _frame: object) -> None:
+        signal.signal(signum, signal.SIG_IGN)
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, leave)
+
+
 if __name__ == "__main__":
+    _stop_on_a_signal()
     raise SystemExit(main())

@@ -242,7 +242,9 @@ PAY_CASES: tuple[PayCase, ...] = (
         "two-prices", "corvane-systems", "software", "Staff Software Engineer, Identity", DC,
         "Salary: $190,000 - $232,000. For candidates in the Washington metropolitan area the salary range is "
         "$205,000 - $246,000.",
-        Stated(190000, 232000), "Two bands disagree: the first is shown, never a mix of both.",
+        Stated(205000, 246000), "The band for the posting's own city, not the general one before it.",
+        gap="'The Washington metropolitan area' is not read as Washington, DC, so the general band is shown.",
+        today=Stated(190000, 232000),
     ),
     # ---- dollar amounts that are not pay --------------------------------------- #
     PayCase(

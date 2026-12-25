@@ -67,8 +67,11 @@ def environment(home: Path, *, api_port: int = API_PORT, dashboard_port: int = D
 
     return {
         **{name: value for name, value in os.environ.items() if not name.upper().startswith("ROLEBAND_")},
+        # The one setting of the shell's that names nothing of the person's: a
+        # machine without the usual locale needs it to make any database.
+        **{name: value for name, value in os.environ.items() if name == "ROLEBAND_DB_LOCALE"},
         # Without the embedding model, search compares words.
-        **({} if (home / "state" / "models").exists() else {"ROLEBAND_SEARCH_SEMANTIC_ENABLED": "false"}),
+        **({} if _has_weights(home / "state" / "models") else {"ROLEBAND_SEARCH_SEMANTIC_ENABLED": "false"}),
         "ROLEBAND_DB_EMBEDDED": "true",
         "ROLEBAND_DATABASE_URL": "",
         "ROLEBAND_PGDATA": str(home / "pg"),
@@ -106,6 +109,11 @@ def ignore_env_file() -> None:
 _NOTE_BYTES = 100_000
 
 
+def _has_weights(models: Path) -> bool:
+    """The folder alone says nothing: the app keeps the chosen size there without any."""
+    return models.is_dir() and any(one.is_file() and one.stat().st_size > _NOTE_BYTES for one in models.rglob("*"))
+
+
 def borrow_model(home: Path) -> bool:
     """Give the workspace the checkout's embedding model, when it has one. The
     folders and the notes in them (the size in use, a file's checked hash) are the
@@ -114,11 +122,9 @@ def borrow_model(home: Path) -> bool:
     # A linked worktree has no weights of its own: the main checkout's are beside its .git.
     for checkout in (ROOT, _main_checkout()):
         theirs = checkout / "data" / "models" if checkout else None
-        files = [one for one in theirs.rglob("*") if one.is_file()] if theirs and theirs.is_dir() else []
-        # The folder alone says nothing: choosing a model size writes a note there first.
-        if theirs is None or not any(one.stat().st_size > _NOTE_BYTES for one in files):
+        if theirs is None or not _has_weights(theirs):
             continue
-        for one in files:
+        for one in (one for one in theirs.rglob("*") if one.is_file()):
             ours = home / "state" / "models" / one.relative_to(theirs)
             ours.parent.mkdir(parents=True, exist_ok=True)
             if one.stat().st_size <= _NOTE_BYTES:

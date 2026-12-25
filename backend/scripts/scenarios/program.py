@@ -31,8 +31,11 @@ from scripts.scenarios.environment import (
     read_marker,
     write_marker,
 )
-from scripts.scenarios.person import Person
-from tracker.config import get_settings
+
+ignore_env_file()
+
+from scripts.scenarios.person import Person  # noqa: E402 - the models read a setting as they load
+from tracker.config import get_settings  # noqa: E402
 
 
 def _home() -> Path:
@@ -151,10 +154,21 @@ async def _person(home: Path) -> AsyncIterator[Person]:
     await engine.dispose()
 
 
+def _stop_database(pgdata: Path) -> None:
+    from pixeltable_pgserver.postgres_server import PostmasterInfo
+
+    from tracker.platform.embedded_db import stop_server
+
+    # The server outlives the command, so a crash or a restart leaves its lock file,
+    # and the process number in it can be another program's by now.
+    server = PostmasterInfo.read_from_pgdata(pgdata)
+    if server is not None and server.is_running():
+        stop_server(pgdata)
+
+
 def main(argv: list[str]) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
-    ignore_env_file()
     what = argv[1]
     if what == "build":
         asyncio.run(_build(_home()))
@@ -165,9 +179,7 @@ def main(argv: list[str]) -> int:
         asyncio.run(_list(_home(), int(argv[2])))
         return 0
     if what == "stop":
-        from tracker.platform.embedded_db import stop_server
-
-        stop_server(_home() / "pg")
+        _stop_database(_home() / "pg")
         return 0
     raise SystemExit(f"unknown: {what}")
 
