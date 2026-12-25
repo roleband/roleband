@@ -40,7 +40,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from scripts.scenarios.environment import (
     API_PORT,
@@ -65,10 +65,14 @@ def _start(command: list[str], **options: Any) -> subprocess.Popen[bytes]:
     return subprocess.Popen(command, start_new_session=True, **options)
 
 
-def _signal(child: subprocess.Popen[bytes], signum: int) -> bool:
-    """Signal a child's whole group. False: nothing is left of it."""
+def _group(child: subprocess.Popen[bytes], do: Literal["look", "stop", "kill"]) -> bool:
+    """Stop or kill a child's whole group, or only look. False: nothing is left of it."""
+    if sys.platform == "win32":  # no groups to signal there: the child alone
+        if do != "look":
+            child.terminate()
+        return child.poll() is None
     try:
-        os.killpg(child.pid, signum)
+        os.killpg(child.pid, {"look": 0, "stop": signal.SIGTERM, "kill": signal.SIGKILL}[do])
     except (ProcessLookupError, PermissionError):  # macOS answers the second for a group of zombies
         return False
     return True
@@ -77,13 +81,13 @@ def _signal(child: subprocess.Popen[bytes], signum: int) -> bool:
 def _stop(children: Sequence[subprocess.Popen[bytes]]) -> None:
     left = [one for one in children if one.poll() is None]
     for one in left:
-        _signal(one, signal.SIGTERM)
+        _group(one, "stop")
     until = time.monotonic() + 20
     for one in left:
-        while (one.poll() is None or _signal(one, 0)) and time.monotonic() < until:
+        while (one.poll() is None or _group(one, "look")) and time.monotonic() < until:
             time.sleep(0.05)
-        if one.poll() is None or _signal(one, 0):
-            _signal(one, signal.SIGKILL)
+        if one.poll() is None or _group(one, "look"):
+            _group(one, "kill")
         one.wait()
 
 

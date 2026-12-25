@@ -213,6 +213,9 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             # `--clear` deletes the rows it seeded. The scan cannot see this one
             # (it deletes rows loaded by a `select`), so it is declared by hand.
             "scripts/seed_synthetic.py",
+            # Dates a made-up scan in the past, `total_days_open` with it. The
+            # scenario workspace builds its own database, never this one.
+            "scripts/scenarios/clock.py",
         ),
         readers=("tracker/db/queries/jobs.py",),
     ),
