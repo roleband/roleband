@@ -84,6 +84,7 @@ from tracker.db.queries.listing_history import lineage_members, listing_history,
 from tracker.db.queries.reference_pay import package_rows
 from tracker.enrich.enricher import ESTIMATE_FIELDS
 from tracker.enrich.shown_estimate import shown_source
+from tracker.lineage.moved import moved_to
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.picks import brief as pick_briefs
 from tracker.picks import scope as picks_scope
@@ -586,6 +587,7 @@ async def get_job(job_id: int, session: SessionDep) -> dict:
     # Is this a standing posting? The serializer read it off the same row
     # context a list reads; a posting with no first sighting has no verdict.
     data.setdefault("posting_reality", None)
+    data["moved"] = job_id in await moved_to(session, [job_id])
     data["application_form"] = application_form_view(job.source_facts)
     data["application_form_readable"] = await readable_on_open(session, job)
     data["description_readable"] = await readable_text_on_open(session, job)

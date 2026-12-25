@@ -44,7 +44,8 @@ function provisionalCard(job: Job): ApplicationCard {
     posting_status: job.status,
     pay_currency: job.disclosed_comp?.disclosed ? job.disclosed_comp.currency : null,
     company_unfollowed: job.company_unfollowed ?? false,
-    // Only the board's read knows of a move.
+    // The posting's read says that the role moved, not where to; the board's
+    // read, which replaces this card, does.
     moved_to: null,
     next_action: pursuit?.next_action ?? null,
     next_action_due: pursuit?.next_action_due ?? null,
