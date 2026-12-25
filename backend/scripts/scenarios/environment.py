@@ -36,15 +36,13 @@ def default_home() -> Path:
 
 
 def claim(home: Path) -> None:
-    """Take a folder for the workspace: a new or empty one, or one taken before.
-    What it held counts as gone from here, so a build that stops half way does
-    not pass for a finished one."""
+    """Take a folder for the workspace: a new or empty one, or one taken before,
+    which is left as it is."""
     from tracker.platform.paths import within_installed_data
 
     if within_installed_data(home):
         raise NotAWorkspace(f"{home} is inside an installed app's data.")
-    if (home / MARKER).is_file():
-        write_marker(home, {})
+    if is_workspace(home):
         return
     if home.exists() and any(home.iterdir()):
         raise NotAWorkspace(f"{home} holds files this command did not make. Name an empty folder with --home.")
@@ -52,8 +50,12 @@ def claim(home: Path) -> None:
     write_marker(home, {})
 
 
+def is_workspace(home: Path) -> bool:
+    return (home / MARKER).is_file()
+
+
 def read_marker(home: Path) -> dict:
-    return json.loads((home / MARKER).read_text(encoding="utf-8")) if (home / MARKER).is_file() else {}
+    return json.loads((home / MARKER).read_text(encoding="utf-8")) if is_workspace(home) else {}
 
 
 def write_marker(home: Path, record: dict) -> None:

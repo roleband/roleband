@@ -18,7 +18,7 @@ again on another day.
 It never touches real data, and reads none of your own RoleBand settings. It lives
 in `~/.cache/roleband-scenarios` (`--home` names another folder), which nothing
 else uses. Change anything you like while looking: `build` replaces the database
-and every file the app kept. Its database server stays up between commands, as
+and every file the app kept, once `serve` is stopped. Its database server stays up between commands, as
 the app's does, until `stop`. For macOS and Linux, like the rest of the source
 setup.
 
@@ -37,9 +37,10 @@ import sys
 import time
 import urllib.request
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from scripts.scenarios.environment import (
     API_PORT,
@@ -51,23 +52,45 @@ from scripts.scenarios.environment import (
     claim,
     default_home,
     environment,
+    is_workspace,
     read_marker,
+    write_marker,
 )
 from tracker.platform import filelock
 
 
+def _start(command: list[str], **options: Any) -> subprocess.Popen[bytes]:
+    """A child with a process group of its own: npm runs a script through a shell,
+    and a signal to npm alone does not reach what that shell is running."""
+    return subprocess.Popen(command, start_new_session=True, **options)
+
+
+def _signal(child: subprocess.Popen[bytes], signum: int) -> bool:
+    """Signal a child's whole group. False: nothing is left of it."""
+    try:
+        os.killpg(child.pid, signum)
+    except (ProcessLookupError, PermissionError):  # macOS answers the second for a group of zombies
+        return False
+    return True
+
+
 def _stop(children: Sequence[subprocess.Popen[bytes]]) -> None:
-    for one in children:
-        if one.poll() is None:
-            one.terminate()
-    for one in children:
-        one.wait(timeout=20)
+    left = [one for one in children if one.poll() is None]
+    for one in left:
+        _signal(one, signal.SIGTERM)
+    until = time.monotonic() + 20
+    for one in left:
+        while (one.poll() is None or _signal(one, 0)) and time.monotonic() < until:
+            time.sleep(0.05)
+        if one.poll() is None or _signal(one, 0):
+            _signal(one, signal.SIGKILL)
+        one.wait()
 
 
 def _finish(command: list[str], *, cwd: Path, env: dict[str, str]) -> int:
     """Run a command to its end, and stop it when this one is stopped: a killed
     `subprocess.run` takes npm with it and leaves what npm started."""
-    child = subprocess.Popen(command, cwd=cwd, env=env)
+    child = _start(command, cwd=cwd, env=env)
     try:
         return child.wait()
     finally:
@@ -79,21 +102,36 @@ def _run(home: Path, module: str, *args: str) -> int:
     return _finish([sys.executable, "-m", module, *args], cwd=BACKEND, env=environment(home))
 
 
+#: What can be under way on a workspace. `serve` and `walk` can share one; `build`
+#: and `stop` take its database away, so they need all three.
+_USES = ("build", "serve", "walk")
+
+
 @contextmanager
-def _only_build(home: Path) -> Iterator[None]:
-    """Two builds of one folder would each drop the other's database."""
-    with (home / "build.lock").open("a+b") as held:
-        try:
-            filelock.lock(held.fileno(), blocking=False)
-        except filelock.LockHeld:
-            raise NotAWorkspace(f"Another build of {home} is running.") from None
+def _using(home: Path, *uses: str) -> Iterator[None]:
+    with ExitStack() as held:
+        for use in uses:
+            lock = held.enter_context((home / f"{use}.lock").open("a+b"))
+            try:
+                filelock.lock(lock.fileno(), blocking=False)
+            except filelock.LockHeld:
+                raise NotAWorkspace(f"{home} is in use: a `build`, `serve` or `walk` of it is running. Stop that first.") from None
         yield
 
 
 def build(home: Path) -> int:
     claim(home)
-    with _only_build(home):
+    with _using(home, *_USES):
+        # From here what it held is gone, so a build that stops half way does not pass for a finished one.
+        write_marker(home, {})
         return _build(home)
+
+
+def stop(home: Path) -> int:
+    if not is_workspace(home):  # the program says so, and nothing is written into a folder that is not ours
+        return _run(home, "scripts.scenarios.program", "stop")
+    with _using(home, *_USES):
+        return _run(home, "scripts.scenarios.program", "stop")
 
 
 def _build(home: Path) -> int:
@@ -148,9 +186,11 @@ def _served(home: Path, api_port: int, dashboard_port: int, *, built: Path | Non
     page = [_npm(), "run", "preview" if built else "dev", "--", "--port", str(dashboard_port), "--strictPort"]
     checklist = [sys.executable, "-m", "http.server", str(dashboard_port + 1), "--bind", "127.0.0.1",
                  "--directory", str(home / "walkthrough")]
-    running = [subprocess.Popen(api, cwd=BACKEND, env=env), subprocess.Popen(page, cwd=ROOT / "dashboard", env=env),
-               subprocess.Popen(checklist, stderr=subprocess.DEVNULL)]
+    running: list[subprocess.Popen[bytes]] = []
     try:
+        running.append(_start(api, cwd=BACKEND, env=env))
+        running.append(_start(page, cwd=ROOT / "dashboard", env=env))
+        running.append(_start(checklist, stderr=subprocess.DEVNULL))
         yield running
     finally:
         _stop(running)
@@ -161,7 +201,7 @@ def serve(home: Path, api_port: int, dashboard_port: int) -> int:
         return code
     if old := _of_another_day(home):
         print(f"{old} `build` starts over from today.")
-    with _served(home, api_port, dashboard_port) as running:
+    with _using(home, "serve"), _served(home, api_port, dashboard_port) as running:
         print(f"Dashboard  http://localhost:{dashboard_port}\nChecklist  http://localhost:{dashboard_port + 1}\n"
               "Ctrl-C stops both.", flush=True)
         try:
@@ -227,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "serve":
             return serve(home, args.api_port, args.port)
         if args.command == "stop":
-            return _run(home, "scripts.scenarios.program", "stop")
+            return stop(home)
         if not read_marker(home).get("built_on"):
             print("There is no finished workspace: run `build` first.", file=sys.stderr)
             return 1
@@ -237,7 +277,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{old} Run `build` first: the answers would be wrong for that alone.", file=sys.stderr)
             return 1
         if args.command == "walk":
-            return walk(home)
+            with _using(home, "walk"):
+                return walk(home)
         return _run(home, "scripts.scenarios.program", args.command)
     except NotAWorkspace as refused:
         print(refused, file=sys.stderr)

@@ -559,7 +559,8 @@ left. Every employer in it is invented. From `backend/`:
 .venv/bin/python -m scripts.scenario_workspace serve
 ```
 
-`build` starts over, so change anything while you look and build again to reset.
+`build` starts over, so change anything while you look, then stop `serve` and build
+again to reset: `build` and `stop` refuse while `serve` or `walk` uses the workspace.
 Days count back from the day it is built, so something is due today only on that
 day, and `check` and `walk` refuse one built on another. `stop` stops its database,
 which otherwise stays up. The header says "Needs attention" because no scanner runs beside it.

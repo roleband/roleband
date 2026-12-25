@@ -300,7 +300,7 @@ PAY_CASES: tuple[PayCase, ...] = (
         "yuan-monthly", "yunqiao-cloud", "software", "高级软件工程师，排程引擎", "Shanghai, China",
         "薪资范围：CNY 45,000 - 65,000 每月，十五薪。",
         Stated(45000, 65000, "CNY", "month", "unclear"), "A monthly salary in yuan, in a Chinese posting.",
-        gap="每月 is not read as a month, so the period stays unclear.", native=True,
+        gap="每月 is not read as a month, and no yearly salary is that small, so no pay is shown.", native=True,
     ),
     PayCase(
         "euros-spanish", "miralba-salud", "product", "Jefa de Producto, Seguimiento a Distancia", "Madrid, Spain",

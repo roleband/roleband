@@ -63,28 +63,29 @@ class StoryClock:
         """
         started = await self._wall()
         yield
-        await self._move(started, await self._wall(), moment - started)
+        await self._move(started, await self._wall(), moment)
 
     async def _wall(self) -> datetime:
         async with self._engine.connect() as connection:
             return (await connection.execute(text("SELECT clock_timestamp()"))).scalar_one()
 
-    async def _move(self, started: datetime, ended: datetime, by: timedelta) -> None:
+    async def _move(self, started: datetime, ended: datetime, moment: datetime) -> None:
         # A second of slack each way: Python and Postgres read the same clock but
         # round it differently.
         async with self._engine.begin() as connection:
+            by, slack = moment - started, timedelta(seconds=1)
             await connection.execute(_MOVE_EVERY_STAMP, {
-                "first": started - timedelta(seconds=1), "last": ended + timedelta(seconds=1), "by": by,
-                "yesterday": started - timedelta(days=1),
-                "days": timedelta(days=((started + by).date() - started.date()).days),
+                "first": started - slack, "last": ended + slack, "by": by, "yesterday": started - timedelta(days=1),
+                "day": moment.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0),
             })
+            await connection.execute(_COUNT_DAYS_OPEN, {"first": started - slack + by, "last": ended + slack + by})
 
 
 def _move_every_stamp() -> TextClause:
     """One statement over every table with a timestamp, so a beat costs one round trip."""
     inside = "BETWEEN CAST(:first AS timestamptz) AND CAST(:last AS timestamptz)"
-    # A daily figure is stamped with its day's midnight, which is before the beat
-    # began, so it moves by whole days instead.
+    # A daily figure is stamped with the UTC midnight of the day it was written,
+    # which is before the beat began, so it takes the story's day instead.
     of_the_day = "> CAST(:yesterday AS timestamptz)"
     steps: list[str] = []
     for table in Base.metadata.tables.values():
@@ -92,9 +93,9 @@ def _move_every_stamp() -> TextClause:
         if not stamps:
             continue
         test = {name: of_the_day if name == "metric_date" else inside for name in stamps}
-        step = {name: "days" if name == "metric_date" else "by" for name in stamps}
+        moved = {name: "CAST(:day AS timestamptz)" if name == "metric_date" else f'"{name}" + CAST(:by AS interval)' for name in stamps}
         # Every stamp is written, moved or not, in plain SQL: no `onupdate` default fires.
-        sets = ", ".join(f'"{name}" = CASE WHEN "{name}" {test[name]} THEN "{name}" + CAST(:{step[name]} AS interval) '
+        sets = ", ".join(f'"{name}" = CASE WHEN "{name}" {test[name]} THEN {moved[name]} '
                          f'ELSE "{name}" END' for name in stamps)
         found = " OR ".join(f'"{name}" {test[name]}' for name in stamps)
         steps.append(f'"_{len(steps)}" AS (UPDATE "{table.name}" SET {sets} WHERE {found})')
@@ -102,3 +103,11 @@ def _move_every_stamp() -> TextClause:
 
 
 _MOVE_EVERY_STAMP = _move_every_stamp()
+
+#: The one age the app stores and does not work out when asked: a scan counts it
+#: from the first day it saw a posting to the scan's own moment. The minute is for
+#: a scan that reached the posting sooner than the first one did.
+_COUNT_DAYS_OPEN = text("""
+    UPDATE jobs SET total_days_open = greatest(0, extract(day FROM last_seen - first_seen + interval '1 minute'))
+    WHERE last_seen BETWEEN CAST(:first AS timestamptz) AND CAST(:last AS timestamptz)
+""")

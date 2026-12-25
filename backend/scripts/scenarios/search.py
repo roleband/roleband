@@ -226,7 +226,8 @@ def beats(clock: StoryClock) -> list[Beat]:
 
 def _soon(clock: StoryClock) -> datetime:
     """Later today, or as late as today allows."""
-    return min(clock.now + timedelta(hours=3), max(clock.end_of(0), clock.now + timedelta(minutes=10)))
+    half_way = clock.now + (clock.on(1, 0) - clock.now) / 2
+    return min(clock.now + timedelta(hours=3), max(clock.end_of(0), half_way))
 
 
 # --------------------------------------------------------------------------- #

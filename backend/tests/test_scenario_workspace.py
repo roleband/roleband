@@ -23,7 +23,7 @@ import pytest
 from sqlalchemy import delete, func, select, update
 
 from scripts import scenario_workspace
-from scripts.scenarios import boards, documents, environment
+from scripts.scenarios import boards, documents, environment, search
 from scripts.scenarios.build import build
 from scripts.scenarios.catalogue import SCENARIOS, Scenario
 from scripts.scenarios.checks import address, check, report
@@ -39,6 +39,7 @@ from tracker.company_directory import directory
 from tracker.config import Settings, get_settings
 from tracker.db.models import (
     AppSetting,
+    DemandMetric,
     Favorite,
     Job,
     JobFeedback,
@@ -151,6 +152,47 @@ async def test_a_beat_is_dated_in_the_past_and_the_days_it_names_are_left_alone(
     assert (await db_session.scalar(select(Job).where(Job.req_id == "earlier"))).first_seen == before
 
 
+@pytest.mark.asyncio
+async def test_the_age_a_scan_stored_ends_at_the_scan(db_session, midday):
+    """A posting read for the last time ten days ago was open until then, not until today."""
+    clock = StoryClock(db_session.bind, datetime.now(UTC), midday)
+    db_session.add(make_job("closed", first_seen=clock.on(-30, 9), last_seen=clock.on(-30, 9)))
+    db_session.add(make_job("not scanned", first_seen=clock.on(-30, 9), last_seen=clock.on(-20, 9), total_days_open=7))
+    await db_session.commit()
+
+    async with clock.at(clock.on(-10, 9)):
+        await db_session.execute(update(Job).where(Job.req_id == "closed").values(last_seen=datetime.now(UTC), total_days_open=30))
+        await db_session.commit()
+
+    ages = dict((await db_session.execute(select(Job.req_id, Job.total_days_open))).all())
+    assert ages == {"closed": 20, "not scanned": 7}
+
+
+@pytest.mark.asyncio
+async def test_a_daily_figure_written_after_midnight_takes_the_storys_day(db_session, midday):
+    clock = StoryClock(db_session.bind, datetime.now(UTC), midday)
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    db_session.add(DemandMetric(metric_date=midnight, company="acme", family="software_engineering", location_group="all"))
+    await db_session.commit()
+    moment = clock.on(-20, 9)
+
+    await clock._move(midnight - timedelta(seconds=1), midnight + timedelta(seconds=1), moment)
+
+    written = await db_session.scalar(select(DemandMetric.metric_date).execution_options(populate_existing=True))
+    assert written == moment.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+@pytest.mark.parametrize("at", [(9, 0, 0), (22, 0, 0), (23, 55, 0), (23, 59, 30)])
+def test_the_interview_today_is_later_today_however_late_it_is(at):
+    zone = ZoneInfo("America/New_York")
+    now = datetime(2026, 12, 25, *at, tzinfo=zone)
+
+    soon = search._soon(StoryClock(None, now, zone))
+
+    assert soon > now
+    assert soon.astimezone(zone).date() == now.date()
+
+
 # --------------------------------------------------------------------------- #
 # The guards
 # --------------------------------------------------------------------------- #
@@ -174,11 +216,12 @@ def test_an_installed_apps_data_is_refused(monkeypatch, tmp_path):
         environment.claim(tmp_path / "installed" / "scenarios")
 
 
-def test_a_build_that_stops_half_way_does_not_pass_for_a_finished_one(tmp_path):
+def test_a_build_that_stops_half_way_does_not_pass_for_a_finished_one(monkeypatch, tmp_path):
     environment.claim(tmp_path / "w")
     environment.write_marker(tmp_path / "w", {"built_on": "2026-01-01"})
+    monkeypatch.setattr(scenario_workspace, "_build", lambda home: 1)
 
-    environment.claim(tmp_path / "w")
+    assert scenario_workspace.main(["build", "--home", str(tmp_path / "w")]) == 1
 
     assert environment.read_marker(tmp_path / "w") == {}
 
@@ -286,39 +329,66 @@ def test_stop_leaves_a_program_that_took_the_servers_old_process_number(monkeypa
         bystander.wait()
 
 
-#: Starts one child as the command does, and says its process number.
+#: Runs one command as npm runs a script, through a shell that waits for it, and
+#: says the process number of what the shell is running.
 _WAITING = """
 import sys
 from pathlib import Path
 from scripts import scenario_workspace as command
 command._stop_on_a_signal()
-command._finish([sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(120)"], cwd=Path.cwd(), env=None)
+script = "import os, time; print(os.getpid(), flush=True); time.sleep(120)"
+command._finish(["/bin/sh", "-c", f"'{sys.executable}' -c '{script}' && true"], cwd=Path.cwd(), env=None)
 """
 
 
 @posix_processes
-def test_a_stopped_command_stops_what_it_started(monkeypatch):
+def test_a_stopped_command_stops_everything_it_started(monkeypatch):
     monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
     command = subprocess.Popen([sys.executable, "-c", _WAITING], cwd=environment.BACKEND, stdout=subprocess.PIPE, text=True)
     assert command.stdout is not None
-    child = int(command.stdout.readline())
+    running = int(command.stdout.readline())
 
     command.terminate()
 
     assert command.wait(timeout=30) == 128 + signal.SIGTERM
     with pytest.raises(ProcessLookupError):
-        os.kill(child, 0)
+        os.kill(running, 0)
 
 
-def test_a_second_build_of_a_folder_is_refused_while_one_runs(tmp_path, capsys):
+@posix_processes
+def test_a_server_that_cannot_start_takes_the_others_down(monkeypatch, tmp_path):
+    monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
+    started: list[subprocess.Popen[bytes]] = []
+    start = subprocess.Popen
+
+    def first_only(command, **options):
+        if started:
+            raise OSError("no more processes")
+        started.append(start([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=True))
+        return started[0]
+
+    monkeypatch.setattr(scenario_workspace, "_npm", lambda: "npm")
+    monkeypatch.setattr(subprocess, "Popen", first_only)
+
+    with pytest.raises(OSError, match="no more processes"), scenario_workspace._served(tmp_path, 8391, 5391):
+        pass
+
+    assert started[0].poll() is not None
+
+
+@pytest.mark.parametrize("use", ["build", "serve", "walk"])
+@pytest.mark.parametrize("command", ["build", "stop"])
+def test_a_workspace_in_use_keeps_its_database_and_its_record(tmp_path, capsys, command, use):
     environment.claim(tmp_path / "w")
+    environment.write_marker(tmp_path / "w", {"built_on": "2026-01-01"})
     (tmp_path / "w" / "state").mkdir()
 
-    with scenario_workspace._only_build(tmp_path / "w"):
-        assert scenario_workspace.main(["build", "--home", str(tmp_path / "w")]) == 1
+    with scenario_workspace._using(tmp_path / "w", use):
+        assert scenario_workspace.main([command, "--home", str(tmp_path / "w")]) == 1
 
-    assert "Another build" in capsys.readouterr().err
+    assert "is in use" in capsys.readouterr().err
     assert (tmp_path / "w" / "state").is_dir()
+    assert environment.read_marker(tmp_path / "w") == {"built_on": "2026-01-01"}
 
 
 def test_kept_vectors_that_were_cut_off_are_asked_for_again(tmp_path):

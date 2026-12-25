@@ -176,7 +176,17 @@ async def _round_today(look: Look) -> str | None:
     clock = look.person.clock
     found = next(one for one in (await look.workspace("search-interview-today"))["interviews"] if one["label"] == "Panel")
     at = datetime.fromisoformat(found["scheduled_at"])
-    return None if clock.now < at <= clock.end_of(1) and found["outcome"] is None else f"the panel is at {at}"
+    return None if clock.now < at < clock.on(1, 0) and found["outcome"] is None else f"the panel is at {at}"
+
+
+def _told(key: str, message: str) -> Holds:
+    """The notification that opens a posting says one message and no other."""
+    async def holds(look: Look) -> str | None:
+        job = await look.person.job(key)
+        said = [one["meta"]["say"]["title"]["k"] for one in (await look.get("/api/notifications?limit=100"))["items"]
+                if one["job_id"] == job]
+        return None if said == [message] else f"the notifications of {key} say {said}, expected {message}"
+    return holds
 
 
 def _offer(key: str, says: str, test: Callable[[dict[str, Any]], bool]) -> Holds:
@@ -431,9 +441,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                      lambda d: len(d["category_counts"]) >= 5 and 0 < d["unread_count"] < d["total"])),
     Scenario("notification-same-place", "Other screens", "What a closing says when the role is listed again", "/notifications",
              "Fennimore Tools moved its page, and the role is still up in Chicago. The notification says so.",
-             answers("/api/notifications?limit=100", "a sentence that is true of a role listed again in the same city",
-                     lambda d: any("Fennimore Tools" in one["title"] for one in d["items"])
-                     and not any("in another place" in one["title"] for one in d["items"]))),
+             _told("search-moved-to", "notif-reposted")),
     Scenario("companies", "Other screens", "Companies", "/company", "The invented employers with their profiles, two with a share price.",
              answers("/api/company-profiles", "the employers still followed, two of them listed",
                      lambda d: len(d["items"]) == len(EMPLOYERS) - 1 and sum(one["is_public"] for one in d["items"]) == 2),
