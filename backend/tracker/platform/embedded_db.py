@@ -436,15 +436,81 @@ def _prune_dead_holders(pgdata: Path) -> int:
         return len(pids) - len(live)
 
 
+def _forget_handle(pgserver, pgdata: Path) -> None:
+    """Drop this process's cached handle on a server that no longer runs, so a
+    later ensure_server() starts one rather than handing back the stopped one.
+
+    Private upstream state, hence the guarded access; `_upstream` has already
+    verified the version.
+    """
+    instances = getattr(pgserver.PostgresServer, "_instances", None)
+    if not isinstance(instances, dict):
+        return
+    handle = instances.pop(pgdata.expanduser().resolve(), None)
+    if handle is not None:
+        # An explicit stop retires this handle as well as its cached entry.
+        # Its exit callback otherwise tries to remove the same entry again.
+        atexit.unregister(handle._cleanup)
+        with handle._lock:
+            handle.global_process_id_list.get_and_remove(os.getpid())
+
+
+def _processes_serving(pgdata: Path) -> set[int]:
+    """The Postgres processes running on `pgdata`, whatever its lock file says.
+
+    A server's `-D` can be relative or absent (PGDATA names the directory then),
+    but it always works from inside its data directory.
+    """
+    import psutil  # noqa: PLC0415 - a pgserver dependency, not a direct one
+    from pixeltable_pgserver.utils import POSTGRES_PROCESS_NAMES, cmdline_names_data_dir  # noqa: PLC0415
+
+    serving = set()
+    for process in psutil.process_iter(["name"]):
+        if (process.info["name"] or "").lower() not in POSTGRES_PROCESS_NAMES:
+            continue
+        # macOS can answer SystemError for a process that exits while it is read.
+        with contextlib.suppress(psutil.Error, OSError, SystemError):
+            if cmdline_names_data_dir(process.cmdline(), pgdata) or os.path.samefile(process.cwd(), pgdata):
+                serving.add(process.pid)
+    return serving
+
+
+def _lock_is_stale(pgdata: Path) -> bool:
+    """Whether `postmaster.pid` is a crash's leftover and no server runs on `pgdata`.
+
+    `pg_ctl stop` signals whatever process has the number in the lock file, and
+    after a crash or a restart of the machine that can be another program of
+    this account. A server that runs without its lock file naming it cannot be
+    stopped through `pg_ctl` either, and is an error rather than an absence.
+    """
+    from pixeltable_pgserver.utils import PostmasterInfo  # noqa: PLC0415
+
+    try:
+        info = PostmasterInfo.read_from_pgdata(pgdata)
+    except (OSError, ValueError) as exc:
+        raise EmbeddedDbError(f"could not stop server at {pgdata}: its lock file cannot be read ({exc})") from exc
+    if info is not None and info.is_running():
+        return False
+    serving = _processes_serving(pgdata)
+    if not serving:
+        return True
+    if info is not None and info.pid in serving:
+        return False
+    raise EmbeddedDbError(
+        f"could not stop server at {pgdata}: process {min(serving)} is running on it, and its lock file does not name it"
+    )
+
+
 def stop_server(pgdata: Path, *, postgres_version: int = DEFAULT_POSTGRES_VERSION) -> bool:
-    """Stop the server owning `pgdata`. Returns False if none was running.
+    """Stop the server owning `pgdata`. Returns False if none was running, which
+    a lock file left by a crash does not change.
 
     Shutdown is explicit because `DEFAULT_CLEANUP_MODE` keeps the server up
-    across process exits. Uninstall calls this; nothing else needs to.
+    across process exits.
     """
     if not (pgdata / "postmaster.pid").exists():
         return False
-    # False means "nothing was running". A missing/unverified wheel with a live
+    # False means "nothing was running". A missing/unverified wheel with a
     # postmaster.pid is a failure to stop, not an absence — raise (via
     # `_upstream`/`bundled_bin_dir`) so uninstall reports it instead of
     # printing "was not running" over a server it left up.
@@ -459,24 +525,17 @@ def stop_server(pgdata: Path, *, postgres_version: int = DEFAULT_POSTGRES_VERSIO
             raise EmbeddedDbError(f"cannot stop Windows embedded database at {pgdata}: {exc}") from exc
         return True
     _prune_dead_holders(pgdata)
+    if _lock_is_stale(pgdata):
+        logger.info("no server runs at %s; its lock file is left from a crash", pgdata)
+        _forget_handle(pgserver, pgdata)
+        return False
     exe = _tool(bundled_bin_dir(postgres_version), "pg_ctl")
     proc = subprocess.run(
         [str(exe), "-D", str(pgdata), "-w", "stop"], capture_output=True, text=True
     )
     if proc.returncode != 0:
         raise EmbeddedDbError(f"could not stop server at {pgdata}: {(proc.stderr or '').strip()}")
-    # Drop the cached handle so a later ensure_server() in this process restarts
-    # rather than handing back a stopped one. Private upstream state, hence the
-    # guarded access; `_upstream` has already verified the version.
-    instances = getattr(pgserver.PostgresServer, "_instances", None)
-    if isinstance(instances, dict):
-        handle = instances.pop(pgdata.expanduser().resolve(), None)
-        if handle is not None:
-            # An explicit stop retires this handle as well as its cached entry.
-            # Its exit callback otherwise tries to remove the same entry again.
-            atexit.unregister(handle._cleanup)
-            with handle._lock:
-                handle.global_process_id_list.get_and_remove(os.getpid())
+    _forget_handle(pgserver, pgdata)
     return True
 
 

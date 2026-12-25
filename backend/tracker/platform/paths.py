@@ -38,11 +38,28 @@ def installed_data_roots() -> tuple[Path, ...]:
     return tuple(roots)
 
 
+def _inside(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` or inside it, by where both really are.
+
+    Links are followed, and the folders that exist are compared as the disk knows them: `.Roleband` and `.roleband`
+    are one folder where the disk ignores case and two where it does not. A `folder` that does not exist has only its
+    name to compare."""
+    selected, real = Path(os.path.realpath(path)), os.path.realpath(folder)
+    if selected.is_relative_to(real):
+        return True
+    for ancestor in (selected, *selected.parents):
+        try:
+            if os.path.samefile(ancestor, real):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def within_installed_data(path: Path) -> bool:
-    """Whether `path` is an installed app's state root or inside one, by where it really is: a junction or link
-    on the way is followed, so it cannot lead a tool into an installed app's data under another name."""
-    selected = Path(os.path.realpath(path))
-    return any(selected.is_relative_to(os.path.realpath(root)) for root in installed_data_roots())
+    """Whether `path` is an installed app's state root or inside one, by where it really is: a junction, a link or
+    another spelling of the name cannot lead a tool into an installed app's data."""
+    return any(_inside(path, root) for root in installed_data_roots())
 
 
 # Both layouts put tracker two levels below the resource root:
@@ -104,7 +121,7 @@ def reaches_installed_data(path: Path) -> bool:
     engine was started on, which is its own."""
     if not within_installed_data(path):
         return False
-    return not (RELEASE and Path(os.path.realpath(path)).is_relative_to(os.path.realpath(DATA_DIR)))
+    return not (RELEASE and _inside(path, DATA_DIR))
 
 
 def venv_python(venv: Path) -> Path:
