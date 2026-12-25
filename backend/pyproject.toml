@@ -248,6 +248,8 @@ files = [
     "scripts/reestimate.py",
     "scripts/refresh_level_signatures.py",
     "scripts/review_level_sources.py",
+    "scripts/scenario_workspace.py",
+    "scripts/scenarios",
     "scripts/smoke_model_tools.py",
     "scripts/upstream_http.py",
     "scripts/windows_checkpoint.py",
