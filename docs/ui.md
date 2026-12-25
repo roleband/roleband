@@ -2029,7 +2029,7 @@ elapsed hours (`daysSince` and `dayOffset` in
 `features/applications/board.ts`): just after midnight, a role moved late the
 evening before was moved yesterday and has been one day in its stage, on its
 card, on its page and in Considering's Saved column, and a clock change does
-not add or lose a day. When a card goes quiet counts the same days. An offer's
+not add or lose a day. When a card goes quiet or stalls counts the same days. An offer's
 expiry is the one count of time left to an instant, so it counts the whole
 days to that instant (`deadlineLeft` in `offerView.ts`).
 
@@ -2040,17 +2040,32 @@ Its start holds what waits on the person, each a glyph then its day: on an
 Interviewing card a calendar for the round (the one that asks how it went, else
 the next, else the first with no day), and at every stage a ring, the tick of Up
 next, for the next step. Late reads in the danger ink, within two days in the
-text ink, later in the muted ink; a step with no day is the ring alone. An
-Applied card says *Gone quiet* and the days since applying (*37d*) once it has,
-unless a step is late or due within two days; no other card states its age. Its
-end holds the posting's state, then the priority.
+text ink, later in the muted ink; a step with no day is the ring alone. Before
+the step stands how long nothing has happened, once that is too long: *Gone
+quiet 37d* or *Stalled 19d*. No other card states its age. Its end holds the
+posting's state, then the priority.
+
+*Gone quiet* and *Stalled* are quick filters too, and a card says one exactly
+when that filter finds it, with the days the filter counted (`lullOf` in
+`features/applications/board.ts`;
+[decision 0069](decisions/0069-gone-quiet-is-the-companys-silence.md)). The
+stage says whose move it is, so a role is never both:
+
+| | Gone quiet: the company's move | Stalled: the person's move |
+|---|---|---|
+| Stages | Applied 14 days, Interviewing 7 | Researching 14 days, Offer 3 |
+| Counts from | The last contact (`last_contact_at`), whatever the person has edited since | The last thing done to the role (`last_activity_at`) |
+| Not while | A round is booked or waits for its outcome | A step or a round is still to come |
+
+The quiet reminder in Notifications uses the same contact and days, and leaves
+out a role with a follow-up date, which has a reminder of its own.
 
 - A row too narrow for its words gives them up whole, never a line or half a
   glyph: an interview's hour first, then the least pressing signal's words
   (`fitSignals` in `cardSignals.ts` holds the order). The last one speaking may
   end in an ellipsis.
 - The words behind a glyph open in a `Tip` under the pointer: every open step,
-  the rounds, the posting's state, the day applied. The card's title link covers
+  the rounds, the posting's state, the day of the last contact or touch. The card's title link covers
   the row, so a press on a signal opens the role and a drag from one carries the
   card; no signal is a stop for the keyboard, and a screen reader hears each one
   whole.

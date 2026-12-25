@@ -51,8 +51,10 @@ applications-quick-overdue = Overdue
 applications-quick-due-week = Due in 7 days
 # kind=label note="A quick filter: past Considering, with no next step and no interview"
 applications-quick-needs-next = Needs a next step
-# kind=label note="A quick filter: no activity for longer than its stage expects"
+# kind=label note="A quick filter: applied or interviewing, and no contact with the company for longer than the stage expects. A card it finds says the same words, then the days: Gone quiet 37d"
 applications-quick-quiet = Gone quiet
+# kind=label note="A quick filter: researching or holding an offer, and the person has not touched the role for longer than the stage expects. A card it finds says the same word, then the days: Stalled 19d"
+applications-quick-stalled = Stalled
 # kind=label note="A quick filter: the roles at Urgent or High priority"
 applications-quick-high-priority = High priority
 # kind=heading note="The filter menu's last group: what an application that does not match does"
@@ -94,15 +96,15 @@ applications-card-overdue = { $days ->
         [one] 1 day overdue
        *[other] { $days } days overdue
     }
-# kind=status note="An Applied card's lead: when the person applied. $ago is a relative day: today, yesterday, 10 days ago"
-applications-card-applied = Applied { $ago }
-# kind=status note="On an Applied card: nothing has happened to the application for a while"
-applications-card-gone-quiet = Gone quiet
+# kind=status note="Under the pointer on Gone quiet: the day of the last contact with the company. $date is a formatted day"
+applications-card-last-contact = Last contact { $date }
+# kind=status note="Under the pointer on Stalled: the day the person last did anything to the role. $date is a formatted day"
+applications-card-last-touched = Last touched { $date }
 # kind=status note="When a timed interview is, on a card: $day is applications-posting-due-day, $time a clock time. Tomorrow, 2:30 PM"
 applications-card-day-time = { $day }, { $time }
 # kind=status note="After a round that took place with no outcome yet, on an Interviewing card"
 applications-card-ask-outcome = How did it go?
-# kind=status note="After Gone quiet on an Applied card, in the space of a few letters: the days since the person applied. 37d"
+# kind=status note="After Gone quiet or Stalled on a card, in the space of a few letters: the days it has lasted. 37d"
 applications-card-age = { $days }d
 # kind=status note="In the list a card's calendar opens: when a round is, then how it is held or what it asks. Today, 4:47 PM · Video"
 applications-card-when-detail = { $when } · { $detail }

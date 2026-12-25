@@ -17,7 +17,7 @@ let letter: number;
 let fonts: EventTarget;
 
 const card = (overrides: Partial<ApplicationCard>) => applicationCardFixture({
-  job_id: 7, pursuit_id: 70, stage: "applied", stage_since: on(16), last_activity_at: on(16), ...overrides,
+  job_id: 7, pursuit_id: 70, stage: "applied", stage_since: on(16), last_activity_at: on(16), last_contact_at: on(16), ...overrides,
 });
 const step = (due: string | null) => [stepFixture({ id: 1, text: "Ask the recruiter", due })];
 const interview = {
@@ -74,13 +74,13 @@ describe("a row fits its words again", () => {
     expect(row.shown("step")).toBe("glyph");
   });
 
-  it("when the application goes quiet, with no day it was made to count from", () => {
-    const undated = { stage_since: null, steps: step(on(2, 12)) };
-    const row = draw(card({ ...undated, last_activity_at: on(16) }));
+  it("when the application goes quiet", () => {
+    const planned = { steps: step(on(2, 12)) };
+    const row = draw(card(planned));
     expect(row.shown("step")).toBeNull();
     letter = 8;
-    row.refresh(card({ ...undated, last_activity_at: on(1) }));
-    expect(screen.getByText(msg("applications-card-gone-quiet"))).toBeInTheDocument();
+    row.refresh(card({ ...planned, last_contact_at: on(1) }));
+    expect(screen.getByText(msg("applications-quick-quiet"))).toBeInTheDocument();
     expect(row.shown("step"), "the words of the silence take the room").toBe("glyph");
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { ApplicationCard } from "../../api";
 import { STAGES } from "../../copy/vocabulary";
 import { applicationCardFixture as card, stepFixture } from "../../test/fixtures";
-import { COLUMNS, byStage, dayOffset, daysInStage, daysOverdue, daysSince, dueOf, dueState, isStale, movedCard, needsNextStep, owesNothing, sortColumn, withStep, withoutStep } from "./board";
+import { COLUMNS, byStage, dayOffset, daysInStage, daysOverdue, daysSince, dueOf, dueState, lullOf, movedCard, needsNextStep, owesNothing, sortColumn, withStep, withoutStep } from "./board";
 
 /* The board's rules as the spec states them: ten stages in seven columns,
  * one due field that is the sooner of two dates, three due states, a stale
@@ -188,31 +189,68 @@ describe("a column's order", () => {
   });
 });
 
-describe("a quiet card", () => {
-  it("goes quiet on the calendar day its threshold is reached, as the List's Activity column counts it", () => {
+describe("a role gone quiet", () => {
+  const quiet = (overrides: Partial<ApplicationCard>, now = NOW) => lullOf(card(overrides), now);
+  const booked = { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Panel", all_day: false, format: null, link: null };
+
+  it("is one whose company has not been in touch for its stage's days, and not a day before", () => {
+    expect(quiet({ stage: "applied", last_contact_at: days(-14) })).toEqual({ kind: "quiet", since: days(-14), days: 14 });
+    expect(quiet({ stage: "applied", last_contact_at: days(-13) })).toBeNull();
+    expect(quiet({ stage: "interviewing", last_contact_at: days(-7) })).toMatchObject({ kind: "quiet", days: 7 });
+    expect(quiet({ stage: "interviewing", last_contact_at: days(-6) })).toBeNull();
+  });
+
+  it("counts calendar days, not elapsed hours", () => {
     const now = new Date(2026, 11, 17, 0, 20);
     // Late on Dec 3: fourteen calendar days back, under fourteen times 24 hours.
-    expect(isStale(card({ stage: "applied", last_activity_at: new Date(2026, 11, 3, 23).toISOString() }), now)).toBe(true);
-    expect(isStale(card({ stage: "applied", last_activity_at: new Date(2026, 11, 4, 0, 10).toISOString() }), now)).toBe(false);
+    expect(quiet({ stage: "applied", last_contact_at: new Date(2026, 11, 3, 23).toISOString() }, now)?.days).toBe(14);
+    expect(quiet({ stage: "applied", last_contact_at: new Date(2026, 11, 4, 0, 10).toISOString() }, now)).toBeNull();
   });
 
-  it("goes stale after its stage's own threshold, and not a day before", () => {
-    expect(isStale(card({ stage: "applied", last_activity_at: days(-14) }), NOW)).toBe(true);
-    expect(isStale(card({ stage: "applied", last_activity_at: days(-13) }), NOW)).toBe(false);
-    expect(isStale(card({ stage: "offer", last_activity_at: days(-3) }), NOW)).toBe(true);
-    expect(isStale(card({ stage: "interviewing", last_activity_at: days(-6) }), NOW)).toBe(false);
-  });
-
-  it("counts any activity as movement, not only a stage change", () => {
-    const commented = card({ stage: "applied", stage_since: days(-30), last_activity_at: days(-2) });
-    expect(isStale(commented, NOW)).toBe(false);
-  });
-
-  it("never goes stale in Considering or in an ending", () => {
-    for (const stage of ["saved", "accepted", "declined", "withdrawn", "rejected", "role_closed"] as const) {
-      expect(isStale(card({ stage, last_activity_at: days(-200) }), NOW), stage).toBe(false);
+  it("stays quiet through the person's own edits and plans", () => {
+    const silent = { stage: "applied" as const, last_contact_at: days(-37) };
+    expect(quiet({ ...silent, last_activity_at: hours(-1), priority: 5, priority_set: true })?.days).toBe(37);
+    for (const due of [days(9), days(-2), null]) {
+      expect(quiet({ ...silent, next_action: "Check the posting is still up", next_action_due: due })?.days, String(due)).toBe(37);
     }
   });
+
+  it("is not one with a round booked or waiting for its outcome, but is one whose round has no day", () => {
+    const silent = { stage: "interviewing" as const, last_contact_at: days(-13) };
+    expect(quiet({ ...silent, next_interview: { ...booked, scheduled_at: days(5) } })).toBeNull();
+    expect(quiet({ ...silent, awaiting_outcome: { ...booked, scheduled_at: days(-1) } })).toBeNull();
+    expect(quiet({ ...silent, unscheduled_round: { ...booked, scheduled_at: null } })?.days).toBe(13);
+  });
+});
+
+describe("a stalled role", () => {
+  const stalled = (overrides: Partial<ApplicationCard>) => lullOf(card(overrides), NOW);
+
+  it("is one the person has not touched for its stage's days, and not a day before", () => {
+    expect(stalled({ stage: "researching", last_activity_at: days(-14) })).toEqual({ kind: "stalled", since: days(-14), days: 14 });
+    expect(stalled({ stage: "researching", last_activity_at: days(-13) })).toBeNull();
+    expect(stalled({ stage: "networking", last_activity_at: days(-14) })?.kind).toBe("stalled");
+    expect(stalled({ stage: "offer", last_activity_at: days(-3) })).toMatchObject({ kind: "stalled", days: 3 });
+    expect(stalled({ stage: "offer", last_activity_at: days(-2) })).toBeNull();
+  });
+
+  it("moves again with any edit, whenever the company was last in touch", () => {
+    expect(stalled({ stage: "researching", last_contact_at: days(-40), last_activity_at: days(-1) })).toBeNull();
+  });
+
+  it("is not one with a day set to go on, and is one whose day has passed or was never given", () => {
+    const left = { stage: "researching" as const, last_activity_at: days(-19), next_action: "Tailor your CV" };
+    expect(stalled({ ...left, next_action_due: days(4) })).toBeNull();
+    expect(stalled({ ...left, next_action_due: NOW.toISOString() }), "today is still ahead").toBeNull();
+    expect(stalled({ ...left, next_action_due: days(-3) })?.days).toBe(19);
+    expect(stalled({ ...left, next_action_due: null })?.days).toBe(19);
+  });
+});
+
+it("a role in Considering or ended is neither quiet nor stalled", () => {
+  for (const stage of ["saved", "accepted", "declined", "withdrawn", "rejected", "role_closed"] as const) {
+    expect(lullOf(card({ stage, last_activity_at: days(-200), last_contact_at: days(-200) }), NOW), stage).toBeNull();
+  }
 });
 
 describe("a move's paint", () => {
@@ -220,7 +258,7 @@ describe("a move's paint", () => {
 
   it("names the stage an ending was reached from, as the server does", () => {
     const moved = movedCard(card({ stage: "applied", stage_since: "2026-11-01T09:00:00Z" }), "rejected", at);
-    expect(moved).toMatchObject({ stage: "rejected", ended_at_stage: "applied", stage_since: at, last_activity_at: at });
+    expect(moved).toMatchObject({ stage: "rejected", ended_at_stage: "applied", stage_since: at, last_activity_at: at, last_contact_at: at });
   });
 
   it("keeps that stage from one ending to another, and drops it once the card moves again", () => {

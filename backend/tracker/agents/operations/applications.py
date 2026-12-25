@@ -116,7 +116,12 @@ class BoardCard(Shape):
     comment_count: int
     #: When the application entered its current stage.
     stage_since: datetime | None
+    #: Anything done to the application, the person's own edits included.
     last_activity_at: datetime | None
+    #: The latest contact with the company: a move to a stage, an application
+    #: sent, a comment, a step done, or a round added, held or given its outcome.
+    #: Null for a saved role with no record behind it.
+    last_contact_at: datetime | None
     #: For an ended application, the stage it ended from.
     ended_at_stage: PursuitStage | None = Field(json_schema_extra=CODE)
 

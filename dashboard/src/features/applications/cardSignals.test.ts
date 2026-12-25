@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationCard, ApplicationCardInterview } from "../../api";
-import { daysAgo, time, weekday } from "../../copy/format";
+import { time, weekday } from "../../copy/format";
 import type { StageSlug } from "../../copy/vocabulary";
 import { applicationCardFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { cardNotice, cardSignals, fitSignals, roundLines, stepLines, type MeasuredSignal, type SignalState } from "./cardSignals";
+import { recordDay } from "./recordDays";
 
 /* What a Board card's row says for each state of its application, and which
  * signal keeps its words when the row is too narrow for all of them. */
@@ -21,13 +22,13 @@ const round = (label: string, at: string | null, overrides: Partial<ApplicationC
   id: 5, position: 1, calendar_uid: "interview-5@roleband", label, scheduled_at: at, all_day: false, format: null, link: null, ...overrides,
 });
 const card = (stage: StageSlug, overrides: Partial<ApplicationCard> = {}): ApplicationCard => applicationCardFixture({
-  job_id: 7, pursuit_id: 70, stage, stage_since: on(16), last_activity_at: on(16), ...overrides,
+  job_id: 7, pursuit_id: 70, stage, stage_since: on(16), last_activity_at: on(16), last_contact_at: on(16), ...overrides,
 });
 const brief = (one: ApplicationCard) => {
-  const { round: r, quiet, step: s } = cardSignals(one, NOW);
-  return { round: r && [r.state, r.words], quiet: quiet && quiet.days, step: s && [s.state, s.words] };
+  const { round: r, lull, step: s } = cardSignals(one, NOW);
+  return { round: r && [r.state, r.words], lull: lull && [lull.kind, lull.days], step: s && [s.state, s.words] };
 };
-const NOTHING = { round: null, quiet: null, step: null };
+const NOTHING = { round: null, lull: null, step: null };
 
 describe("the next step on a card", () => {
   it.each(["saved", "researching", "networking", "applied", "interviewing", "offer"] as const)(
@@ -76,41 +77,30 @@ describe("the round on an Interviewing card", () => {
   it("stands beside the next step, and on no card of another stage", () => {
     const facts = { next_interview: next, steps: [step(on(15))] };
     expect(brief(card("interviewing", facts))).toEqual({
-      round: ["soon", day(1, 4)], quiet: null, step: ["overdue", msg("applications-card-overdue", { days: 2 })],
+      round: ["soon", day(1, 4)], lull: null, step: ["overdue", msg("applications-card-overdue", { days: 2 })],
     });
     expect(brief(card("offer", facts)).round).toBeNull();
     expect(brief(card("applied", facts)).round).toBeNull();
   });
 });
 
-describe("an application gone quiet", () => {
-  // Fourteen calendar days back, though under fourteen times 24 hours.
-  const silent = { stage_since: on(3, 23), last_activity_at: on(3, 23) };
-
-  it("is said from the fourteenth day without news, with the days since applying", () => {
-    expect(cardSignals(card("applied", silent), NOW).quiet).toEqual({ days: 14, applied: msg("applications-card-applied", { ago: daysAgo(14) }) });
-    expect(brief(card("applied", { stage_since: on(4, 23), last_activity_at: on(4, 23) }))).toEqual(NOTHING);
+describe("a card gone quiet or stalled", () => {
+  it("says which, for how long, and the day it dates from", () => {
+    expect(cardSignals(card("applied", { stage_since: on(1), last_contact_at: on(3), last_activity_at: on(16) }), NOW).lull)
+      .toEqual({ kind: "quiet", days: 14, from: msg("applications-card-last-contact", { date: recordDay(on(3), NOW) }) });
+    expect(cardSignals(card("researching", { last_contact_at: on(1), last_activity_at: on(2) }), NOW).lull)
+      .toEqual({ kind: "stalled", days: 15, from: msg("applications-card-last-touched", { date: recordDay(on(2), NOW) }) });
+    expect(brief(card("applied", { last_contact_at: on(4) }))).toEqual(NOTHING);
   });
 
-  it("counts from the day the person applied, not from the last news", () => {
-    expect(brief(card("applied", { stage_since: on(1), last_activity_at: on(3) })).quiet).toBe(16);
-    // News since: the application is old and not quiet, and its age is not said.
-    expect(brief(card("applied", { stage_since: on(1), last_activity_at: on(12) }))).toEqual(NOTHING);
-  });
-
-  it("stands beside a step days away, and gives way to one that is late or close", () => {
-    const withStep = (due: string | null) => brief(card("applied", { ...silent, steps: [step(due)] }));
-    expect(withStep(on(27))).toMatchObject({ quiet: 14, step: ["set", expect.any(String)] });
-    expect(withStep(null)).toEqual({ round: null, quiet: 14, step: ["none", null] });
-    expect(withStep(on(15)).quiet).toBeNull();
-    expect(withStep(on(19)).quiet).toBeNull();
-  });
-
-  it("is said on Applied alone", () => {
-    const old = { stage_since: on(1), last_activity_at: "2026-10-01T09:00:00Z" };
-    for (const stage of ["saved", "researching", "interviewing", "offer", "rejected"] as const) {
-      expect(cardSignals(card(stage, old), NOW).quiet, stage).toBeNull();
+  it("says it beside a step, however late or close, and beside a round with no day", () => {
+    const lull = ["quiet", 14];
+    for (const [due, state] of [[on(27), "set"], [null, "none"], [on(15), "overdue"], [on(19), "soon"]] as const) {
+      expect(brief(card("applied", { last_contact_at: on(3), steps: [step(due)] })), state)
+        .toEqual({ round: null, lull, step: [state, due === null ? null : expect.any(String)] });
     }
+    expect(brief(card("interviewing", { last_contact_at: on(3), unscheduled_round: round("Panel", null) })))
+      .toEqual({ round: ["set", msg("applications-round-no-date")], lull, step: null });
   });
 });
 
@@ -176,8 +166,8 @@ describe("what a signal opens", () => {
 
 describe("a row too narrow for all its words", () => {
   const signal = (kind: "round" | "step", state: SignalState, words: number, hour = 0): MeasuredSignal => ({ kind, state, glyph: 14, words, hour });
-  const fit = (signals: MeasuredSignal[], room: number, quiet = 0) => {
-    const shown = fitSignals(signals, { room, gap: 14, quiet });
+  const fit = (signals: MeasuredSignal[], room: number, lull = 0) => {
+    const shown = fitSignals(signals, { room, gap: 14, lull });
     return signals.map((one) => shown.get(one));
   };
 

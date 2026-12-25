@@ -9,7 +9,7 @@
 
 import type { ApplicationCard } from "../../api";
 import { companyName } from "../../format";
-import { dayOffset, dueOf, dueState, isStale, needsNextStep, owesNothing, stepDue } from "./board";
+import { dayOffset, dueOf, dueState, lullOf, needsNextStep, owesNothing, stepDue } from "./board";
 import { cardNoticeKind } from "./postingNotice";
 import { priorityOf } from "./priority";
 
@@ -18,6 +18,7 @@ export const QUICK_FILTERS = [
   "due_week",
   "needs_next",
   "quiet",
+  "stalled",
   "high_priority",
   "posting_closed",
 ] as const;
@@ -27,13 +28,13 @@ export type QuickFilter = (typeof QUICK_FILTERS)[number];
 export type PipelineView = "board" | "list" | "up_next";
 
 /** The quick filters a view offers: only those that can match one of its
- *  cards. The List holds roles still in Considering, which have no stage
- *  clock to go quiet on and are not yet owed a next step. Every row in Up
+ *  cards. The List holds roles still in Considering, which neither go quiet
+ *  nor stall and are not yet owed a next step. Every row in Up
  *  next has a date, so none of them is waiting for a next step. */
 export const VIEW_FILTERS: Record<PipelineView, readonly QuickFilter[]> = {
   board: QUICK_FILTERS,
   list: ["overdue", "due_week", "high_priority", "posting_closed"],
-  up_next: ["overdue", "due_week", "quiet", "high_priority", "posting_closed"],
+  up_next: ["overdue", "due_week", "quiet", "stalled", "high_priority", "posting_closed"],
 };
 
 /** What a card that does not match does: leaves the board, or stays faded. */
@@ -69,7 +70,8 @@ export function matchesQuick(card: ApplicationCard, filter: QuickFilter, now: Da
     case "needs_next":
       return needsNextStep(card);
     case "quiet":
-      return isStale(card, now);
+    case "stalled":
+      return lullOf(card, now)?.kind === filter;
     case "high_priority":
       return ["urgent", "high"].includes(priorityOf(card));
     case "posting_closed":

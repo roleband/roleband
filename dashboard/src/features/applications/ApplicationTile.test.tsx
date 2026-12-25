@@ -2,11 +2,11 @@ import { render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { ApplicationCard } from "../../api";
-import { daysAgo } from "../../copy/format";
 import { applicationCardFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui/Toast";
 import { ApplicationTile } from "./ApplicationTile";
+import { recordDay } from "./recordDays";
 
 /* A card's last row as the person sees and hears it: glyphs with their days,
  * each said whole to a screen reader, on a card that stays one link. Which
@@ -27,7 +27,7 @@ const PRIORITY = msg("applications-card-priority", { level: msg("applications-pr
 
 const card = (overrides: Partial<ApplicationCard> = {}) => applicationCardFixture({
   job_id: 7, pursuit_id: 70, stage: "applied", company: "anthropic", title: "Product Manager, Claude Code",
-  stage_since: on(16), last_activity_at: on(16), ...overrides,
+  stage_since: on(16), last_activity_at: on(16), last_contact_at: on(16), ...overrides,
 });
 
 function draw(one: ApplicationCard) {
@@ -87,11 +87,11 @@ describe("a card's row", () => {
   });
 
   it("puts Gone quiet and its age before the step's ring", () => {
-    const { row } = draw(card({ stage_since: on(1), last_activity_at: on(1), steps: [stepFixture({ id: 1, text: STEP, due: null })] }));
+    const { row } = draw(card({ last_contact_at: on(1), steps: [stepFixture({ id: 1, text: STEP, due: null })] }));
     const [quiet, step] = row!.querySelectorAll("[data-signal]");
-    expect(quiet).toHaveTextContent(msg("applications-card-gone-quiet"));
+    expect(quiet).toHaveTextContent(msg("applications-quick-quiet"));
     expect(quiet).toHaveTextContent(msg("applications-card-age", { days: 16 }));
-    expect(heard(quiet), "the age is heard in words").toContain(msg("applications-card-applied", { ago: daysAgo(16) }));
+    expect(heard(quiet), "the age is heard in words").toContain(msg("applications-card-last-contact", { date: recordDay(on(1), NOW) }));
     expect(heard(quiet)).not.toContain(msg("applications-card-age", { days: 16 }));
     expect(step).toHaveAttribute("data-signal", "step");
   });

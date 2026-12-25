@@ -1,10 +1,11 @@
-"""A pursuit that has gone quiet raises a reminder, once per silence.
+"""A company that has gone quiet raises a reminder, once per silence.
 
-An application or interview with no follow-up date never prompted the user,
-however long it went without news. A pursuit at a waiting stage whose last
-activity is older than its stage waits now raises one reminder, keyed by that
-activity: it rings once, again only after new activity has gone quiet in turn,
-and leaves when the pursuit moves, gets a follow-up date or ends.
+An application or interview with no follow-up date would otherwise never prompt
+the person, however long it went without news. The silence runs from the last
+contact with the company, never from the person's own edits: raising a role's
+priority must not take its reminder away. The reminder rings once, again only
+after a new contact has gone quiet in turn, and leaves when there is a contact,
+a round, a follow-up date or another stage.
 
 Real Postgres.
 """
@@ -14,16 +15,18 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select
 
-from tracker.db.models import Job, Notification, Pursuit
+from tracker.agents.pursuits import PursuitUpdate, StepWrite, add_step, upsert_pursuit
+from tracker.db.models import Job, Notification, Pursuit, PursuitComment, PursuitInterview
 from tracker.notifications import pursuit_due
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications, quiet_after
 
 pytestmark = pytest.mark.asyncio
 
 
-async def _pursuit(db_session, stage: str, idle: timedelta, *, due: datetime | None = None) -> Pursuit:
+async def _pursuit(db_session, stage: str, silence: timedelta, *, due: datetime | None = None) -> Pursuit:
+    """A pursuit whose only contact, its own creation, is `silence` ago."""
     now = datetime.now(UTC)
     job = Job(
         company="openai", req_id=f"r-{stage}", dedupe_key=f"openai:r-{stage}", title="Staff PM",
@@ -32,19 +35,31 @@ async def _pursuit(db_session, stage: str, idle: timedelta, *, due: datetime | N
     )
     db_session.add(job)
     await db_session.flush()
-    pursuit = Pursuit(job_id=job.id, stage=stage, next_action_due=due)
+    pursuit = Pursuit(job_id=job.id, stage=stage, next_action_due=due, created_at=now - silence)
     db_session.add(pursuit)
-    await db_session.flush()
-    await _idle(db_session, pursuit, idle)
+    await db_session.commit()
     return pursuit
 
 
-async def _idle(db_session, pursuit: Pursuit, idle: timedelta) -> None:
-    await db_session.execute(
-        update(Pursuit).where(Pursuit.id == pursuit.id).values(updated_at=datetime.now(UTC) - idle)
-    )
+async def _add(db_session, row) -> None:
+    db_session.add(row)
     await db_session.commit()
-    await db_session.refresh(pursuit)
+
+
+def _comment(pursuit: Pursuit, ago: timedelta) -> PursuitComment:
+    return PursuitComment(
+        pursuit_id=pursuit.id, actor="user", body="The recruiter wrote back", created_at=datetime.now(UTC) - ago
+    )
+
+
+def _round(pursuit: Pursuit, scheduled: timedelta | None, outcome: str | None = None) -> PursuitInterview:
+    """A round added a month ago and last edited when it took place."""
+    now = datetime.now(UTC)
+    at = None if scheduled is None else now + scheduled
+    return PursuitInterview(
+        pursuit_id=pursuit.id, position=1, label="Panel", scheduled_at=at, outcome=outcome,
+        created_at=now - timedelta(days=30), updated_at=min(at or now - timedelta(days=30), now),
+    )
 
 
 async def _quiet(db_session) -> list[Notification]:
@@ -55,14 +70,21 @@ async def _quiet(db_session) -> list[Notification]:
     )).all())
 
 
-@pytest.mark.parametrize(("stage", "days"), [("applied", 21), ("interviewing", 12)])
-async def test_a_pursuit_goes_quiet_exactly_at_its_stage_threshold(db_session, stage, days):
+@pytest.mark.parametrize(("stage", "days"), [("applied", 14), ("interviewing", 7)])
+async def test_a_company_goes_quiet_exactly_at_its_stage_threshold(db_session, stage, days):
     pursuit = await _pursuit(db_session, stage, timedelta(days=days) - timedelta(hours=1))
     assert await _quiet(db_session) == []
-    await _idle(db_session, pursuit, timedelta(days=days))
+    pursuit.created_at -= timedelta(hours=1)
+    await db_session.commit()
     (row,) = await _quiet(db_session)
     assert (row.category, row.source_id, row.meta["stage"]) == ("pursuit_due", pursuit.id, stage)
     assert row.title == f"No news from OpenAI in {days} days"
+
+
+@pytest.mark.parametrize("stage", ["saved", "researching", "networking", "offer", "accepted", "rejected"])
+async def test_no_company_is_quiet_where_the_next_move_is_the_persons(db_session, stage):
+    await _pursuit(db_session, stage, timedelta(days=60))
+    assert await _quiet(db_session) == []
 
 
 async def test_no_stage_goes_quiet_in_under_five_days(monkeypatch):
@@ -71,34 +93,69 @@ async def test_no_stage_goes_quiet_in_under_five_days(monkeypatch):
     assert quiet_after("saved") is None
 
 
-async def test_a_quiet_pursuit_rings_once_and_again_only_after_new_activity(db_session):
+async def test_the_persons_own_edits_leave_the_reminder_standing(db_session):
     pursuit = await _pursuit(db_session, "applied", timedelta(days=30))
     (first,) = await _quiet(db_session)
+
+    await upsert_pursuit(db_session, pursuit.job_id, PursuitUpdate(priority=5, notes="Sam is the recruiter"), actor="user")
+    await add_step(db_session, pursuit.job_id, StepWrite(text="Write to Sam"), actor="user")
+    (same,) = await _quiet(db_session)
+
+    assert (same.id, same.title) == (first.id, "No news from OpenAI in 30 days")
+
+
+async def test_a_quiet_company_rings_once_and_again_only_after_a_new_contact(db_session):
+    pursuit = await _pursuit(db_session, "applied", timedelta(days=30))
+    (first,) = await _quiet(db_session)
+    first_since = first.meta["since"]
     first.read_at = datetime.now(UTC)
     await db_session.commit()
     (again,) = await _quiet(db_session)
     assert (again.id, again.read_at is not None) == (first.id, True), "the same silence does not ring twice"
 
-    # New activity, then a new silence: a new reminder, unread.
-    await _idle(db_session, pursuit, timedelta(days=22))
+    # A contact, then a new silence: a new reminder, unread.
+    await _add(db_session, _comment(pursuit, timedelta(days=15)))
     (renewed,) = await _quiet(db_session)
     assert renewed.read_at is None
-    assert renewed.meta["since"] != first.meta["since"]
+    assert renewed.meta["since"] != first_since
+    assert renewed.title == "No news from OpenAI in 15 days"
 
 
-@pytest.mark.parametrize("change", ["activity", "follow_up_date", "stage"])
-async def test_a_quiet_reminder_leaves_when_the_pursuit_moves(db_session, change):
+@pytest.mark.parametrize("change", ["contact", "follow_up_date", "stage", "round"])
+async def test_a_quiet_reminder_leaves_when_the_silence_ends(db_session, change):
     pursuit = await _pursuit(db_session, "applied", timedelta(days=30))
     assert len(await _quiet(db_session)) == 1
-    if change == "activity":
-        await _idle(db_session, pursuit, timedelta(hours=1))
+    if change == "contact":
+        db_session.add(_comment(pursuit, timedelta(hours=1)))
     elif change == "follow_up_date":
         pursuit.next_action_due = datetime.now(UTC) + timedelta(days=3)
-        await db_session.commit()
+    elif change == "round":
+        db_session.add(_round(pursuit, timedelta(days=3)))
     else:
         pursuit.stage = "rejected"
-        await db_session.commit()
+    await db_session.commit()
     assert await _quiet(db_session) == []
+
+
+@pytest.mark.parametrize(
+    ("scheduled", "outcome", "days"),
+    [
+        (timedelta(days=20), None, None),
+        # It took place, and the app is asking how it went.
+        (timedelta(days=-9), None, None),
+        (timedelta(days=-9), "passed", 9),
+        # Called off just now: the company was in touch.
+        (timedelta(days=5), "cancelled", 0),
+        # The company owes a day for it.
+        (None, None, 30),
+    ],
+    ids=["to come", "waiting for its outcome", "passed", "cancelled today", "no day yet"],
+)
+async def test_a_round_is_no_silence_until_it_is_over(db_session, scheduled, outcome, days):
+    pursuit = await _pursuit(db_session, "interviewing", timedelta(days=40))
+    await _add(db_session, _round(pursuit, scheduled, outcome))
+    rows = await _quiet(db_session)
+    assert [row.title for row in rows] == ([f"No news from OpenAI in {days} days"] if days else [])
 
 
 async def test_a_pursuit_with_a_follow_up_date_is_the_follow_up_reminder_s_alone(db_session):

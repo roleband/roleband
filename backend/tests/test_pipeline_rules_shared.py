@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from tracker.agents.pursuits import _web_link
 from tracker.db.models import OWES_NOTHING
+from tracker.notifications.pursuit_due import QUIET_AFTER_DAYS
 from tracker.user_profile.offer import OfferTerms
 
 RULES: dict[str, Any] = json.loads((Path(__file__).parent / "fixtures" / "pipeline_rules.json").read_text())
@@ -22,6 +23,10 @@ RULES: dict[str, Any] = json.loads((Path(__file__).parent / "fixtures" / "pipeli
 
 def test_the_endings_that_owe_nothing_are_the_engines() -> None:
     assert sorted(OWES_NOTHING) == RULES["owes_nothing"]
+
+
+def test_a_company_goes_quiet_for_the_reminder_on_the_day_it_does_on_the_board() -> None:
+    assert RULES["quiet_after_days"] == QUIET_AFTER_DAYS
 
 
 @pytest.mark.parametrize("case", RULES["links"], ids=lambda case: repr(case["text"]))
