@@ -172,6 +172,10 @@ describe("a row too narrow for all its words", () => {
     expect(fit([signal("round", "soon", 100, 40), signal("step", "soon", 60)], 202)).toEqual(["all", "all"]);
   });
 
+  it("counts a fraction of a pixel as too narrow: the words drawn there would end in dots", () => {
+    expect(fit([signal("round", "soon", 100, 40), signal("step", "soon", 60)], 201.75)).toEqual(["day", "all"]);
+  });
+
   it("gives up the hour first, and only then a signal's words", () => {
     const signals = [signal("round", "soon", 100, 40), signal("step", "soon", 60)];
     expect(fit(signals, 201)).toEqual(["day", "all"]);
@@ -205,5 +209,8 @@ describe("a row too narrow for all its words", () => {
   it("keeps Gone quiet ahead of the step's day", () => {
     expect(fit([signal("step", "set", 70)], 190, 90)).toEqual(["all"]);
     expect(fit([signal("step", "set", 70)], 150, 90)).toEqual(["glyph"]);
+    // 174 of glyph and words, and the gap between the two that makes it 188.
+    expect(fit([signal("step", "set", 70)], 188, 90)).toEqual(["all"]);
+    expect(fit([signal("step", "set", 70)], 180, 90)).toEqual(["glyph"]);
   });
 });

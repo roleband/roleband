@@ -17,6 +17,9 @@ const round = (label: string, at: string | null, format: "video" | null = null) 
 const LATE = "Ask the recruiter whether the seat was filled";
 const URGENT = { priority: 5, priority_set: true };
 const recent = { stage_since: on(16), last_activity_at: on(16) };
+/** The reader's 10 November, 37 calendar days back in any time zone. */
+const longAgo = new Date(2026, 10, 10, 9, 30).toISOString();
+const silent = { stage_since: longAgo, last_activity_at: longAgo };
 
 // Every title is short enough for one line, so only the row tells heights apart.
 /** An interview tomorrow at an hour, a late step, a closed posting, a priority. */
@@ -32,7 +35,7 @@ const bare = applicationCardFixture({ job_id: 4, pursuit_id: 4, stage: "research
 const undated = applicationCardFixture({ ...bare, job_id: 5, pursuit_id: 5, title: "Undated", steps: [stepFixture({ id: 51, text: LATE })] });
 const closedEarly = applicationCardFixture({ ...bare, job_id: 6, pursuit_id: 6, title: "Closed early", posting_status: "closed" });
 const quiet = applicationCardFixture({
-  job_id: 7, pursuit_id: 7, stage: "applied", title: "Quiet", company: "stripe", stage_since: "2026-11-10T09:30:00Z", last_activity_at: "2026-11-10T09:30:00Z",
+  job_id: 7, pursuit_id: 7, stage: "applied", title: "Quiet", company: "stripe", ...silent,
   ...URGENT, steps: [stepFixture({ id: 71, text: LATE, due: on(30) })],
 });
 const calm = applicationCardFixture({ job_id: 8, pursuit_id: 8, stage: "applied", title: "Calm", company: "stripe", ...recent });
@@ -106,9 +109,9 @@ for (const language of ["en", "es", "zh-Hans"]) {
         row: row ? Math.round(row.getBoundingClientRect().height) : null,
         inside: !start || glyphs.every((glyph) => glyph.width >= 13 && glyph.right <= start.right + 0.5),
         apart: !start || !end || start.right <= end.left,
-        // A signal alone on its row, beside a notice and a priority, says all it has.
-        whole: [...one.querySelectorAll<HTMLElement>(".app-signal-words")].filter((text) => text.offsetWidth)
-          .every((text) => text.scrollWidth <= text.clientWidth + 1),
+        // Every word the row still draws, whole: none ends in dots.
+        whole: [...one.querySelectorAll<HTMLElement>(".app-signal-words, .app-signal-quiet")].filter((text) => text.offsetWidth)
+          .every((text) => text.scrollWidth <= text.clientWidth),
       };
     }));
     const cards = await read();
@@ -116,7 +119,9 @@ for (const language of ["en", "es", "zh-Hans"]) {
     const rows = cards.filter((card) => card.row != null);
     expect(new Set(rows.map((card) => card.row)), "one height for every row").toEqual(new Set([20]));
     expect(cards.filter((card) => !card.inside || !card.apart), "a glyph cut or run into the row's end").toEqual([]);
+    // Beside a bare ring, a notice and a priority, the words that lead still fit.
     expect(rows.find((card) => card.id === asked.job_id)!.whole, "a round that asks keeps its words whole").toBe(true);
+    expect(rows.find((card) => card.id === quiet.job_id)!.whole, "Gone quiet and its age stay whole").toBe(true);
     expect(cards.filter((card) => card.row == null).map((card) => card.id).sort(), "no row with nothing set, and none on an ended card")
       .toEqual([bare.job_id, calm.job_id, ended.job_id]);
     // A one-line title makes a card of one of two heights: with a row, or without.

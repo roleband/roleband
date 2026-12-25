@@ -236,8 +236,7 @@ export function fitSignals<T extends MeasuredSignal>(
     return signal.glyph + (as === "glyph" ? 0 : signal.words - (as === "day" ? signal.hour : 0));
   };
   const parts = signals.length + (quiet ? 1 : 0);
-  // Half a pixel of slack: widths are fractions, and a sum of them rounds.
-  const over = () => quiet + signals.reduce((sum, signal) => sum + widthOf(signal), 0) + gap * Math.max(0, parts - 1) > room + 0.5;
+  const over = () => quiet + signals.reduce((sum, signal) => sum + widthOf(signal), 0) + gap * Math.max(0, parts - 1) > room;
 
   const timed = signals.filter((signal) => signal.hour > 0);
   if (over()) timed.forEach((signal) => shown.set(signal, "day"));

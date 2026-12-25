@@ -10,13 +10,14 @@ import { ApplicationTile } from "./ApplicationTile";
 
 /* A card's last row as the person sees and hears it: glyphs with their days,
  * each said whole to a screen reader, on a card that stays one link. Which
- * signals a card has is cardSignals.test.ts's; how the row fits its column is
- * tests/ux/board-signals.spec.ts's. */
+ * signals a card has is cardSignals.test.ts's; when the row fits its words
+ * again, and what its tips follow, is SignalRow.test.tsx's; how it fits its
+ * column is tests/ux/board-signals.spec.ts's. */
 
 const NOW = new Date(2026, 11, 17, 10, 0);
 
 // The card's menu carries a composer that writes through the app's contexts;
-// the lead under test reads none of them.
+// the row under test reads none of them.
 vi.mock("../../context/JobWorkspace", () => ({ useJobActions: () => ({ savedChanged: vi.fn() }) }));
 vi.mock("../../context/MissionState", () => ({ useMissionActions: () => ({ refreshStats: vi.fn() }) }));
 const on = (day: number, hour = 9) => new Date(2026, 11, day, hour).toISOString();
@@ -58,6 +59,24 @@ describe("a card's row", () => {
     const { row } = draw(card({ priority: 5, priority_set: true }));
     expect(within(row!).getByRole("img", { name: PRIORITY })).toBeInTheDocument();
     expect(heard(draw(card({ stage: "saved", posting_status: "closed" })).row!)).toBe(msg("applications-card-posting-closed"));
+  });
+
+  it.each<[string, Partial<ApplicationCard>, string]>([
+    ["closed", { posting_status: "closed" }, "lucide-circle-x"],
+    ["moved", { posting_status: "closed", moved_to: { job_id: 9, certain: true } }, "lucide-forward"],
+    ["maybe_moved", { posting_status: "closed", moved_to: { job_id: 9, certain: false } }, "lucide-forward"],
+    ["unscanned", { company_unfollowed: true }, "lucide-eye-off"],
+  ])("draws the glyph of a posting that is %s", (kind, posting, glyph) => {
+    const notice = draw(card(posting)).tile.querySelector('[data-signal="notice"]')!;
+    expect(notice).toHaveAttribute("data-kind", kind);
+    const drawn = notice.querySelectorAll("svg");
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toHaveClass(glyph);
+  });
+
+  it("draws no glyph for a posting that is listed and checked", () => {
+    const { row } = draw(card({ steps: [stepFixture({ id: 1, text: STEP, due: on(14) })] }));
+    expect(row!.querySelector("svg"), "a step's ring is not an icon").toBeNull();
   });
 
   it("shows the step's day and not its words, and says both to a screen reader", () => {

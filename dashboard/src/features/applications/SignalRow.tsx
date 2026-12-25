@@ -188,11 +188,13 @@ export function SignalRow({ card, now, tile }: { card: ApplicationCard; now: Dat
   const signals = [round, step].filter((signal) => signal != null);
   const leading = quiet ? null : byPressing(signals)[0];
   const age = quiet?.days == null ? null : applicationsCardAge({ days: quiet.days });
-  useFittedWords(row, JSON.stringify([signals, quiet && age]));
+  useFittedWords(row, JSON.stringify([signals, quiet]));
 
+  // A read can take a signal off the card while the pointer rests on it: its
+  // tip goes with it. A signal that stands always has a line to list.
   const tipOf = (kind: string | undefined) => {
-    if (kind === "round") return <TipList title={applicationsFactsInterviews()} lines={roundLines(card, now)} />;
-    if (kind === "step") return <TipList title={applicationsWsNext()} lines={stepLines(card, now)} />;
+    if (kind === "round") return round && <TipList title={applicationsFactsInterviews()} lines={roundLines(card, now)} />;
+    if (kind === "step") return step && <TipList title={applicationsWsNext()} lines={stepLines(card, now)} />;
     return kind === "notice" ? notice?.words : quiet?.applied;
   };
   const kind = over?.isConnected ? over.dataset.signal : undefined;

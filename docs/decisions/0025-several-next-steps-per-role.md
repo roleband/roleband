@@ -35,7 +35,7 @@ that one field.
   `applications.calendar`, and write with `steps.add`, `steps.edit`,
   `steps.done` and `steps.undo`, each against the pursuit's revision.
 - The board card and the List show the soonest open step only, with no count of
-  the rest. Up next and its month give every dated step its own row.
+  the rest; the tip a card's step opens lists every open step. Up next and its month give every dated step its own row.
 
 ## Consequences
 
