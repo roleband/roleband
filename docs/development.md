@@ -34,6 +34,8 @@ before you change something, read the one that owns it:
 
 Install and start RoleBand as in the README's [Quickstart](../README.md#quickstart);
 prefer the synthetic seed over a real scrape while you work on the app itself.
+To see every screen with a believable job search in it, use the
+[scenario workspace](testing.md#the-scenario-workspace).
 For development, also know:
 
 - Run backend commands with the clone's own environment, `backend/.venv/bin/...`;
