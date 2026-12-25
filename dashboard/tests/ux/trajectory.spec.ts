@@ -242,6 +242,47 @@ async function keepOffer(page: import("@playwright/test").Page) {
   return kept;
 }
 
+/* The offer's company list stands open below the fold. Drawing it must not
+   carry the page to it; the arrows in its field still bring their row into
+   sight, and Change still shows the company it left. */
+test("opening Stock stays at the top of the page, and the company list scrolls itself", async ({ page }) => {
+  await keepOffer(page);
+  await page.route("/api/statistics/offer-terms", (route) => route.fulfill({ json: {
+    ...offerTermsFixture,
+    companies: [
+      ...offerTermsFixture.companies,
+      ...Array.from({ length: 20 }, (_, n) => ({ ...offerTermsFixture.companies[0], company: `zeta${String(n).padStart(2, "0")}` })),
+    ],
+  } }));
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto("/statistics");
+  await page.getByRole("tab", { name: msg("shell-tab-insights-stock"), exact: true }).click();
+  const question = page.getByTestId("traj-offer-question");
+  const chosen = question.getByRole("option", { selected: true });
+  await expect(chosen).toHaveCount(1);
+  const main = page.locator("main.stats-main");
+  // The negative control: the row is out of sight, so a reveal would scroll.
+  await expect(chosen).not.toBeInViewport();
+  expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
+
+  const search = question.getByRole("combobox", { name: msg("insights-offer-company-search") });
+  await search.focus();
+  for (let n = 0; n < 12; n += 1) await search.press("ArrowDown");
+  await expect(chosen).toBeInViewport({ ratio: 1 });
+
+  await search.fill("zeta15");
+  await search.press("Enter");
+  await question.getByRole("button", { name: msg("insights-offer-company-change") }).click();
+  await expect(search).toBeFocused();
+  await expect(chosen).toContainText(/zeta15/i);
+  const inside = await chosen.evaluate((row) => {
+    const rows = row.closest(".ui-picklist-rows")!.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    return at.top >= rows.top - 1 && at.bottom <= rows.bottom + 1;
+  });
+  expect(inside, "Change left the company out of sight in the list").toBe(true);
+});
+
 /* Your offer, year by year: one question at a time, then the years at
    today's price and after the move. Each answer is kept by the local server
    through the offer routes; no other request carries a figure, and nothing

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,7 @@ describe("PickList", () => {
   it("brings the highlighted row into view when the rows change under it, not only when it moves", () => {
     const reveal = vi.mocked(Element.prototype.scrollIntoView);
     const { rerender } = render(<Harness names={["Ada", "Ben", "Cy"]} onPick={vi.fn()} />);
+    act(() => screen.getByRole("combobox", { name: "Find" }).focus());
     reveal.mockClear();
 
     // New results that keep Ada first: the highlight stays on Ada, wherever
@@ -87,6 +88,39 @@ describe("PickList", () => {
     reveal.mockClear();
     rerender(<Harness names={["Ada", "Cy"]} onPick={vi.fn()} />);
     expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("never scrolls the page while the keyboard is not in its field", () => {
+    const reveal = vi.mocked(Element.prototype.scrollIntoView);
+    reveal.mockClear();
+    const { rerender } = render(<Harness names={["Ada", "Ben", "Cy"]} onPick={vi.fn()} />);
+    rerender(<Harness names={["Ben", "Cy"]} onPick={vi.fn()} />);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("scrolls its own rows to the highlight, down and up, while the keyboard is not in its field", () => {
+    // jsdom lays nothing out: a 100px box over 40px rows, moved by its scroll.
+    const rect = (top: number, height: number) => new DOMRect(0, top, 200, height);
+    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const box = this.closest(".ui-picklist-rows");
+      if (!box || box === this) return rect(300, 100);
+      const at = [...box.querySelectorAll('[role="option"]')].indexOf(this);
+      return rect(300 + at * 40 - box.scrollTop, 40);
+    });
+    try {
+      const names = ["Ada", "Ben", "Cy", "Di", "Eve"];
+      const list = { id: "names", items: names, keyOf: (name: string) => name, onActive: vi.fn(), onPick: vi.fn(), label: "Names" };
+      const { rerender } = render(<PickList {...list} active={4}>{(name) => name}</PickList>);
+      const rows = screen.getByRole("listbox").querySelector(".ui-picklist-rows")!;
+      expect(rows.scrollTop).toBe(100);
+      // Already whole in the box: it stays.
+      rerender(<PickList {...list} active={3}>{(name) => name}</PickList>);
+      expect(rows.scrollTop).toBe(100);
+      rerender(<PickList {...list} active={1}>{(name) => name}</PickList>);
+      expect(rows.scrollTop).toBe(40);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("with no rows, Enter in the field chooses nothing and submits nothing", async () => {

@@ -114,9 +114,24 @@ export function PickList<T>({
   // row still bring it back into view, where a scroll may have left it.
   const shown = items.map((item) => String(keyOf(item))).join("\n");
   useEffect(() => {
-    if (activeKey == null) return;
-    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [activeKey, shown]);
+    const option = activeKey == null ? null : list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!option) return;
+    // `scrollIntoView` scrolls the page as well as the list, which is right
+    // only while the keyboard is in the field. A list drawn open further down
+    // a page scrolls its own rows and leaves the page where the person is. In
+    // a window the box that scrolls can be the window's body, and the page
+    // under it stays put.
+    if (document.activeElement?.getAttribute("aria-controls") === id || option.closest(".ui-overlay-content")) {
+      option.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    const box = option.closest<HTMLElement>(".ui-picklist-rows");
+    if (!box) return;
+    const seen = box.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < seen.top) box.scrollTop -= seen.top - row.top;
+    else if (row.bottom > seen.bottom) box.scrollTop += row.bottom - seen.bottom;
+  }, [activeKey, shown, id]);
 
   // No rows, no list: a listbox needs an option, and the field then names none.
   if (rows.length === 0) return null;
