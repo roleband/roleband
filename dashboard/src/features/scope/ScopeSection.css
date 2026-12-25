@@ -139,7 +139,7 @@
 .stage-decoder-company { padding: 2px 8px 2px 0; color: var(--app-text-faint); font-size: var(--app-type-micro); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stage-decoder-cell { padding: 2px 2px; color: var(--app-text-muted); font-family: var(--app-font-mono); font-size: var(--app-type-micro); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stage-decoder-cell.gated { opacity: 0.3; }
-.stage-decoder-more { display: inline-block; margin-top: 8px; font-size: var(--app-type-meta); }
+.stage-decoder-more { margin-top: 8px; font-size: var(--app-type-meta); }
 
 /* --- The rail, the stage dimmer and their media rules ---------------------- */
 

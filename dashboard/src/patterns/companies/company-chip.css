@@ -10,7 +10,9 @@
 .co-card-portal {
   position: fixed;
   z-index: 200;
-  cursor: pointer;
+  display: block;
+  color: inherit;
+  text-decoration: none;
 }
 
 .co-card {

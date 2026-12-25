@@ -1,10 +1,9 @@
 import { compare as copyCompare, number as copyNumber } from "../../copy/format";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useScopeDraft } from "./useScopeDraft";
 import { countSelectedScope } from "./scopeDraftModel";
 import { UNSTATED_LEVEL, countByOption } from "./scopeCells";
-import { Icon, dragSurface } from "../../ui";
+import { Icon, RouterLink, dragSurface } from "../../ui";
 import { NewMark } from "./NewMark";
 import { companyName } from "../../format";
 import { NOUN, UNSTATED_LEVEL_CHOICE, count } from "../../copy/vocabulary";
@@ -399,9 +398,11 @@ export function StageDimmer({ unstatedChoice = true, everyCompany = false }: {
                 );
               })}
               {everyCompany && (
-                <Link className="stage-decoder-more" to={levelsLink(selectedTracks)}>
-                  {profileStageDimmerSeeEveryCompany()}
-                </Link>
+                <div className="stage-decoder-more">
+                  <RouterLink variant="link" to={levelsLink(selectedTracks)} newTab>
+                    {profileStageDimmerSeeEveryCompany()}
+                  </RouterLink>
+                </div>
               )}
             </div>
           )}

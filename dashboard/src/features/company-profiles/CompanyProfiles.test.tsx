@@ -1941,7 +1941,7 @@ describe("CompanyProfilePanel — prices + jobs cross-link", () => {
         <LocationProbe />
       </>,
     );
-    const pill = await screen.findByRole("button", { name: /See 7 open roles at Google/i });
+    const pill = await screen.findByRole("link", { name: /See 7 open roles at Google/i });
     expect(pill).toHaveAttribute("title", "See open roles");
     fireEvent.click(pill);
     expect(screen.getByTestId("location")).toHaveTextContent("/?company=google");
@@ -1953,7 +1953,7 @@ describe("CompanyProfilePanel — prices + jobs cross-link", () => {
     await screen.findByRole("heading", { name: "Google" });
     // No clickable jobs link when there are no positions to link to...
     expect(
-      screen.queryByRole("button", { name: /open role/i }),
+      screen.queryByRole("link", { name: /open role/i }),
     ).not.toBeInTheDocument();
     // ...just an inert marker.
     expect(screen.getByText("0 open")).toBeInTheDocument();

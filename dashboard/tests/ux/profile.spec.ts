@@ -719,6 +719,15 @@ test("the level step decodes corporate levels and saves the stretched profile ra
     await expect(page.locator("#stage-decoder-table").getByText("OpenAI", { exact: true })).toBeVisible();
     await expect(page.locator("#stage-decoder-table").getByText("Openai", { exact: true })).toHaveCount(0);
     await expect(page.getByText("you are here")).toBeVisible();
+    // Every company's levels open beside the choice, which goes on below.
+    await page.context().route((url) => url.pathname === "/statistics/levels", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Levels</title>" }));
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("link", { name: msg("profile-stage-dimmer-see-every-company") }).click();
+    const levels = await popup;
+    await expect(levels).toHaveURL(/\/statistics\/levels/);
+    await levels.close();
+    await expect(page).toHaveURL(/\/profile\/direction/);
   }
 
   // Move the aim down to Junior via the keyboard slider; the marker stays put.

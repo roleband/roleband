@@ -389,6 +389,26 @@ test("each opportunity's URL nests it under its company", async ({ page }) => {
   await expect(detail(page).getByRole("heading", { name: "Principal Engineer, Platform" })).toBeVisible();
 });
 
+test("a company's name is a link: a held modifier opens its profile in a new tab and leaves the list as it is", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a modifier needs a keyboard");
+  await page.context().route((url) => url.pathname === "/company/openai", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Company</title>" }));
+  await page.goto("/");
+  const name = msg("shared-company-chip-aria", { company: "OpenAI" });
+  const row = page.locator(".job-row", { hasText: "Staff Product Manager, API" });
+  const opened = page.context().waitForEvent("page");
+  await row.getByRole("link", { name }).click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await expect(tab).toHaveURL(/\/company\/openai$/);
+  await tab.close();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(detail(page), "the row under the name is not opened").toHaveCount(0);
+
+  // On a role outside the pipeline the plain click is an ordinary move.
+  await page.goto("/company/openai/job/101");
+  await expect(detail(page).locator(".jd-hero").getByRole("link", { name })).not.toHaveAttribute("target");
+});
+
 test("a short /job/:id link canonicalizes to the company-scoped URL and reloads", async ({ page }) => {
   await page.goto("/job/202");
 

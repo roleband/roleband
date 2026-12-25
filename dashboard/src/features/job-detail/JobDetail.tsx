@@ -598,7 +598,9 @@ export function JobDetail({
             <header className="jd-hero">
               {/* Who, at what level, and where: one line over the title. */}
               <div className="jd-hero-line">
-                <CompanyChip slug={job.company} />
+                {/* Beside the person's own work on a role in the pipeline, the
+                    company is something to read, so this page stays open. */}
+                <CompanyChip slug={job.company} newTab={tab != null} />
                 <BandBadge band={job.level_band} confidence={job.level_confidence} basis={job.level_basis} />
                 {(job.lineage_size ?? 0) > 1 ? (
                   <Badge shape="tag" variant="tint" tone="warning"><Msg of={roleJobDetailPostings} elems={{ lineage_size: job.lineage_size }} /></Badge>

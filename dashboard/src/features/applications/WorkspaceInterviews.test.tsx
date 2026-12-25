@@ -301,7 +301,9 @@ describe("a round's preparation", () => {
 
     expect(tick("Technical", "Your work with Python")).toHaveAttribute("aria-pressed", "true");
     expect(tick("Technical", "Comp band: $180K–$240K")).toHaveAttribute("aria-pressed", "false");
-    expect(within(checklist("Technical")!).getByRole("link", { name: "Read up on Stripe" })).toHaveAttribute("href", "/company/stripe");
+    const reading = within(checklist("Technical")!).getByRole("link", { name: "Read up on Stripe" });
+    expect(reading).toHaveAttribute("href", "/company/stripe");
+    expect(reading, "the workspace stays open beside what is read").toHaveAttribute("target", "_blank");
     expect(checklist("Final")).toBeNull();
   });
 

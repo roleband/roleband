@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { api, type Job, type ListingEvent, type ListingHistory } from "../../api";
 import { fmtDate, relDays } from "../../format";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Popover } from "../../ui/Popover";
+import { RouterLink } from "../../ui/RouterLink";
 import {
   roleJobDetailTeam,
   roleJobDetailWorkplace,
@@ -114,7 +114,6 @@ function HistoryPanel({
   onClose: () => void;
   onShowPostings: () => void;
 }) {
-  const navigate = useNavigate();
   const history = useAsyncResource((signal) => api.jobHistory(jobId, signal), [jobId]);
   if (history.loading) return <p className="jd-history-note">{roleListingAgeReadingTheHistory()}</p>;
   if (history.error || !history.data) {
@@ -167,9 +166,9 @@ function HistoryPanel({
           {unconfirmed.map((other) => (
             <p className="jd-history-note" key={other.link_id}>
               <Msg of={roleListingAgePossiblyTheSameRoleNot} elems={{ value: other.req_id ?? other.title }} />{" "}
-              <Button variant="link" className="ui-btn-quiet" onClick={() => { onClose(); navigate("/review"); }}>
+              <RouterLink variant="link" className="ui-btn-quiet" to="/review" onClick={onClose}>
                 {roleListingAgeReview()}
-              </Button>
+              </RouterLink>
             </p>
           ))}
         </div>

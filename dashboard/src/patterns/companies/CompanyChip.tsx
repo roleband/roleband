@@ -10,7 +10,7 @@ import "./company-chip.css";
 import "./company-logo.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { CompanyCard, api } from "../../api";
 import { number } from "../../copy/format";
 import { COMPANY, companyName, ownValue } from "../../format";
@@ -75,7 +75,7 @@ function ChangeTag({ pct }: { pct: number | null }) {
   );
 }
 
-function HoverCardBody({ card }: { card: CompanyCard }) {
+function HoverCardBody({ card, newTab }: { card: CompanyCard; newTab: boolean }) {
   const brand = card.brand_color ?? ownValue(COMPANY, card.slug)?.color ?? null;
   // Same preference order as the profile hero: bundled mark, then the remote
   // logo, then a monogram. See CompanyLogo in CompanyProfiles.tsx.
@@ -130,15 +130,12 @@ function HoverCardBody({ card }: { card: CompanyCard }) {
         <div className="co-card-cities">{card.top_cities.join(" · ")}</div>
       )}
       <div className="co-card-hint">
-        {sharedCompanyViewProfile()} <Icon name="arrowRight" size={11} />
+        {sharedCompanyViewProfile()} <Icon name={newTab ? "external" : "arrowRight"} size={11} />
       </div>
     </div>
   );
 }
 
-// Company chip that (a) navigates to the company profile on click and (b) reveals
-// a summary card (price, ticker, open-role count) on hover/focus. Used inside
-// clickable job rows, so its click must not bubble up and open the job.
 // Card dimensions used only for edge-clamping/flip math before it renders.
 const CARD_W = 236;
 const CARD_H = 190;
@@ -156,12 +153,19 @@ function placeCard(rect: DOMRect): { top: number; left: number } {
   return { top: Math.max(MARGIN, top), left };
 }
 
-export function CompanyChip({ slug }: { slug: string }) {
-  const navigate = useNavigate();
+/** A company's name as a link to its profile, with a summary card (price,
+ *  ticker, open-role count) on hover and focus. Used inside clickable job
+ *  rows, so its click must not bubble up and open the job. */
+export function CompanyChip({ slug, newTab = false }: {
+  slug: string;
+  /** Opens the profile in a new tab, on a page that holds the person's own
+   *  work (docs/ui.md, Controls). */
+  newTab?: boolean;
+}) {
   const brand = ownValue(COMPANY, slug)?.color;
   const [card, setCard] = useState<CompanyCard | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
+  const chipRef = useRef<HTMLAnchorElement>(null);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
@@ -194,8 +198,8 @@ export function CompanyChip({ slug }: { slug: string }) {
     // Small delay so brushing past a chip doesn't flash the card. Position is
     // captured when it actually opens, off the chip's current viewport rect.
     revealTimer.current = setTimeout(() => {
-      if (!alive.current || !btnRef.current) return;
-      setPos(placeCard(btnRef.current.getBoundingClientRect()));
+      if (!alive.current || !chipRef.current) return;
+      setPos(placeCard(chipRef.current.getBoundingClientRect()));
     }, 120);
   }, [fetchCard]);
 
@@ -204,13 +208,11 @@ export function CompanyChip({ slug }: { slug: string }) {
     hideTimer.current = setTimeout(() => alive.current && setPos(null), 80);
   }, []);
 
-  const go = useCallback(
-    (e: React.MouseEvent | React.KeyboardEvent) => {
-      e.stopPropagation();
-      navigate(profilePath(slug));
-    },
-    [navigate, slug],
-  );
+  const profile = {
+    to: profilePath(slug),
+    onClick: (event: React.MouseEvent) => event.stopPropagation(),
+    ...(newTab ? { target: "_blank", rel: "noreferrer" } : {}),
+  };
 
   const open = pos !== null && card !== null;
   // Identity is the MARK, not a fill: a brand-hex background puts twenty
@@ -224,32 +226,35 @@ export function CompanyChip({ slug }: { slug: string }) {
 
   return (
     <span className="co-chip-wrap" onMouseEnter={reveal} onMouseLeave={hide}>
-      <button
-        ref={btnRef}
-        type="button"
+      <Link
+        {...profile}
+        ref={chipRef}
         className="chip chip-co"
-        onClick={go}
         onFocus={reveal}
         onBlur={hide}
         aria-label={sharedCompanyChipAria({ company: name })}
       >
         <CompanyIcon slug={slug} display={name} size={14} fallbackColor={brand ?? card?.brand_color ?? null} />
         <Content text={name} />
-      </button>
+        {newTab && <Icon name="external" size={11} />}
+      </Link>
       {/* Portalled to <body> so it escapes the job row's stacking context — each
           row establishes one via its entrance transform, which would otherwise let
           later rows paint their chips/titles on top of the card. */}
       {open &&
         createPortal(
-          <span
+          // The chip is the keyboard's way to the profile; the card repeats it
+          // for the pointer.
+          <Link
+            {...profile}
+            tabIndex={-1}
             className="co-card-portal"
             style={{ top: pos!.top, left: pos!.left }}
             onMouseEnter={reveal}
             onMouseLeave={hide}
-            onClick={go}
           >
-            <HoverCardBody card={card!} />
-          </span>,
+            <HoverCardBody card={card!} newTab={newTab} />
+          </Link>,
           document.body,
         )}
     </span>

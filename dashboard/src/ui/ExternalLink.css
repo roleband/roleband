@@ -5,7 +5,14 @@
   white-space: nowrap;
 }
 
-.ui-external-link svg {
+/* The words of a link inside the app that opens a new tab may wrap, as a long
+   company name does in a narrow column; the glyph stays with the last of them. */
+.ui-new-tab-mark {
+  white-space: nowrap;
+}
+
+.ui-external-link svg,
+.ui-new-tab-mark svg {
   margin-left: 0.25em;
   vertical-align: -0.05em;
 }

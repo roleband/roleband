@@ -2,6 +2,7 @@ import type { ApplicationCard, ApplicationInterview, JobSkill } from "../../src/
 import { msg } from "../../src/test/msg";
 import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../src/test/fixtures";
 import { installBoardRoutes } from "./boardHarness";
+import type { Locator } from "@playwright/test";
 import { expect, mockApi, mockGet, test, viewChoices, type Page } from "./fixtures";
 
 /* A role's interview rounds are a sequence: each keeps its place whatever its
@@ -144,4 +145,36 @@ test("notes saved from Prepare leave the keyboard on the round's edit button", a
   await expect(prepare).toHaveCount(0);
   await expect(roundRow(page, "Screen").getByRole("button", { name: msg("applications-interview-edit-label", { label: "Screen" }) }))
     .toBeFocused();
+});
+
+/* What a person reads while preparing opens beside their work. */
+test("reading up on the company opens a new tab, and the role stays open on the tab it was on", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+  await installRounds(page, [round(31, 1, "Screen", new Date(2026, 10, 9, 15, 0))]);
+  // The address the new tab asks for is what is under test, not its screen.
+  await page.context().route((url) => url.pathname === "/company/stripe", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Company</title>" }));
+  const opensBeside = async (link: Locator, here: RegExp) => {
+    const popup = page.waitForEvent("popup");
+    await link.click();
+    const tab = await popup;
+    await expect(tab).toHaveURL(/\/company\/stripe$/);
+    await tab.close();
+    await expect(page).toHaveURL(here);
+  };
+
+  await page.goto("/company/stripe/job/505?tab=workspace");
+  const company = posting(page).locator(".jd-hero")
+    .getByRole("link", { name: msg("shared-company-chip-aria", { company: "Stripe" }) });
+  await opensBeside(
+    roundRow(page, "Screen").getByRole("link", { name: msg("applications-prep-company", { company: "Stripe" }) }),
+    /\/job\/505\?tab=workspace$/,
+  );
+  await opensBeside(company, /\/job\/505\?tab=workspace$/);
+  await expect(roundRow(page, "Screen")).toBeVisible();
+
+  // The name does the same on the role's other tab.
+  await page.goto("/company/stripe/job/505?tab=posting");
+  await opensBeside(company, /\/job\/505\?tab=posting$/);
 });

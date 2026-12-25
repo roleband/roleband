@@ -167,7 +167,7 @@
 
 /* The company chip: a 14px brand MARK beside the name, in the ink of the line
    it sits on — no plate, no border, no fill (a frame around a mark and a word
-   contains what needs no containing). It stays a button (hover card, profile) and reads as text;
+   contains what needs no containing). It stays a link (hover card, profile) and reads as text;
    hover raises the ink, the ring is the focus signal. */
 [data-design-system="app"] .chip-co {
   gap: 5px;
@@ -184,17 +184,17 @@
   display: inline-flex;
 }
 
-[data-design-system="app"] button.chip-co {
-  cursor: pointer;
+[data-design-system="app"] a.chip-co {
   font: inherit;
   font-weight: var(--app-weight-ui);
+  text-decoration: none;
 }
 
-[data-design-system="app"] button.chip-co:hover {
+[data-design-system="app"] a.chip-co:hover {
   color: var(--app-text);
 }
 
-[data-design-system="app"] button.chip-co:focus-visible {
+[data-design-system="app"] a.chip-co:focus-visible {
   outline: var(--app-ring-width) solid var(--app-action);
   outline-offset: var(--app-ring-offset);
 }

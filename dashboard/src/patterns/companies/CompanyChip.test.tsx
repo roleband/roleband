@@ -49,7 +49,7 @@ describe("CompanyChip hover card", () => {
 
   it("carries the brand MARK beside the name in the line's ink — never a brand fill", () => {
     render(<CompanyChip slug="google" />);
-    const chip = screen.getByRole("button", { name: msg("shared-company-chip-aria", { company: "Google" }) });
+    const chip = screen.getByRole("link", { name: msg("shared-company-chip-aria", { company: "Google" }) });
     // No inline paint: the ink comes from the line the chip sits on, so twenty
     // rows cannot put twenty full-chroma fills on one canvas. The mark
     // rests muted (no `is-brand`): hover lights it.
@@ -64,7 +64,7 @@ describe("CompanyChip hover card", () => {
     cardFn().mockResolvedValue(card());
     render(<CompanyChip slug="google" />);
     expect(
-      screen.getByRole("button", { name: msg("shared-company-chip-aria", { company: "Google" }) }),
+      screen.getByRole("link", { name: msg("shared-company-chip-aria", { company: "Google" }) }),
     ).toBeInTheDocument();
   });
 
@@ -72,7 +72,7 @@ describe("CompanyChip hover card", () => {
     cardFn().mockResolvedValue(card());
     render(<CompanyChip slug="google" />);
 
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
     await waitFor(() => expect(cardFn()).toHaveBeenCalledWith("google"));
 
     expect(await screen.findByText("$213.95")).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("CompanyChip hover card", () => {
   it("shows a price in the currency it trades in, and a fall with its sign", async () => {
     cardFn().mockResolvedValue(card({ price: 1234.5, currency: "EUR", change_pct: -0.5 }));
     render(<CompanyChip slug="google" />);
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
     expect(await screen.findByText("€1,234.50")).toBeInTheDocument();
     expect(screen.getByText("-0.50%")).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).toBeNull();
@@ -95,7 +95,7 @@ describe("CompanyChip hover card", () => {
     // would claim the company is not hiring when the user just does not follow it.
     cardFn().mockResolvedValue(card({ open_roles: 0, unfollowed: true }));
     render(<CompanyChip slug="google" />);
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
     expect(
       await screen.findByText(msg("shared-company-not-followed", { company: "Google" })),
     ).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe("CompanyChip hover card", () => {
       card({ top_cities: ["Mountain View, CA", "London, UK"] }),
     );
     render(<CompanyChip slug="google" />);
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
 
     expect(
       await screen.findByText("Mountain View, CA · London, UK"),
@@ -120,7 +120,7 @@ describe("CompanyChip hover card", () => {
     // must live directly under <body>.
     cardFn().mockResolvedValue(card());
     render(<CompanyChip slug="google" />);
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
 
     await screen.findByText("$213.95");
     const portal = document.querySelector(".co-card-portal");
@@ -135,7 +135,7 @@ describe("CompanyChip hover card", () => {
     cardFn().mockResolvedValue(card());
     render(<CompanyChip slug="google" />, { strict: true });
 
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
     expect(await screen.findByText("$213.95")).toBeInTheDocument();
     expect(screen.getByText(msg("shared-company-open-roles", { count: 12 }))).toBeInTheDocument();
   });
@@ -145,7 +145,7 @@ describe("CompanyChip hover card", () => {
       card({ slug: "openai", display_name: "OpenAI", is_public: false, ticker: null, price: null }),
     );
     render(<CompanyChip slug="openai" />);
-    fireEvent.mouseEnter(screen.getByRole("button").parentElement!);
+    fireEvent.mouseEnter(screen.getByRole("link").parentElement!);
     expect(await screen.findByText("12 open roles")).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
@@ -158,7 +158,7 @@ describe("CompanyChip hover card", () => {
         <LocationProbe />
       </>,
     );
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("link"));
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent("/company/google"),
     );
@@ -172,14 +172,70 @@ describe("CompanyChip hover card", () => {
         <CompanyChip slug="google" />
       </div>,
     );
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("link"));
     expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["metaKey", { metaKey: true }],
+    ["ctrlKey", { ctrlKey: true }],
+  ])("leaves a %s click to the browser and still opens no job", (_, init) => {
+    cardFn().mockResolvedValue(card());
+    const onRowClick = vi.fn();
+    render(
+      <div onClick={onRowClick}>
+        <CompanyChip slug="google" />
+        <LocationProbe />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("link"), init);
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it("opens in this tab unless asked, and its card goes where the name goes", async () => {
+    cardFn().mockResolvedValue(card());
+    render(
+      <>
+        <CompanyChip slug="google" />
+        <LocationProbe />
+      </>,
+    );
+    const chip = screen.getByRole("link");
+    expect(chip).toHaveAttribute("href", "/company/google");
+    expect(chip).not.toHaveAttribute("target");
+    fireEvent.mouseEnter(chip.parentElement!);
+    const shown = (await screen.findByText("$213.95")).closest("a")!;
+    expect(shown).not.toHaveAttribute("target");
+    // One Tab stop: the card repeats the name's link for the pointer.
+    expect(shown).toHaveAttribute("tabindex", "-1");
+    fireEvent.click(shown);
+    expect(screen.getByTestId("location")).toHaveTextContent("/company/google");
+  });
+
+  it("opens a new tab from the name and from its card on a page that holds the person's work", async () => {
+    cardFn().mockResolvedValue(card());
+    render(
+      <>
+        <CompanyChip slug="google" newTab />
+        <LocationProbe />
+      </>,
+    );
+    const chip = screen.getByRole("link");
+    fireEvent.mouseEnter(chip.parentElement!);
+    const shown = (await screen.findByText("$213.95")).closest("a")!;
+    for (const link of [chip, shown]) {
+      expect(link).toHaveAttribute("href", "/company/google");
+      expect(link).toHaveAttribute("target", "_blank");
+      fireEvent.click(link);
+    }
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });
 
   it("shares one request across repeated hovers of the same company", async () => {
     cardFn().mockResolvedValue(card());
     render(<CompanyChip slug="google" />);
-    const wrap = screen.getByRole("button").parentElement!;
+    const wrap = screen.getByRole("link").parentElement!;
     fireEvent.mouseEnter(wrap);
     await waitFor(() => expect(cardFn()).toHaveBeenCalledTimes(1));
     fireEvent.mouseLeave(wrap);

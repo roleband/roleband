@@ -94,6 +94,23 @@ describe("RouterLink", () => {
     expect(screen.getByRole("status", { name: "state" })).toHaveTextContent('{"from":"board"}');
   });
 
+  it("stays in this tab with no glyph unless asked for a new one", () => {
+    renderAt({ to: "/x", children: "Back" });
+    const el = screen.getByRole("link", { name: "Back" });
+    expect(el).not.toHaveAttribute("target");
+    expect(el.querySelector("svg")).toBeNull();
+  });
+
+  it("with newTab leaves the page where it is, marks the link, and keeps its name", () => {
+    renderAt({ to: "/company/stripe", variant: "link", newTab: true, children: "Read up on Stripe" });
+    const el = screen.getByRole("link", { name: "Read up on Stripe" });
+    expect(el).toHaveAttribute("href", "/company/stripe");
+    expect(el).toHaveAttribute("target", "_blank");
+    expect(el.querySelector("svg")).not.toBeNull();
+    fireEvent.click(el);
+    expect(screen.getByRole("status", { name: "location" })).toHaveTextContent("/from");
+  });
+
   it("forwards its ref to the anchor", () => {
     const ref = createRef<HTMLAnchorElement>();
     render(
