@@ -19,21 +19,23 @@ them, and pay compares across currencies.
   posting's state and the priority.
 - **Postings read as written.** Headings, lists and paragraphs are drawn as the
   employer set them, whichever site the posting came from.
-- **Pay.** Base from and Base up to compare every posting as US dollars a year,
-  so pay by the hour or in another currency is no longer dropped without a
-  word. A limit says how many roles have no known base, and can keep them.
-  Stated pay is exact to the cent and is read the way each country writes it.
+- **Pay.** Base from and Base up to compare pay as US dollars a year, at rough
+  rates, so pay by the hour or in most other currencies is no longer dropped
+  without a word. A limit says how many roles have no base it can compare, and
+  can keep them. Stated pay is exact to the cent and is read the way each
+  country writes it.
 - **A role that moves or comes back.** A tracked role whose company changed
-  careers pages reads as moved, with a link to the new posting. A role listed
-  again continues its history, and the notice says reposted instead of closed.
-  A tracked Google role is checked on its own page, once you have agreed to
-  read Google.
+  careers pages reads as moved, with a link to the new posting. A role
+  recognised as listed again continues its history, and when that is known as
+  the old posting closes, the notice says reposted instead of closed. A tracked
+  Google role is checked on its own page, once you have agreed to read Google.
 - **Notifications on the Mac.** The app shows them under its own name, and a
   click opens the role they are about. macOS asks for permission once; the
   switch is in the menu bar panel's Settings.
-- **Nothing you typed is lost.** A comment, a next step or an offer's notes stay
-  until you save or cancel them, even when you leave the page, and two changes
-  made to the Board at the same moment are both kept.
+- **Your words wait for you.** A comment, a next step or an offer's notes stay
+  while you move around the app, until you save or cancel them; closing or
+  reloading the browser tab still drops them. Two changes made to the Board at
+  the same moment are both kept.
 - **Scans.** A notice about a scan names the companies it could not read and
   says why in plain words. A problem at one company no longer stops the rest,
   and a page that cannot be read never closes a live role.
