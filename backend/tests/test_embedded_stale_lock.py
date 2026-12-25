@@ -240,6 +240,41 @@ def test_a_stop_after_a_crash_lets_the_same_process_start_the_server_again(serve
     assert _postmaster(server.pgdata) != killed
 
 
+def test_a_process_can_start_the_server_again_after_another_process_stopped_it(server):
+    """A clean stop leaves no lock file, and the handle on the stopped server must not outlive it either."""
+    subprocess.run([str(bundled_bin_dir() / "pg_ctl"), "-D", str(server.pgdata), "-w", "stop"], check=True,
+                   stdout=subprocess.DEVNULL, timeout=60)
+    assert not (server.pgdata / "postmaster.pid").exists()
+    assert stop_server(server.pgdata) is False
+    assert psql(_start(server.pgdata), "SELECT value FROM kept") == "before the crash"
+
+
+def test_a_stop_with_no_lock_file_needs_no_database_wheel(tmp_path):
+    script = (
+        "import sys; from pathlib import Path\n"
+        "sys.modules['pixeltable_pgserver'] = None\n"
+        "from tracker.platform.embedded_db import stop_server\n"
+        "assert stop_server(Path(sys.argv[1])) is False\n"
+    )
+    subprocess.run([sys.executable, "-c", script, str(tmp_path / "db")], check=True, cwd=BACKEND, timeout=60)
+
+
+def test_a_live_server_whose_command_line_cannot_be_read_is_still_found(server, monkeypatch):
+    def refused(process):
+        raise psutil.AccessDenied(process.pid)
+
+    lock = server.pgdata / "postmaster.pid"
+    original = lock.read_text()
+    lock.write_text("")
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(psutil.Process, "cmdline", refused)
+            with pytest.raises(EmbeddedDbError, match="is running on it"):
+                stop_server(server.pgdata)
+    finally:
+        lock.write_text(original)
+
+
 @pytest.mark.parametrize("content", ["", "garbled\n", "bystander"], ids=["empty", "garbled", "another program"])
 def test_a_live_server_its_lock_does_not_name_is_an_error_not_an_absence(server, bystander, content):
     process, signalled = bystander

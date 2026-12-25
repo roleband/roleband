@@ -43,10 +43,10 @@ def _inside(path: Path, folder: Path) -> bool:
 
     Links are followed, and the folders that exist are compared as the disk knows them: `.Roleband` and `.roleband`
     are one folder where the disk ignores case and two where it does not. A `folder` that does not exist has only its
-    name to compare."""
+    name to compare, as the platform compares names: Windows ignores case."""
     selected, real = Path(os.path.realpath(path)), os.path.realpath(folder)
-    if selected.is_relative_to(real):
-        return True
+    if not os.path.exists(real):
+        return selected.is_relative_to(real)
     for ancestor in (selected, *selected.parents):
         try:
             if os.path.samefile(ancestor, real):

@@ -127,6 +127,11 @@ WINDOWS_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "folder still lists; the Linux lane runs it (tests/test_role_documents_db.py)",
     ),
     (
+        re.compile(r"this Windows cannot make a folder tell case apart"),
+        "a case-sensitive folder is an optional Windows feature; the Linux lane runs the same comparison on a disk "
+        "that tells case apart (tests/test_installed_data_paths.py)",
+    ),
+    (
         re.compile(r"preflight\.sh needs git and shasum"),
         "the Mac's unattended-run preflight script",
     ),

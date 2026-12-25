@@ -436,14 +436,17 @@ def _prune_dead_holders(pgdata: Path) -> int:
         return len(pids) - len(live)
 
 
-def _forget_handle(pgserver, pgdata: Path) -> None:
+def _forget_handle(pgdata: Path) -> None:
     """Drop this process's cached handle on a server that no longer runs, so a
     later ensure_server() starts one rather than handing back the stopped one.
 
-    Private upstream state, hence the guarded access; `_upstream` has already
-    verified the version.
+    Only a process that has loaded the wheel can hold a handle, so this never
+    loads it: with no lock file a stop needs no wheel. Private upstream state,
+    hence the guarded access; `_upstream` verified the version before any handle
+    was made.
     """
-    instances = getattr(pgserver.PostgresServer, "_instances", None)
+    pgserver = sys.modules.get("pixeltable_pgserver")
+    instances = getattr(getattr(pgserver, "PostgresServer", None), "_instances", None)
     if not isinstance(instances, dict):
         return
     handle = instances.pop(pgdata.expanduser().resolve(), None)
@@ -468,9 +471,13 @@ def _processes_serving(pgdata: Path) -> set[int]:
     for process in psutil.process_iter(["name"]):
         if (process.info["name"] or "").lower() not in POSTGRES_PROCESS_NAMES:
             continue
-        # macOS can answer SystemError for a process that exits while it is read.
+        # Each is asked on its own: macOS can refuse one of a live process, and
+        # answers SystemError for one that exits while it is read.
         with contextlib.suppress(psutil.Error, OSError, SystemError):
-            if cmdline_names_data_dir(process.cmdline(), pgdata) or os.path.samefile(process.cwd(), pgdata):
+            if cmdline_names_data_dir(process.cmdline(), pgdata):
+                serving.add(process.pid)
+        with contextlib.suppress(psutil.Error, OSError, SystemError):
+            if os.path.samefile(process.cwd(), pgdata):
                 serving.add(process.pid)
     return serving
 
@@ -509,12 +516,13 @@ def stop_server(pgdata: Path, *, postgres_version: int = DEFAULT_POSTGRES_VERSIO
     across process exits.
     """
     if not (pgdata / "postmaster.pid").exists():
+        _forget_handle(pgdata)
         return False
     # False means "nothing was running". A missing/unverified wheel with a
     # postmaster.pid is a failure to stop, not an absence — raise (via
     # `_upstream`/`bundled_bin_dir`) so uninstall reports it instead of
     # printing "was not running" over a server it left up.
-    pgserver = _upstream()
+    _upstream()
 
     if os.name == "nt":
         from tracker.platform.windows_db import stop_cluster
@@ -527,7 +535,7 @@ def stop_server(pgdata: Path, *, postgres_version: int = DEFAULT_POSTGRES_VERSIO
     _prune_dead_holders(pgdata)
     if _lock_is_stale(pgdata):
         logger.info("no server runs at %s; its lock file is left from a crash", pgdata)
-        _forget_handle(pgserver, pgdata)
+        _forget_handle(pgdata)
         return False
     exe = _tool(bundled_bin_dir(postgres_version), "pg_ctl")
     proc = subprocess.run(
@@ -535,7 +543,7 @@ def stop_server(pgdata: Path, *, postgres_version: int = DEFAULT_POSTGRES_VERSIO
     )
     if proc.returncode != 0:
         raise EmbeddedDbError(f"could not stop server at {pgdata}: {(proc.stderr or '').strip()}")
-    _forget_handle(pgserver, pgdata)
+    _forget_handle(pgdata)
     return True
 
 
