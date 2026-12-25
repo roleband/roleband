@@ -823,15 +823,16 @@ test("Gone quiet finds the companies that went silent and Stalled the roles left
   const pick = (label: string) => menu.getByRole("checkbox", { name: new RegExp(`^${label}`) }).click();
   const shown = () => page.locator(".app-tile").evaluateAll((tiles) =>
     tiles.map((tile) => `${tile.querySelector(".app-tile-title")!.textContent}: ${tile.querySelector(".app-signal-lull")?.childNodes[0].textContent} ${tile.querySelector(".app-signal-age")?.textContent}`));
+  const age = (days: number) => msg("applications-card-age", { days });
 
   await pick(msg("applications-quick-quiet"));
   await expect.poll(async () => (await shown()).sort()).toEqual([
-    `Silent and tidied: ${msg("applications-quick-quiet")} 30d`, `Silent with a plan: ${msg("applications-quick-quiet")} 25d`,
+    `Silent and tidied: ${msg("applications-quick-quiet")} ${age(30)}`, `Silent with a plan: ${msg("applications-quick-quiet")} ${age(25)}`,
   ]);
   await pick(msg("applications-quick-quiet"));
   await pick(msg("applications-quick-stalled"));
   await expect.poll(async () => (await shown()).sort()).toEqual([
-    `Left alone: ${msg("applications-quick-stalled")} 19d`, `Offer waiting: ${msg("applications-quick-stalled")} 3d`,
+    `Left alone: ${msg("applications-quick-stalled")} ${age(19)}`, `Offer waiting: ${msg("applications-quick-stalled")} ${age(3)}`,
   ]);
   await expect(page).toHaveURL(/only=stalled/);
 });

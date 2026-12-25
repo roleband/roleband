@@ -244,6 +244,11 @@ describe("a stalled role", () => {
     expect(stalled({ ...left, next_action_due: NOW.toISOString() }), "today is still ahead").toBeNull();
     expect(stalled({ ...left, next_action_due: days(-3) })?.days).toBe(19);
     expect(stalled({ ...left, next_action_due: null })?.days).toBe(19);
+    // The soonest step is late, and the one behind it is planned.
+    const late = stepFixture({ id: 1, text: "Tailor your CV", due: days(-3) });
+    const planned = stepFixture({ id: 2, text: "Ask Sam for a word", due: days(1) });
+    expect(stalled({ ...left, steps: [late, planned] })).toBeNull();
+    expect(stalled({ ...left, steps: [late, stepFixture({ ...planned, due: days(-1) })] })?.days).toBe(19);
   });
 });
 

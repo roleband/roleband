@@ -167,6 +167,11 @@ export interface Lull {
   days: number;
 }
 
+const dayAhead = (step: ApplicationStep, now: Date): boolean => {
+  const due = dueOfStep(step);
+  return due != null && dueState(due, now) !== "overdue";
+};
+
 /** Whether a card has gone quiet or stalled, and for how long: the one answer
  *  the filters, their counts and the card itself read.
  *
@@ -181,9 +186,8 @@ export function lullOf(card: ApplicationCard, now: Date): Lull | null {
   if (after == null || !since || card.next_interview) return null;
   if (quietAfter != null) {
     if (card.awaiting_outcome) return null;
-  } else {
-    const step = stepDue(card);
-    if (step && dueState(step, now) !== "overdue") return null;
+  } else if (card.steps.some((step) => dayAhead(step, now))) {
+    return null;
   }
   const days = daysSince(since, now);
   return days >= after ? { kind: quietAfter != null ? "quiet" : "stalled", since, days } : null;

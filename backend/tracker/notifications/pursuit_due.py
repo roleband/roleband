@@ -15,7 +15,7 @@ thing, and an alert that outlives its cause is worse than no alert.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, tzinfo
 
 from sqlalchemy import DateTime, and_, cast, delete, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from tracker.notifications.channels import deliver
 from tracker.notifications.events import ClassifiedNotif, _said
 from tracker.notifications.offer_expiry import reconcile_offer_expiry
 from tracker.notifications.render import company_namer
+from tracker.platform.local_zone import local_zone
 from tracker.platform.locks import advisory_xact_lock
 
 
@@ -131,9 +132,15 @@ QUIET_AFTER_DAYS: dict[str, int] = {"applied": 14, "interviewing": 7}
 QUIET_FLOOR_DAYS = 5
 
 
-def quiet_after(stage: str) -> timedelta | None:
+def quiet_after(stage: str) -> int | None:
     days = QUIET_AFTER_DAYS.get(stage)
-    return timedelta(days=max(QUIET_FLOOR_DAYS, days)) if days is not None else None
+    return max(QUIET_FLOOR_DAYS, days) if days is not None else None
+
+
+def _days_since(at: datetime, now: datetime, zone: tzinfo) -> int:
+    """Calendar days in the person's zone, as the Board counts them: a late
+    evening is yesterday just after midnight."""
+    return (now.astimezone(zone).date() - at.astimezone(zone).date()).days
 
 
 #: One reconcile at a time: the run's finalization, a pursuit write
@@ -149,9 +156,10 @@ async def generate_pursuit_due_notifications(
     per step (`source_type` "step"), and the offers near their deadline
     (`source_type` "offer", `offer_expiry`).
 
-    Callers: every run's finalization, every pursuit write (`_write_pursuit`,
-    in the write's transaction, so ending a pursuit retracts its
-    reminder with the write), and the scheduler's idle tick, so a follow-up
+    Callers: every run's finalization, every write of a pursuit, its comments
+    or its rounds (in the write's transaction, so ending a pursuit, or hearing
+    from the company, retracts its reminder with the write), and the
+    scheduler's idle tick, so a follow-up
     that falls due rings with no scan. Serialized by `PURSUIT_DUE_LOCK_KEY`.
     `names` is the register's `slug -> display`, read here when not passed.
     """
@@ -263,7 +271,11 @@ async def _reconcile_quiet(session: AsyncSession, now: datetime, names: dict[str
             )
         )
     ).all()
-    quiet = [(p, j, at) for p, j, at in rows if now - at >= quiet_after(p.stage)]  # type: ignore[operator]
+    zone = local_zone()
+    quiet = [
+        (p, j, at) for p, j, at in rows
+        if (after := quiet_after(p.stage)) is not None and _days_since(at, now, zone) >= after
+    ]
     since = {p.id: at.isoformat() for p, _, at in quiet}
 
     current = delete(Notification).where(Notification.source_type == "quiet")
@@ -280,7 +292,7 @@ async def _reconcile_quiet(session: AsyncSession, now: datetime, names: dict[str
         names = await display_names(session)
     for pursuit, job, at in quiet:
         classified = classify_pursuit_quiet(
-            job.company, job.title, pursuit.stage, (now - at).days, names=names
+            job.company, job.title, pursuit.stage, _days_since(at, now, zone), names=names
         )
         await deliver(
             session,

@@ -681,6 +681,7 @@ async def add_comment(
     comment = PursuitComment(pursuit_id=pursuit.id, actor=actor, body=payload.body)
     session.add(comment)
     await session.flush()
+    await generate_pursuit_due_notifications(session)
     return comment
 
 
@@ -705,6 +706,7 @@ async def delete_comment(session: AsyncSession, job_id: int, comment_id: int) ->
         raise CommentNotEditable("only the user's own comments can be deleted")
     await session.delete(comment)
     await session.flush()
+    await generate_pursuit_due_notifications(session)
 
 
 def public_comment(comment: PursuitComment) -> dict:
@@ -845,15 +847,21 @@ async def add_interview(
     interview = PursuitInterview(pursuit_id=pursuit.id, position=position, **fields)
     session.add(interview)
     await session.flush()
+    await generate_pursuit_due_notifications(session)
     return interview
 
 
 async def update_interview(
-    session: AsyncSession, job_id: int, interview_id: int, payload: InterviewUpdate
+    session: AsyncSession, job_id: int, interview_id: int, payload: InterviewUpdate, *, remind: bool = True
 ) -> PursuitInterview:
     """A partial write that keeps the round's place and identity: a new date,
     or none, never moves it among the rounds. `RoundNeedsDay` when the write
-    would leave an all-day round with no date."""
+    would leave an all-day round with no date.
+
+    The reminders are reconciled with the write. A caller that writes rounds of
+    several roles in one transaction passes `remind=False` and reconciles once
+    after the last: the reminders' lock is held to the transaction's end, and
+    taking another role's lock under it deadlocks with a write to that role."""
     await lock_role_writes(session, job_id)
     interview = await _interview_on(session, job_id, interview_id)
     changes = payload.model_dump(exclude_unset=True)
@@ -865,6 +873,8 @@ async def update_interview(
     for field, value in changes.items():
         setattr(interview, field, value)
     await session.flush()
+    if remind:
+        await generate_pursuit_due_notifications(session)
     return interview
 
 
@@ -881,6 +891,7 @@ async def delete_interview(session: AsyncSession, job_id: int, interview_id: int
         .values(position=PursuitInterview.position - 1)
         .execution_options(synchronize_session="fetch")
     )
+    await generate_pursuit_due_notifications(session)
 
 
 #: What happened to a round that came from outside the page, as History tells it.

@@ -13,6 +13,7 @@ Real Postgres.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -23,6 +24,14 @@ from tracker.notifications import pursuit_due
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications, quiet_after
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _the_day_is_utc(monkeypatch):
+    """A silence is counted in the machine's calendar days, so the zone is
+    pinned: whole days ago is that many days in it at any hour, clock changes
+    included."""
+    monkeypatch.setattr(pursuit_due, "local_zone", lambda: UTC)
 
 
 async def _pursuit(db_session, stage: str, silence: timedelta, *, due: datetime | None = None) -> Pursuit:
@@ -72,13 +81,30 @@ async def _quiet(db_session) -> list[Notification]:
 
 @pytest.mark.parametrize(("stage", "days"), [("applied", 14), ("interviewing", 7)])
 async def test_a_company_goes_quiet_exactly_at_its_stage_threshold(db_session, stage, days):
-    pursuit = await _pursuit(db_session, stage, timedelta(days=days) - timedelta(hours=1))
+    pursuit = await _pursuit(db_session, stage, timedelta(days=days - 1))
     assert await _quiet(db_session) == []
-    pursuit.created_at -= timedelta(hours=1)
+    pursuit.created_at -= timedelta(days=1)
     await db_session.commit()
     (row,) = await _quiet(db_session)
     assert (row.category, row.source_id, row.meta["stage"]) == ("pursuit_due", pursuit.id, stage)
     assert row.title == f"No news from OpenAI in {days} days"
+
+
+async def test_a_silence_is_counted_in_the_persons_calendar_days_as_the_board_counts_it(db_session, monkeypatch):
+    """Late on 3 December to just after midnight on the 17th is fourteen days
+    on the Board, though under fourteen times 24 hours."""
+    zone = ZoneInfo("Europe/Stockholm")
+    monkeypatch.setattr(pursuit_due, "local_zone", lambda: zone)
+    pursuit = await _pursuit(db_session, "applied", timedelta(0))
+    pursuit.created_at = datetime(2026, 12, 3, 23, 0, tzinfo=zone)
+    await db_session.commit()
+
+    async def rung(at: datetime) -> list[str]:
+        await pursuit_due._reconcile_quiet(db_session, at, None)
+        return list(await db_session.scalars(select(Notification.title).where(Notification.source_type == "quiet")))
+
+    assert await rung(datetime(2026, 12, 16, 23, 59, tzinfo=zone)) == []
+    assert await rung(datetime(2026, 12, 17, 0, 20, tzinfo=zone)) == ["No news from OpenAI in 14 days"]
 
 
 @pytest.mark.parametrize("stage", ["saved", "researching", "networking", "offer", "accepted", "rejected"])
@@ -89,7 +115,7 @@ async def test_no_company_is_quiet_where_the_next_move_is_the_persons(db_session
 
 async def test_no_stage_goes_quiet_in_under_five_days(monkeypatch):
     monkeypatch.setattr(pursuit_due, "QUIET_AFTER_DAYS", {"applied": 2})
-    assert quiet_after("applied") == timedelta(days=5)
+    assert quiet_after("applied") == 5
     assert quiet_after("saved") is None
 
 
@@ -156,6 +182,43 @@ async def test_a_round_is_no_silence_until_it_is_over(db_session, scheduled, out
     await _add(db_session, _round(pursuit, scheduled, outcome))
     rows = await _quiet(db_session)
     assert [row.title for row in rows] == ([f"No news from OpenAI in {days} days"] if days else [])
+
+
+async def test_a_comment_or_a_round_settles_the_reminder_in_its_own_write(api_client, db_session):
+    """The bell lists stored rows, so a reminder left standing until the next
+    pass would name a silence the Board no longer shows."""
+    pursuit = await _pursuit(db_session, "interviewing", timedelta(days=40))
+    assert len(await _quiet(db_session)) == 1
+    base = f"/api/jobs/{pursuit.job_id}/pursuit"
+
+    async def rung() -> bool:
+        db_session.expire_all()
+        return await db_session.scalar(select(Notification.id).where(Notification.source_type == "quiet")) is not None
+
+    async def call(method: str, path: str, **json) -> dict:
+        response = await api_client.request(method, base + path, **({"json": json} if json else {}))
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    comment = (await call("POST", "/comments", body="Sam wrote back"))["comment"]
+    assert not await rung()
+    await call("DELETE", f"/comments/{comment['id']}")
+    assert await rung(), "with the comment gone, the silence is as long as it was"
+
+    ahead = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    booked = (await call("POST", "/interviews", label="Panel", scheduled_at=ahead))["interview"]
+    assert not await rung()
+    await call("DELETE", f"/interviews/{booked['id']}")
+    assert await rung()
+
+    # A round nobody has given a day, added long ago: quiet, until it has one.
+    await db_session.refresh(pursuit)
+    undated = _round(pursuit, None)
+    await _add(db_session, undated)
+    undated_id = undated.id
+    assert len(await _quiet(db_session)) == 1
+    await call("PATCH", f"/interviews/{undated_id}", scheduled_at=ahead)
+    assert not await rung()
 
 
 async def test_a_pursuit_with_a_follow_up_date_is_the_follow_up_reminder_s_alone(db_session):
