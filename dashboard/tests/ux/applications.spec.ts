@@ -85,6 +85,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
       status: card.posting_status,
       closed_at: card.posting_status === "closed" ? CLOSED_AT : null,
       company_unfollowed: card.company_unfollowed,
+      moved: card.moved_to != null,
       pursuit: card.pursuit_id == null ? null : {
         id: card.pursuit_id, job_id: jobId, stage: card.stage, priority: card.priority, notes: null,
         next_action: card.next_action, next_action_due: card.next_action_due,
@@ -887,6 +888,35 @@ test("a closed posting says so on the role's page, and keeps saying it after the
 
   await expect(line, "the posting is as closed at the next stage as it was at the last").toBeVisible();
 });
+
+/* A closing outweighs a late step, so the posting says it in the same ink. An
+   open posting is a fact like the others, and so is one whose role is up on
+   its company's new careers page. */
+for (const { state, card, danger } of [
+  { state: "closed", card: { posting_status: "closed" }, danger: true },
+  { state: "open", card: { posting_status: "open" }, danger: false },
+  { state: "moved", card: { posting_status: "closed", moved_to: { job_id: 303, certain: true } }, danger: false },
+  { state: "maybe moved", card: { posting_status: "closed", moved_to: { job_id: 303, certain: false } }, danger: false },
+]) {
+  test(`the posting's Status is ${danger ? "in the ink of an overdue step" : "in the ink of the other facts"} when it is ${state}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
+    await installPipeline(page, [applicationCardFixture({
+      job_id: 202, pursuit_id: 20, stage: "applied", company: "stripe", ...card,
+      steps: [stepFixture({ text: "Ask the recruiter", due: "2026-11-02T12:00:00Z" })],
+      next_action: "Ask the recruiter", next_action_due: "2026-11-02T12:00:00Z",
+    })]);
+    await page.goto("/company/stripe/job/202?tab=posting");
+
+    const value = (label: string) => posting(page).locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+    const ink = (of: ReturnType<typeof value>) => of.evaluate((el) => getComputedStyle(el).color);
+    const status = value(msg("role-job-detail-status"));
+    await expect(status).toHaveText(card.posting_status === "closed" ? msg("role-job-status-closed") : msg("role-job-status-open"));
+    const late = await ink(value(msg("applications-posting-due")));
+    const plain = await ink(value(msg("applications-posting-next-step")));
+    expect(late, "the two inks this test tells apart").not.toBe(plain);
+    await expect.poll(() => ink(status)).toBe(danger ? late : plain);
+  });
+}
 
 test("an old address of a role's page opens its posting on the tab it named", async ({ page }) => {
   await installPipeline(page);

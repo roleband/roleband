@@ -5,7 +5,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads } from "./fixtures";
-import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobDetailFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
 import { appleJobFixture, comparison, detail, installBoardRoutes, jobFixture2, twoJobList } from "./boardHarness";
 import { expectOnTop, groundStray, pointAndClick, strangersOver } from "./paint";
 
@@ -68,6 +68,29 @@ test("an open role cover leaves one h1 and an inert page behind it", async ({ pa
   await expect(panel).toBeHidden();
   await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
   await expect(page.locator(".nav-rail")).not.toHaveAttribute("inert", "");
+});
+
+test("a closed posting nobody saved says so in the danger ink, unless its role moved", async ({ page }) => {
+  let moved = false;
+  await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: jobDetailFixture({
+    id: 101, status: "closed", closed_at: "2026-07-12T00:00:00Z", moved,
+  }) }));
+  const status = detail(page).locator("dd", { hasText: new RegExp(`^${msg("role-job-status-closed")}$`) });
+  const danger = () => status.evaluate((el) => {
+    const probe = el.appendChild(document.createElement("i"));
+    probe.style.color = "var(--app-danger)";
+    const same = getComputedStyle(probe).color === getComputedStyle(el).color;
+    probe.remove();
+    return same;
+  });
+  await page.goto("/job/101");
+  await expect.poll(danger).toBe(true);
+
+  moved = true;
+  await page.reload();
+  await expect(status).toBeVisible();
+  await expect(detail(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await expect.poll(danger).toBe(false);
 });
 
 // Sources publish a run of cities in one string, then each again on its own:

@@ -275,6 +275,17 @@ async def test_what_is_not_a_move(db_session, case, fields):
     assert await moved_to(db_session, [old.id]) == {}, case
 
 
+@pytest.mark.parametrize(("case", "fields", "moved"), [
+    ("the same title is on the new board", {}, True),
+    ("the company did not move", {"moved": False}, False),
+])
+async def test_the_role_page_knows_a_move_of_a_role_nobody_saved(api_client, db_session, case, fields, moved):
+    old, new = await _pair(db_session, status="closed", closed_at=MOVED_AT + timedelta(days=1), **fields)
+    body = (await api_client.get(f"/api/jobs/{old.id}")).json()
+    assert (body["status"], body["pursuit"], body["moved"]) == ("closed", None, moved), case
+    assert (await api_client.get(f"/api/jobs/{new.id}")).json()["moved"] is False, "the new posting went nowhere"
+
+
 async def test_a_pair_the_person_said_is_not_one_role_is_not_offered_again(db_session):
     old, new = await _pair(db_session)
     db_session.add(JobLineageLink(job_id=new.id, prior_job_id=old.id, relation="repost", method="title+embedding",

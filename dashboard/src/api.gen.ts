@@ -11971,6 +11971,8 @@ export interface components {
             location_groups: string[];
             /** Locations */
             locations: string[];
+            /** Moved */
+            moved: boolean;
             /** New Listing */
             new_listing: boolean;
             pay_floor_check: components["schemas"]["PayFloorCheck"] | null;

@@ -330,6 +330,9 @@ export function JobDetail({
     onTailor: (at) => startTailor(at.closest("li") ?? at),
   });
   const { applied, tab } = pipeline;
+  // A moved role's old posting is closed too, but the role may be up on the
+  // new careers page: only the full read says which, so a row says neither.
+  const gone = job != null && "moved" in job && job.status === "closed" && !job.moved;
   const onWorkspace = tab === "workspace";
   // Tabs are held under the bar once scrolled to, on either tab: the columns
   // under them reach at least the window's foot, so a short tab (a Workspace
@@ -776,7 +779,7 @@ export function JobDetail({
                     onShowPostings={() => lineageRef.current?.scrollIntoView({ block: "start" })}
                   />
                   <dt>{roleJobDetailStatus()}</dt>
-                  <dd style={{ textTransform: "capitalize" }}>{statusName(job.status) ?? <Content text={job.status} />}</dd>
+                  <dd className={gone ? "jd-status-closed" : undefined} style={{ textTransform: "capitalize" }}>{statusName(job.status) ?? <Content text={job.status} />}</dd>
                   {/* Read from the posting's own page; absent until read. */}
                   {"application_form" in job && job.application_form && (
                     <>

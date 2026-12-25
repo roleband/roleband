@@ -981,9 +981,11 @@ li.jd-next .jd-next-title:focus-visible {
   max-width: calc(100% + var(--app-control-sm-pad) + 1px);
 }
 
-/* The one exception: a step past its date, the state that asks the person to
-   act, says so in the danger ink. */
-.jd-pipeline-facts .jd-pipeline-late {
+/* The two exceptions in the side column's facts: a step past its date, and a
+   posting that closed, which can make every step under way pointless. Each
+   says so in the danger ink. */
+.jd-pipeline-facts .jd-pipeline-late,
+.kv .jd-status-closed {
   color: var(--app-danger);
 }
 

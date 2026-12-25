@@ -166,6 +166,7 @@ export function jobDetailFixture(overrides: Partial<JobDetail> = {}): JobDetail 
     comp_package: compPackageFixture(),
     pay_source: { plugin: null, plugin_name: null, covered: true },
     lifecycle: [],
+    moved: false,
     requirements: { state: "unavailable", extractor_version: null, skills: [], qualifications: [], required_years: null },
     ...overrides,
   };

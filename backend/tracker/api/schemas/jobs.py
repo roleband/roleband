@@ -565,6 +565,9 @@ class JobDetailResponse(JobDetailRow):
     lifecycle: list[JobLifecycleEntry]
     requirements: JobRequirements
     posting_reality: PostingReality | None
+    #: The company changed careers pages and lists the role, or one of the same
+    #: title, on the new one: a closed status then does not say the role is gone.
+    moved: bool
     #: Null until the posting's own page has been read (only where that page states its form).
     application_form: ApplicationForm | None
     #: True when opening this posting should ask for its page:

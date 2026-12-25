@@ -22533,6 +22533,10 @@
       "title": "Locations",
       "type": "array"
      },
+     "moved": {
+      "title": "Moved",
+      "type": "boolean"
+     },
      "new_listing": {
       "title": "New Listing",
       "type": "boolean"
@@ -22812,6 +22816,7 @@
      "lifecycle",
      "requirements",
      "posting_reality",
+     "moved",
      "application_form",
      "application_form_readable",
      "description_readable",
