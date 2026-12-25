@@ -67,6 +67,21 @@ describe("LineageStack", () => {
     expect(screen.queryByText("Title changed")).not.toBeInTheDocument();
   });
 
+  it("says nothing of changes for a posting listed again in the same words", async () => {
+    const same = detail();
+    same.members[1].diff_vs_prev = {};
+    mockLineage(same);
+    const heading = msg("role-lineage-stack-changes-from-the-previous-posting");
+    const { unmount } = render(<LineageStack jobId={2} />);
+    await screen.findByText("2 postings of this role");
+    expect(screen.queryByText(heading)).not.toBeInTheDocument();
+    unmount();
+
+    mockLineage(detail());
+    render(<LineageStack jobId={2} />);
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+  });
+
   it("renders nothing for a standalone job", async () => {
     mockLineage({ lineage_id: null, size: 1, members: [] });
     const { container } = render(<LineageStack jobId={9} />);

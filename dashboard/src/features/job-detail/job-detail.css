@@ -1318,6 +1318,7 @@ li.jd-next .jd-next-title:focus-visible {
 .pkg-head {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--app-space-2);
@@ -1342,6 +1343,7 @@ li.jd-next .jd-next-title:focus-visible {
   font-weight: var(--app-weight-ui);
   color: var(--app-text-faint);
   letter-spacing: 0;
+  white-space: nowrap;
 }
 
 /* The posting's own hourly or monthly rate, under the year the headline
@@ -1374,6 +1376,20 @@ li.jd-next .jd-next-title:focus-visible {
 
 .pkg-stated .info-tip {
   margin-left: -1px;
+}
+
+/* What the split is and who supplied it, one under the other at the card's
+   right edge. Without the room beside the figure they go under it together:
+   the figure keeps its line. */
+.pkg-split-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+
+.pkg-split-side .pkg-note {
+  margin: var(--app-space-1) 0 0;
 }
 
 /* The split label and its help mark sit on the header's first row. */
@@ -1842,7 +1858,7 @@ li.jd-next .jd-next-title:focus-visible {
 /* ---- repost lineage stack ------------------------------------------------ */
 
 .lineage-stack {
-  margin: var(--app-space-3) 0 var(--app-space-1);
+  margin: var(--app-space-3) 0 var(--app-space-5);
   padding: var(--app-space-3) var(--app-space-3);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-lg);

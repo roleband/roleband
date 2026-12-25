@@ -14,11 +14,13 @@ import {
   roleLineageDiffPayBasisChanged,
   roleLineageDiffRemoved,
   roleLineageDiffTitleChanged,
+  roleLineageStackChangesFromThePreviousPosting,
 } from "../../copy/gen/role";
 
-/* What changed between this posting and the previous one in the stack. Renders
-   nothing when nothing material changed. Amounts show in the currency the
-   posting stated, never converted. */
+/* What changed between this posting and the previous one in the stack, under its
+   heading. Renders nothing, heading included, when nothing material changed: a
+   role listed again in the same words answers a diff with no field in it.
+   Amounts show in the currency the posting stated, never converted. */
 function amount(v: number | null | undefined, currency: string | null | undefined): string {
   return v == null ? "—" : fmtCompIn(v, currency ?? "USD");
 }
@@ -68,13 +70,16 @@ export function LineageDiff({ diff }: { diff: LineageDiffData | null | undefined
   if (rows.length === 0) return null;
 
   return (
-    <ul className="lineage-diff" aria-label={roleLineageDiffChangesSinceThePreviousPosting()}>
-      {rows.map((r) => (
-        <li key={r.key} className="lineage-diff-row">
-          <span className="lineage-diff-label">{r.label}</span>
-          <span className="lineage-diff-detail">{r.detail}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="lineage-member-diff">
+      <span className="lineage-diff-heading">{roleLineageStackChangesFromThePreviousPosting()}</span>
+      <ul className="lineage-diff" aria-label={roleLineageDiffChangesSinceThePreviousPosting()}>
+        {rows.map((r) => (
+          <li key={r.key} className="lineage-diff-row">
+            <span className="lineage-diff-label">{r.label}</span>
+            <span className="lineage-diff-detail">{r.detail}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

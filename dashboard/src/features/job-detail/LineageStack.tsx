@@ -11,7 +11,6 @@ import { Content } from "../../ui/Content";
 import { LineageDiff } from "./LineageDiff";
 import {
   roleLineageStackBadge,
-  roleLineageStackChangesFromThePreviousPosting,
   roleLineageStackCompEst,
   roleLineageStackCouldNotLoadPostingHistory,
   roleLineageStackFirstSeen,
@@ -165,12 +164,7 @@ export const LineageStack = forwardRef<HTMLElement, { jobId: number }>(function 
             <dd>{fmtDate(job.status === "closed" ? job.closed_at : job.last_seen)}</dd>
           </div>
         </dl>
-        {m.diff_vs_prev && (
-          <div className="lineage-member-diff">
-            <span className="lineage-diff-heading">{roleLineageStackChangesFromThePreviousPosting()}</span>
-            <LineageDiff diff={m.diff_vs_prev} />
-          </div>
-        )}
+        <LineageDiff diff={m.diff_vs_prev} />
       </div>
     </section>
   );
