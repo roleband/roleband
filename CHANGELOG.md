@@ -6,6 +6,44 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.1]
+
+The Pipeline says whose move it is, postings read the way the employer wrote
+them, and pay compares across currencies.
+
+- **Whose move it is.** Gone quiet now means the company's silence: in Applied
+  or Interviewing, counted from your last contact, so raising a priority no
+  longer hides a silent application and a booked interview is never silence.
+  A role you left in Researching or at Offer reads as Stalled instead. A card
+  on the Board ends in one row of signals: the interview, the next step, the
+  posting's state and the priority.
+- **Postings read as written.** Headings, lists and paragraphs are drawn as the
+  employer set them, whichever site the posting came from.
+- **Pay.** Base from and Base up to compare pay as US dollars a year, at rough
+  rates, so pay by the hour or in most other currencies is no longer dropped
+  without a word. A limit says how many roles have no base it can compare, and
+  can keep them. Stated pay is exact to the cent and is read the way each
+  country writes it.
+- **A role that moves or comes back.** A tracked role whose company changed
+  careers pages reads as moved, with a link to the new posting. A role
+  recognised as listed again continues its history, and when that is known as
+  the old posting closes, the notice says reposted instead of closed. A tracked
+  Google role is checked on its own page, once you have agreed to read Google.
+- **Notifications on the Mac.** The app shows them under its own name, and a
+  click opens the role they are about. macOS asks for permission once; the
+  switch is in the menu bar panel's Settings.
+- **Your words wait for you.** A comment, a next step or an offer's notes stay
+  while you move around the app, until you save or cancel them; closing or
+  reloading the browser tab still drops them. Two changes made to the Board at
+  the same moment are both kept.
+- **Scans.** A notice about a scan names the companies it could not read and
+  says why in plain words. A problem at one company no longer stops the rest,
+  and a page that cannot be read never closes a live role.
+- **Smaller things.** This week draws only the sections with something in them;
+  links beside unfinished work open a new tab; closing a picker or a dialog
+  gives the keyboard back to what opened it; the browser tab's icon shows on a
+  light tab strip; an install with no roles yet can update.
+
 ## [0.5.0]
 
 Pipeline follows an application from the first send to the offer, and your
