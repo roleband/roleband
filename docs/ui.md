@@ -723,6 +723,19 @@ classes by hand. A compact link to a role is `patterns/jobs/JobLinkRow`. A
 link that leaves RoleBand inside running text is `ui/ExternalLink` (new tab,
 an `external` glyph after its words).
 
+**Something to read beside unfinished work opens a new tab.** Every link out of
+RoleBand does. A link inside the app does only when the person is in the middle
+of something on the page they are on and the link is a page to read for it, so
+their work stays open beside it: a round's "Read up on" its company, the company
+name on a role in the pipeline (on both its tabs, so one link has one
+behaviour), and the levels every company uses while Profile's levels are being
+chosen. Those are `newTab` on `ui/RouterLink` and on
+`patterns/companies/CompanyChip`, which draw the `external` glyph, so the
+glyph means "opens a new tab" wherever it stands. Every other move inside the
+app stays in its tab: opening a role, going back, moving between screens, and a
+trip to Settings to change something, whose result the page left behind in
+another tab would not show.
+
 **A tag that can be neither primitive asks for the look**
 ([decision 0038](decisions/0038-a-tag-that-is-not-a-primitive-asks-for-the-button-look.md)).
 A few controls cannot be either and must not be: Job detail's Apply leaves

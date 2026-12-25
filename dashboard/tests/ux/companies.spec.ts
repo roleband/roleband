@@ -347,7 +347,7 @@ test("a company profile deep-links from the URL and jumps to its open roles", as
 
   // The company→jobs cross-link (beige open-roles pill) carries the company into
   // the board filter.
-  const pill = page.getByRole("button", { name: /See 2 open roles at Reddit/i });
+  const pill = page.getByRole("link", { name: /See 2 open roles at Reddit/i });
   await expect(pill).toHaveAttribute("title", "See open roles");
   await pill.click();
   await expect(page).toHaveURL(/\/\?company=reddit/);

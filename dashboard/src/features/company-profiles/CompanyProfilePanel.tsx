@@ -4,7 +4,7 @@ import { levelName, sourceName } from "../../copy/vocab";
 import { errorText } from "../../api/errorText";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { useCallback, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { CompanyProfileDetail, LevelGuide, LevelGuideCompany, ProfileField, ReviewItem, api } from "../../api";
 import { fmtComp, fmtCompIn } from "../../format";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -490,7 +490,6 @@ export function CompanyProfilePanel({
   // to refetch too, or it keeps claiming "2 need review" after they are fixed.
   onResolved?: () => void;
 }) {
-  const navigate = useNavigate();
   const profile = useAsyncResource<CompanyProfileDetail>(
     () => api.companyProfile(slug), [slug], { keep: "company-profile" });
   // Reference data the Levels tab reads too, kept under its name. Without it
@@ -600,15 +599,14 @@ export function CompanyProfilePanel({
           {/* Cross-link into the opportunities module: jump to the board filtered
               to just this company's open roles. */}
           {data.open_roles > 0 ? (
-            <button
-              type="button"
+            <Link
+              to={`/?company=${encodeURIComponent(slug)}`}
               className="prof-roles-pill"
               title={profilesCompanyProfilePanelSeeOpenRoles()}
               aria-label={profilesCompanyProfilePanelSeeOpenRolesAt({ count: data.open_roles, open_roles: data.open_roles, display_name: String(data.display_name) })}
-              onClick={() => navigate(`/?company=${encodeURIComponent(slug)}`)}
             >
               <Msg of={profilesCompanyProfilePanelOpen} elems={{ open_roles: data.open_roles }} />
-            </button>
+            </Link>
           ) : data.unfollowed ? (
             // The Board shows followed companies only; say why the
             // jump is missing rather than "0 open", which reads as not hiring.

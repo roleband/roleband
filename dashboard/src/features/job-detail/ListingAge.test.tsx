@@ -88,7 +88,7 @@ describe("ListingAge", () => {
     expect(events).toHaveTextContent(msg("role-listing-age-came-back-same-requisition"));
     expect(events).toHaveTextContent("Title changed 2 times");
     expect(panel).toHaveTextContent("Possibly the same role: REQ-1305, not counted until confirmed.");
-    expect(within(panel).getByRole("button", { name: "Review" })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: "Review" })).toHaveAttribute("href", "/review");
     // An earlier posting of the role opens where it is named.
     await user.click(within(events).getByRole("button", { name: /Earlier posting REQ-1182 listed, closed/ }));
     expect(onOpen).toHaveBeenCalledWith(77);
