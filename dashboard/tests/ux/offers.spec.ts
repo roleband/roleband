@@ -110,7 +110,7 @@ test("an offer with private-company equity reads its terms, then the stated and 
     const { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius, color, fontSize } = getComputedStyle(el);
     return { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius, color, fontSize };
   };
-  const field = page.locator(".app-composer textarea").first();
+  const field = page.getByRole("textbox", { name: msg("applications-comment-label"), exact: true });
   await field.fill("Called the recruiter");
   await field.blur();
   expect(await notes.evaluate(box)).toEqual(await field.evaluate(box));
