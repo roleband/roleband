@@ -216,6 +216,30 @@ for (const [width, pkg, header] of [
   });
 }
 
+/* The figure and its unit are one reading. The longest label with its source
+   line beside it takes the room of the figure's line, so the two go under the
+   figure together where they do not fit, and never break it. */
+for (const width of [1440, 1024, 700]) {
+  test(`the headline keeps its figure and unit on one line beside the longest label (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openPayCard(page, "dark", { ...suppliedSplit, split_source: "cross_family" });
+    const head = page.locator(".pkg-panel .pkg-head");
+    await expect(head.getByTestId("comp-split-from")).toBeVisible();
+    const lines = await head.locator(".big").evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = [...range.getClientRects()].filter((r) => r.width > 0);
+      const tallest = Math.max(...text.map((r) => r.height));
+      return (Math.max(...text.map((r) => r.bottom)) - Math.min(...text.map((r) => r.top))) / tallest;
+    });
+    expect(lines, "the figure or its unit went to a second line").toBeLessThan(1.5);
+    const figure = (await head.locator(".big").boundingBox())!;
+    const side = (await head.locator(".pkg-split-side").boundingBox())!;
+    const apart = side.x >= figure.x + figure.width || side.y >= figure.y + figure.height;
+    expect(apart, "the label covers the figure").toBe(true);
+  });
+}
+
 /* Under forced colours (Windows contrast themes) the browser repaints every
    background with the person's own Canvas, so fills alone leave a blank
    band. The bar and its swatches draw in system colours there: a stated part

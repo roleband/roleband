@@ -102,7 +102,18 @@ test("an offer with private-company equity reads its terms, then the stated and 
   await expect(estimated).not.toContainText("$240,000");
 
   // The negotiation notes sit beside the numbers.
-  await expect(block.getByLabel(msg("offers-notes"))).toHaveValue(/larger grant/);
+  const notes = block.getByLabel(msg("offers-notes"));
+  await expect(notes).toHaveValue(/larger grant/);
+  // They wear the box of the Workspace's other text field, not the browser's.
+  // That field shows its box once it holds a word.
+  const box = (el: Element) => {
+    const { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius, color, fontSize } = getComputedStyle(el);
+    return { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius, color, fontSize };
+  };
+  const field = page.locator(".app-composer textarea").first();
+  await field.fill("Called the recruiter");
+  await field.blur();
+  expect(await notes.evaluate(box)).toEqual(await field.evaluate(box));
 
   const scan = await new AxeBuilder({ page }).include(".app-offer").analyze();
   expect(scan.violations.map((v) => v.id)).toEqual([]);

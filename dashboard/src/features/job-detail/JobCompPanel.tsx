@@ -386,19 +386,21 @@ export default function JobCompPanel({ job }: { job: Job }) {
           {rate && <p className="pkg-posted-rate" data-testid="pkg-posted-rate">{rate}</p>}
         </div>
         {pkg.split_source && components.length > 0 && !onlyBase && (
-          <span className="pkg-split">
-            <span className={`split-src split-src-${pkg.split_source}${suspectLevel ? " split-src-suspect" : ""}`}>
-              {SPLIT_LABEL[pkg.split_source]}
+          <div className="pkg-split-side">
+            <span className="pkg-split">
+              <span className={`split-src split-src-${pkg.split_source}${suspectLevel ? " split-src-suspect" : ""}`}>
+                {SPLIT_LABEL[pkg.split_source]}
+              </span>
+              <InfoTip label={roleJobCompPanelAboutTheSplit()} hangFrom=".pkg-head" align="end">
+                {suspectLevel
+                  ? roleJobCompPanelThePostedBandDoesNot({ sPLIT_TITLE: String(SPLIT_TITLE[pkg.split_source]) })
+                  : SPLIT_TITLE[pkg.split_source]}
+              </InfoTip>
             </span>
-            <InfoTip label={roleJobCompPanelAboutTheSplit()} hangFrom=".pkg-head" align="end">
-              {suspectLevel
-                ? roleJobCompPanelThePostedBandDoesNot({ sPLIT_TITLE: String(SPLIT_TITLE[pkg.split_source]) })
-                : SPLIT_TITLE[pkg.split_source]}
-            </InfoTip>
-          </span>
-        )}
-        {pkg.split_source && components.length > 0 && !onlyBase && splitFrom(job, pkg) && (
-          <p className="pkg-note" data-testid="comp-split-from">{splitFrom(job, pkg)}</p>
+            {splitFrom(job, pkg) && (
+              <p className="pkg-note" data-testid="comp-split-from">{splitFrom(job, pkg)}</p>
+            )}
+          </div>
         )}
       </div>
 

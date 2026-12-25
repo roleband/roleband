@@ -68,10 +68,23 @@
   gap: var(--app-space-1);
 }
 
+/* The box the Workspace's other text fields wear (`.app-composer textarea`). */
 .app-offer-notes textarea {
+  box-sizing: border-box;
   width: 100%;
-  resize: vertical;
+  min-width: 0;
+  padding: var(--app-space-2) var(--app-control-md-pad);
+  border: 1px solid var(--app-border-control);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-text);
   font: inherit;
+  font-size: var(--app-type-body);
+  resize: vertical;
+}
+
+.app-offer-notes textarea::placeholder {
+  color: var(--app-text-faint);
 }
 
 .app-offer-empty {
