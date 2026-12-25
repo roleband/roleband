@@ -3,12 +3,13 @@ import type { ApplicationCard } from "../../api";
 import { Content, Icon, Tip, type IconName } from "../../ui";
 import {
   applicationsCardAge,
-  applicationsCardGoneQuiet,
   applicationsCardPriority,
   applicationsFactsInterviews,
+  applicationsQuickQuiet,
+  applicationsQuickStalled,
   applicationsWsNext,
 } from "../../copy/gen/applications";
-import { isMoving } from "./board";
+import { isMoving, type Lull } from "./board";
 import {
   byPressing,
   cardNotice,
@@ -31,6 +32,12 @@ const NOTICE_ICON: Record<NoticeKind, IconName> = {
   moved: "forward",
   maybe_moved: "forward",
   unscanned: "eyeOff",
+};
+
+/** The words of the filter that finds the card. */
+const LULL_WORDS: Record<Lull["kind"], () => string> = {
+  quiet: applicationsQuickQuiet,
+  stalled: applicationsQuickStalled,
 };
 
 /** How far past its edge a signal still answers the pointer: a ring alone is
@@ -96,9 +103,9 @@ function useFittedWords(row: RefObject<HTMLElement | null>, words: string) {
       const room = width(box);
       fittedTo = room;
       const drawn = [...box.querySelectorAll<HTMLElement>(".app-signal")];
-      const quiet = box.querySelector(".app-signal-quiet");
+      const lull = box.querySelector(".app-signal-lull");
       drawn.forEach((signal) => signal.removeAttribute("data-shown"));
-      if (!room || (drawn.length < 2 && !quiet && !box.querySelector(".app-signal-hour"))) return;
+      if (!room || (drawn.length < 2 && !lull && !box.querySelector(".app-signal-hour"))) return;
       // Measured whole: no signal shrinks, and both forms of the words stand.
       box.setAttribute("data-measuring", "");
       const measured = drawn.map((signal) => {
@@ -115,7 +122,7 @@ function useFittedWords(row: RefObject<HTMLElement | null>, words: string) {
         };
       });
       const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-      const shown = fitSignals(measured, { room, gap, quiet: width(quiet) });
+      const shown = fitSignals(measured, { room, gap, lull: width(lull) });
       box.removeAttribute("data-measuring");
       for (const [{ signal }, as] of shown) if (as !== "all") signal.setAttribute("data-shown", as);
     };
@@ -182,20 +189,19 @@ function TipList({ title, lines }: { title: string; lines: readonly TipLine[] })
 export function SignalRow({ card, now, tile }: { card: ApplicationCard; now: Date; tile: HTMLElement | null }) {
   const row = useRef<HTMLSpanElement | null>(null);
   const { over, dismiss } = useSignalUnderPointer(tile);
-  const { round, quiet, step } = cardSignals(card, now);
+  const { round, lull, step } = cardSignals(card, now);
   const notice = cardNotice(card);
   const level = priorityOf(card);
   const signals = [round, step].filter((signal) => signal != null);
-  const leading = quiet ? null : byPressing(signals)[0];
-  const age = quiet?.days == null ? null : applicationsCardAge({ days: quiet.days });
-  useFittedWords(row, JSON.stringify([signals, quiet]));
+  const leading = lull ? null : byPressing(signals)[0];
+  useFittedWords(row, JSON.stringify([signals, lull]));
 
   // A read can take a signal off the card while the pointer rests on it: its
   // tip goes with it. A signal that stands always has a line to list.
   const tipOf = (kind: string | undefined) => {
     if (kind === "round") return round && <TipList title={applicationsFactsInterviews()} lines={roundLines(card, now)} />;
     if (kind === "step") return step && <TipList title={applicationsWsNext()} lines={stepLines(card, now)} />;
-    return kind === "notice" ? notice?.words : quiet?.applied;
+    return kind === "notice" ? notice?.words : lull?.from;
   };
   const kind = over?.isConnected ? over.dataset.signal : undefined;
   const says = kind && tipOf(kind);
@@ -216,7 +222,7 @@ export function SignalRow({ card, now, tile }: { card: ApplicationCard; now: Dat
       </>
     );
   }
-  if (!signals.length && !quiet && !notice && level === "none") return null;
+  if (!signals.length && !lull && !notice && level === "none") return null;
   return (
     <>
       <div className="app-signals">
@@ -224,11 +230,11 @@ export function SignalRow({ card, now, tile }: { card: ApplicationCard; now: Dat
           {round && <Signal signal={round} leads={round === leading} />}
           {/* The words stand before the step's ring, which would otherwise
               read as a step called by them. */}
-          {quiet && (
-            <span className="app-signal-quiet" data-signal={quiet.applied ? "quiet" : undefined}>
-              {applicationsCardGoneQuiet()}
-              {age && <span className="app-signal-age" aria-hidden="true">{age}</span>}
-              {quiet.applied && <span className="sr-only">{quiet.applied}</span>}
+          {lull && (
+            <span className="app-signal-lull" data-signal={lull.kind}>
+              {LULL_WORDS[lull.kind]()}
+              <span className="app-signal-age" aria-hidden="true">{applicationsCardAge({ days: lull.days })}</span>
+              <span className="sr-only"> {lull.from}</span>
             </span>
           )}
           {step && <Signal signal={step} leads={step === leading} />}

@@ -16,10 +16,10 @@ const round = (label: string, at: string | null, format: "video" | null = null) 
 });
 const LATE = "Ask the recruiter whether the seat was filled";
 const URGENT = { priority: 5, priority_set: true };
-const recent = { stage_since: on(16), last_activity_at: on(16) };
+const recent = { stage_since: on(16), last_activity_at: on(16), last_contact_at: on(16) };
 /** The reader's 10 November, 37 calendar days back in any time zone. */
 const longAgo = new Date(2026, 10, 10, 9, 30).toISOString();
-const silent = { stage_since: longAgo, last_activity_at: longAgo };
+const silent = { stage_since: longAgo, last_activity_at: on(16), last_contact_at: longAgo };
 
 // Every title is short enough for one line, so only the row tells heights apart.
 /** An interview tomorrow at an hour, a late step, a closed posting, a priority. */
@@ -38,11 +38,16 @@ const quiet = applicationCardFixture({
   job_id: 7, pursuit_id: 7, stage: "applied", title: "Quiet", company: "stripe", ...silent,
   ...URGENT, steps: [stepFixture({ id: 71, text: LATE, due: on(30) })],
 });
+/** Left in Researching since then, its one step long past its day. */
+const stalled = applicationCardFixture({
+  job_id: 10, pursuit_id: 10, stage: "researching", title: "Stalled", company: "stripe", ...recent, last_activity_at: longAgo,
+  ...URGENT, posting_status: "closed", steps: [stepFixture({ id: 101, text: LATE, due: on(2) })],
+});
 const calm = applicationCardFixture({ job_id: 8, pursuit_id: 8, stage: "applied", title: "Calm", company: "stripe", ...recent });
 const ended = applicationCardFixture({
   job_id: 9, pursuit_id: 9, stage: "rejected", ended_at_stage: "interviewing", title: "Ended", company: "stripe", ...recent, posting_status: "closed",
 });
-const CARDS = [crowded, distant, asked, bare, undated, closedEarly, quiet, calm, ended];
+const CARDS = [crowded, distant, asked, bare, undated, closedEarly, quiet, stalled, calm, ended];
 
 async function openBoard(page: Page, { language = "en", cards = CARDS }: { language?: string; cards?: ApplicationCard[] } = {}) {
   const moves: Array<{ jobId: number; stage: string }> = [];
@@ -77,7 +82,7 @@ async function openBoard(page: Page, { language = "en", cards = CARDS }: { langu
 }
 
 const tile = (page: Page, card: ApplicationCard) => page.locator(`.app-tile[data-job-id="${card.job_id}"]`);
-const signal = (page: Page, card: ApplicationCard, kind: "round" | "step" | "quiet" | "notice") => tile(page, card).locator(`[data-signal="${kind}"]`);
+const signal = (page: Page, card: ApplicationCard, kind: "round" | "step" | "quiet" | "stalled" | "notice") => tile(page, card).locator(`[data-signal="${kind}"]`);
 /** The words a signal shows beside its glyph, as drawn: none when it is its glyph alone. */
 const words = (of: Locator) => of.locator(".app-signal-words:visible");
 const tip = (page: Page) => page.locator(".ui-tip");
@@ -108,7 +113,7 @@ for (const language of ["en", "es", "zh-Hans"]) {
         inside: !start || glyphs.every((glyph) => glyph.width >= 13 && glyph.right <= start.right + 0.5),
         apart: !start || !end || start.right <= end.left,
         // Every word the row still draws, whole: none ends in dots.
-        whole: [...one.querySelectorAll<HTMLElement>(".app-signal-words, .app-signal-quiet")].filter((text) => text.offsetWidth)
+        whole: [...one.querySelectorAll<HTMLElement>(".app-signal-words, .app-signal-lull")].filter((text) => text.offsetWidth)
           .every((text) => text.scrollWidth <= text.clientWidth),
       };
     }));
@@ -120,6 +125,7 @@ for (const language of ["en", "es", "zh-Hans"]) {
     // Beside a bare ring, a notice and a priority, the words that lead still fit.
     expect(rows.find((card) => card.id === asked.job_id)!.whole, "a round that asks keeps its words whole").toBe(true);
     expect(rows.find((card) => card.id === quiet.job_id)!.whole, "Gone quiet and its age stay whole").toBe(true);
+    expect(rows.find((card) => card.id === stalled.job_id)!.whole, "Stalled and its age stay whole beside a late step").toBe(true);
     expect(cards.filter((card) => card.row == null).map((card) => card.id).sort(), "no row with nothing set, and none on an ended card")
       .toEqual([bare.job_id, calm.job_id, ended.job_id]);
     // A one-line title makes a card of one of two heights: with a row, or without.
@@ -199,7 +205,7 @@ test("the words behind a glyph open under the pointer, and go with it, with Esca
   await expect(tip(page)).toHaveCount(0);
 
   const at = await point(page, signal(page, quiet, "quiet"));
-  await expect(tip(page)).toHaveText(msg("applications-card-applied", { ago: "37 days ago" }));
+  await expect(tip(page)).toHaveText(msg("applications-card-last-contact", { date: "Nov 10" }));
   await page.mouse.down();
   await expect(tip(page), "a pressed pointer opens or carries the card").toHaveCount(0);
   await page.mouse.move(at.x + 2, at.y);
@@ -262,7 +268,7 @@ test("a press on a signal opens the role, and a drag from one moves the card", a
   await expect(page, "a drag opens nothing").toHaveURL(/\/pipeline\/board$/);
 
   // Every kind of signal lies under the card's link, so none swallows a press.
-  for (const one of [signal(page, crowded, "round"), signal(page, crowded, "step"), signal(page, crowded, "notice"), signal(page, quiet, "quiet"), signal(page, ended, "notice")]) {
+  for (const one of [signal(page, crowded, "round"), signal(page, crowded, "step"), signal(page, crowded, "notice"), signal(page, quiet, "quiet"), signal(page, stalled, "stalled"), signal(page, ended, "notice")]) {
     const place = await point(page, one);
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.className, place)).toBe("app-tile-open");
   }

@@ -46,6 +46,8 @@ applications-quick-needs-next = Necesita un siguiente paso
 
 applications-quick-quiet = Sin noticias
 
+applications-quick-stalled = Estancada
+
 applications-quick-high-priority = Prioridad alta
 
 applications-filter-while = Al filtrar
@@ -90,9 +92,9 @@ applications-card-overdue = { $days ->
        *[other] { $days } días de retraso
     }
 
-applications-card-applied = Enviada { $ago }
+applications-card-last-contact = Último contacto: { $date }
 
-applications-card-gone-quiet = Sin novedades
+applications-card-last-touched = Último cambio: { $date }
 
 applications-card-day-time = { $day }, { $time }
 

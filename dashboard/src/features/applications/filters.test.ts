@@ -64,9 +64,15 @@ describe("a quick filter", () => {
     expect(matchesQuick(applicationCardFixture({ stage: "applied", next_action: "Chase" }), "needs_next", NOW)).toBe(false);
   });
 
-  it("finds a card quiet past its stage's patience", () => {
-    expect(matchesQuick(applicationCardFixture({ stage: "applied", last_activity_at: day(-20) }), "quiet", NOW)).toBe(true);
-    expect(matchesQuick(applicationCardFixture({ stage: "applied", last_activity_at: day(-2) }), "quiet", NOW)).toBe(false);
+  it("tells a company gone quiet from a role the person left to stall", () => {
+    const found = (overrides: Partial<ApplicationCard>) =>
+      (["quiet", "stalled"] as const).filter((quick) => matchesQuick(applicationCardFixture(overrides), quick, NOW));
+    const old = { last_activity_at: day(-20), last_contact_at: day(-20) };
+    expect(found({ stage: "applied", ...old })).toEqual(["quiet"]);
+    expect(found({ stage: "researching", ...old })).toEqual(["stalled"]);
+    expect(found({ stage: "applied", ...old, last_contact_at: day(-2) }), "the company wrote").toEqual([]);
+    expect(found({ stage: "applied", ...old, last_activity_at: day(0) }), "the person tidied").toEqual(["quiet"]);
+    expect(found({ stage: "researching", ...old, last_activity_at: day(0) })).toEqual([]);
   });
 
   it("finds priority 4 and 5, and a closed posting", () => {
@@ -85,8 +91,8 @@ describe("a quick filter", () => {
   });
 
   it("never matches an application that has ended", () => {
-    const ended = applicationCardFixture({ stage: "rejected", priority: 5, priority_set: true, posting_status: "closed", last_activity_at: day(-90) });
-    for (const quick of ["high_priority", "posting_closed", "quiet", "needs_next"] as const) {
+    const ended = applicationCardFixture({ stage: "rejected", priority: 5, priority_set: true, posting_status: "closed", last_activity_at: day(-90), last_contact_at: day(-90) });
+    for (const quick of ["high_priority", "posting_closed", "quiet", "stalled", "needs_next"] as const) {
       expect(matchesQuick(ended, quick, NOW)).toBe(false);
     }
   });
@@ -130,12 +136,13 @@ describe("the address", () => {
 });
 
 describe("each view's own filters", () => {
-  // Every kind of card a view can hold: quiet for months, overdue, due this
+  // Every kind of card a view can hold: untouched for months, overdue, due this
   // week, with nothing next, with an interview, high priority, closed.
+  const old = { stage_since: day(-90), last_activity_at: day(-90), last_contact_at: day(-90) };
   const kinds = (stage: ApplicationCard["stage"]): ApplicationCard[] => [
-    applicationCardFixture({ stage, stage_since: day(-90), last_activity_at: day(-90) }),
-    applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(-2) }),
-    applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(3), stage_since: day(-90), last_activity_at: day(-90) }),
+    applicationCardFixture({ stage, ...old }),
+    applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(-2), ...old }),
+    applicationCardFixture({ stage, next_action: "Chase", next_action_due: day(3), ...old }),
     applicationCardFixture({ stage, next_interview: { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Screen", scheduled_at: day(2), all_day: false, format: "video", link: null } }),
     applicationCardFixture({ stage, priority: 5, priority_set: true, next_action: "Chase", next_action_due: day(1) }),
     applicationCardFixture({ stage, posting_status: "closed", next_action: "Chase", next_action_due: day(1) }),
@@ -143,9 +150,10 @@ describe("each view's own filters", () => {
   const matchable = (cards: readonly ApplicationCard[]) =>
     QUICK_FILTERS.filter((quick) => cards.some((card) => matchesQuick(card, quick, NOW)));
 
-  it("the List offers exactly those a role in Considering can match: no quiet stage, and no next step owed yet", () => {
+  it("the List offers exactly those a role in Considering can match: none goes quiet or stalls, and no next step is owed yet", () => {
     expect(matchable(kinds("saved"))).toEqual(VIEW_FILTERS.list);
     expect(VIEW_FILTERS.list).not.toContain("quiet");
+    expect(VIEW_FILTERS.list).not.toContain("stalled");
     expect(VIEW_FILTERS.list).not.toContain("needs_next");
   });
 

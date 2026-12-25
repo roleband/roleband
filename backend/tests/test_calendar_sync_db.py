@@ -12,6 +12,7 @@ invite naming one role's company is only a proposal.
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
@@ -20,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tracker.agents import calendar_sync
@@ -36,7 +37,21 @@ from tracker.agents.calendar_sync import (
     to_write,
 )
 from tracker.agents.proposals import ProposalWrite, ProposedRound, propose
-from tracker.db.models import CalendarAccount, CalendarEventLink, Job, PursuitEvent, PursuitProposal
+from tracker.agents.pursuits import lock_role_writes
+from tracker.db.models import (
+    CalendarAccount,
+    CalendarEventLink,
+    Job,
+    Notification,
+    Pursuit,
+    PursuitEvent,
+    PursuitInterview,
+    PursuitProposal,
+)
+from tracker.notifications.pursuit_due import (
+    PURSUIT_DUE_LOCK_KEY,
+    generate_pursuit_due_notifications,
+)
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -273,6 +288,75 @@ async def test_a_round_cancelled_in_the_calendar_is_cancelled_in_roleband(api_cl
     await _sync(db_session, account, calendar)
     await _sync(db_session, account, calendar)
     assert await _told(api_client, acme) == [("calendar", "cancelled", "Screen")]
+
+
+async def test_a_round_the_calendar_changed_takes_its_companys_quiet_reminder_with_it(api_client, db_session, acme, account):
+    """The pass reconciles the reminders once, after the last role it wrote:
+    their lock lasts to the end of the transaction, and holding it while the
+    next role's is taken deadlocks with a person's write to that role."""
+    await _interviewing(api_client, acme)
+    screen = await _round(api_client, acme, "Screen", NOW + timedelta(days=2))
+    calendar = StandInCalendar()
+    await _sync(db_session, account, calendar)
+    # Passed two weeks ago, and not a word since.
+    long_ago = NOW - timedelta(days=14)
+    await db_session.execute(update(PursuitInterview).values(
+        scheduled_at=long_ago, outcome="passed", created_at=long_ago, updated_at=long_ago,
+    ))
+    await db_session.execute(update(PursuitEvent).values(created_at=long_ago))
+    await db_session.execute(update(Pursuit).values(created_at=long_ago))
+    await generate_pursuit_due_notifications(db_session)
+    await db_session.commit()
+    quiet = select(func.count()).select_from(Notification).where(Notification.source_type == "quiet")
+    assert await db_session.scalar(quiet) == 1
+
+    calendar.cancel(calendar.by_uid(screen["calendar_uid"]).event_ref)
+    await _sync(db_session, account, calendar)
+
+    await db_session.commit()
+    assert await db_session.scalar(quiet) == 0
+
+
+async def test_a_pass_over_two_roles_never_waits_for_one_while_it_holds_the_reminders(
+    api_client, db_session, acme, account
+):
+    """The reminders' lock lasts to the end of the pass's transaction. Taken
+    before the second role's, it would deadlock with the person's own write to
+    that role, which holds the role and waits for the reminders."""
+    second = Job(
+        company="acme", req_id="r2", dedupe_key="acme:r2", title="Principal PM",
+        url="https://careers.example.test/r2", status="open", level_band="staff",
+        first_seen=NOW - timedelta(days=5), last_seen=NOW, in_scope=True,
+    )
+    db_session.add(second)
+    await db_session.commit()
+    second_id = second.id
+    calendar = StandInCalendar()
+    for at, job_id in enumerate((acme, second_id)):
+        await _interviewing(api_client, job_id)
+        await _round(api_client, job_id, f"Round {at}", NOW + timedelta(days=2 + at))
+    await _sync(db_session, account, calendar)
+    for ref, event in list(calendar.live().items()):
+        calendar.move(ref, event.start + timedelta(hours=1))
+
+    async with _sessions(db_session)() as person, person.begin():
+        await lock_role_writes(person, second_id)
+        passing = asyncio.create_task(_sync(db_session, account, calendar))
+        # The pass has written the first role once it waits for the second.
+        async with _sessions(db_session)() as watch:
+            for _ in range(200):
+                if await watch.scalar(text(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+                )):
+                    break
+                await asyncio.sleep(0.02)
+            else:
+                raise AssertionError("the pass never waited for the second role")
+        assert await person.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": PURSUIT_DUE_LOCK_KEY}
+        ), "the pass holds the reminders"
+    await asyncio.wait_for(passing, 10)
 
 
 async def test_an_event_delivered_again_changes_nothing(api_client, db_session, acme, account):

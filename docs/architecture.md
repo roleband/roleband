@@ -2138,6 +2138,13 @@ its pursuit returns to Considering, so the board's rule (`shown_on_board`)
 leaves it out of every pipeline read; saving it again brings it back at
 Considering, and the removal's Undo restores the stage it left and its star
 ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
+How long a company has been silent is one derived time, the last contact
+(`db/queries/contact.last_contact`), read by the board as `last_contact_at` and by
+the quiet reminder. A write to a pursuit, its comments or its rounds reconciles the
+reminders in its own transaction; the calendar's pass, which writes several roles
+in one, does so once after the last, because the reminders' lock is always taken
+after a role's
+([0069](decisions/0069-gone-quiet-is-the-companys-silence.md)).
 A role's `pursuit_events` read in the order they were committed. Every writer
 inserts under the role's write lock (`lock_role_writes`), and `created_at` is the
 moment of the insert (`clock_timestamp()`, not the transaction's start, which a

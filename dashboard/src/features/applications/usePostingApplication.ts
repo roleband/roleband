@@ -58,6 +58,7 @@ function provisionalCard(job: Job): ApplicationCard {
     comment_count: 0,
     stage_since: null,
     last_activity_at: null,
+    last_contact_at: null,
     ended_at_stage: null,
   };
 }

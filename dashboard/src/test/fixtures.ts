@@ -407,6 +407,7 @@ export function applicationCardFixture(overrides: Partial<ApplicationCard> = {})
     comment_count: 0,
     stage_since: "2026-11-01T09:00:00Z",
     last_activity_at: "2026-11-01T09:00:00Z",
+    last_contact_at: "2026-11-01T09:00:00Z",
     ended_at_stage: null,
     ...overrides,
     steps,

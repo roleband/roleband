@@ -15,18 +15,20 @@ thing, and an alert that outlives its cause is worse than no alert.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, tzinfo
 
 from sqlalchemy import DateTime, and_, cast, delete, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import OWES_NOTHING, Job, Notification, Pursuit, PursuitStep, shown_on_board
 from tracker.db.queries.companies import display_names
+from tracker.db.queries.contact import last_contact, round_is_set
 from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
 from tracker.notifications.events import ClassifiedNotif, _said
 from tracker.notifications.offer_expiry import reconcile_offer_expiry
 from tracker.notifications.render import company_namer
+from tracker.platform.local_zone import local_zone
 from tracker.platform.locks import advisory_xact_lock
 
 
@@ -78,8 +80,8 @@ def classify_pursuit_quiet(
     *,
     names: Mapping[str, str] | None = None,
 ) -> ClassifiedNotif:
-    """A pursuit at a waiting stage that has gone quiet: no follow-up date
-    and no activity for longer than its stage waits (`pursuit_due.QUIET_AFTER_DAYS`).
+    """A pursuit whose company has gone quiet: no contact for as long as its
+    stage waits (`pursuit_due.QUIET_AFTER_DAYS`), and no follow-up date.
     A reminder, like an overdue follow-up, and filed with them."""
     return ClassifiedNotif(
         priority="normal",
@@ -120,19 +122,25 @@ def overdue_pursuit_clause(now: datetime):
     )
 
 
-#: How long a pursuit may wait at a stage with no follow-up date and no activity
-#: before it has gone quiet: an application usually hears back within three
-#: weeks, an interview loop within two. Stages not named here never go quiet.
-QUIET_AFTER_DAYS: dict[str, int] = {"applied": 21, "interviewing": 12}
+#: How many days after the last contact a company has gone quiet. Only at these
+#: stages is the next move the company's. The Board counts by the same days
+#: (`tests/fixtures/pipeline_rules.json` holds the two equal).
+QUIET_AFTER_DAYS: dict[str, int] = {"applied": 14, "interviewing": 7}
 
 
 #: No stage goes quiet sooner: a weekend must not use one up.
 QUIET_FLOOR_DAYS = 5
 
 
-def quiet_after(stage: str) -> timedelta | None:
+def quiet_after(stage: str) -> int | None:
     days = QUIET_AFTER_DAYS.get(stage)
-    return timedelta(days=max(QUIET_FLOOR_DAYS, days)) if days is not None else None
+    return max(QUIET_FLOOR_DAYS, days) if days is not None else None
+
+
+def _days_since(at: datetime, now: datetime, zone: tzinfo) -> int:
+    """Calendar days in the person's zone, as the Board counts them: a late
+    evening is yesterday just after midnight."""
+    return (now.astimezone(zone).date() - at.astimezone(zone).date()).days
 
 
 #: One reconcile at a time: the run's finalization, a pursuit write
@@ -148,9 +156,10 @@ async def generate_pursuit_due_notifications(
     per step (`source_type` "step"), and the offers near their deadline
     (`source_type` "offer", `offer_expiry`).
 
-    Callers: every run's finalization, every pursuit write (`_write_pursuit`,
-    in the write's transaction, so ending a pursuit retracts its
-    reminder with the write), and the scheduler's idle tick, so a follow-up
+    Callers: every run's finalization, every write of a pursuit, its comments
+    or its rounds (in the write's transaction, so ending a pursuit, or hearing
+    from the company, retracts its reminder with the write), and the
+    scheduler's idle tick, so a follow-up
     that falls due rings with no scan. Serialized by `PURSUIT_DUE_LOCK_KEY`.
     `names` is the register's `slug -> display`, read here when not passed.
     """
@@ -242,20 +251,32 @@ async def generate_pursuit_due_notifications(
 
 
 async def _reconcile_quiet(session: AsyncSession, now: datetime, names: dict[str, str] | None) -> int:
-    """Reconcile the quiet-pursuit rows (`source_type` "quiet"): a pursuit at a waiting stage with no
-    follow-up date and no activity (`updated_at`) for longer than its stage
-    waits. One row per silence: keyed by the last activity, so it rings once,
-    and again only after new activity has gone quiet in turn; activity, a
-    follow-up date or another stage retracts it."""
+    """Reconcile the quiet-pursuit rows (`source_type` "quiet"): a pursuit whose company has had no
+    contact with the person (`last_contact`) for as long as its stage waits,
+    with no round set. One with a follow-up date is left to that date's own
+    reminder: the person has already planned what to do. One row per silence:
+    keyed by the last contact, so it rings once, and again only after a new
+    contact has gone quiet in turn; a contact, a round, a follow-up date or
+    another stage retracts it."""
+    contact = last_contact(now)
     rows = (
         await session.execute(
-            select(Pursuit, Job)
+            select(Pursuit, Job, contact.c.at)
             .join(Job, Job.id == Pursuit.job_id)
-            .where(Pursuit.stage.in_(list(QUIET_AFTER_DAYS)), Pursuit.next_action_due.is_(None))
+            .join(contact, contact.c.pursuit_id == Pursuit.id)
+            .where(
+                Pursuit.stage.in_(list(QUIET_AFTER_DAYS)),
+                Pursuit.next_action_due.is_(None),
+                ~round_is_set(),
+            )
         )
     ).all()
-    quiet = [(p, j) for p, j in rows if now - p.updated_at >= quiet_after(p.stage)]  # type: ignore[operator]
-    since = {p.id: p.updated_at.isoformat() for p, _ in quiet}
+    zone = local_zone()
+    quiet = [
+        (p, j, at) for p, j, at in rows
+        if (after := quiet_after(p.stage)) is not None and _days_since(at, now, zone) >= after
+    ]
+    since = {p.id: at.isoformat() for p, _, at in quiet}
 
     current = delete(Notification).where(Notification.source_type == "quiet")
     if since:
@@ -269,9 +290,9 @@ async def _reconcile_quiet(session: AsyncSession, now: datetime, names: dict[str
 
     if quiet and names is None:
         names = await display_names(session)
-    for pursuit, job in quiet:
+    for pursuit, job, at in quiet:
         classified = classify_pursuit_quiet(
-            job.company, job.title, pursuit.stage, (now - pursuit.updated_at).days, names=names
+            job.company, job.title, pursuit.stage, _days_since(at, now, zone), names=names
         )
         await deliver(
             session,

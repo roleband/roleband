@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import RULES from "../../../../backend/tests/fixtures/pipeline_rules.json";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
-import { owesNothing } from "./board";
+import { owesNothing, QUIET_AFTER_DAYS } from "./board";
 import { fitsOffer, OFFER_MOST } from "../../offerFigure";
 import { isWebLink } from "./webLink";
 
@@ -13,6 +13,10 @@ describe("rules shared with the engine", () => {
   it("ends the same applications as owing nothing", () => {
     const stages = Object.keys(STAGE_LABEL) as StageSlug[];
     expect(stages.filter((stage) => owesNothing({ stage })).sort()).toEqual(RULES.owes_nothing);
+  });
+
+  it("calls a company quiet after the days the engine's reminder waits", () => {
+    expect(QUIET_AFTER_DAYS).toEqual(RULES.quiet_after_days);
   });
 
   it.each(RULES.links)("takes $text as a link exactly when the engine keeps it", ({ text, ok }) => {

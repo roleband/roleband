@@ -44,7 +44,9 @@ applications-quick-due-week = 7 天内到期
 
 applications-quick-needs-next = 待定下一步
 
-applications-quick-quiet = 久无动静
+applications-quick-quiet = 久无回音
+
+applications-quick-stalled = 停滞
 
 applications-quick-high-priority = 高优先级
 
@@ -82,9 +84,9 @@ applications-card-due-step = { $offset ->
 
 applications-card-overdue = 逾期 { $days } 天
 
-applications-card-applied = { $ago }申请
+applications-card-last-contact = 上次联系：{ $date }
 
-applications-card-gone-quiet = 暂无动静
+applications-card-last-touched = 上次更新：{ $date }
 
 applications-card-day-time = { $day } { $time }
 

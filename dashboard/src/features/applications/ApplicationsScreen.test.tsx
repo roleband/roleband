@@ -573,10 +573,11 @@ describe("filtering", () => {
     const has = (names: string[], label: string) => names.some((name) => name.startsWith(label));
     const highPriority = msg("applications-quick-high-priority");
     const quiet = msg("applications-quick-quiet");
+    const stalled = msg("applications-quick-stalled");
     const needsNext = msg("applications-quick-needs-next");
     const chip = (label: string) => screen.queryByRole("button", { name: msg("applications-filter-remove", { filter: label }) });
 
-    // The List: roles in Considering never go quiet and are owed no next step yet.
+    // The List: roles in Considering never go quiet or stall and are owed no next step yet.
     await screen.findByRole("tab", { name: msg("shell-tab-pipeline-list"), selected: true });
     expect(chip(highPriority)).toBeInTheDocument();
     expect(chip(quiet)).toBeNull();
@@ -585,6 +586,7 @@ describe("filtering", () => {
       expect(has(list, label), label).toBe(true);
     }
     expect(has(list, quiet)).toBe(false);
+    expect(has(list, stalled)).toBe(false);
     expect(has(list, needsNext)).toBe(false);
     expect(list).toHaveLength(4);
 
@@ -597,10 +599,11 @@ describe("filtering", () => {
     const upNext = await offered();
     expect(has(upNext, needsNext)).toBe(false);
     expect(has(upNext, quiet)).toBe(true);
-    expect(upNext).toHaveLength(5);
+    expect(has(upNext, stalled)).toBe(true);
+    expect(upNext).toHaveLength(6);
 
     await userEvent.click(screen.getByRole("tab", { name: msg("shell-tab-pipeline-board") }));
-    expect(await offered()).toHaveLength(6);
+    expect(await offered()).toHaveLength(7);
   });
 
   it("draws no count in the toolbar, filtering or not: the views show what they hold", async () => {

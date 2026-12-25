@@ -1091,6 +1091,18 @@
       ],
       "title": "Last Activity At"
      },
+     "last_contact_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Contact At"
+     },
      "level_band": {
       "anyOf": [
        {
@@ -1262,6 +1274,7 @@
      "comment_count",
      "stage_since",
      "last_activity_at",
+     "last_contact_at",
      "ended_at_stage"
     ],
     "title": "ApplicationCard",
@@ -2927,6 +2940,18 @@
       ],
       "title": "Last Activity At"
      },
+     "last_contact_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Contact At"
+     },
      "level_band": {
       "anyOf": [
        {
@@ -3093,6 +3118,7 @@
      "comment_count",
      "stage_since",
      "last_activity_at",
+     "last_contact_at",
      "ended_at_stage"
     ],
     "title": "BoardCard",

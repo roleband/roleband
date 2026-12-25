@@ -1,6 +1,6 @@
 /* The board's rules, apart from how it looks: which column a stage sits in,
  * how a column orders its cards, when a card is due, and when it has gone
- * quiet. Pure functions of the cards and a clock, so the tests hold the
+ * quiet or stalled. Pure functions of the cards and a clock, so the tests hold the
  * rules without a screen. */
 
 import type { ApplicationCard, ApplicationStep } from "../../api";
@@ -41,15 +41,17 @@ export const DAY = 86_400_000;
 /** A due date this many calendar days away or fewer reads as urgent. */
 const SOON_DAYS = 2;
 
-/** Days without movement after which a card in this stage has gone quiet.
- *  Considering and the endings never go quiet: nothing is expected of them. */
-const STALE_AFTER_DAYS: Partial<Record<StageSlug, number>> = {
-  researching: 21,
-  networking: 21,
-  applied: 14,
-  interviewing: 7,
-  offer: 3,
-};
+/** Where the next move is the company's: the days since the last contact after
+ *  which it has gone quiet. The engine's reminder counts by the same days
+ *  (`QUIET_AFTER_DAYS` in `tracker/notifications/pursuit_due.py`;
+ *  `pipelineRules.test.ts` keeps the two equal). */
+export const QUIET_AFTER_DAYS: Partial<Record<StageSlug, number>> = { applied: 14, interviewing: 7 };
+
+/** Where the next move is the person's: the days since they last touched the
+ *  role after which it has stalled. No stage is in both, so a role is never
+ *  quiet and stalled at once. Considering and the endings are in neither:
+ *  nothing is expected of them. */
+const STALLED_AFTER_DAYS: Partial<Record<StageSlug, number>> = { researching: 14, networking: 14, offer: 3 };
 
 /** What a card is waiting on: the sooner of its next interview and its next
  *  step's due date. */
@@ -154,18 +156,41 @@ export function daysInStage(card: ApplicationCard, now: Date): number | null {
   return card.stage_since ? daysSince(card.stage_since, now) : null;
 }
 
-/** Calendar days since anything happened to the card: a move, a comment, an
- *  interview or an edit. The same count the List's Activity column says, so
- *  a card goes quiet on the day that column reaches the stage's limit. */
-function daysQuiet(card: ApplicationCard, now: Date): number | null {
-  const last = card.last_activity_at ?? card.stage_since;
-  return last ? daysSince(last, now) : null;
+/** A role on which nothing has happened for longer than its stage expects. */
+export interface Lull {
+  /** `quiet`: the company has not been in touch. `stalled`: the person has
+   *  not moved it. */
+  kind: "quiet" | "stalled";
+  /** The last contact, or the last touch. */
+  since: string;
+  /** Calendar days since then. */
+  days: number;
 }
 
-export function isStale(card: ApplicationCard, now: Date): boolean {
-  const after = STALE_AFTER_DAYS[card.stage];
-  const quiet = daysQuiet(card, now);
-  return after != null && quiet != null && quiet >= after;
+const dayAhead = (step: ApplicationStep, now: Date): boolean => {
+  const due = dueOfStep(step);
+  return due != null && dueState(due, now) !== "overdue";
+};
+
+/** Whether a card has gone quiet or stalled, and for how long: the one answer
+ *  the filters, their counts and the card itself read.
+ *
+ *  A company is quiet from its last contact (`last_contact_at`), whatever the
+ *  person has edited or planned since, unless a round is booked or waits for
+ *  its outcome. A role stalls from the last thing the person did to it, unless
+ *  a step or a round still to come says when they mean to go on. */
+export function lullOf(card: ApplicationCard, now: Date): Lull | null {
+  const quietAfter = QUIET_AFTER_DAYS[card.stage];
+  const after = quietAfter ?? STALLED_AFTER_DAYS[card.stage];
+  const since = quietAfter != null ? card.last_contact_at : card.last_activity_at;
+  if (after == null || !since || card.next_interview) return null;
+  if (quietAfter != null) {
+    if (card.awaiting_outcome) return null;
+  } else if (card.steps.some((step) => dayAhead(step, now))) {
+    return null;
+  }
+  const days = daysSince(since, now);
+  return days >= after ? { kind: quietAfter != null ? "quiet" : "stalled", since, days } : null;
 }
 
 const time = (value: string | null): number => (value ? new Date(value).getTime() : -Infinity);
@@ -227,7 +252,7 @@ export function reachableEndings(current: StageSlug, endedAt: StageSlug | null):
  *  the card moves again. */
 export function movedCard(card: ApplicationCard, stage: StageSlug, at: string): ApplicationCard {
   const endedAt = movingStage(stage) ? null : isMoving(card) ? card.stage : card.ended_at_stage;
-  return { ...card, stage, stage_since: at, last_activity_at: at, ended_at_stage: endedAt };
+  return { ...card, stage, stage_since: at, last_activity_at: at, last_contact_at: at, ended_at_stage: endedAt };
 }
 
 /** The endings that owe nothing, as the engine holds them (`OWES_NOTHING` in

@@ -767,24 +767,24 @@ test("a card counts a late step and a quiet application in calendar days, and a 
   const lastEvening = new Date(2026, 11, 18, 20, 44).toISOString();
   const late = applicationCardFixture({
     job_id: 611, pursuit_id: 61, stage: "applied", company: "anthropic", title: "Product Manager, Claude Code",
-    stage_since: lastEvening, last_activity_at: lastEvening,
+    stage_since: lastEvening, last_activity_at: lastEvening, last_contact_at: lastEvening,
     steps: [stepFixture({ id: 6111, text: "Follow up with the recruiter if no reply", due: new Date(2026, 11, 16, 9).toISOString() })],
   });
   const calm = applicationCardFixture({
     job_id: 612, pursuit_id: 62, stage: "applied", company: "stripe", title: "Principal Engineering Manager",
-    stage_since: lastEvening, last_activity_at: lastEvening,
+    stage_since: lastEvening, last_activity_at: lastEvening, last_contact_at: lastEvening,
   });
   // Late on the 4th is fifteen days back, though under fifteen times 24 hours.
   const longAgo = new Date(2026, 11, 4, 20, 44).toISOString();
   const silent = applicationCardFixture({
-    job_id: 613, pursuit_id: 63, stage: "applied", company: "stripe", title: "Head of Platform", stage_since: longAgo, last_activity_at: longAgo,
+    job_id: 613, pursuit_id: 63, stage: "applied", company: "stripe", title: "Head of Platform", stage_since: longAgo, last_activity_at: longAgo, last_contact_at: longAgo,
   });
   await installPipeline(page, [late, calm, silent]);
   await page.goto("/pipeline/board");
 
   const row = (card: ApplicationCard) => page.locator(`.app-tile[data-job-id="${card.job_id}"] .app-signals`);
   await expect(row(late).locator(".app-signal-words")).toHaveText(msg("applications-card-overdue", { days: 3 }));
-  await expect(row(silent)).toContainText(msg("applications-card-gone-quiet"));
+  await expect(row(silent)).toContainText(msg("applications-quick-quiet"));
   await expect(row(silent)).toContainText(msg("applications-card-age", { days: 15 }));
   await expect(row(calm), "an application a day old says nothing of its age").toHaveCount(0);
 
@@ -792,6 +792,49 @@ test("a card counts a late step and a quiet application in calendar days, and a 
   const days = posting(page).locator("dl.jd-pipeline-facts dt", { hasText: new RegExp(`^${msg("applications-fact-days")}$`) })
     .locator("xpath=following-sibling::dd[1]");
   await expect(days).toHaveText(msg("applications-fact-days-value", { days: 1 }));
+});
+
+/* Gone quiet is the company's silence and Stalled is the person's: a role is
+   in one or the other by its stage, each filter shows the cards that say its
+   word, and tidying a silent application does not take it out. */
+test("Gone quiet finds the companies that went silent and Stalled the roles left alone, and a new priority hides neither silence", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 10));
+  const daysBack = (n: number) => new Date(2026, 11, 19 - n, 9).toISOString();
+  const role = (id: number, title: string, overrides: Partial<ApplicationCard>) => applicationCardFixture({
+    job_id: id, pursuit_id: id, title, company: "stripe",
+    stage_since: daysBack(30), last_activity_at: daysBack(30), last_contact_at: daysBack(30), ...overrides,
+  });
+  const interview = { id: 1, position: 1, calendar_uid: "interview-1@roleband", label: "Panel", all_day: false, format: null, link: null };
+  await installPipeline(page, [
+    role(701, "Silent and tidied", { stage: "applied", last_activity_at: daysBack(0), priority: 5, priority_set: true }),
+    role(702, "Silent with a plan", {
+      stage: "applied", last_activity_at: daysBack(2), last_contact_at: daysBack(25),
+      steps: [stepFixture({ id: 7021, text: "Check the posting", due: new Date(2026, 11, 28, 9).toISOString() })],
+    }),
+    role(703, "Just met", { stage: "interviewing", awaiting_outcome: { ...interview, scheduled_at: daysBack(1) } }),
+    role(704, "Left alone", { stage: "researching", last_activity_at: daysBack(19) }),
+    role(705, "Offer waiting", { stage: "offer", last_activity_at: daysBack(3) }),
+    role(706, "Offer planned", { stage: "offer", steps: [stepFixture({ id: 7061, text: "Ask for two more days", due: new Date(2026, 11, 20, 9).toISOString() })] }),
+  ]);
+  await page.goto("/pipeline/board");
+  await page.getByRole("button", { name: msg("shared-filters") }).click();
+  const menu = page.getByRole("dialog", { name: msg("applications-filter-menu") });
+  const pick = (label: string) => menu.getByRole("checkbox", { name: new RegExp(`^${label}`) }).click();
+  const shown = () => page.locator(".app-tile").evaluateAll((tiles) =>
+    tiles.map((tile) => `${tile.querySelector(".app-tile-title")!.textContent}: ${tile.querySelector(".app-signal-lull")?.childNodes[0].textContent} ${tile.querySelector(".app-signal-age")?.textContent}`));
+  const age = (days: number) => msg("applications-card-age", { days });
+
+  await pick(msg("applications-quick-quiet"));
+  await expect.poll(async () => (await shown()).sort()).toEqual([
+    `Silent and tidied: ${msg("applications-quick-quiet")} ${age(30)}`, `Silent with a plan: ${msg("applications-quick-quiet")} ${age(25)}`,
+  ]);
+  await pick(msg("applications-quick-quiet"));
+  await pick(msg("applications-quick-stalled"));
+  await expect.poll(async () => (await shown()).sort()).toEqual([
+    `Left alone: ${msg("applications-quick-stalled")} ${age(19)}`, `Offer waiting: ${msg("applications-quick-stalled")} ${age(3)}`,
+  ]);
+  await expect(page).toHaveURL(/only=stalled/);
 });
 
 /* This week says when each move was made, its day and its clock time, so
@@ -3395,6 +3438,7 @@ test("the List's filters are its own: only those a role in Considering can match
     await expect(box(label)).toBeVisible();
   }
   await expect(box(msg("applications-quick-quiet"))).toHaveCount(0);
+  await expect(box(msg("applications-quick-stalled"))).toHaveCount(0);
   await expect(box(msg("applications-quick-needs-next"))).toHaveCount(0);
 
   // The box shows the address, which the click changes a moment later.

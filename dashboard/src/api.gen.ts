@@ -5477,6 +5477,8 @@ export interface components {
             job_id: number;
             /** Last Activity At */
             last_activity_at: string | null;
+            /** Last Contact At */
+            last_contact_at: string | null;
             /** Level Band */
             level_band: string | null;
             moved_to: components["schemas"]["ApplicationMovedTo"] | null;
@@ -6063,6 +6065,8 @@ export interface components {
             job_id: number;
             /** Last Activity At */
             last_activity_at: string | null;
+            /** Last Contact At */
+            last_contact_at: string | null;
             /** Level Band */
             level_band?: string | null;
             /** Moved To */

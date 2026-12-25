@@ -62,6 +62,7 @@ from tracker.db.models import (
     shown_on_board,
 )
 from tracker.db.queries.companies import display_names
+from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.notifications.render import company_namer
 
 #: How long an event RoleBand writes lasts: a round has a start and no end.
@@ -279,7 +280,8 @@ async def take_in(
             if not synced.get("cancelled"):
                 if interview.outcome != "cancelled":
                     await update_interview(
-                        session, await _job_of(session, interview), interview.id, InterviewUpdate(outcome="cancelled")
+                        session, await _job_of(session, interview), interview.id, InterviewUpdate(outcome="cancelled"),
+                        remind=False,
                     )
                     await record_round_change(session, interview, action="cancelled", source="calendar")
                     done.cancelled += 1
@@ -291,7 +293,7 @@ async def take_in(
         if (_iso(interview.scheduled_at), interview.all_day) != (start, event.all_day):
             await update_interview(
                 session, await _job_of(session, interview), interview.id,
-                InterviewUpdate(scheduled_at=event.start, all_day=event.all_day),
+                InterviewUpdate(scheduled_at=event.start, all_day=event.all_day), remind=False,
             )
             await record_round_change(session, interview, action="dated", source="calendar")
             done.dated += 1
@@ -300,6 +302,8 @@ async def take_in(
     account.last_synced_at = now
     account.last_error = None
     await session.flush()
+    if done.cancelled or done.dated:
+        await generate_pursuit_due_notifications(session)
     return done
 
 

@@ -26,6 +26,8 @@ from tracker.db.models import (
     PursuitComment,
     PursuitEvent,
     PursuitInterview,
+    PursuitStep,
+    PursuitSubmission,
     TrackedCompany,
 )
 
@@ -332,6 +334,48 @@ async def test_stage_since_moves_with_the_stage_and_not_with_other_writes(api_cl
 
     assert datetime.fromisoformat(card["stage_since"]) == moved_at
     assert datetime.fromisoformat(card["last_activity_at"]) > moved_at
+
+
+async def test_last_contact_moves_with_the_company_and_not_with_the_persons_own_edits(api_client, db_session):
+    """A role the person tidies stays as silent as the company left it: only
+    `last_activity_at` follows a priority, a note or a planned step."""
+    job_id = (await _job(db_session)).id
+    await _move(api_client, job_id, "researching")
+    await _move(api_client, job_id, "applied")
+    pursuit = await db_session.scalar(select(Pursuit).where(Pursuit.job_id == job_id))
+    pursuit_id = pursuit.id
+    applied_at = datetime.now(UTC) - timedelta(days=25)
+    pursuit.created_at = applied_at - timedelta(days=5)
+    # The step the engine added and ticked on the way is preparation.
+    for event in (await db_session.scalars(select(PursuitEvent).where(PursuitEvent.pursuit_id == pursuit_id))).all():
+        event.created_at = applied_at if event.to_stage == "applied" else pursuit.created_at
+    await db_session.commit()
+
+    async def contact() -> datetime:
+        db_session.expire_all()
+        return datetime.fromisoformat((await _board(api_client))[job_id]["last_contact_at"])
+
+    assert await contact() == applied_at
+    step = await api_client.post(f"/api/jobs/{job_id}/pursuit/steps", json={"text": "Write to Sam"})
+    assert step.status_code == 200, step.text
+    response = await api_client.put(f"/api/jobs/{job_id}/pursuit", json={"priority": 5, "notes": "Recruiter is Sam"})
+    assert response.status_code == 200, response.text
+    assert await contact() == applied_at
+    card = (await _board(api_client))[job_id]
+    assert datetime.fromisoformat(card["last_activity_at"]) > datetime.now(UTC) - timedelta(hours=1)
+
+    # Done, the step is the person's word to the company.
+    done = await db_session.scalar(select(PursuitStep).where(PursuitStep.text == "Write to Sam"))
+    done.done_at = applied_at + timedelta(days=3)
+    await db_session.commit()
+    assert await contact() == applied_at + timedelta(days=3)
+
+    db_session.add(PursuitSubmission(pursuit_id=pursuit_id, sent_at=applied_at + timedelta(days=5)))
+    await db_session.commit()
+    assert await contact() == applied_at + timedelta(days=5)
+
+    comment = await _comment(api_client, job_id, "The recruiter asked for another version")
+    assert await contact() == datetime.fromisoformat(comment["created_at"])
 
 
 @pytest.mark.parametrize("ending", ["withdrawn", "rejected", "role_closed", "accepted", "declined"])

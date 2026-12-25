@@ -26,6 +26,7 @@ import {
   applicationsQuickNeedsNext,
   applicationsQuickOverdue,
   applicationsQuickQuiet,
+  applicationsQuickStalled,
   applicationsSearchLabel,
   applicationsSearchPlaceholder,
 } from "../../copy/gen/applications";
@@ -39,6 +40,7 @@ const QUICK_LABEL: Record<QuickFilter, () => string> = {
   due_week: applicationsQuickDueWeek,
   needs_next: applicationsQuickNeedsNext,
   quiet: applicationsQuickQuiet,
+  stalled: applicationsQuickStalled,
   high_priority: applicationsQuickHighPriority,
   posting_closed: applicationsCardPostingClosed,
 };

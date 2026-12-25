@@ -1,15 +1,16 @@
 /* What a Board card's one-line row holds: the round an Interviewing card
- * waits on, an Applied card's silence, the next step, and what became of the
- * posting. Pure functions of the card and a clock, in the reader's words, and
+ * waits on, how long the role has been quiet or stalled, the next step, and
+ * what became of the posting. Pure functions of the card and a clock, in the reader's words, and
  * the rule for which signal keeps its words when the row is too narrow. The
  * row itself is drawn by SignalRow.tsx. */
 
 import type { ApplicationCard, ApplicationCardInterview } from "../../api";
-import { daysAgo, time as formatTime } from "../../copy/format";
+import { time as formatTime } from "../../copy/format";
 import {
-  applicationsCardApplied,
   applicationsCardAskOutcome,
   applicationsCardDayTime,
+  applicationsCardLastContact,
+  applicationsCardLastTouched,
   applicationsCardPostingClosed,
   applicationsCardPostingMaybeMoved,
   applicationsCardPostingMoved,
@@ -21,11 +22,12 @@ import {
   applicationsUpnextStep,
 } from "../../copy/gen/applications";
 import { jobsUnfollowedBadge } from "../../copy/gen/jobs";
-import { boardStage, daysInStage, dueOfStep, dueState, isMoving, isStale, stepDue, type Due, type DueState } from "./board";
+import { boardStage, dueOfStep, dueState, isMoving, lullOf, stepDue, type Due, type DueState, type Lull } from "./board";
 import { cardDay } from "./dayWords";
 import { dueText } from "./DueBadge";
 import { FORMAT_LABEL, interviewEnds, isDated } from "./interviewWords";
 import { cardNoticeKind, type NoticeKind } from "./postingNotice";
+import { recordDay } from "./recordDays";
 import { firstStepWords, stepWords } from "./stepWords";
 
 /** How a signal reads: `ask` is a round that waits for its outcome, `none` a
@@ -45,8 +47,9 @@ export interface CardSignal {
 
 export interface CardSignals {
   round: CardSignal | null;
-  /** Set once an application has gone quiet: how many days ago it was made. */
-  quiet: { days: number | null; applied: string | null } | null;
+  /** Set once the role has gone quiet or stalled, with the day it dates from
+   *  in words. */
+  lull: (Pick<Lull, "kind" | "days"> & { from: string }) | null;
   step: CardSignal | null;
 }
 
@@ -119,21 +122,21 @@ function stepSignal(card: ApplicationCard, now: Date): CardSignal | null {
   };
 }
 
-const PRESSING: ReadonlySet<SignalState> = new Set(["overdue", "soon"]);
+const LULL_FROM: Record<Lull["kind"], typeof applicationsCardLastContact> = {
+  quiet: applicationsCardLastContact,
+  stalled: applicationsCardLastTouched,
+};
 
-/** What a moving card's row says; nothing at all on an ended one. An Applied
- *  card says it has gone quiet only while no step of its own is late or
- *  close: what to do next speaks before the silence. */
+/** What a moving card's row says; nothing at all on an ended one. A card says
+ *  it has gone quiet or stalled exactly when the filter of that name finds
+ *  it, with the days the filter counted. */
 export function cardSignals(card: ApplicationCard, now: Date): CardSignals {
-  if (!isMoving(card)) return { round: null, quiet: null, step: null };
-  const stage = boardStage(card.stage);
-  const step = stepSignal(card, now);
-  const quiet = stage === "applied" && isStale(card, now) && !(step && PRESSING.has(step.state));
-  const days = quiet ? daysInStage(card, now) : null;
+  if (!isMoving(card)) return { round: null, lull: null, step: null };
+  const lull = lullOf(card, now);
   return {
-    round: stage === "interviewing" ? roundSignal(card, now) : null,
-    quiet: quiet ? { days, applied: days == null ? null : applicationsCardApplied({ ago: daysAgo(days) }) } : null,
-    step,
+    round: boardStage(card.stage) === "interviewing" ? roundSignal(card, now) : null,
+    lull: lull && { kind: lull.kind, days: lull.days, from: LULL_FROM[lull.kind]({ date: recordDay(lull.since, now) }) },
+    step: stepSignal(card, now),
   };
 }
 
@@ -226,23 +229,24 @@ export interface MeasuredSignal extends Ranked {
  *  reads; then whole signals fall back to their glyph, the least pressing
  *  first; then an hour returns where that made room. The most pressing signal
  *  keeps its words whatever the room, and may end in dots, unless the row
- *  also says the card has gone quiet (`quiet`, its width): those words stay. */
+ *  also says the card has gone quiet or stalled (`lull`, its width): those
+ *  words stay. */
 export function fitSignals<T extends MeasuredSignal>(
   signals: readonly T[],
-  { room, gap, quiet = 0 }: { room: number; gap: number; quiet?: number },
+  { room, gap, lull = 0 }: { room: number; gap: number; lull?: number },
 ): Map<T, Shown> {
   const shown = new Map<T, Shown>(signals.map((signal) => [signal, "all"]));
   const widthOf = (signal: T) => {
     const as = shown.get(signal);
     return signal.glyph + (as === "glyph" ? 0 : signal.words - (as === "day" ? signal.hour : 0));
   };
-  const parts = signals.length + (quiet ? 1 : 0);
-  const over = () => quiet + signals.reduce((sum, signal) => sum + widthOf(signal), 0) + gap * Math.max(0, parts - 1) > room;
+  const parts = signals.length + (lull ? 1 : 0);
+  const over = () => lull + signals.reduce((sum, signal) => sum + widthOf(signal), 0) + gap * Math.max(0, parts - 1) > room;
 
   const timed = signals.filter((signal) => signal.hour > 0);
   if (over()) timed.forEach((signal) => shown.set(signal, "day"));
   const speaking = byPressing(signals.filter((signal) => signal.words > 0));
-  const keeps = quiet ? 0 : 1;
+  const keeps = lull ? 0 : 1;
   for (let last = speaking.length - 1; last >= keeps && over(); last -= 1) shown.set(speaking[last], "glyph");
   for (const signal of timed) {
     if (shown.get(signal) !== "day") continue;

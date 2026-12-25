@@ -482,9 +482,9 @@
   font-weight: var(--app-weight-name);
 }
 
-/* A role gone quiet says so in the text ink: it asks for a look, and nothing
-   is wrong. */
-.app-signal-quiet {
+/* A role gone quiet or stalled says so in the text ink: it asks for a look,
+   and nothing is wrong. */
+.app-signal-lull {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;

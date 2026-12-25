@@ -39,6 +39,7 @@ from tracker.db.models import (
     shown_on_board,
     stage_changes,
 )
+from tracker.db.queries.contact import last_contact
 from tracker.db.queries.jobs import unfollowed_among
 from tracker.lineage.moved import moved_to
 from tracker.pay_disclosure import band_stated
@@ -193,6 +194,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         .group_by(PursuitInterview.pursuit_id)
         .subquery()
     )
+    contact = last_contact(now)
 
     stmt = (
         select(
@@ -204,6 +206,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             func.coalesce(comments.c.n, 0).label("comment_count"),
             comments.c.last_at.label("last_comment_at"),
             interview_touched.c.last_at.label("last_interview_at"),
+            contact.c.at.label("last_contact_at"),
             next_interview,
             awaiting,
             unscheduled,
@@ -220,6 +223,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         .outerjoin(awaiting, awaiting.pursuit_id == Pursuit.id)
         .outerjoin(unscheduled, unscheduled.pursuit_id == Pursuit.id)
         .outerjoin(interview_touched, interview_touched.c.pursuit_id == Pursuit.id)
+        .outerjoin(contact, contact.c.pursuit_id == Pursuit.id)
         .where(or_(Favorite.id.is_not(None), Pursuit.stage != "saved"))
     )
     if job_id is not None:
@@ -272,6 +276,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             "comment_count": row.comment_count,
             "stage_since": row.stage_since or row.starred_at,
             "last_activity_at": max(touched) if touched else None,
+            "last_contact_at": row.last_contact_at,
             "ended_at_stage": row.ended_from if stage in ENDED_STAGES else None,
         })
     return cards

@@ -1,5 +1,6 @@
 {
   "owes_nothing": ["declined", "rejected", "role_closed", "withdrawn"],
+  "quiet_after_days": {"applied": 14, "interviewing": 7},
   "offer_most": {"money_below": 1e13, "bonus_at_most": 1000, "vesting_at_most": 100},
   "links": [
     {"text": "https://meet.example.com/abc-defg", "ok": true},
