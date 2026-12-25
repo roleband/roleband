@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,7 @@ describe("PickList", () => {
   it("brings the highlighted row into view when the rows change under it, not only when it moves", () => {
     const reveal = vi.mocked(Element.prototype.scrollIntoView);
     const { rerender } = render(<Harness names={["Ada", "Ben", "Cy"]} onPick={vi.fn()} />);
+    act(() => screen.getByRole("combobox", { name: "Find" }).focus());
     reveal.mockClear();
 
     // New results that keep Ada first: the highlight stays on Ada, wherever
@@ -86,6 +87,14 @@ describe("PickList", () => {
 
     reveal.mockClear();
     rerender(<Harness names={["Ada", "Cy"]} onPick={vi.fn()} />);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("never scrolls the page while the keyboard is not in its field", () => {
+    const reveal = vi.mocked(Element.prototype.scrollIntoView);
+    reveal.mockClear();
+    const { rerender } = render(<Harness names={["Ada", "Ben", "Cy"]} onPick={vi.fn()} />);
+    rerender(<Harness names={["Ben", "Cy"]} onPick={vi.fn()} />);
     expect(reveal).not.toHaveBeenCalled();
   });
 
