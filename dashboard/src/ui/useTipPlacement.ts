@@ -20,12 +20,16 @@ export const POPOVER = typeof HTMLElement !== "undefined" && "showPopover" in HT
  *
  *  `align="end"` lines the tip up with the trigger's right edge. `hangFrom`
  *  names an ancestor (a CSS selector) the tip hangs below instead, no wider
- *  than that box. ui/InfoTip and ui/Abbr both place through here. */
+ *  than that box. A tip whose own size changes while it is open, as one does
+ *  when a read adds to its words, is placed again: that sets where it stands
+ *  and never its size, so it cannot call for itself. `marksCut` sets `data-cut`
+ *  on a tip that holds more than its height shows. ui/InfoTip, ui/Abbr and
+ *  ui/Tip all place through here. */
 export function useTipPlacement(
   open: boolean,
   trigger: RefObject<HTMLElement | null>,
   tip: RefObject<HTMLElement | null>,
-  { align = "start", hangFrom }: { align?: "start" | "end"; hangFrom?: string } = {},
+  { align = "start", hangFrom, marksCut = false }: { align?: "start" | "end"; hangFrom?: string; marksCut?: boolean } = {},
 ) {
   useLayoutEffect(() => {
     const panel = tip.current;
@@ -45,15 +49,19 @@ export function useTipPlacement(
       panel.style.left = `${placeLeft(from, panel.offsetWidth, window.innerWidth, options)}px`;
       // Which side of the trigger it landed on, for a tip that bridges the gap.
       panel.dataset.side = top >= from.bottom ? "below" : "above";
+      if (marksCut) panel.toggleAttribute("data-cut", panel.scrollHeight > panel.clientHeight);
     };
     place();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(panel);
     // A scroll anywhere (a dialog's own included) moves the trigger under it.
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
       if (POPOVER && panel.matches(":popover-open")) panel.hidePopover();
     };
-  }, [open, align, hangFrom, trigger, tip]);
+  }, [open, align, hangFrom, marksCut, trigger, tip]);
 }

@@ -6,7 +6,10 @@
   margin: 0;
   width: max-content;
   height: auto;
-  overflow: visible;
+  overflow: hidden;
+  /* The window less the margin useTipPlacement keeps on both sides. The pointer
+     passes through the tip, so what is past this cannot be scrolled to. */
+  max-height: calc(100vh / var(--page-zoom, 1) - 16px);
   /* A window unit is divided by the setup zoom, which magnifies it (setupZoom.css). */
   max-width: min(320px, calc(100vw / var(--page-zoom, 1) - 40px));
   padding: var(--app-space-1) var(--app-space-2);
@@ -32,6 +35,15 @@
 .ui-tip[data-roomy] {
   padding: var(--app-space-2) var(--app-space-3);
   border-radius: var(--app-radius-md);
+}
+
+/* Taller than the window: its foot fades out where the words are cut. */
+.ui-tip[data-cut]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--app-space-6);
+  background: linear-gradient(to bottom, transparent, var(--app-surface-raised));
 }
 
 /* It fades in from just above where it lands. */

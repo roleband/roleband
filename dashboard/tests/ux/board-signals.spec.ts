@@ -44,9 +44,9 @@ const ended = applicationCardFixture({
 });
 const CARDS = [crowded, distant, asked, bare, undated, closedEarly, quiet, calm, ended];
 
-async function openBoard(page: Page, language = "en") {
+async function openBoard(page: Page, { language = "en", cards = CARDS }: { language?: string; cards?: ApplicationCard[] } = {}) {
   const moves: Array<{ jobId: number; stage: string }> = [];
-  let stored: ApplicationCard[] = CARDS;
+  let stored = cards;
   await page.clock.setFixedTime(NOW);
   await viewChoices(page, { "pipeline.board-hidden": [] });
   await installBoardRoutes(page);
@@ -68,7 +68,7 @@ async function openBoard(page: Page, language = "en") {
     stored = stored.map((card) => (card.job_id === jobId ? { ...card, stage } : card));
     return route.fulfill({ json: { pursuit: { id: jobId, stage, priority: 3, notes: null, next_action: null, next_action_due: null, updated_at: NOW.toISOString() } } });
   });
-  await page.route("/api/settings/locale", (route) => route.fulfill({ json: { language, region: null } }));
+  await mockGet(page, "/api/settings/locale", (route) => route.fulfill({ json: { language, region: null } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pipeline/board");
   await expect(tile(page, crowded).locator('[data-signal="round"]')).toBeVisible();
@@ -81,6 +81,8 @@ const signal = (page: Page, card: ApplicationCard, kind: "round" | "step" | "qui
 /** The words a signal shows beside its glyph, as drawn: none when it is its glyph alone. */
 const words = (of: Locator) => of.locator(".app-signal-words:visible");
 const tip = (page: Page) => page.locator(".ui-tip");
+/** Why a test that points at a signal has no phone run. */
+const HOVERS = "a tip, and a press or a drag at a point, need a mouse";
 
 /** The title link covers the row, so the pointer goes to a place, as a person's does. */
 async function point(page: Page, at: Locator) {
@@ -91,13 +93,9 @@ async function point(page: Page, at: Locator) {
   return place;
 }
 
-test.beforeEach(({ isMobile }) => {
-  test.skip(isMobile, "phones are not supported");
-});
-
 for (const language of ["en", "es", "zh-Hans"]) {
   test(`every row is one line inside its card at the narrowest column, with every glyph whole (${language})`, async ({ page }) => {
-    await openBoard(page, language);
+    await openBoard(page, { language });
     const read = () => page.locator(".app-tile").evaluateAll((tiles) => tiles.map((one) => {
       const row = one.querySelector<HTMLElement>(".app-signals");
       const start = row?.querySelector(".app-signals-start")?.getBoundingClientRect();
@@ -180,7 +178,8 @@ test("a closed posting is red only while the person could still have applied", a
   expect(glyph.y + glyph.height).toBeLessThanOrEqual(line.y + line.height + 1);
 });
 
-test("the words behind a glyph open under the pointer, and go with it, with Escape and with a press", async ({ page }) => {
+test("the words behind a glyph open under the pointer, and go with it, with Escape and with a press", async ({ page, isMobile }) => {
+  test.skip(isMobile, HOVERS);
   await openBoard(page);
   await point(page, signal(page, crowded, "step"));
   await expect(tip(page).locator(".eyebrow")).toHaveText(msg("applications-ws-next"));
@@ -213,7 +212,8 @@ test("the words behind a glyph open under the pointer, and go with it, with Esca
   await expect(tip(page)).toHaveCount(0);
 });
 
-test("a tip near the window's foot opens above its signal, whole", async ({ page }) => {
+test("a tip near the window's foot opens above its signal, whole", async ({ page, isMobile }) => {
+  test.skip(isMobile, HOVERS);
   await openBoard(page);
   const target = signal(page, crowded, "step");
   const box = (await target.boundingBox())!;
@@ -225,7 +225,33 @@ test("a tip near the window's foot opens above its signal, whole", async ({ page
   expect(opened.y).toBeGreaterThanOrEqual(0);
 });
 
-test("a press on a signal opens the role, and a drag from one moves the card", async ({ page }) => {
+test("a tip taller than the window is cut inside it and says so; one that fits is whole and unmarked", async ({ page, isMobile }) => {
+  test.skip(isMobile, HOVERS);
+  const long = "Read the last two papers from the controls group and write down what to ask about each of them. ".repeat(4);
+  const steps = Array.from({ length: 6 }, (_, at) => stepFixture({ id: 100 + at, text: `${at + 1}. ${long}` }));
+  await openBoard(page, { cards: CARDS.map((card) => (card === crowded ? applicationCardFixture({ ...crowded, steps }) : card)) });
+  await page.setViewportSize({ width: 1440, height: 420 });
+  const read = () => tip(page).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return {
+      inside: box.top >= 0 && box.bottom <= window.innerHeight,
+      more: el.scrollHeight > el.clientHeight,
+      marked: el.hasAttribute("data-cut"),
+      fade: getComputedStyle(el, "::after").content !== "none",
+    };
+  });
+
+  await point(page, signal(page, crowded, "step"));
+  await expect(tip(page)).toContainText("6. Read the last");
+  expect(await read()).toEqual({ inside: true, more: true, marked: true, fade: true });
+
+  await point(page, signal(page, undated, "step"));
+  await expect(tip(page)).toContainText(LATE);
+  expect(await read()).toEqual({ inside: true, more: false, marked: false, fade: false });
+});
+
+test("a press on a signal opens the role, and a drag from one moves the card", async ({ page, isMobile }) => {
+  test.skip(isMobile, HOVERS);
   const { moves } = await openBoard(page);
   await point(page, signal(page, undated, "step"));
   await page.mouse.down();

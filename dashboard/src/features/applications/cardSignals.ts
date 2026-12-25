@@ -172,7 +172,8 @@ export function stepLines(card: ApplicationCard, now: Date): TipLine[] {
 }
 
 /** The rounds a card knows of: the one that waits for its outcome, the next
- *  one, and the first without a day. */
+ *  one, and the first without a day. A round that began a few hours ago is
+ *  both of the first two, and is listed once, as the one that asks. */
 export function roundLines(card: ApplicationCard, now: Date): TipLine[] {
   const lines: TipLine[] = [];
   const { awaiting_outcome: past, next_interview: next, unscheduled_round: open } = card;
@@ -182,7 +183,7 @@ export function roundLines(card: ApplicationCard, now: Date): TipLine[] {
       when: applicationsCardWhenDetail({ when: cardDay(new Date(past.scheduled_at), now), detail: applicationsCardAskOutcome() }),
     });
   }
-  if (next && isDated(next)) {
+  if (next && isDated(next) && !(past && isDated(past) && past.id === next.id)) {
     const { day, withHour } = roundDay(next, now);
     const when = withHour ?? day;
     lines.push({

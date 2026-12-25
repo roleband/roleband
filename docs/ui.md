@@ -577,7 +577,7 @@ screen happens to show them.
 | Card anatomy | `Card`, `CardRow`, `CardMessage` |
 | Glyph, company mark, key hint, help mark | `Icon`, `CompanyIcon`, `Kbd`, `InfoTip` |
 | Short form of a name in a column, row or chip (*Est. TC*) | `Abbr` (full words on hover and for screen readers) |
-| Words beside an element that cannot open a tip itself, as a mark under a card's title link | `Tip` (open while the caller draws it, near the window's foot above its anchor; `roomy` for a list; hidden from screen readers, so the caller says it in its own words too) |
+| Words beside an element that cannot open a tip itself, as a mark under a card's title link | `Tip` (open while the caller draws it, near the window's foot above its anchor, cut at the window with a fading foot when it is taller; `roomy` for a list; hidden from screen readers, so the caller says it in its own words too) |
 | A sentence with an element inside it (a link, a name in bold) | `Msg` ([copy.md](copy.md)) |
 | Third-party text; engineering text behind the diagnostics toggle; chart | `Content`; `Diagnostic`; `EChart` |
 

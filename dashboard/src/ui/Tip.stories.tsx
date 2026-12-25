@@ -44,5 +44,13 @@ export const AList: Story = {
   },
 };
 
+/** More than the window holds: cut at the window, its foot fading out. */
+export const TallerThanTheWindow: Story = {
+  args: {
+    roomy: true,
+    children: Array.from({ length: 60 }, (_, at) => <div key={at}>Read the last two papers from the controls group</div>),
+  },
+};
+
 /** Near the window's foot, where it opens above what it names. */
 export const NearTheFoot: Story = { args: { foot: true } };

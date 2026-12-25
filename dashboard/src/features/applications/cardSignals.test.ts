@@ -151,13 +151,26 @@ describe("what a signal opens", () => {
 
   it("lists the rounds: the one to answer for, the next with how it is held, and the one with no day", () => {
     const lines = roundLines(card("interviewing", {
-      awaiting_outcome: round("Screen", on(16)), next_interview: round("Panel", on(18, 14), { format: "video" }), unscheduled_round: round("Final", null),
+      awaiting_outcome: round("Screen", on(16), { id: 4 }), next_interview: round("Panel", on(18, 14), { format: "video" }), unscheduled_round: round("Final", null),
     }), NOW);
     expect(lines.map(({ words, when, state }) => [words, when, state])).toEqual([
       ["Screen", msg("applications-card-when-detail", { when: day(-1, 2), detail: msg("applications-card-ask-outcome") }), "ask"],
       ["Panel", msg("applications-card-when-detail", { when: timed(day(1, 4), on(18, 14)), detail: msg("applications-interview-format-video") }), "soon"],
       ["Final", msg("applications-round-no-date"), "set"],
     ]);
+  });
+
+  it("lists a round that has begun once, as the one to answer for, though the server also gives it as the next", () => {
+    const begun = round("Panel", on(17, 8), { format: "video" });
+    const one = card("interviewing", { awaiting_outcome: begun, next_interview: begun });
+    const today = day(0, 3);
+    expect(roundLines(one, NOW).map(({ words, when, state }) => [words, when, state])).toEqual([
+      ["Panel", msg("applications-card-when-detail", { when: today, detail: msg("applications-card-ask-outcome") }), "ask"],
+    ]);
+    // The card's face and what is heard of it say that one round too, and once.
+    expect(cardSignals(one, NOW).round).toMatchObject({
+      state: "ask", words: msg("applications-card-ask-outcome"), wordsWithHour: null, spoken: msg("applications-card-round-ask-spoken", { label: "Panel", day: today }),
+    });
   });
 });
 

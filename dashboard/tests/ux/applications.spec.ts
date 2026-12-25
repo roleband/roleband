@@ -565,7 +565,6 @@ test("a Workspace block drags by its grip to a new place, and a hidden block sta
 const LONG_STEP = `Ask Mo for an introduction before the panel, then ${"cvb".repeat(40)} and who else joins the system design round, and what they ask`;
 
 test("a long next step leaves its card as tall as a short one's, and its tip holds every word inside the window", async ({ page, isMobile }) => {
-  test.skip(isMobile, "phones are not supported");
   // No due day, so the two cards differ in the step alone.
   await installPipeline(page, [
     applicationCardFixture({ job_id: 101, stage: "researching", title: "Staff Product Manager", company: "openai", next_action: LONG_STEP, next_action_due: null }),
@@ -579,6 +578,8 @@ test("a long next step leaves its card as tall as a short one's, and its tip hol
   // A screen reader hears the whole step, which the card does not draw.
   await expect(long.getByText(msg("applications-upnext-step", { step: LONG_STEP }))).toHaveCount(1);
 
+  // The tip answers a pointer that hovers, which a phone has not.
+  if (isMobile) return;
   await page.mouse.move(ring.x + ring.width / 2, ring.y + ring.height / 2);
   const tip = page.locator(".ui-tip");
   await expect(tip).toContainText(LONG_STEP);

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Tip } from "./Tip";
 
 function Marked({ onDismiss, roomy }: { onDismiss: () => void; roomy?: boolean }) {
@@ -13,6 +13,11 @@ function Marked({ onDismiss, roomy }: { onDismiss: () => void; roomy?: boolean }
   );
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe("Tip", () => {
   it("stands beside its anchor, says nothing to a screen reader and takes no name from it", () => {
     render(<Marked onDismiss={vi.fn()} />);
@@ -24,6 +29,29 @@ describe("Tip", () => {
     expect(tip.style.left).toBe("40px");
     expect(parseFloat(tip.style.top), "under the anchor").toBeGreaterThanOrEqual(120);
     expect(mark).toHaveAccessibleName("Mark");
+  });
+
+  it("is placed again when it grows while open, so it never runs off the window's foot", () => {
+    const resized = new Map<Element, () => void>();
+    const stop = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private run: () => void) {}
+      observe(element: Element) { resized.set(element, this.run); }
+      disconnect() { stop(); }
+    });
+    let height = 40;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(40, window.innerHeight - 100, 60, 20));
+    const { unmount } = render(<Marked onDismiss={vi.fn()} />);
+    const tip = screen.getByText("Applied 37 days ago");
+    expect(tip.dataset.side).toBe("below");
+
+    height = 300;
+    resized.get(tip)!();
+    expect(tip.dataset.side).toBe("above");
+    expect(parseFloat(tip.style.top) + height).toBeLessThanOrEqual(window.innerHeight - 100);
+    unmount();
+    expect(stop).toHaveBeenCalled();
   });
 
   it("takes a panel's inset only for a list", () => {
