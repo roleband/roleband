@@ -58,6 +58,7 @@ import {
   GripVertical,
   Blocks,
   Files,
+  Forward,
   Gem,
   Globe,
   Info,
@@ -139,6 +140,8 @@ const ICONS = {
   grip: GripVertical,
   // Two postings stacked: the Duplicates tab. `copy` is the copy action.
   files: Files,
+  // Forwarded post: a posting listed at a new address. `arrowUpRight` opens a link.
+  forward: Forward,
   gear: Settings,
   gem: Gem,
   globe: Globe,

@@ -88,9 +88,17 @@ applications-card-gone-quiet = 暂无动静
 
 applications-card-day-time = { $day } { $time }
 
-applications-card-round-past = { $label }，{ $day }
-
 applications-card-ask-outcome = 结果如何？
+
+applications-card-age = { $days } 天
+
+applications-card-when-detail = { $when } · { $detail }
+
+applications-card-step-spoken = 下一步：{ $step }，{ $when }
+
+applications-card-round-spoken = 面试：{ $label }，{ $when }
+
+applications-card-round-ask-spoken = 面试：{ $label }，{ $day }。结果如何？
 
 applications-card-posting-closed = 招聘信息已关闭
 applications-card-posting-moved = 已迁移

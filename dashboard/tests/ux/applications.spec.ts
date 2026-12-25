@@ -564,7 +564,8 @@ test("a Workspace block drags by its grip to a new place, and a hidden block sta
 
 const LONG_STEP = `Ask Mo for an introduction before the panel, then ${"cvb".repeat(40)} and who else joins the system design round, and what they ask`;
 
-test("a long next step stops at two lines on its card, and the card stands one line taller than a short step's", async ({ page }) => {
+test("a long next step leaves its card as tall as a short one's, and its tip holds every word inside the window", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
   // No due day, so the two cards differ in the step alone.
   await installPipeline(page, [
     applicationCardFixture({ job_id: 101, stage: "researching", title: "Staff Product Manager", company: "openai", next_action: LONG_STEP, next_action_due: null }),
@@ -573,29 +574,22 @@ test("a long next step stops at two lines on its card, and the card stands one l
   await page.goto("/pipeline/board");
   const long = page.locator('.app-tile[data-job-id="101"]');
   const short = page.locator('.app-tile[data-job-id="202"]');
-  const longStep = long.locator(".app-tile-lead-main");
-  const shortStep = short.locator(".app-tile-lead-main");
-  await expect(longStep).toBeVisible();
-  await expect(shortStep).toBeVisible();
+  const ring = (await long.locator('[data-signal="step"]').boundingBox())!;
+  expect((await long.boundingBox())!.height).toBeCloseTo((await short.boundingBox())!.height, 0);
+  // A screen reader hears the whole step, which the card does not draw.
+  await expect(long.getByText(msg("applications-upnext-step", { step: LONG_STEP }))).toHaveCount(1);
 
-  const read = (step: Locator) => step.evaluate((el) => ({
-    height: el.getBoundingClientRect().height,
-    line: parseFloat(getComputedStyle(el).lineHeight),
-    more: el.scrollHeight > el.clientHeight + 1,
-  }));
-  const a = await read(longStep);
-  const b = await read(shortStep);
-  // Fail-first: the step holds more than its two lines show.
-  expect(a.more, "the long step runs past its lines").toBe(true);
-  expect(a.height).toBeCloseTo(2 * a.line, 0);
-  expect(b.more, "a short step reads whole").toBe(false);
-  expect(b.height).toBeCloseTo(b.line, 0);
-  // The words are all there for a screen reader and a search; only the view stops.
-  await expect(longStep).toHaveText(LONG_STEP);
-
-  const longCard = (await long.boundingBox())!;
-  const shortCard = (await short.boundingBox())!;
-  expect(longCard.height - shortCard.height).toBeCloseTo(a.line, 0);
+  await page.mouse.move(ring.x + ring.width / 2, ring.y + ring.height / 2);
+  const tip = page.locator(".ui-tip");
+  await expect(tip).toContainText(LONG_STEP);
+  const fits = await tip.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const text = words.getBoundingClientRect();
+    return box.left >= 0 && box.right <= window.innerWidth && text.right <= box.right && text.bottom <= box.bottom;
+  });
+  expect(fits, "an unspaced run breaks inside the tip").toBe(true);
 });
 
 /** Press a card in the middle and carry it to (x, y) in small steps, as a hand does. */
@@ -764,9 +758,9 @@ test("a role's posting moves its stage from the keyboard: M opens the menu, a nu
 
 /* Time on the Pipeline is the reader's calendar: just after midnight, a role
    applied to late last evening was applied to yesterday, on its card and on
-   its page. An Applied card with a late step names the step, so the lateness
-   has a subject, in place of the day applied. */
-test("an Applied card names its late step, and a move late yesterday reads as yesterday's just after midnight", async ({ page, isMobile }) => {
+   its page. The card says so once the application has gone quiet, counting
+   the same days, and says how late a step is by them too. */
+test("a card counts a late step and a quiet application in calendar days, and a move late yesterday reads as yesterday's just after midnight", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   await page.clock.setFixedTime(new Date(2026, 11, 19, 1, 42));
   const lastEvening = new Date(2026, 11, 18, 20, 44).toISOString();
@@ -779,12 +773,19 @@ test("an Applied card names its late step, and a move late yesterday reads as ye
     job_id: 612, pursuit_id: 62, stage: "applied", company: "stripe", title: "Principal Engineering Manager",
     stage_since: lastEvening, last_activity_at: lastEvening,
   });
-  await installPipeline(page, [late, calm]);
+  // Late on the 4th is fifteen days back, though under fifteen times 24 hours.
+  const longAgo = new Date(2026, 11, 4, 20, 44).toISOString();
+  const silent = applicationCardFixture({
+    job_id: 613, pursuit_id: 63, stage: "applied", company: "stripe", title: "Head of Platform", stage_since: longAgo, last_activity_at: longAgo,
+  });
+  await installPipeline(page, [late, calm, silent]);
   await page.goto("/pipeline/board");
 
-  const facts = (card: ApplicationCard) => page.locator(`.app-tile[data-job-id="${card.job_id}"] .app-tile-facts > *`);
-  await expect(facts(late)).toHaveText(["Follow up with the recruiter if no reply", msg("applications-card-overdue", { days: 3 })]);
-  await expect(facts(calm)).toHaveText([msg("applications-card-applied", { ago: "yesterday" })]);
+  const row = (card: ApplicationCard) => page.locator(`.app-tile[data-job-id="${card.job_id}"] .app-signals`);
+  await expect(row(late).locator(".app-signal-words")).toHaveText(msg("applications-card-overdue", { days: 3 }));
+  await expect(row(silent)).toContainText(msg("applications-card-gone-quiet"));
+  await expect(row(silent)).toContainText(msg("applications-card-age", { days: 15 }));
+  await expect(row(calm), "an application a day old says nothing of its age").toHaveCount(0);
 
   await page.goto("/company/stripe/job/612?tab=workspace");
   const days = posting(page).locator("dl.jd-pipeline-facts dt", { hasText: new RegExp(`^${msg("applications-fact-days")}$`) })
@@ -2808,7 +2809,7 @@ test("the Board's lanes are open: a card is the only box, it comes forward under
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`a card whose posting closed is drawn as an open card in its column, at rest, under the pointer and in focus, and says so with its badge (${theme})`, async ({ page }, testInfo) => {
+  test(`a card whose posting closed is drawn as an open card in its column, at rest, under the pointer and in focus, and says so in its row (${theme})`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "Where nothing hovers there is no pointer state to compare.");
     const pair = (id: number, stage: ApplicationCard["stage"], ended: ApplicationCard["ended_at_stage"]) => [
       applicationCardFixture({ job_id: id, pursuit_id: id, stage, ended_at_stage: ended, title: `Open role ${id}`, company: "stripe" }),
@@ -2834,17 +2835,16 @@ for (const theme of ["light", "dark"] as const) {
         shadow: style.boxShadow,
       };
     });
-    const closedBadge = msg("applications-card-posting-closed");
-    const badgeWidths: number[] = [];
+    const says = msg("applications-card-posting-closed");
     for (const [name, open, closed] of [
       [msg("taxonomy-stage-offer"), "Open role 400", "Closed role 401"],
       [msg("applications-column-closed"), "Open role 500", "Closed role 501"],
     ]) {
       const lane = column(page, name);
       const tileOf = (title: string) => lane.locator(".app-tile").filter({ hasText: title });
-      await expect(tileOf(closed).getByText(closedBadge), `${name}: the closed card says so`).toBeVisible();
-      await expect(tileOf(open).getByText(closedBadge), `${name}: the open card does not`).toHaveCount(0);
-      badgeWidths.push((await tileOf(closed).getByText(closedBadge).boundingBox())!.width);
+      await expect(tileOf(closed).getByText(says), `${name}: the closed card says so`).toBeVisible();
+      await expect(tileOf(open).getByText(says), `${name}: the open card does not`).toHaveCount(0);
+      await expect(tileOf(closed).locator('[data-signal="notice"] svg'), `${name}: with one glyph`).toHaveCount(1);
 
       await page.mouse.move(0, 0);
       const rest = await frame(tileOf(open));
@@ -2862,9 +2862,6 @@ for (const theme of ["light", "dark"] as const) {
       await tileOf(closed).getByRole("link").focus();
       expect(await frame(tileOf(closed)), `${name}: the same frame with its title in focus`).toEqual(focused);
     }
-    // An ended card's badge stands on its own line, a moving card's in its
-    // lead line: the same badge, the same width.
-    expect(badgeWidths[1], "the badge is as wide on an ended card as on a moving one").toBeCloseTo(badgeWidths[0], 0);
   });
 }
 

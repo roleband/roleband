@@ -96,9 +96,17 @@ applications-card-gone-quiet = Sin novedades
 
 applications-card-day-time = { $day }, { $time }
 
-applications-card-round-past = { $label }, { $day }
-
 applications-card-ask-outcome = ¿Cómo te fue?
+
+applications-card-age = { $days } d
+
+applications-card-when-detail = { $when } · { $detail }
+
+applications-card-step-spoken = Siguiente paso: { $step }, { $when }
+
+applications-card-round-spoken = Entrevista: { $label }, { $when }
+
+applications-card-round-ask-spoken = Entrevista: { $label }, { $day }. ¿Cómo te fue?
 
 applications-card-posting-closed = Oferta cerrada
 applications-card-posting-moved = Trasladada

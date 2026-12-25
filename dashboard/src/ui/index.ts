@@ -63,6 +63,7 @@ export { resolveBrandIcon, hasBrandIcon, loadBrandIcon } from "./brandIcons";
 export type { BrandIcon } from "./brandIcons";
 export { Kbd } from "./Kbd";
 export { InfoTip } from "./InfoTip";
+export { Tip } from "./Tip";
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateArt, EmptyStateVariant } from "./EmptyState";
 export { narrowedBy } from "./emptyFilters";

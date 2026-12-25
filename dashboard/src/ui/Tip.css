@@ -1,0 +1,43 @@
+/* ui/Tip: see Tip.tsx. Painted like ui/InfoTip's and ui/Abbr's tips, and
+   placed in window coordinates by ui/useTipPlacement. */
+.ui-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  height: auto;
+  overflow: visible;
+  /* A window unit is divided by the setup zoom, which magnifies it (setupZoom.css). */
+  max-width: min(320px, calc(100vw / var(--page-zoom, 1) - 40px));
+  padding: var(--app-space-1) var(--app-space-2);
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface-raised);
+  box-shadow: var(--app-shadow-pop);
+  color: var(--app-text-muted);
+  font-family: var(--app-font-sans);
+  font-size: var(--app-type-meta);
+  font-weight: var(--app-weight-body);
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transition:
+    opacity var(--app-duration-fast),
+    transform var(--app-duration-fast);
+}
+
+/* A list reads as a small panel. */
+.ui-tip[data-roomy] {
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--app-radius-md);
+}
+
+/* It fades in from just above where it lands. */
+@starting-style {
+  .ui-tip {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
