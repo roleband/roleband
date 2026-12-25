@@ -1398,7 +1398,11 @@ There are two icon sets, split by job, and the product's own mark.
 - **The product mark:** `ui/BrandMark`, one colour (`currentColor`), on the
   rail tile and the mobile header. The master drawing, the app icon, the
   menu-bar glyph and the favicons (`public/favicon-*.png`) are drawn from one
-  geometry. The favicons are white, so the mark shows on a dark tab strip;
+  geometry. The favicons come as a pair, dark ink (`favicon-light-*.png`) for a
+  light tab strip and white (`favicon-*.png`) for a dark one, and `index.html`
+  lets the browser choose by its light or dark setting, not the app's theme: the
+  strip belongs to the browser. A strip that goes against that setting, such as
+  a dark private window on a light system, can still hide the mark.
   `images/logo.svg` is the mark on its tile.
 
 Never inline an `<svg>` glyph, a Unicode character or a CSS `content:` glyph

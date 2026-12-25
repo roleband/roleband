@@ -49,11 +49,12 @@ const links = [...html.matchAll(/<link\s+rel="(icon|apple-touch-icon|manifest)"(
   rel,
   href: /href="\/([^"]+)"/.exec(rest)?.[1] ?? "",
   sizes: /sizes="([^"]+)"/.exec(rest)?.[1],
+  scheme: /media="\(prefers-color-scheme: (light|dark)\)"/.exec(rest)?.[1],
 }));
 
 describe("app icons", () => {
   it("links favicons, a touch icon and a manifest, each a file the build ships", () => {
-    expect(links.map((link) => link.rel).sort()).toEqual(["apple-touch-icon", "icon", "icon", "icon", "manifest"]);
+    expect(links.map((link) => link.rel).sort()).toEqual(["apple-touch-icon", ...Array(6).fill("icon"), "manifest"]);
     for (const link of links) expect(existsSync(join(PUBLIC, link.href)), link.href).toBe(true);
   });
 
@@ -65,16 +66,32 @@ describe("app icons", () => {
     expect(pngSize(join(PUBLIC, touch.href))).toEqual([180, 180]);
   });
 
-  it("draws every favicon in white ink so the mark stands out on a dark tab strip", () => {
-    for (const link of links.filter((l) => l.rel === "icon")) {
+  it("offers every favicon size once for a light tab strip and once for a dark one", () => {
+    const icons = links.filter((l) => l.rel === "icon");
+    for (const scheme of ["light", "dark"]) {
+      expect(icons.filter((l) => l.scheme === scheme).map((l) => l.sizes), scheme).toEqual(["16x16", "32x32", "48x48"]);
+    }
+  });
+
+  it("draws the favicons in dark ink for a light tab strip and in white for a dark one, as one shape", () => {
+    const icons = links.filter((l) => l.rel === "icon");
+    for (const link of icons) {
       const pixels = pngPixels(join(PUBLIC, link.href));
       let inked = 0;
       for (let at = 0; at < pixels.length; at += 4) {
         if (pixels[at + 3] < 128) continue;
         inked += 1;
-        expect(Math.min(pixels[at], pixels[at + 1], pixels[at + 2]), `${link.href} ink at pixel ${at / 4}`).toBeGreaterThanOrEqual(240);
+        const rgb = [pixels[at], pixels[at + 1], pixels[at + 2]];
+        const where = `${link.href} ink at pixel ${at / 4}`;
+        if (link.scheme === "light") expect(Math.max(...rgb), where).toBeLessThanOrEqual(40);
+        else expect(Math.min(...rgb), where).toBeGreaterThanOrEqual(240);
       }
       expect(inked, `${link.href} has a visible mark`).toBeGreaterThan(pixels.length / 4 / 10);
+    }
+    const shape = (href: string) => pngPixels(join(PUBLIC, href)).filter((_, i) => i % 4 === 3);
+    for (const light of icons.filter((l) => l.scheme === "light")) {
+      const dark = icons.find((l) => l.scheme === "dark" && l.sizes === light.sizes)!;
+      expect(shape(light.href), `${light.href} is ${dark.href} in other ink`).toEqual(shape(dark.href));
     }
   });
 
