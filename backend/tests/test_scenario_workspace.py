@@ -31,6 +31,7 @@ from scripts.scenarios.clock import StoryClock
 from scripts.scenarios.employers import EMPLOYERS
 from scripts.scenarios.pay import PAY_CASES
 from scripts.scenarios.postings import BY_KEY, FIRST_SCAN, POSTINGS, SCAN_DAYS
+from tests.conftest import posix_processes
 from tests.factories import make_job
 from tracker import osnotify
 from tracker.agents import role_documents
@@ -295,6 +296,7 @@ command._finish([sys.executable, "-c", "import os, time; print(os.getpid(), flus
 """
 
 
+@posix_processes
 def test_a_stopped_command_stops_what_it_started(monkeypatch):
     monkeypatch.undo()  # this test starts an interpreter, which `no_escape` refuses
     command = subprocess.Popen([sys.executable, "-c", _WAITING], cwd=environment.BACKEND, stdout=subprocess.PIPE, text=True)
