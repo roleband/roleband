@@ -213,6 +213,9 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             # `--clear` deletes the rows it seeded. The scan cannot see this one
             # (it deletes rows loaded by a `select`), so it is declared by hand.
             "scripts/seed_synthetic.py",
+            # Dates a made-up scan in the past, `total_days_open` with it. The
+            # scenario workspace builds its own database, never this one.
+            "scripts/scenarios/clock.py",
         ),
         readers=("tracker/db/queries/jobs.py",),
     ),
@@ -270,6 +273,8 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             "scripts/seed_synthetic.py",
             # The status bench seeds its own scratch database, never this one.
             "scripts/bench_status_cost.py",
+            # The scenario workspace builds its own database, never this one.
+            "scripts/scenarios/boards.py",
         ),
         readers=("tracker/db/queries/runs.py",),
     ),
@@ -291,6 +296,8 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
             "tracker/db/reconciliation.py",
             # The status bench seeds its own scratch database, never this one.
             "scripts/bench_status_cost.py",
+            # The scenario workspace builds its own database, never this one.
+            "scripts/scenarios/boards.py",
         ),
         readers=("tracker/company_store.py", "tracker/db/recipe_store.py"),
     ),
@@ -653,7 +660,11 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
     "company_comp_level": TableOwnership(
         claim=PLUGIN_REFRESH,
         lifecycle="canonical",
-        writers=("tracker/plugins/writer.py",),
+        writers=(
+            "tracker/plugins/writer.py",
+            # The scenario workspace builds its own database, never this one.
+            "scripts/scenarios/boards.py",
+        ),
         readers=("tracker/db/queries/reference_pay.py",),
     ),
     # Reported pay observations: only a plugin publishes them (`pay.observations`);

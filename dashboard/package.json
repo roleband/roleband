@@ -23,6 +23,7 @@
     "pretest:ux": "node scripts/gen-copy.mjs --no-twin",
     "test:ux": "playwright test",
     "test:workbench": "playwright test --config=playwright.workbench.config.ts",
+    "test:scenarios": "playwright test --config=playwright.scenarios.config.ts",
     "preview": "vite preview",
     "prelint": "node scripts/gen-copy.mjs --no-twin",
     "lint": "eslint .",

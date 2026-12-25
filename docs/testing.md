@@ -528,6 +528,10 @@ hermetic:
 - `tests/ux/api-guard.spec.ts` holds the guard's decision against planted
   cases in both directions.
 
+The one exception is the browser walk over the
+[scenario workspace](#the-scenario-workspace), which has its own config and
+folder (`tests/scenarios/`) and runs only when that command starts it.
+
 Every Playwright run already points the proxy at the dead port, so a new spec
 that needs a backend fails on its own. From `dashboard/`, run it on a free port:
 
@@ -537,6 +541,53 @@ ROLEBAND_UX_PORT=5183 npm run test:ux -- tests/ux/<your-spec>.spec.ts
 
 A dead port alone does not prove it, because an app that swallows a failed
 request can leave a spec green; the guard's throw is what fails by name.
+
+## The scenario workspace
+
+A made-up job search, the same every time, to click through before a release and
+to test against. `scripts.scenario_workspace` builds it on a database of its own:
+postings as long and as untidy as real ones, pay stated in every form the app
+reads, a role at every stage of the pipeline with its CVs, letters, interviews
+and offers, an assistant that chose Top picks, and the notifications all of that
+left. Every employer in it is invented. From `backend/`:
+
+```bash
+.venv/bin/python -m scripts.scenario_workspace build
+```
+
+```bash
+.venv/bin/python -m scripts.scenario_workspace serve
+```
+
+`build` starts over, so change anything while you look, then stop `serve` and build
+again to reset: `build` and `stop` refuse while `serve` or `walk` uses the workspace.
+Days count back from the day it is built, so something is due today only on that
+day, and `check` and `walk` refuse one built on another. `stop` stops its database,
+which otherwise stays up. The header says "Needs attention" because no scanner runs beside it.
+
+`scripts/scenarios/catalogue.py` lists every scenario once: where to open it,
+what a person should see, the words the page must carry and what the API must
+answer. Three things read that list:
+
+| What | When |
+|---|---|
+| `tests/test_scenario_workspace.py` builds the workspace on the scratch database and asks the API every question | With the backend suite, in CI |
+| `scripts.scenario_workspace walk` opens every page in a browser, looks for its words, a failed request, a console error or a sideways scroll, and keeps a picture of each | By hand before a release, and after a change that touches many screens |
+| The checklist `serve` opens beside the dashboard (<http://localhost:5251>), one page of links with what to look for on each | A person, before a release |
+
+The scans, the person and their assistant act through the app's own code: the
+scan's persistence and post-passes, the routes the dashboard calls and the
+routes the `roleband` command calls. Only the time is made up: each act runs now,
+and `scripts/scenarios/clock.py` then moves what it stamped to the day the story
+gives it. So a scenario states what went in (a posting missing from two scans)
+and checks what the app made of it (closed), never the other way round.
+
+To add one, add what goes in (`postings.py`, `pay.py` or `search.py`) and its
+entry in `catalogue.py`. An entry says what is right. Where the app does not do
+that yet, give it a `gap` in plain words and the wrong answer it gives today: the
+check then expects that answer, and fails on any other and on the right one, so the
+mark leaves in the change that closes the gap.
+Never write today's wrong answer down as the expected one.
 
 ## Fixtures
 

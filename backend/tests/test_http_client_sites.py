@@ -63,6 +63,7 @@ ALLOWED = {
     "scripts/check_company_listings.py::main": "a maintainer check of public job boards",
     "scripts/check_source_review.py::check_all_evidence": "a maintainer check of source-review evidence pages",
     "scripts/check_vendored_upstream.py::_client": "a maintainer check of vendored upstream releases",
+    "scripts/scenarios/program.py::_client": "an in-process ASGI client, no network",
     "scripts/discover_board_tokens.py::main.run": "a maintainer directory build from public job boards",
     "scripts/discover_board_tokens.py::_directory.scan": "a maintainer directory build from public job boards",
     "scripts/fetch_sec_filings.py::main": "a maintainer fetch of public SEC filings",
