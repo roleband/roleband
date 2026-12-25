@@ -5,6 +5,9 @@ another program, or be empty or half-written. Postgres refuses to start over eit
 first. The same clearing must never touch a running server's lock file: Postgres shuts a live server down within
 a minute of losing it. The negative controls attach a second process to a live server whose data path has a
 space in it, reached through a link and directly.
+
+A stop is held to the same reading: `pg_ctl stop` signals whatever has the number in the lock file, so a stop over
+a crash's leftover signals nobody and says that nothing was running, while a live server it cannot stop is an error.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -22,7 +26,13 @@ pytest.importorskip("pixeltable_pgserver", reason="embedded Postgres wheel not i
 import psutil  # noqa: E402 - a pgserver dependency, present whenever the wheel is
 
 from tests.embedded_utils import cluster_locale, destroy, psql  # noqa: E402
-from tracker.platform.embedded_db import EmbeddedServer, ensure_server, stop_server  # noqa: E402
+from tracker.platform.embedded_db import (  # noqa: E402
+    EmbeddedDbError,
+    EmbeddedServer,
+    bundled_bin_dir,
+    ensure_server,
+    stop_server,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the POSIX database start clears a crash's lock files")
 
@@ -121,16 +131,22 @@ def test_a_lock_half_written_by_a_server_that_died_starting_is_replaced(server):
     assert psql(restarted, "SELECT value FROM kept") == "before the crash"
 
 
-def test_a_killed_server_restarts_with_its_data(server):
+def _kill(server: EmbeddedServer) -> int:
+    """Kill the server as a power loss does, leaving its lock file; the process number it had."""
     postmaster = psutil.Process(_postmaster(server.pgdata))
     children = postmaster.children(recursive=True)
     os.kill(postmaster.pid, signal.SIGKILL)
     _gone, alive = psutil.wait_procs([postmaster, *children], timeout=30)
     assert not alive
     assert (server.pgdata / "postmaster.pid").exists()
+    return postmaster.pid
+
+
+def test_a_killed_server_restarts_with_its_data(server):
+    killed = _kill(server)
     # The next process to open the database starts it, as after a power loss.
     assert _attach(server.pgdata) == "before the crash"
-    assert _postmaster(server.pgdata) != postmaster.pid
+    assert _postmaster(server.pgdata) != killed
 
 
 def _attach(pgdata: Path) -> str:
@@ -169,3 +185,119 @@ def test_a_live_server_keeps_its_lock_when_another_process_attaches(tmp_path):
         assert psql(server, "SELECT value FROM kept") == "live"
     finally:
         destroy(real / "db")
+
+
+@pytest.fixture
+def bystander(tmp_path):
+    """A harmless program of this account that writes down the signal a stop would send it."""
+    ready, signalled = tmp_path / "ready", tmp_path / "signalled"
+    script = (
+        "import pathlib, signal, sys, time\n"
+        "ready, signalled = map(pathlib.Path, sys.argv[1:])\n"
+        "for number in (signal.SIGINT, signal.SIGTERM, signal.SIGQUIT):\n"
+        "    signal.signal(number, lambda received, frame: (signalled.write_text(str(received)), sys.exit(1)))\n"
+        "ready.touch()\n"
+        "time.sleep(120)\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", script, str(ready), str(signalled)])
+    try:
+        deadline = time.monotonic() + 30
+        while not ready.exists():
+            assert process.poll() is None and time.monotonic() < deadline
+            time.sleep(0.02)
+        yield process, signalled
+    finally:
+        process.kill()
+        process.wait()
+
+
+def test_a_stop_signals_no_program_that_has_a_crashed_servers_number(server, bystander):
+    process, signalled = bystander
+    _crash_leftovers(server, process.pid)
+    assert stop_server(server.pgdata) is False
+    with pytest.raises(subprocess.TimeoutExpired):
+        process.wait(timeout=1)
+    assert not signalled.exists()
+    assert psql(_start(server.pgdata), "SELECT value FROM kept") == "before the crash"
+
+
+def test_a_stop_leaves_another_clusters_server_running(server, tmp_path):
+    other = _start(tmp_path / "other" / "db")
+    try:
+        _crash_leftovers(server, _postmaster(other.pgdata))
+        assert stop_server(server.pgdata) is False
+        assert psql(other, "SELECT 1") == "1"
+        assert stop_server(other.pgdata) is True
+    finally:
+        destroy(other.pgdata)
+
+
+def test_a_stop_after_a_crash_lets_the_same_process_start_the_server_again(server):
+    """The process that opened the server holds a handle on it, which must not outlive the crash."""
+    killed = _kill(server)
+    assert stop_server(server.pgdata) is False
+    assert psql(_start(server.pgdata), "SELECT value FROM kept") == "before the crash"
+    assert _postmaster(server.pgdata) != killed
+
+
+def test_a_process_can_start_the_server_again_after_another_process_stopped_it(server):
+    """A clean stop leaves no lock file, and the handle on the stopped server must not outlive it either."""
+    subprocess.run([str(bundled_bin_dir() / "pg_ctl"), "-D", str(server.pgdata), "-w", "stop"], check=True,
+                   stdout=subprocess.DEVNULL, timeout=60)
+    assert not (server.pgdata / "postmaster.pid").exists()
+    assert stop_server(server.pgdata) is False
+    assert psql(_start(server.pgdata), "SELECT value FROM kept") == "before the crash"
+
+
+def test_a_stop_with_no_lock_file_needs_no_database_wheel(tmp_path):
+    script = (
+        "import sys; from pathlib import Path\n"
+        "sys.modules['pixeltable_pgserver'] = None\n"
+        "from tracker.platform.embedded_db import stop_server\n"
+        "assert stop_server(Path(sys.argv[1])) is False\n"
+    )
+    subprocess.run([sys.executable, "-c", script, str(tmp_path / "db")], check=True, cwd=BACKEND, timeout=60)
+
+
+def test_a_live_server_whose_command_line_cannot_be_read_is_still_found(server, monkeypatch):
+    def refused(process):
+        raise psutil.AccessDenied(process.pid)
+
+    lock = server.pgdata / "postmaster.pid"
+    original = lock.read_text()
+    lock.write_text("")
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(psutil.Process, "cmdline", refused)
+            with pytest.raises(EmbeddedDbError, match="is running on it"):
+                stop_server(server.pgdata)
+    finally:
+        lock.write_text(original)
+
+
+@pytest.mark.parametrize("content", ["", "garbled\n", "bystander"], ids=["empty", "garbled", "another program"])
+def test_a_live_server_its_lock_does_not_name_is_an_error_not_an_absence(server, bystander, content):
+    process, signalled = bystander
+    lock = server.pgdata / "postmaster.pid"
+    original = lock.read_text()
+    live = _postmaster(server.pgdata)
+    lock.write_text(f"{process.pid}\n" if content == "bystander" else content)
+    try:
+        with pytest.raises(EmbeddedDbError, match=str(live)):
+            stop_server(server.pgdata)
+        assert psutil.Process(live).is_running()
+        assert not signalled.exists()
+    finally:
+        lock.write_text(original)
+    assert stop_server(server.pgdata) is True
+
+
+def test_a_server_started_by_hand_with_a_relative_folder_is_stopped(server):
+    socket = _socket_lock((server.pgdata / "postmaster.pid").read_text().splitlines()).parent
+    assert stop_server(server.pgdata)
+    subprocess.run([str(bundled_bin_dir() / "pg_ctl"), "-D", server.pgdata.name, "-w", "-l", os.devnull,
+                    "-o", f"-h '' -k '{socket}'", "start"],
+                   cwd=server.pgdata.parent, check=True, stdout=subprocess.DEVNULL, timeout=60)
+    live = psutil.Process(_postmaster(server.pgdata))
+    assert stop_server(server.pgdata) is True
+    assert not live.is_running()

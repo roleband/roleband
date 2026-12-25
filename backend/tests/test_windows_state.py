@@ -194,6 +194,22 @@ def test_a_junction_into_installed_state_is_still_installed_state(installed_root
     assert not within_installed_data(tmp_path / "trials" / "other" / "db")
 
 
+def test_a_folder_that_tells_case_apart_holds_the_installed_state_and_another_folder(tmp_path, monkeypatch):
+    """Windows compares names ignoring case, even inside a folder where the disk does not."""
+    from tracker.platform import paths
+
+    home = tmp_path / "home"
+    home.mkdir()
+    made = subprocess.run(["fsutil", "file", "setCaseSensitiveInfo", str(home), "enable"], capture_output=True)
+    if made.returncode != 0:
+        pytest.skip("this Windows cannot make a folder tell case apart")
+    monkeypatch.setattr(paths, "installed_data_roots", lambda: (home / ".roleband",))
+    (home / ".roleband").mkdir()
+    (home / ".Roleband").mkdir()
+    assert paths.within_installed_data(home / ".roleband" / "db")
+    assert not paths.within_installed_data(home / ".Roleband" / "db")
+
+
 def test_packaged_paths_and_defaults_share_explicit_retained_state(tmp_path):
     backend = Path(__file__).resolve().parents[1]
     state = tmp_path / "私有 retained state"
