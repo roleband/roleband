@@ -110,7 +110,7 @@ test("three rounds, the middle with no day yet: each keeps its place, the first 
   await expect(calendar("Technical")).toHaveCount(1);
 });
 
-test("a role whose only round to come has no day shows that round on its card, with no day yet", async ({ page, isMobile }) => {
+test("a role whose only round to come has no day says so on its card, and names the round to a screen reader and under the pointer", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   await page.clock.setFixedTime(new Date(2026, 10, 4, 10, 0));
   const waiting = round(32, 2, "Technical", null);
@@ -121,8 +121,12 @@ test("a role whose only round to come has no day shows that round on its card, w
 
   await page.goto("/pipeline/board");
   const tile = page.getByRole("region", { name: "Interviewing" }).locator(".app-tile", { hasText: CARD.title });
-  await expect(tile.locator(".app-tile-lead-main")).toHaveText("Technical");
-  await expect(tile).toContainText(msg("applications-round-no-date"));
+  const signal = tile.locator('[data-signal="round"]');
+  await expect(signal.locator(".app-signal-words")).toHaveText(msg("applications-round-no-date"));
+  await expect(signal.getByText(msg("applications-card-round-spoken", { label: "Technical", when: msg("applications-round-no-date") }))).toHaveCount(1);
+  const box = (await signal.boundingBox())!;
+  await page.mouse.move(box.x + 7, box.y + box.height / 2);
+  await expect(page.locator(".ui-tip")).toContainText("Technical");
 });
 
 /* Saved notes take the place of the button that asked for them, so there is no

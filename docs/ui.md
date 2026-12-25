@@ -577,6 +577,7 @@ screen happens to show them.
 | Card anatomy | `Card`, `CardRow`, `CardMessage` |
 | Glyph, company mark, key hint, help mark | `Icon`, `CompanyIcon`, `Kbd`, `InfoTip` |
 | Short form of a name in a column, row or chip (*Est. TC*) | `Abbr` (full words on hover and for screen readers) |
+| Words beside an element that cannot open a tip itself, as a mark under a card's title link | `Tip` (open while the caller draws it, near the window's foot above its anchor, cut at the window with a fading foot when it is taller; `roomy` for a list; hidden from screen readers, so the caller says it in its own words too) |
 | A sentence with an element inside it (a link, a name in bold) | `Msg` ([copy.md](copy.md)) |
 | Third-party text; engineering text behind the diagnostics toggle; chart | `Content`; `Diagnostic`; `EChart` |
 
@@ -2026,15 +2027,38 @@ evening before was moved yesterday and has been one day in its stage, on its
 card, on its page and in Considering's Saved column, and a clock change does
 not add or lose a day. When a card goes quiet counts the same days. An offer's
 expiry is the one count of time left to an instant, so it counts the whole
-days to that instant (`deadlineLeft` in `offerView.ts`). An Applied card says
-when the person applied until a step is late or due within two days; then it
-names that step, as every other column's card does, in place of the day
-applied, with how late it is, or its day when it is due soon.
+days to that instant (`deadlineLeft` in `offerView.ts`).
 
-A Board card whose posting closed says so with its Posting closed badge, or,
-when its company changed careers pages, with a neutral Moved badge where the new
-posting is linked to it and May have moved where only the title matches
-(`cardNoticeKind` in `features/applications/postingNotice.ts`). It is otherwise drawn as every other card, in every column, Rejected or closed
+A moving Board card ends in one row that never wraps
+(`features/applications/SignalRow.tsx`), and has no row when nothing is set,
+so the cards of a column differ in height by their title and that row alone.
+Its start holds what waits on the person, each a glyph then its day: on an
+Interviewing card a calendar for the round (the one that asks how it went, else
+the next, else the first with no day), and at every stage a ring, the tick of Up
+next, for the next step. Late reads in the danger ink, within two days in the
+text ink, later in the muted ink; a step with no day is the ring alone. An
+Applied card says *Gone quiet* and the days since applying (*37d*) once it has,
+unless a step is late or due within two days; no other card states its age. Its
+end holds the posting's state, then the priority.
+
+- A row too narrow for its words gives them up whole, never a line or half a
+  glyph: an interview's hour first, then the least pressing signal's words
+  (`fitSignals` in `cardSignals.ts` holds the order). The last one speaking may
+  end in an ellipsis.
+- The words behind a glyph open in a `Tip` under the pointer: every open step,
+  the rounds, the posting's state, the day applied. The card's title link covers
+  the row, so a press on a signal opens the role and a drag from one carries the
+  card; no signal is a stop for the keyboard, and a screen reader hears each one
+  whole.
+
+A Board card whose posting closed says so with a crossed circle, or, when its
+company changed careers pages, with a forward arrow (Moved where the new posting
+is linked to it, May have moved where only the title matches), and one nobody
+checks any more with a struck eye (`cardNoticeKind` in
+`features/applications/postingNotice.ts`). The closing is in the danger ink only
+in Considering and Researching, while the person could still have applied; after
+that it is news, in the muted ink. An ended card keeps its one line, how it ended
+and at which stage, with the same glyph at its end. The card is otherwise drawn as every other card, in every column, Rejected or closed
 among them: the same edge at rest, under the pointer, in focus, carried and
 landed.
 
@@ -2216,9 +2240,10 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | Opened by its address, the Workspace's side column is drawn where it stays, whenever its code arrives: the stage and the CV's page never move from under a press | `job-detail.spec.ts`, `features/applications/usePostingPipeline.test.tsx` |
-| A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card names it; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
+| A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card says so; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |
-| A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and keeps its Posting closed badge, as wide on an ended card as on a moving one | `applications.spec.ts` |
+| A Board card whose posting closed wears the same border and outline as an open card in its column, in both themes, and says so with its glyph on a moving card and an ended one | `applications.spec.ts` |
+| A Board card's signals stand on one row of one height at the narrowest column, in every language, and a card with nothing set has none; a crowded row gives up its words in order and keeps every glyph; a signal's words open under the pointer, a press on one opens the role and a drag from one moves the card | `features/applications/cardSignals.test.ts`, `features/applications/ApplicationTile.test.tsx`, `board-signals.spec.ts` |
 | The posting's Status says Closed in the ink of an overdue step, saved or not, and keeps the plain ink when it is open or its role moved to a new careers page | `applications.spec.ts`, `job-detail.spec.ts` |
 | A role whose company changed careers pages reads as moved on its Board card and its page, never as closed, and its page opens the new posting; one only the title matches reads as may have moved | `features/applications/postingNotice.test.ts`, `features/applications/PostingWorkspace.test.tsx`, `features/applications/filters.test.ts`, `applications.spec.ts` |
 | Duplicates' Decided rows keep the same columns whoever decided; the assistant's mark stands under the decision, at 1440 and 960 wide | `review.spec.ts` |

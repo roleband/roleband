@@ -304,7 +304,7 @@
    the page. It neither moves nor grows, so its edge never slips out from
    under the pointer, and nothing around it dims. Under a drag only the
    carried card rides above the rest. A card with a closed posting is drawn
-   as every other card: its badge says so. */
+   as every other card: the glyph in its row says so. */
 :where(.app-board:not([data-dragging])) .app-tile:hover {
   border-color: var(--app-border-strong);
   background-color: var(--app-surface-lift);
@@ -360,45 +360,190 @@
   font-size: var(--app-type-meta);
 }
 
-/* The lead line: the one fact the card's column asks about, then the
-   priority at its far end. Its first part reads in the text colour; what
-   follows is quieter, unless it asks something (the action colour) or is late (red). */
-.app-tile-lead {
+/* A posting's state joins the ending's own line, at its end. */
+.app-tile-ended:has(.app-signal-notice) {
   display: flex;
   align-items: flex-end;
   gap: var(--app-space-2);
+}
+
+.app-tile-ending {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-tile-ended .app-signal-notice {
+  height: 1lh;
+}
+
+/* A moving card's last line: one row, never two, so a card's height
+   follows from its title and whether it has the row. What waits on the person
+   stands at its start, what became of the posting and the priority at its
+   end. */
+.app-signals {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: 20px;
   margin-top: var(--app-space-1);
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
+  line-height: 20px;
+  white-space: nowrap;
 }
 
-/* The facts wrap among themselves; the priority keeps the line's end, beside
-   the last of them. */
-.app-tile-facts {
+.app-signals-start {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--app-space-1) var(--app-space-2);
+  gap: var(--app-space-3);
   min-width: 0;
-}
-
-/* Two lines at most, as the title: a long next step ends in an ellipsis and
-   reads whole in the role's Workspace, so one card never outgrows its column. */
-.app-tile-lead-main {
-  display: -webkit-box;
   overflow: hidden;
-  min-width: 0;
-  color: var(--app-text);
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
-.app-tile-late {
+.app-signals-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+/* A signal: a glyph, then the day it falls on. Nothing in the row is
+   positioned: a positioned box here is drawn over the title link's cover, and a
+   press on it would open nothing. */
+.app-signal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+
+.app-signal[data-leads] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.app-signal-glyph {
+  display: inline-flex;
+  flex: none;
+}
+
+.app-signal-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The day stands in for the day with its hour once the row is too narrow for
+   both, and the glyph for the whole signal after that (`fitSignals`). */
+.app-signals-start:not([data-measuring]) .app-signal:not([data-shown="day"]) .app-signal-day:has(+ .app-signal-hour),
+.app-signal[data-shown="day"] .app-signal-hour,
+.app-signal[data-shown="glyph"] .app-signal-words {
+  display: none;
+}
+
+/* Measured, each signal stands at its whole width. Only properties that never
+   animate say so: reduced motion gives every other one a moment's transition,
+   and a width read inside it is the old one. */
+.app-signals-start[data-measuring] {
+  display: block;
+}
+
+.app-signals-start[data-measuring] > * {
+  width: max-content;
+}
+
+/* The ring is the tick Up next and the Workspace draw before a step. */
+.app-signal-ring {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.app-signal:is([data-state="set"], [data-state="none"]) .app-signal-ring {
+  border-color: var(--app-text-faint);
+}
+
+.app-signal[data-state="soon"] {
+  color: var(--app-text);
+}
+
+.app-signal[data-state="overdue"],
+.app-signal-tip-when[data-state="overdue"] {
   color: var(--app-danger);
   font-weight: var(--app-weight-name);
+}
+
+.app-signal[data-state="ask"],
+.app-signal-tip-when[data-state="ask"] {
+  color: var(--app-action-text);
+  font-weight: var(--app-weight-name);
+}
+
+/* A role gone quiet says so in the text ink: it asks for a look, and nothing
+   is wrong. */
+.app-signal-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  text-overflow: ellipsis;
+}
+
+.app-signal-age {
+  margin-left: var(--app-space-1);
+  color: var(--app-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What became of the posting, as one quiet glyph. A closing is red only while
+   the person could still have applied. */
+.app-signal-notice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--app-text-faint);
+}
+
+.app-signal-notice[data-kind="closed"] {
+  color: var(--app-text-muted);
+}
+
+.app-signal-notice[data-urgent] {
+  color: var(--app-danger);
+}
+
+/* The tip of a round or a step: each on its line, its day at the line's end. */
+.app-signal-tip-title {
+  margin: 0 0 var(--app-space-1);
+}
+
+.app-signal-tip-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-signal-tip-lines > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+}
+
+.app-signal-tip-words {
+  min-width: 0;
+  color: var(--app-text);
+}
+
+.app-signal-tip-when {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* A due date: words in the row's quiet ink; past its day, the danger ink. */
@@ -413,24 +558,8 @@
   font-weight: var(--app-weight-name);
 }
 
-.app-tile-ask {
-  color: var(--app-action-text);
-  font-weight: var(--app-weight-name);
-}
-
 .app-tile-spacer {
   flex: 1;
-}
-
-.app-tile-priority {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.app-tile-lead .app-tile-priority {
-  flex: none;
-  align-items: center;
-  height: 1lh;
 }
 
 .app-list-priority {

@@ -100,10 +100,18 @@ applications-card-applied = Applied { $ago }
 applications-card-gone-quiet = Gone quiet
 # kind=status note="When a timed interview is, on a card: $day is applications-posting-due-day, $time a clock time. Tomorrow, 2:30 PM"
 applications-card-day-time = { $day }, { $time }
-# kind=status same-as=applications-card-day-time note="A round that took place with no outcome yet: its name, as the person wrote it, and its day. Panel, Thu"
-applications-card-round-past = { $label }, { $day }
 # kind=status note="After a round that took place with no outcome yet, on an Interviewing card"
 applications-card-ask-outcome = How did it go?
+# kind=status note="After Gone quiet on an Applied card, in the space of a few letters: the days since the person applied. 37d"
+applications-card-age = { $days }d
+# kind=status note="In the list a card's calendar opens: when a round is, then how it is held or what it asks. Today, 4:47 PM · Video"
+applications-card-when-detail = { $when } · { $detail }
+# kind=aria note="A card's next step as a screen reader hears it. $step is the step, as the person wrote it; $when its day, or how late it is: 2 days overdue"
+applications-card-step-spoken = Next step: { $step }, { $when }
+# kind=aria note="A card's interview as a screen reader hears it. $label is the round's name, $when its day and time, or that it has no day yet"
+applications-card-round-spoken = Interview: { $label }, { $when }
+# kind=aria note="A round that took place with no outcome yet, as a screen reader hears it on its card. $label is the round's name, $day its day"
+applications-card-round-ask-spoken = Interview: { $label }, { $day }. How did it go?
 # kind=label note="The company took the posting down while the application is on the board"
 applications-card-posting-closed = Posting closed
 # kind=label note="The company changed careers pages and lists the role on the new one"
@@ -893,7 +901,7 @@ applications-capture-step-title = Add a next step
 applications-capture-comment-title = Add a comment
 # kind=heading note="The capture dialog's title when it saves a role from the Radar to the pipeline"
 applications-capture-save-title = Save a role
-# kind=status note="Under a role's title in the capture dialog's list and head: its company, then its stage in the pipeline"
+# kind=status same-as=applications-card-when-detail note="Under a role's title in the capture dialog's list and head: its company, then its stage in the pipeline"
 applications-capture-role-meta = { $company } · { $stage }
 # kind=button note="Beside the role the capture is for: goes back to the list of roles, keeping what was typed"
 applications-capture-change = Change

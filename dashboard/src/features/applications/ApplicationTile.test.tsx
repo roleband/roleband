@@ -1,89 +1,126 @@
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { ApplicationCard } from "../../api";
-import { daysAgo, weekday } from "../../copy/format";
+import { daysAgo } from "../../copy/format";
 import { applicationCardFixture, stepFixture } from "../../test/fixtures";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui/Toast";
 import { ApplicationTile } from "./ApplicationTile";
 
-/* An Applied card's lead says what needs the person: a step that is late or
- * close is named with its day, as every other column names its step, so a
- * lateness always has a subject; with nothing pressing it says when the
- * person applied, and that the role has gone quiet once it has. Either way
- * the lead stays two lines. */
+/* A card's last row as the person sees and hears it: glyphs with their days,
+ * each said whole to a screen reader, on a card that stays one link. Which
+ * signals a card has is cardSignals.test.ts's; when the row fits its words
+ * again, and what its tips follow, is SignalRow.test.tsx's; how it fits its
+ * column is tests/ux/board-signals.spec.ts's. */
 
-// A Thursday morning, just after the reader's midnight.
-const NOW = new Date(2026, 11, 17, 0, 20);
+const NOW = new Date(2026, 11, 17, 10, 0);
 
 // The card's menu carries a composer that writes through the app's contexts;
-// the lead under test reads none of them.
+// the row under test reads none of them.
 vi.mock("../../context/JobWorkspace", () => ({ useJobActions: () => ({ savedChanged: vi.fn() }) }));
 vi.mock("../../context/MissionState", () => ({ useMissionActions: () => ({ refreshStats: vi.fn() }) }));
 const on = (day: number, hour = 9) => new Date(2026, 11, day, hour).toISOString();
 const STEP = "Follow up with the recruiter if no reply";
 
-function applied(overrides: Partial<ApplicationCard> = {}): ApplicationCard {
-  return applicationCardFixture({
-    job_id: 7, pursuit_id: 70, stage: "applied", company: "anthropic", title: "Product Manager, Claude Code",
-    stage_since: on(16, 20), last_activity_at: on(16, 20), ...overrides,
-  });
-}
+const PRIORITY = msg("applications-card-priority", { level: msg("applications-priority-urgent") });
 
-/** The lead's facts as the card shows them, top to bottom. */
-function lead(card: ApplicationCard): string[] {
+const card = (overrides: Partial<ApplicationCard> = {}) => applicationCardFixture({
+  job_id: 7, pursuit_id: 70, stage: "applied", company: "anthropic", title: "Product Manager, Claude Code",
+  stage_since: on(16), last_activity_at: on(16), ...overrides,
+});
+
+function draw(one: ApplicationCard) {
   const { container } = render(
     <MemoryRouter>
       <ToastProvider>
-        <ApplicationTile card={card} now={NOW} onMove={vi.fn()} onRemove={vi.fn()} />
+        <ApplicationTile card={one} now={NOW} onMove={vi.fn()} onRemove={vi.fn()} />
       </ToastProvider>
     </MemoryRouter>,
   );
-  const facts = container.querySelector(".app-tile-facts");
-  return [...(facts?.children ?? [])].map((fact) => fact.textContent ?? "");
+  const tile = container.querySelector<HTMLElement>(".app-tile")!;
+  return { tile, row: tile.querySelector<HTMLElement>(".app-signals") };
 }
 
-describe("an Applied card's lead", () => {
-  it("names a late step and how late it is, in place of the day applied", () => {
-    const card = applied({ steps: [stepFixture({ id: 1, text: STEP, due: on(14) })] });
+/** What a screen reader hears of an element: its text, less what is hidden from it. */
+function heard(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+  return copy.textContent ?? "";
+}
 
-    expect(lead(card)).toEqual([STEP, msg("applications-card-overdue", { days: 3 })]);
+describe("a card's row", () => {
+  it("is absent from a card with nothing set, and from one whose application is only days old", () => {
+    expect(draw(card({ stage: "saved" })).row).toBeNull();
+    expect(draw(card()).row, "no age on an Applied card that is not quiet").toBeNull();
   });
 
-  it("names a step due soon with its day, as the other columns do", () => {
-    const card = applied({ steps: [stepFixture({ id: 1, text: STEP, due: on(18) })] });
-
-    expect(lead(card)).toEqual([STEP, msg("applications-posting-due-day", { offset: 1, date: weekday(4) })]);
+  it("stands for a priority or a posting's state alone", () => {
+    const { row } = draw(card({ priority: 5, priority_set: true }));
+    expect(within(row!).getByRole("img", { name: PRIORITY })).toBeInTheDocument();
+    expect(heard(draw(card({ stage: "saved", posting_status: "closed" })).row!)).toBe(msg("applications-card-posting-closed"));
   });
 
-  it("says when the person applied while the next step is days away, and does not name it", () => {
-    const card = applied({ steps: [stepFixture({ id: 1, text: STEP, due: on(24) })] });
-
-    expect(lead(card)).toEqual([msg("applications-card-applied", { ago: daysAgo(1) })]);
+  it.each<[string, Partial<ApplicationCard>, string]>([
+    ["closed", { posting_status: "closed" }, "lucide-circle-x"],
+    ["moved", { posting_status: "closed", moved_to: { job_id: 9, certain: true } }, "lucide-forward"],
+    ["maybe_moved", { posting_status: "closed", moved_to: { job_id: 9, certain: false } }, "lucide-forward"],
+    ["unscanned", { company_unfollowed: true }, "lucide-eye-off"],
+  ])("draws the glyph of a posting that is %s", (kind, posting, glyph) => {
+    const notice = draw(card(posting)).tile.querySelector('[data-signal="notice"]')!;
+    expect(notice).toHaveAttribute("data-kind", kind);
+    const drawn = notice.querySelectorAll("svg");
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toHaveClass(glyph);
   });
 
-  it("counts an application sent late yesterday as yesterday's, not today's", () => {
-    expect(lead(applied())).toEqual([msg("applications-card-applied", { ago: daysAgo(1) })]);
-    expect(lead(applied({ stage_since: on(17, 0), last_activity_at: on(17, 0) })))
-      .toEqual([msg("applications-card-applied", { ago: daysAgo(0) })]);
+  it("draws no glyph for a posting that is listed and checked", () => {
+    const { row } = draw(card({ steps: [stepFixture({ id: 1, text: STEP, due: on(14) })] }));
+    expect(row!.querySelector("svg"), "a step's ring is not an icon").toBeNull();
   });
 
-  it("says the role has gone quiet under the day applied on the fourteenth calendar day without news", () => {
-    // Late on Dec 3 is fourteen days back on Dec 17, though under fourteen
-    // times 24 hours.
-    const card = applied({ stage_since: on(3, 23), last_activity_at: on(3, 23) });
-
-    expect(lead(card)).toEqual([msg("applications-card-applied", { ago: daysAgo(14) }), msg("applications-card-gone-quiet")]);
-    expect(lead(applied({ stage_since: on(4, 23), last_activity_at: on(4, 23) })))
-      .toEqual([msg("applications-card-applied", { ago: daysAgo(13) })]);
+  it("shows the step's day and not its words, and says both to a screen reader", () => {
+    const late = msg("applications-card-overdue", { days: 3 });
+    const { row } = draw(card({ steps: [stepFixture({ id: 1, text: STEP, due: on(14) })] }));
+    expect(row!.querySelector(".app-signal-day")).toHaveTextContent(late);
+    expect(heard(row!)).toBe(msg("applications-card-step-spoken", { step: STEP, when: late }));
   });
 
-  it("puts a late step ahead of gone quiet: what to do leads", () => {
-    const card = applied({
-      stage_since: on(1), last_activity_at: on(1), steps: [stepFixture({ id: 1, text: STEP, due: on(10) })],
-    });
+  it("puts Gone quiet and its age before the step's ring", () => {
+    const { row } = draw(card({ stage_since: on(1), last_activity_at: on(1), steps: [stepFixture({ id: 1, text: STEP, due: null })] }));
+    const [quiet, step] = row!.querySelectorAll("[data-signal]");
+    expect(quiet).toHaveTextContent(msg("applications-card-gone-quiet"));
+    expect(quiet).toHaveTextContent(msg("applications-card-age", { days: 16 }));
+    expect(heard(quiet), "the age is heard in words").toContain(msg("applications-card-applied", { ago: daysAgo(16) }));
+    expect(heard(quiet)).not.toContain(msg("applications-card-age", { days: 16 }));
+    expect(step).toHaveAttribute("data-signal", "step");
+  });
 
-    expect(lead(card)).toEqual([STEP, msg("applications-card-overdue", { days: 7 })]);
+  it("adds no stop for the keyboard and no words to the card's link", () => {
+    const { tile } = draw(card({
+      stage: "interviewing", posting_status: "closed", priority: 5, priority_set: true,
+      steps: [stepFixture({ id: 1, text: STEP, due: on(14) })],
+    }));
+    expect(tile.querySelectorAll("a, button, [tabindex]"), "the link and the menu").toHaveLength(2);
+    expect(within(tile).getByRole("link")).toHaveAccessibleName("Product Manager, Claude Code");
+  });
+});
+
+describe("an ended card", () => {
+  const ended = (overrides: Partial<ApplicationCard> = {}) => card({ stage: "rejected", ended_at_stage: "interviewing", priority: 5, priority_set: true, ...overrides });
+
+  it("keeps its line, with the posting's state at the end of it and never as an alarm", () => {
+    const { tile, row } = draw(ended({ posting_status: "closed" }));
+    const line = tile.querySelector<HTMLElement>(".app-tile-ended")!;
+    expect(row).toBeNull();
+    expect(line).toHaveTextContent(msg("applications-card-ended", { ending: msg("taxonomy-stage-rejected"), stage: msg("taxonomy-stage-interviewing") }));
+    expect(within(line).getByText(msg("applications-card-posting-closed"))).toBeInTheDocument();
+    expect(line.querySelector("[data-urgent]")).toBeNull();
+  });
+
+  it("has the line alone while its posting is listed", () => {
+    const { tile, row } = draw(ended());
+    expect(row).toBeNull();
+    expect(tile.querySelector('[data-signal="notice"]')).toBeNull();
   });
 });
