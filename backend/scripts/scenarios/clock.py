@@ -108,6 +108,6 @@ _MOVE_EVERY_STAMP = _move_every_stamp()
 #: from the first day it saw a posting to the scan's own moment. The minute is for
 #: a scan that reached the posting sooner than the first one did.
 _COUNT_DAYS_OPEN = text("""
-    UPDATE jobs SET total_days_open = greatest(0, extract(day FROM last_seen - first_seen + interval '1 minute'))
+    UPDATE jobs SET total_days_open = greatest(0, floor((extract(epoch FROM last_seen - first_seen) + 60) / 86400))
     WHERE last_seen BETWEEN CAST(:first AS timestamptz) AND CAST(:last AS timestamptz)
 """)

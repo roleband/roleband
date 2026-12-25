@@ -161,7 +161,9 @@ async def test_the_age_a_scan_stored_ends_at_the_scan(db_session, midday):
     await db_session.commit()
 
     async with clock.at(clock.on(-10, 9)):
-        await db_session.execute(update(Job).where(Job.req_id == "closed").values(last_seen=datetime.now(UTC), total_days_open=30))
+        # A moment sooner than the first scan reached it, which is still the same number of days.
+        sooner = datetime.now(UTC) - timedelta(milliseconds=500)
+        await db_session.execute(update(Job).where(Job.req_id == "closed").values(last_seen=sooner, total_days_open=30))
         await db_session.commit()
 
     ages = dict((await db_session.execute(select(Job.req_id, Job.total_days_open))).all())
