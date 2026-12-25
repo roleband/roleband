@@ -162,7 +162,7 @@ class Person:
     async def offer(self, key: str, *, currency: str = "USD", start: int | None = None, expires: float | None = None,
                     notes: str | None = None, **terms: Any) -> None:
         """An offer's terms; anything not given is blank, as the form leaves it."""
-        blank = {"company": BY_KEY[key].employer, "listed": True, "base": None, "bonus_pct": None, "vehicle": "rsu",
+        blank = {"company": BY_KEY[key].company_slug, "listed": True, "base": None, "bonus_pct": None, "vehicle": "rsu",
                  "grant_unit": "dollars", "grant": None, "strike": None, "price": None, "vesting": None,
                  "sign_on": [None, None]}
         await self.call("PUT", f"/api/jobs/{await self.job(key)}/pursuit/offer", {

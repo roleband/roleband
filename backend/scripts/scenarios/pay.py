@@ -38,7 +38,7 @@ class Stated:
 @dataclass(frozen=True)
 class PayCase:
     id: str
-    employer: str
+    company_slug: str
     craft: str
     title: str
     place: str

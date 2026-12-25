@@ -60,7 +60,7 @@ class Edit:
 class Posting:
     #: Stable: the requisition number and every reference to the posting use it.
     key: str
-    employer: str
+    company_slug: str
     craft: str
     title: str
     places: tuple[str, ...]
@@ -114,7 +114,7 @@ class Posting:
     def html(self) -> str:
         if self.text is not None:
             return self.text
-        employer = BY_SLUG[self.employer]
+        employer = BY_SLUG[self.company_slug]
         own_language = {"DE": german, "ES": spanish, "CN": chinese}.get(employer.country)
         if self.native and own_language:
             blocks = own_language(employer, str(next((block[1] for block in self.pay if block[0] == "p"), "")))
@@ -124,15 +124,15 @@ class Posting:
                 # Its words about itself are not in English, so an English posting
                 # of its opens with the role.
                 blocks = blocks[3:]
-        return SHAPES[self.shape or HOUSE_SHAPE[self.employer]](blocks)
+        return SHAPES[self.shape or HOUSE_SHAPE[self.company_slug]](blocks)
 
     def raw(self, posted_at: datetime) -> RawJob:
         """What the board's own feed says about the posting."""
         return RawJob(
-            company=self.employer,
+            company=self.company_slug,
             req_id=self.req_id,
             title=self.title,
-            url=f"{HOST}/{self.employer}/{self.req_id}",
+            url=f"{HOST}/{self.company_slug}/{self.req_id}",
             locations=list(self.places),
             department={"software": "Engineering", "management": "Engineering", "ml": "Research",
                         "security": "Security", "sales": "Sales", "design": "Design", "data": "Data",
@@ -142,7 +142,7 @@ class Posting:
             workplace_type=self.workplace,
             posted_at=posted_at,
             source_facts=SourceJobFacts(
-                provider="scenario", access_surface=AccessSurface.PUBLIC_API, tenant_identity=self.employer,
+                provider="scenario", access_surface=AccessSurface.PUBLIC_API, tenant_identity=self.company_slug,
                 posting_id=self.req_id, application_form=self.form,
             ) if self.form else None,
         )
@@ -156,7 +156,7 @@ def _pay_postings() -> list[Posting]:
     """Listed on staggered days over the last month, so the list is not one block."""
     return [
         Posting(
-            f"pay-{case.id}", case.employer, case.craft, case.title, (case.place,),
+            f"pay-{case.id}", case.company_slug, case.craft, case.title, (case.place,),
             listed=-1 - (number * 7) % 27, pay=case.blocks(),
             workplace=REMOTE if case.place.startswith("Remote") else HYBRID, native=case.native,
         )

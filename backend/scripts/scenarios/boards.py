@@ -251,7 +251,7 @@ async def scan(sessions: Sessions, settings: Settings, clock: StoryClock, day: i
         try:
             for employer in EMPLOYERS:
                 listed = [posting.as_of(day) for posting in POSTINGS
-                          if posting.employer == employer.slug and posting.on_board(day)]
+                          if posting.company_slug == employer.slug and posting.on_board(day)]
                 collection = await _read_board(employer.slug, listed, clock, resolver)
                 outcomes[employer.slug] = await persist_source(
                     session, run, employer.slug, collection, provider_key="scenario", scan_mode=ScanMode.RECONCILE,

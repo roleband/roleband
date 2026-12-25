@@ -58,5 +58,5 @@ async def address(person: Person, scenario: Scenario) -> str:
     """The page to open, with each `{key}` replaced by its posting's own address."""
     path = scenario.opens
     for key in re.findall(r"\{([^}]+)\}", path):
-        path = path.replace(f"{{{key}}}", f"/company/{BY_KEY[key].employer}/job/{await person.job(key)}")
+        path = path.replace(f"{{{key}}}", f"/company/{BY_KEY[key].company_slug}/job/{await person.job(key)}")
     return path
