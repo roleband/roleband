@@ -331,7 +331,7 @@ export function JobDetail({
   });
   const { applied, tab } = pipeline;
   // A moved role's old posting is closed too, but the role may be up on the
-  // new careers page: only the full read says which, so a row says neither.
+  // company's new careers page.
   const gone = job != null && "moved" in job && job.status === "closed" && !job.moved;
   const onWorkspace = tab === "workspace";
   // Tabs are held under the bar once scrolled to, on either tab: the columns
