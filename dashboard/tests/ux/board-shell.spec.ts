@@ -658,7 +658,7 @@ for (const theme of ["dark", "light"] as const) {
     expect(widths).toEqual(theme === "light" ? [53, 53] : [53]);
 
     if (phone) return;
-    await page.getByRole("button", { name: "Expand navigation" }).click();
+    await page.getByRole("button", { name: msg("shell-rail-expand-aria") }).click();
     await expect(home).toHaveCSS("width", "204px");
     await stays();
     const [picture, name] = [(await mark.boundingBox())!, (await page.locator(".brand-copy").boundingBox())!];
