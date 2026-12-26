@@ -404,7 +404,7 @@ function Shell() {
       <div className="workspace" {...{ [BEHIND_COVER]: "" }}>
         {!room && <header className="topbar" data-design-system="app" data-selection="chrome" aria-label={shellTopbarAria()}>
           <div className="mobile-brand" aria-hidden="true">
-            <span className="brand-mark"><BrandMark /></span>
+            <BrandMark />
           </div>
 
           {/* A landmark, not a div: `aria-label` on a plain div is prohibited

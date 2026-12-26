@@ -403,22 +403,10 @@ textarea {
   display: none;
 }
 
-.brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--app-brand);
-  color: var(--app-brand-ink);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--app-brand) 34%, transparent),
-    0 8px 26px color-mix(in srgb, var(--app-brand) 12%, transparent);
-}
-
-.brand-mark svg {
-  width: 22px;
-  height: 22px;
+/* At three quarters he fits the bar's height. */
+.mobile-brand .ui-brand-mark {
+  width: 40px;
+  height: 36px;
 }
 
 .route-breadcrumb {
@@ -959,7 +947,7 @@ html[data-ground="plain"] body {
    a blue name beside grey names of its own lightness differs by hue alone,
    and a blue wash, edge and glow around it melt into one tint. The action
    blue (--app-action light) is kept for marks: the bar, the chosen icon, the
-   star and a count. The brand mark keeps its own gold. */
+   star and a count. */
 [data-theme="light"] .nav-rail {
   --rail-canvas: #ffffff;
   --rail-text: #2c2e33;
@@ -1004,8 +992,10 @@ html[data-ground="plain"] body {
   padding: 0 6px;
 }
 
-.rail-brand .brand-mark {
-  flex: 0 0 34px;
+/* His glow has no edge to line up, so it reaches into the padding and the gap, and his body
+   stands where the entries' icons do. */
+.app.nav-expanded .rail-brand .ui-brand-mark {
+  margin: 0 calc(-1 * var(--app-space-1)) 0 calc(-1 * var(--app-space-2));
 }
 
 .brand-copy {

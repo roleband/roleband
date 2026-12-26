@@ -75,12 +75,10 @@ describe("NavRail", () => {
 
   it("marks the rail with the product mark, hidden from readers, not a letter", () => {
     const { container } = rail();
-    const tile = container.querySelector(".brand-mark");
-    const mark = tile?.querySelector("svg[data-brand-mark]");
+    const mark = container.querySelector(".rail-brand [data-brand-mark]");
     expect(mark).not.toBeNull();
     expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark?.querySelectorAll("circle[r='43.9'], circle[r='28.6'], circle[r='13.2']")).toHaveLength(3);
-    expect(tile).toHaveTextContent(/^$/);
+    expect(mark).toHaveTextContent(/^$/);
   });
 
   it("exposes a collapse control when expanded", () => {

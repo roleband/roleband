@@ -138,7 +138,7 @@ export function NavRail({ expanded, onToggleExpanded, theme, onToggleTheme, onRa
     >
       <div className="rail-top">
         <div className="rail-brand">
-          <span className="brand-mark"><BrandMark /></span>
+          <BrandMark />
           <span className="brand-copy">
             <strong>{shellBrand()}</strong>
             <small>{shellBrandLine()}</small>

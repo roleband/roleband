@@ -45,6 +45,7 @@ jobs:
             brand/**
             launcher/macos/Sources/LauncherCore/Resources/*.png
             launcher/macos/Sources/LauncherCore/Resources/light.json
+            dashboard/public/*.png
             launcher/macos/Tools/**
             launcher/macos/test-transport.py
             launcher/macos/runtime-lock.txt

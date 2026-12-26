@@ -24,6 +24,7 @@ import small_sizes
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = "brand/icons"
 MAC_RESOURCES = "launcher/macos/Sources/LauncherCore/Resources"
+DASHBOARD_PUBLIC = "dashboard/public"
 
 RGBA = tuple[int, int, int, int]
 #: The colour of one pixel, by column and row.
@@ -181,6 +182,23 @@ def moving_files() -> dict[str, bytes]:
     return out
 
 
+#: The dashboard's mark, columns and rows. An odd width centres on a whole pixel in the rail,
+#: which is 71 wide inside its edge, and an even height in its row and in the top bar.
+BRAND_MARK = (53, 48)
+
+
+def brand_mark() -> dict[str, bytes]:
+    """The app icon's light with nothing behind him, for the dashboard's own chrome, one pixel a
+    square, and his shadow in a frame of the same size, which a light page lays under him."""
+    light, shadow = drawing.figure(drawing.ICON, drawing.ICON_MIDDLE), drawing.shadow(drawing.ICON_MIDDLE)
+    columns, rows = zip(*light, strict=True)
+    left, top = min(columns), min(rows)
+    if max(columns) - left >= BRAND_MARK[0] or max(rows) - top >= BRAND_MARK[1]:
+        raise ValueError("The dashboard's mark leaves its frame")
+    return {name: _picture(*BRAND_MARK, {(x - left, y - top): colour for (x, y), colour in picture.items()})
+            for name, picture in (("brand-mark", light), ("brand-mark-shadow", shadow))}
+
+
 def files() -> dict[str, bytes]:
     """Every file: its path from the repository's root, and its bytes."""
     app = {size: app_icon(size, scale, margin) for size, (margin, scale) in MAC_APP.items()}
@@ -194,9 +212,11 @@ def files() -> dict[str, bytes]:
             out[f"{MAC_RESOURCES}/{name}-18{suffix}.png"] = mark(size, small_sizes.stamp(parts, size), TEMPLATE_INK)
     for name, colour in TAB_INK.items():
         for size in (16, 32, 48):
-            out[f"{ICONS}/dashboard/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
+            out[f"{DASHBOARD_PUBLIC}/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
     for name, size, scale, round_corners in DASHBOARD:
-        out[f"{ICONS}/dashboard/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
+        out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
+    for name, picture in brand_mark().items():
+        out[f"{DASHBOARD_PUBLIC}/{name}.png"] = picture
     out[f"{ICONS}/logo.svg"] = logo()
     return out | moving_files()
 

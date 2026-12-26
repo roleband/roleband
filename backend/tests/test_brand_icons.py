@@ -25,7 +25,9 @@ ICONS = BRAND / "icons"
 #: The Mac app's resources: the drawn files, and its words, which come from the dashboard.
 MAC = ROOT / "launcher/macos/Sources/LauncherCore/Resources"
 ICONSET = ICONS / "mac/RoleBandLauncher.iconset"
-DASHBOARD = ICONS / "dashboard"
+#: Every PNG at the top of the dashboard's public folder is drawn here.
+DASHBOARD = ROOT / "dashboard/public"
+BRAND_MARKS = (DASHBOARD / "brand-mark.png", DASHBOARD / "brand-mark-shadow.png")
 MOVING = ICONS / "moving"
 STATES = ("calm", "looking", "needs-you", "asleep")
 #: How many marks lead into each state before its own rests.
@@ -83,8 +85,10 @@ def drawn() -> dict[str, bytes]:
 
 
 def committed_files(root: Path) -> dict[str, bytes]:
-    """The files the script owns: all of `brand/icons/`, and the Mac app's resources but for its words."""
-    places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / MAC.relative_to(ROOT)).glob("*")]
+    """The files the script owns: all of `brand/icons/`, the dashboard's pictures, and the Mac app's
+    resources but for its words."""
+    places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / DASHBOARD.relative_to(ROOT)).glob("*.png"),
+              *(root / MAC.relative_to(ROOT)).glob("*")]
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
             if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
 
@@ -123,9 +127,9 @@ def test_an_edited_a_missing_and_a_stray_icon_are_each_reported(drawn, copied):
     shutil.copy(copied / mac / "menu-bar-calm-18.png", copied / mac / "menu-bar-asleep-18.png")
     (copied / mac / "roleband-mark.pdf").write_bytes(b"")
     (copied / "brand/icons/logo.svg").unlink()
-    (copied / "brand/icons/dashboard/old.png").write_bytes(b"")
+    (copied / "dashboard/public/old.png").write_bytes(b"")
     assert drift(drawn, copied) == [
-        "brand/icons/dashboard/old.png: no longer drawn", "brand/icons/logo.svg: not committed",
+        "brand/icons/logo.svg: not committed", "dashboard/public/old.png: no longer drawn",
         f"{mac}/menu-bar-asleep-18.png: differs from the drawing", f"{mac}/roleband-mark.pdf: no longer drawn",
     ]
 
@@ -157,7 +161,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
-    assert drawn - set(MOVING.iterdir()) - {MAC / "light.png", MAC / "light-shadow.png"} == set(expected)
+    assert drawn - set(MOVING.iterdir()) - {MAC / "light.png", MAC / "light-shadow.png", *BRAND_MARKS} == set(expected)
     for path, size in expected.items():
         assert read_png(path.read_bytes())[:2] == (size, size), path.name
 
@@ -220,6 +224,7 @@ def test_the_tab_marks_are_one_shape_in_dark_ink_and_in_white(size):
 COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png"])
 CORAL, EDGE, FACE, EYE = (0xEC, 0x5A, 0x48), (0xFF, 0x9A, 0x3C), (0xFF, 0xEC, 0x9A), (0x15, 0x12, 0x1B)
 CHEEK, GLASS, POLE, NIGHT = (0xFF, 0x7A, 0x5C), (0xFF, 0xF3, 0xC4), (0x7C, 0x8E, 0xA6), (0x0C, 0x1B, 0x2A)
+GLASS_SIDE = (0xE3, 0xC0, 0x6A)
 
 
 @pytest.mark.parametrize("path", COLOUR_ICONS, ids=lambda path: path.stem)
@@ -253,6 +258,25 @@ def test_nothing_of_him_leaves_the_circle_a_maskable_icon_keeps():
     for (x, y), (*rgb, _) in pixels(DASHBOARD / "icon-maskable-512.png").items():
         if tuple(rgb) in his:
             assert (x + 0.5 - 256) ** 2 + (y + 0.5 - 256) ** 2 <= 204.8**2, (x, y)
+
+
+def test_the_dashboards_mark_is_the_app_icons_light_with_no_box_around_him():
+    (width, height, mark), shadow = read_png(BRAND_MARKS[0].read_bytes()), read_png(BRAND_MARKS[1].read_bytes())
+    assert shadow[:2] == (width, height), "a page lays one over the other"
+    assert {mark[x, y][3] for x in (0, width - 1) for y in (0, height - 1)} == {0}, "a corner is painted"
+    # The touch icon draws the same light at four pixels a square, on its night ground.
+    touch = {(x // 4, y // 4): value for (x, y), value in pixels(DASHBOARD / "apple-touch-icon.png").items()}
+    his = {CORAL, EDGE, FACE, EYE, CHEEK, POLE}
+    body = {place: tuple(rgb) for place, (*rgb, alpha) in mark.items() if alpha == 255 and tuple(rgb) in his}
+    same = {place: tuple(rgb) for place, (*rgb, _) in touch.items() if tuple(rgb) in his}
+    left, top = (min(place[axis] for place in same) - min(place[axis] for place in body) for axis in (0, 1))
+    assert {(x + left, y + top): colour for (x, y), colour in body.items()} == same
+    # Pale glass fades into a light page, so off the night it has amber sides.
+    row = min(y for (_, y), value in mark.items() if value == (*GLASS_SIDE, 255))
+    sides = sorted(x for (x, y), value in mark.items() if y == row and value == (*GLASS_SIDE, 255))
+    assert len(sides) == 2 and all(mark[x, row][3] == 255 for x in range(*sides))
+    under = [place for place, value in shadow[2].items() if value[3]]
+    assert under and min(y for _, y in under) > max(y for (_, y), colour in body.items() if colour == EYE)
 
 
 def test_the_logo_is_the_app_icon_square_for_square():

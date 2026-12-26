@@ -1,0 +1,16 @@
+/* One square of the drawing is one CSS pixel, so his edges stay sharp at every whole density. He
+   stands on the page itself with nothing around him but his glow. */
+.ui-brand-mark {
+  flex: none;
+  display: block;
+  width: 53px;
+  height: 48px;
+  background-image: url("/brand-mark.png");
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+}
+
+/* Only a light page lays a shadow under him: on a dark one it would be a hole in his glow. */
+[data-theme="light"] .ui-brand-mark {
+  background-image: url("/brand-mark.png"), url("/brand-mark-shadow.png");
+}
