@@ -43,6 +43,7 @@ jobs:
             sdk/python/**
             robots/python/**
             examples/**
+            brand/**
             launcher/windows/**
             launcher/macos/Tools/**
             launcher/macos/test-transport.py
