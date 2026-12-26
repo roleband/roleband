@@ -31,15 +31,25 @@ Pixels = dict[tuple[int, int], tuple[int, ...]]
 
 
 def read_png(data: bytes) -> tuple[int, int, Pixels]:
-    """Size and RGBA pixels of a PNG whose rows are stored unfiltered, as the script writes them."""
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
-    at, packed, header = 8, b"", b""
+    """Size and RGBA pixels of a PNG whose rows are stored unfiltered, as the script writes them.
+
+    A file a viewer could refuse is refused here: every chunk whole and true to its checksum,
+    and IEND the last thing in it."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    at, packed, header, kind = 8, b"", b"", b""
     while at < len(data):
+        if kind == b"IEND" or len(data) < at + 12:
+            raise ValueError("data after the last chunk" if kind == b"IEND" else "a chunk is cut off")
         length, kind = struct.unpack(">I4s", data[at:at + 8])
-        body = data[at + 8:at + 8 + length]
+        body, checksum = data[at + 8:at + 8 + length], data[at + 8 + length:at + 12 + length]
+        if checksum != struct.pack(">I", zlib.crc32(kind + body)):
+            raise ValueError(f"chunk {kind.decode('latin-1')} fails its checksum")
         header = body if kind == b"IHDR" else header
         packed += body if kind == b"IDAT" else b""
         at += 12 + length
+    if kind != b"IEND":
+        raise ValueError("no end chunk")
     width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", header)
     assert (depth, colour, interlace) == (8, 6, 0), "not 8-bit RGBA"
     raw, stride = zlib.decompress(packed), width * 4 + 1
@@ -76,8 +86,11 @@ def drift(drawn: dict[str, bytes], folder: Path) -> list[str]:
     problems += [f"{name}: no longer drawn" for name in committed.keys() - drawn.keys()]
     for name in drawn.keys() & committed.keys():
         read = read_png if name.endswith(".png") else bytes
-        if drawn[name] != committed[name] and read(drawn[name]) != read(committed[name]):
-            problems.append(f"{name}: differs from the drawing")
+        try:
+            if drawn[name] != committed[name] and read(drawn[name]) != read(committed[name]):
+                problems.append(f"{name}: differs from the drawing")
+        except ValueError as reason:
+            problems.append(f"{name}: {reason}")
     return sorted(problems)
 
 
@@ -95,6 +108,22 @@ def test_an_edited_a_missing_and_a_stray_icon_are_each_reported(drawn, tmp_path)
     assert drift(drawn, folder) == [
         "dashboard/old.png: no longer drawn", "logo.svg: not committed", "mac/menu-bar/asleep-18.png: differs from the drawing",
     ]
+
+
+def test_a_damaged_png_is_reported_though_its_pixels_are_right(drawn, tmp_path):
+    folder = tmp_path / "icons"
+    shutil.copytree(ICONS, folder)
+    whole = (folder / "mac/menu-bar/calm-18.png").read_bytes()
+    checksum = 8 + 8 + 13  # the signature, then IHDR's length, name and 13 bytes
+    damaged = {
+        "calm-18.png": (whole[:checksum] + bytes([whole[checksum] ^ 1]) + whole[checksum + 1:], "chunk IHDR fails its checksum"),
+        "looking-18.png": (drawn["mac/menu-bar/looking-18.png"][:-12], "no end chunk"),
+        "needs-you-18.png": (drawn["mac/menu-bar/needs-you-18.png"][:-3], "a chunk is cut off"),
+        "asleep-18.png": (drawn["mac/menu-bar/asleep-18.png"] + bytes(12), "data after the last chunk"),
+    }
+    for name, (data, _) in damaged.items():
+        (folder / "mac/menu-bar" / name).write_bytes(data)
+    assert drift(drawn, folder) == sorted(f"mac/menu-bar/{name}: {reason}" for name, (_, reason) in damaged.items())
 
 
 def test_every_icon_has_the_pixel_size_its_name_promises():
@@ -262,6 +291,24 @@ def test_a_frame_says_his_state_and_no_other(frames):
                 "burning": name not in ("needs-you", "asleep", "settle"),
             }, name
     assert len(CLIPS["needs-you"]["frames"]) == 1, "he does not move while it is the person's turn"
+
+
+def changed(frames: list[Pixels], clip: str) -> set[tuple[int, int]]:
+    """The pixels that differ between any two frames of a clip."""
+    first, *others = (frames[index] for index, _ in CLIPS[clip]["frames"])
+    return {place for other in others for place in first if first[place] != other[place]}
+
+
+def test_at_rest_he_stays_where_he_is_and_only_blinks_or_dreams(frames):
+    """No work is going on, so nothing of him may move but his eyelids, or the letters while he sleeps."""
+    column, ground = PLAYS["stands"]["column"], PLAYS["stands"]["row"]
+    blink = changed(frames, "calm")
+    assert blink and all(abs(x + 0.5 - column) < 9 and ground - 17 <= y <= ground - 9 for x, y in blink)
+    letters = changed(frames, "asleep")
+    sleepers = [frames[index] for index, _ in CLIPS["asleep"]["frames"]]
+    assert letters and all(any(frame[place][:3] == SLEEP for frame in sleepers) for place in letters)
+    # The controls: at work he does move.
+    assert any(y > ground - 9 for _, y in changed(frames, "walk-right"))
 
 
 def test_waking_and_settling_are_one_movement_both_ways():

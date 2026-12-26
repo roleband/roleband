@@ -26,10 +26,12 @@ the others.
   paused or waiting; and an exclamation mark beside him when something needs the person.
   New roles light nothing: they arrive most days, and a mark lit most days says nothing.
 - **Marks have one ink**, so the system can tint them for a light or a dark bar.
-- **He moves only when work is going on**, and each movement stands for something that
-  happened. An empty page gets one greeting; everywhere else he is still, the menu bar
-  included, where the mark changes and then rests. There is never more than one large light
-  on a screen, and none beside an error, a closed role or a rejection.
+- **He walks, shines and wakes only when work is going on**, and each of those stands for
+  something that happened. An empty page gets one greeting. At rest he stays where he is:
+  standing he blinks now and then, and asleep only the letters over him drift. While
+  something needs the person he does not move at all, and neither does a mark: the one in
+  the menu bar changes and then rests. There is never more than one large light on a screen,
+  and none beside an error, a closed role or a rejection.
 - **He is always in the night.** On a dark page he stands on the page itself. On a light one
   he sits in a window of night, a small picture in night blue, because his light and the
   paper planes that land in it turn pale on white.

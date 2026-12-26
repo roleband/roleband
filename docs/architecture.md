@@ -174,6 +174,10 @@ One writer collects at a time: the pipeline holds a file lock (`data/daily.lock`
 and a Postgres advisory lock, so a scheduled run, a manual sync and a retry never
 overlap.
 
+The product's icon belongs to no single app: `brand/` holds its one drawing and the
+script that writes every icon file and frame of movement from it
+([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)).
+
 ## The Windows app
 
 `launcher/windows/RoleBand.App` is the WinUI 3 window. The

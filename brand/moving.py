@@ -5,9 +5,10 @@ sheet, one pixel a square and nothing behind him, and a clip names its frames by
 it. An app plays a clip by showing those frames in order, enlarged by a whole number with no
 smoothing; it moves him across a screen by whole squares, and draws a plane where it flies.
 
-A clip that loops stands for work that is going on. The others play once and hold their last
-frame. `still` is the frame that says the same without moving, for a person who asked for less
-motion.
+A clip that loops lasts as long as its state does. Walking stands for work that is going on; at
+rest he stays where he is, and only his eyelids move, or the letters over him while he sleeps.
+The other clips play once and hold their last frame. `still` is the frame that says the same
+without moving, for a person who asked for less motion.
 """
 
 from dataclasses import dataclass, replace
