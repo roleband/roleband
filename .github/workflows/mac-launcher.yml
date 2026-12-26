@@ -43,6 +43,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           NATIVE_PATHS: |
             launcher/**
+            brand/**
             dashboard/package.json
             dashboard/package-lock.json
             backend/tracker/__init__.py

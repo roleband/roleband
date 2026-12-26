@@ -1,8 +1,8 @@
 """RoleBand's Windows icon drawings as SVG: the app icon and the notification-area icon.
 
-The mark keeps the brand geometry of launcher/macos/Tools/Icon.swift: rings at radius
-43.9, 28.6 and 13.2 of a 100 box, the sweep from the centre to the outer ring at 45
-degrees, the role dot at (69.37, 30.63). Only the drawing changes with size.
+The mark has one geometry at every size: rings at radius 43.9, 28.6 and 13.2 of a 100
+box, the sweep from the centre to the outer ring at 45 degrees, the role dot at
+(69.37, 30.63). Only the drawing changes with size.
 make_icons.py renders these into the package assets and .ico files.
 """
 

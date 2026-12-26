@@ -19,7 +19,8 @@ the others.
   No app, page or document draws him again. Sizes too small for the drawing are set pixel
   by pixel beside it, never shrunk from it.
 - **His look is fixed.** Two large dark eyes, coral cheeks, a coral tip, three sparks that
-  rise from it, each smaller than the last, and night blue behind him. He has no mouth.
+  rise from it, each smaller than the last. In the app icon night blue is behind him. He has
+  no mouth.
   A size too small for the sparks leaves them out; the lantern stays in every size.
 - **The menu bar mark says the state with its shape.** Calm at rest; looking, with the
   lantern lit, while a scan runs; asleep, with the lantern on the ground, while scans are
@@ -32,9 +33,10 @@ the others.
   something needs the person he does not move at all, and neither does a mark: the one in
   the menu bar changes and then rests. There is never more than one large light on a screen,
   and none beside an error, a closed role or a rejection.
-- **He is always in the night.** On a dark page he stands on the page itself. On a light one
-  he sits in a window of night, a small picture in night blue, because his light and the
-  paper planes that land in it turn pale on white.
+- **He stands on the page itself, dark or light,** with nothing around him but his glow. The
+  glow shows the page through, and burning glass has amber sides so it holds on white. A
+  light page adds a soft shadow under him; on a dark one that would be a hole in his light.
+- **A role that lands in his light is a sealed letter,** with a dark edge and a coral seal.
 - **His movements are one sheet of frames** drawn from the same source, and every app plays
   that sheet, so he moves alike everywhere.
 - **Words call him a light.** The interface says "the icon in the menu bar" and does not
@@ -47,7 +49,8 @@ the others.
   a candle; fishing imagery; any restyled or recoloured version of him; and the words fire,
   flame and burn, which next to work mean losing a job or being worn out.
 - A new size needs a drawing of its own when a square of the drawing is less than a pixel.
-- Each app takes the files from `brand/icons/`; until it does, it shows the radar mark.
+- The script writes each app its files where that app reads them. Files no app reads yet wait
+  in `brand/icons/`, and such an app still shows the radar mark.
 - A person who asked for less motion sees the frame each clip names for that.
 - `backend/tests/test_brand_icons.py` draws every file again and fails when a committed one
   differs. It also holds the sizes, the single ink, the lantern in every mark, the
@@ -61,8 +64,10 @@ the others.
   is a common figure, and the lantern is what makes him this one.
 - **Shrink one drawing to every size.** No small drawings to keep, but at 16 or 18 pixels
   his eyes and the lantern blur into a smudge.
-- **Let him stand free on a light page.** Lighter to look at, but the lantern loses its glow,
-  which is the point of him.
+- **A window of night around him on a light page.** His glow is stronger in it, but it is the
+  darkest thing on the page, so it takes the eye before the state and the one main action,
+  and it reads as a piece of another app.
+- **A paper plane for a role.** Pale and pointed, it reads as a mouse pointer.
 - **Animate him in each app's own code.** Smoother, but the web and the Mac would each hold a
   copy of him, and he is made of whole squares, which smooth motion blurs.
 - **Draw the files when each app is built.** Nothing generated to commit, but every build

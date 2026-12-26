@@ -419,19 +419,33 @@ final class LauncherModel: ObservableObject {
         default: verified?.presentation.symbol ?? "network.slash"
         }
     }
-    /// The menu bar always shows the product mark; a state other than at rest adds its own
-    /// symbol as a badge on it. At rest, an offered update takes the badge, so a person who
-    /// never opens the panel still sees it; any other state outranks it, since it needs them sooner.
-    var menuBarBadge: String? {
-        switch symbol {
-        case "checkmark.circle": updateOffered ? "arrow.down.circle.fill" : nil
-        case "arrow.triangle.2.circlepath": "arrow.triangle.2.circlepath.circle.fill"
-        case "pause.circle": "pause.circle.fill"
-        case "exclamationmark.circle": "exclamationmark.circle.fill"
-        case "exclamationmark.triangle": "exclamationmark.triangle.fill"
-        case "network.slash": "xmark.circle.fill"
-        default: symbol
+    /// What the light shows, in the menu bar and in the panel. Every state has its own mark, so none
+    /// is told by a badge alone. New roles change nothing: they arrive most days, and a mark lit most
+    /// days says nothing.
+    var light: LightState {
+        if installer?.activity == .restarting { return .looking }
+        switch hostState {
+        case .needsAttention, .stopped: return .needsYou
+        case .starting, .backingOff: return .looking
+        case .running, nil: break
         }
+        // Before the first answer the engine is on its way; after a failed read it is not there.
+        guard let status = verified?.presentation else { return problem == nil ? .looking : .needsYou }
+        if status.hold?.kind == .attention { return .needsYou }
+        if status.isActive { return .looking }
+        return status.hold != nil || status.queued != nil ? .asleep : .calm
+    }
+    /// Whether the light on Get ready is glad to come to rest: every part is there, not only the ones
+    /// Continue needs while the model waits for a connection.
+    var preparationGreets: Bool { preparation?.modelComplete == true }
+    /// The light on setup's Get ready page: asleep until the first part is done, at rest once every
+    /// part it waits for is.
+    var preparationLight: LightState {
+        if preparationFailed { return .needsYou }
+        guard let preparation else { return preparationReady ? .calm : .asleep }
+        // Without a connection the model waits, and the person can go on.
+        if preparationReady && (preparation.modelComplete || preparation.reason == "offline") { return .calm }
+        return preparation.database == "ready" || preparation.service == "ready" || preparation.modelComplete ? .looking : .asleep
     }
     /// The menu-bar icon's spoken label: the state, then an offered update's version.
     var menuBarTitle: String {

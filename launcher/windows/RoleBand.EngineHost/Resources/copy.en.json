@@ -260,7 +260,7 @@
   "first-settings-note": "You can revisit these choices from the menu bar.",
   "first-done-title": "Your radar is ready",
   "first-done-body": "Your radar opens in the browser, where you tell it what to look for.",
-  "first-menu-hint": "The radar in the menu bar shows each scan as it runs and opens Radar any time.",
+  "first-menu-hint": "The icon in the menu bar shows each scan as it runs and opens Radar any time.",
   "first-database": "Database",
   "first-database-creating": "Creating your database…",
   "first-model": "Ranking model",

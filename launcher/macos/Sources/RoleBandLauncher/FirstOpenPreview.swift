@@ -5,6 +5,11 @@ import LauncherCore
 enum FirstOpenPreview {
     static func model(preferences: UserDefaults, language: String?, arguments: [String]) async throws -> LauncherModel {
         let phase = arguments.first(where: { $0.hasPrefix("--prepare-state=") }).map { String($0.dropFirst(16)) } ?? "downloading"
+        // A copy past Welcome, whose engine starts at launch: one still on Welcome holds its engine,
+        // so there would be no preparation to show.
+        if let step = arguments.dropFirst(3).first.flatMap(Int.init).flatMap(SetupStep.init(rawValue:)) {
+            preferences.set(step.id, forKey: "setupStep")
+        }
         let login = arguments.first(where: { $0.hasPrefix("--login-state=") }).map { String($0.dropFirst(14)) } ?? "off"
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("setup-render-\(UUID().uuidString)")
         let identity = try JSONDecoder().decode(Installation.self, from: Data(#"{"product":"roleband","instance":"0123456789abcdef01234567","api_origin":"http://127.0.0.1:58329","version":"0.1.0","format":1}"#.utf8))

@@ -443,7 +443,7 @@ launcher-first-done-title = Tu radar está listo
 
 launcher-first-done-body = Tu radar se abre en el navegador, donde le indicas qué buscar.
 
-launcher-first-menu-hint = El radar de la barra de menús muestra cada escaneo en curso y abre Radar cuando quieras.
+launcher-first-menu-hint = El icono de la barra de menús muestra cada escaneo en curso y abre Radar cuando quieras.
 
 launcher-first-database = Base de datos
 

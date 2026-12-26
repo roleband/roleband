@@ -440,42 +440,35 @@ private final class PanelClock: @unchecked Sendable {
     defer { model.stop(); updates.stop() }
     await model.refreshAndWait()
     let state = "RoleBand: " + model.text(model.titleKey, model.helpValues)
-    #expect(model.symbol == "checkmark.circle" && model.menuBarBadge == nil && model.menuBarTitle == state)
+    #expect(model.symbol == "checkmark.circle" && model.light == .calm && !model.updateOffered && model.menuBarTitle == state)
 
     await updates.checkManuallyAndWait()
-    #expect(model.menuBarBadge == "arrow.down.circle.fill")
+    #expect(model.light == .calm && model.updateOffered)
     #expect(model.menuBarTitle == state + ". Version 0.1.1 is ready")
 
-    // A running scan needs the person sooner, so its badge takes the place until it ends.
+    // A running scan has its own mark, which carries no arrow; the arrow is back when it ends.
     await engine.set(scanning: true)
     await model.refreshAndWait()
-    #expect(model.menuBarBadge == "arrow.triangle.2.circlepath.circle.fill")
+    #expect(model.light == .looking)
     await engine.set(scanning: false)
     await model.refreshAndWait()
-    #expect(model.menuBarBadge == "arrow.down.circle.fill")
+    #expect(model.light == .calm && model.updateOffered)
 
     // A version that was rolled back is not offered, so it marks nothing.
     updates.suppress("0.1.1")
-    #expect(model.menuBarBadge == nil && model.menuBarTitle == state)
-}
-
-@MainActor @Test func theUpdateBadgeDrawsAsATemplateSoMacOSTintsItWithTheMenuBar() {
-    let image = BrandGlyph.menuBar(badge: "arrow.down.circle.fill")
-    #expect(image.isTemplate && image.size == BrandGlyph.menuBar.size)
-    #expect(NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil) != nil)
+    #expect(model.light == .calm && !model.updateOffered && model.menuBarTitle == state)
 }
 
 /// The icon's state reaches VoiceOver and never a tooltip, which macOS can leave on the desktop
 /// while a scan changes the state under a collapsed menu bar.
 @MainActor @Test func theMenuBarIconSpeaksItsStateWithoutATooltip() {
-    let button = NSButton()
+    let button = NSButton(), icon = MenuBarIcon(reduceMotion: { true })
     button.toolTip = "RoleBand: Ready"
     for label in ["RoleBand: Scanning…", "RoleBand: Adding the last roles", "RoleBand: Ready. Version 0.1.1 is ready"] {
-        let image = BrandGlyph.menuBar(badge: "arrow.triangle.2.circlepath.circle.fill")
-        MenuBarIcon.show(image, label: label, on: button)
+        icon.show(.looking, updateOffered: false, label: label, on: button)
         #expect(button.accessibilityLabel() == label)
         #expect(button.toolTip == nil)
-        #expect(button.image === image)
+        #expect(button.image === BrandGlyph.menuBar(.looking))
     }
 }
 

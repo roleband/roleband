@@ -19,13 +19,17 @@ from xml.etree import ElementTree
 
 import pytest
 
-BRAND = Path(__file__).resolve().parents[2] / "brand"
+ROOT = Path(__file__).resolve().parents[2]
+BRAND = ROOT / "brand"
 ICONS = BRAND / "icons"
-MENU_BAR = ICONS / "mac/menu-bar"
+#: The Mac app's resources: the drawn files, and its words, which come from the dashboard.
+MAC = ROOT / "launcher/macos/Sources/LauncherCore/Resources"
 ICONSET = ICONS / "mac/RoleBandLauncher.iconset"
 DASHBOARD = ICONS / "dashboard"
 MOVING = ICONS / "moving"
 STATES = ("calm", "looking", "needs-you", "asleep")
+#: How many marks lead into each state before its own rests.
+LEAD_IN = {"calm": 1, "looking": 2, "needs-you": 1, "asleep": 1}
 
 Pixels = dict[tuple[int, int], tuple[int, ...]]
 
@@ -78,10 +82,16 @@ def drawn() -> dict[str, bytes]:
         sys.path.remove(str(BRAND))
 
 
-def drift(drawn: dict[str, bytes], folder: Path) -> list[str]:
-    """What differs between the drawn files and a folder of committed ones."""
-    committed = {path.relative_to(folder).as_posix(): path.read_bytes()
-                 for path in folder.rglob("*") if path.is_file() and path.name != ".DS_Store"}
+def committed_files(root: Path) -> dict[str, bytes]:
+    """The files the script owns: all of `brand/icons/`, and the Mac app's resources but for its words."""
+    places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / MAC.relative_to(ROOT)).glob("*")]
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
+            if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
+
+
+def drift(drawn: dict[str, bytes], root: Path) -> list[str]:
+    """What differs between the drawn files and the committed ones under a root."""
+    committed = committed_files(root)
     problems = [f"{name}: not committed" for name in drawn.keys() - committed.keys()]
     problems += [f"{name}: no longer drawn" for name in committed.keys() - drawn.keys()]
     for name in drawn.keys() & committed.keys():
@@ -94,60 +104,87 @@ def drift(drawn: dict[str, bytes], folder: Path) -> list[str]:
     return sorted(problems)
 
 
+@pytest.fixture
+def copied(tmp_path) -> Path:
+    """A root holding a copy of the committed files, to damage."""
+    for name, data in committed_files(ROOT).items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    return tmp_path
+
+
 def test_every_committed_icon_is_what_the_script_draws(drawn):
-    assert drift(drawn, ICONS) == [], "run `python brand/write_icons.py` and look at the result"
+    assert drift(drawn, ROOT) == [], "run `python brand/write_icons.py` and look at the result"
 
 
-def test_an_edited_a_missing_and_a_stray_icon_are_each_reported(drawn, tmp_path):
+def test_an_edited_a_missing_and_a_stray_icon_are_each_reported(drawn, copied):
     """The control for the test above."""
-    folder = tmp_path / "icons"
-    shutil.copytree(ICONS, folder)
-    shutil.copy(folder / "mac/menu-bar/calm-18.png", folder / "mac/menu-bar/asleep-18.png")
-    (folder / "logo.svg").unlink()
-    (folder / "dashboard/old.png").write_bytes(b"")
-    assert drift(drawn, folder) == [
-        "dashboard/old.png: no longer drawn", "logo.svg: not committed", "mac/menu-bar/asleep-18.png: differs from the drawing",
+    mac = MAC.relative_to(ROOT).as_posix()
+    shutil.copy(copied / mac / "menu-bar-calm-18.png", copied / mac / "menu-bar-asleep-18.png")
+    (copied / mac / "roleband-mark.pdf").write_bytes(b"")
+    (copied / "brand/icons/logo.svg").unlink()
+    (copied / "brand/icons/dashboard/old.png").write_bytes(b"")
+    assert drift(drawn, copied) == [
+        "brand/icons/dashboard/old.png: no longer drawn", "brand/icons/logo.svg: not committed",
+        f"{mac}/menu-bar-asleep-18.png: differs from the drawing", f"{mac}/roleband-mark.pdf: no longer drawn",
     ]
 
 
-def test_a_damaged_png_is_reported_though_its_pixels_are_right(drawn, tmp_path):
-    folder = tmp_path / "icons"
-    shutil.copytree(ICONS, folder)
-    whole = (folder / "mac/menu-bar/calm-18.png").read_bytes()
+def test_a_damaged_png_is_reported_though_its_pixels_are_right(drawn, copied):
+    mac = MAC.relative_to(ROOT).as_posix()
+    calm, looking, needs, asleep = (f"{mac}/menu-bar-{state}-18.png" for state in STATES)
     checksum = 8 + 8 + 13  # the signature, then IHDR's length, name and 13 bytes
+    whole = drawn[calm]
     damaged = {
-        "calm-18.png": (whole[:checksum] + bytes([whole[checksum] ^ 1]) + whole[checksum + 1:], "chunk IHDR fails its checksum"),
-        "looking-18.png": (drawn["mac/menu-bar/looking-18.png"][:-12], "no end chunk"),
-        "needs-you-18.png": (drawn["mac/menu-bar/needs-you-18.png"][:-3], "a chunk is cut off"),
-        "asleep-18.png": (drawn["mac/menu-bar/asleep-18.png"] + bytes(12), "data after the last chunk"),
+        calm: (whole[:checksum] + bytes([whole[checksum] ^ 1]) + whole[checksum + 1:], "chunk IHDR fails its checksum"),
+        looking: (drawn[looking][:-12], "no end chunk"),
+        needs: (drawn[needs][:-3], "a chunk is cut off"),
+        asleep: (drawn[asleep] + bytes(12), "data after the last chunk"),
     }
     for name, (data, _) in damaged.items():
-        (folder / "mac/menu-bar" / name).write_bytes(data)
-    assert drift(drawn, folder) == sorted(f"mac/menu-bar/{name}: {reason}" for name, (_, reason) in damaged.items())
+        (copied / name).write_bytes(data)
+    assert drift(drawn, copied) == sorted(f"{name}: {reason}" for name, (_, reason) in damaged.items())
 
 
 def test_every_icon_has_the_pixel_size_its_name_promises():
-    expected = {MENU_BAR / f"{state}-18{suffix}.png": size
-                for state in STATES for suffix, size in (("", 18), ("@2x", 36))}
+    marks = [f"{state}{lead}" for state in STATES
+             for lead in ("", *(f"-from-{number}" for number in range(1, LEAD_IN[state] + 1)))]
+    expected = {MAC / f"menu-bar-{mark}-18{suffix}.png": size
+                for mark in marks for suffix, size in (("", 18), ("@2x", 36))}
     expected |= {ICONSET / f"icon_{base}x{base}{suffix}.png": base * scale
                  for base in (16, 32, 128, 256, 512) for suffix, scale in (("", 1), ("@2x", 2))}
     expected |= {DASHBOARD / f"{name}-{size}.png": size for name in ("favicon", "favicon-light") for size in (16, 32, 48)}
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
-    assert set(ICONS.rglob("*.png")) - set(MOVING.iterdir()) == set(expected)
+    drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
+    assert drawn - set(MOVING.iterdir()) - {MAC / "light.png", MAC / "light-shadow.png"} == set(expected)
     for path, size in expected.items():
         assert read_png(path.read_bytes())[:2] == (size, size), path.name
 
 
-@pytest.mark.parametrize("name", [f"{state}-18{suffix}.png" for state in STATES for suffix in ("", "@2x")])
-def test_a_menu_bar_mark_is_black_on_nothing_so_macos_can_tint_it(name):
-    assert set(pixels(MENU_BAR / name).values()) == {(0, 0, 0, 0), (0, 0, 0, 255)}
+@pytest.mark.parametrize("path", sorted(MAC.glob("menu-bar-*.png")), ids=lambda path: path.stem)
+def test_a_menu_bar_mark_is_black_on_nothing_so_macos_can_tint_it(path):
+    assert set(pixels(path).values()) == {(0, 0, 0, 0), (0, 0, 0, 255)}
+
+
+@pytest.mark.parametrize("suffix", ["", "@2x"])
+def test_a_mark_on_the_way_into_a_state_never_shows_the_sign_before_the_mark_does(suffix):
+    """The lead-in is on screen for a tenth of a second; its last picture lacks only the sign."""
+    for state in ("needs-you", "asleep", "looking"):
+        rests = ink(MAC / f"menu-bar-{state}-18{suffix}.png")
+        last = ink(MAC / f"menu-bar-{state}-from-{LEAD_IN[state]}-18{suffix}.png")
+        assert last < rests, state
+
+
+def test_the_mac_app_plays_the_sheet_every_app_plays():
+    for name in ("light.png", "light.json", "light-shadow.png"):
+        assert (MAC / name).read_bytes() == (MOVING / name).read_bytes(), name
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
 def test_no_two_states_can_be_mistaken_for_each_other(suffix):
     """At a glance the shape is all there is, so any two marks differ in a tenth of their ink or more."""
-    marks = {state: ink(MENU_BAR / f"{state}-18{suffix}.png") for state in STATES}
+    marks = {state: ink(MAC / f"menu-bar-{state}-18{suffix}.png") for state in STATES}
     for one, other in combinations(STATES, 2):
         different = len(marks[one] ^ marks[other]) / len(marks[one] | marks[other])
         assert different >= 0.1, f"{one} and {other} differ in {different:.0%} of their ink"
@@ -158,7 +195,7 @@ def test_only_the_needs_you_mark_has_ink_beside_his_tip_on_the_left(suffix):
     """That corner is where the exclamation mark stands, so no other state may light it."""
     size = 36 if suffix else 18
     for state in STATES:
-        corner = {(x, y) for x, y in ink(MENU_BAR / f"{state}-18{suffix}.png") if x < size * 0.22 and y < size / 3}
+        corner = {(x, y) for x, y in ink(MAC / f"menu-bar-{state}-18{suffix}.png") if x < size * 0.22 and y < size / 3}
         assert bool(corner) == (state == "needs-you"), state
 
 
@@ -166,7 +203,7 @@ def test_only_the_needs_you_mark_has_ink_beside_his_tip_on_the_left(suffix):
 def test_every_mark_keeps_his_lantern_raised_and_on_the_ground_only_asleep(suffix):
     size = 36 if suffix else 18
     for state in STATES:
-        right = {(x, y) for x, y in ink(MENU_BAR / f"{state}-18{suffix}.png") if x >= size * 0.7}
+        right = {(x, y) for x, y in ink(MAC / f"menu-bar-{state}-18{suffix}.png") if x >= size * 0.7}
         raised, down = {y for _, y in right if y < size * 0.4}, {y for _, y in right if y >= size * 0.7}
         lantern, elsewhere = (down, raised) if state == "asleep" else (raised, down)
         assert len(lantern) >= size * 0.25 and not elsewhere, state
@@ -239,7 +276,7 @@ def test_the_logo_is_the_app_icon_square_for_square():
 PLAYS = json.loads((MOVING / "light.json").read_text(encoding="utf-8"))
 CLIPS = PLAYS["clips"]
 #: Colours that say one thing: the burning glass, the exclamation mark, the sleeper's letters.
-LOW_GLASS, SIGN, SLEEP = (0xF7, 0xE3, 0xA1), (0xFF, 0xB0, 0x20), (0xB9, 0xB2, 0xE8)
+LOW_GLASS, SIGN, SLEEP = (0xF7, 0xE3, 0xA1), (0xCF, 0x7A, 0x00), (0x8A, 0x7F, 0xD6)
 
 
 @pytest.fixture(scope="module")
@@ -318,18 +355,68 @@ def test_waking_and_settling_are_one_movement_both_ways():
     assert settle[-1] == CLIPS["asleep"]["frames"][0][0], "settling ends where sleep begins"
 
 
-def test_only_his_light_lets_the_page_through(frames):
-    """Whatever is not opaque is one warm colour, so the same frames sit on a dark page and on night blue. At least two fifths of the page shows."""
+def luminance(rgb: tuple[int, ...]) -> float:
+    red, green, blue = (value / 255 / 12.92 if value <= 10 else ((value / 255 + 0.055) / 1.055) ** 2.4 for value in rgb)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(one: tuple[int, ...], other: tuple[int, ...]) -> float:
+    low, high = sorted((luminance(one), luminance(other)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def over(value: tuple[int, ...], page: tuple[int, ...]) -> tuple[int, ...]:
+    """A pixel as it looks on a page."""
+    return tuple(round(below + (above - below) * value[3] / 255) for above, below in zip(value[:3], page, strict=True))
+
+
+DARK_PAGE, LIGHT_PAGE = (0x1B, 0x1B, 0x1B), (0xF9, 0xF9, 0xF9)
+
+
+def test_whatever_shows_the_page_through_is_his_light_and_can_be_seen_on_a_dark_page(frames):
+    """The frames stand on any page with nothing behind them, so no dark see-through pixel may be in them."""
     for index, frame in enumerate(frames):
         through = {value for value in frame.values() if 0 < value[3] < 255}
-        assert {value[:3] for value in through} == {(0xFF, 0xCD, 0x60)}, index
+        assert through and all(red >= green > blue and red == 0xFF for red, green, blue, _ in through), index
         assert max(value[3] for value in through) <= 0.6 * 255, index
+    calm = frames[CLIPS["calm"]["still"]]
+    near = max(contrast(over(value, DARK_PAGE), DARK_PAGE) for value in calm.values() if 0 < value[3] < 255)
+    assert near > 1.7, f"his glow stands out {near:.2f}:1 from a dark page"
 
 
-def test_the_two_planes_are_one_shape_in_paper_and_in_gold():
-    paper, gold = MOVING / "plane.png", MOVING / "plane-gold.png"
-    assert ink(paper) == ink(gold) and ink(paper)
-    assert set(pixels(paper).values()) & set(pixels(gold).values()) == {(0, 0, 0, 0)}
+@pytest.mark.parametrize("page", [DARK_PAGE, LIGHT_PAGE], ids=["dark", "light"])
+def test_what_he_says_can_be_read_on_a_dark_and_on_a_light_page(page):
+    assert contrast(SIGN, page) >= 3 and contrast(SLEEP, page) >= 3
+
+
+def test_burning_glass_has_amber_sides_so_it_holds_on_a_light_page(frames):
+    amber = (0xE3, 0xC0, 0x6A)
+    for name, burns in (("calm", True), ("look", True), ("asleep", False), ("needs-you", False)):
+        assert (amber in colours(frames[CLIPS[name]["still"]])) == burns, name
+
+
+def test_his_shadow_is_apart_from_him_and_lies_under_his_feet(frames):
+    """On a dark page a shadow is a hole in his light, so it is a picture of its own that a light page adds."""
+    width, height, shadow = read_png((MOVING / "light-shadow.png").read_bytes())
+    assert (width, height) == (PLAYS["frame"]["width"], PLAYS["frame"]["height"])
+    dark = {place for place, value in shadow.items() if value[3]}
+    column, ground = PLAYS["stands"]["column"], PLAYS["stands"]["row"]
+    assert dark and all(ground - 2 <= y <= ground + 2 for _, y in dark)
+    assert min(x for x, _ in dark) + max(x for x, _ in dark) + 1 == 2 * column
+    assert all(value[3] < 128 and max(value[:3]) < 64 for value in shadow.values() if value[3])
+
+
+def test_a_letter_grows_as_it_falls_and_is_sealed_and_edged_all_the_way():
+    sizes = []
+    for name in ("letter-far", "letter-near", "letter-low", "letter"):
+        width, height, letter = read_png((MOVING / f"{name}.png").read_bytes())
+        solid = {place: value[:3] for place, value in letter.items() if value[3]}
+        assert (0xFF, 0x7A, 0x5C) in solid.values(), f"{name} has no seal"
+        rim = {(x, y) for x, y in solid if any((x + dx, y + dy) not in solid for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))}
+        # A dark edge all round, or a pale letter fades into a light page.
+        assert all(contrast(solid[place], LIGHT_PAGE) >= 3 for place in rim), name
+        sizes.append((height, width))
+    assert sizes[0] < sizes[1] < sizes[3] and sizes[2][0] == sizes[3][0]
 
 
 def test_a_part_that_would_be_cut_off_or_is_ragged_is_refused(drawn):

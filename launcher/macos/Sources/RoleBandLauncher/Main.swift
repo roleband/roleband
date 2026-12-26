@@ -380,6 +380,7 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     private var termination: DispatchSourceSignal?
     private var nativeNotifications: NativeNotifications?
     private let reopenGate = ReopenGate()
+    private let menuBarIcon = MenuBarIcon()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // A rollback stops this app with SIGTERM; quitting through AppKit stops the engine first.
@@ -433,7 +434,7 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     }
     private func updateIcon() {
         guard let button = statusItem?.button else { return }
-        MenuBarIcon.show(BrandGlyph.menuBar(badge: model.menuBarBadge), label: model.menuBarTitle, on: button)
+        menuBarIcon.show(model.light, updateOffered: model.updateOffered, label: model.menuBarTitle, on: button)
     }
     @objc private func togglePanel() {
         if popover.isShown { popover.performClose(nil) } else { showPanel() }
