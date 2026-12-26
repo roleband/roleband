@@ -48,7 +48,7 @@ enum BrandGlyph {
 /// when the item sits in a collapsed or overflowing menu bar, and the state changes all
 /// through a scan; the mark and the panel already show it.
 ///
-/// A change of state plays its lead-in once, in a third of a second, and then the mark rests: a
+/// A change of state plays its lead-in once, a tenth of a second a picture, and then the mark rests: a
 /// picture that kept moving in the menu bar would pull at the eye all through a scan.
 @MainActor
 final class MenuBarIcon {

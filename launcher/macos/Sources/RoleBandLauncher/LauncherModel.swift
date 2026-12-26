@@ -435,6 +435,9 @@ final class LauncherModel: ObservableObject {
         if status.isActive { return .looking }
         return status.hold != nil || status.queued != nil ? .asleep : .calm
     }
+    /// Whether the light on Get ready is glad to come to rest: every part is there, not only the ones
+    /// Continue needs while the model waits for a connection.
+    var preparationGreets: Bool { preparation?.modelComplete == true }
     /// The light on setup's Get ready page: asleep until the first part is done, at rest once every
     /// part it waits for is.
     var preparationLight: LightState {

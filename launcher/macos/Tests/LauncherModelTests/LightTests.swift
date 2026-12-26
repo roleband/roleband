@@ -96,6 +96,8 @@ private func model(host: OwnedEngineSnapshot? = nil, status: [String: Any]?) thr
         await model.refreshHost()
         await model.refreshAndWait()
         #expect(model.preparationLight == item.light, "\(item.preparation)")
+        // Continue is offered while the model waits for a connection, but that is nothing to be glad about.
+        #expect(model.preparationGreets == item.preparation.modelComplete, "\(item.preparation)")
         model.stop()
     }
 }
@@ -157,7 +159,14 @@ private func model(host: OwnedEngineSnapshot? = nil, status: [String: Any]?) thr
     #expect(LightFrames.size == CGSize(width: sheet.frame.width, height: sheet.frame.height) && LightFrames.size.width > 0)
 }
 
-@MainActor private final class Drawn { var frames: [Int] = [] }
+@MainActor private final class Drawn: ObservableObject {
+    var frames: [Int] = []
+    @Published var state = LightState.asleep
+}
+private struct Shown: View {
+    @ObservedObject var drawn: Drawn
+    var body: some View { LightView(state: drawn.state, drew: { drawn.frames.append($0) }) }
+}
 
 /// The panel is a popover the app keeps, so its views live on while it is closed, all day long.
 @MainActor
@@ -166,7 +175,7 @@ private func model(host: OwnedEngineSnapshot? = nil, status: [String: Any]?) thr
     let popover = NSPopover()
     popover.animates = false
     // Asleep changes its picture most often of the states that rest: every 0.8 seconds.
-    popover.contentViewController = NSHostingController(rootView: LightView(state: .asleep, drew: { drawn.frames.append($0) }))
+    popover.contentViewController = NSHostingController(rootView: Shown(drawn: drawn))
     let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 80, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.orderFront(nil)
@@ -186,6 +195,11 @@ private func model(host: OwnedEngineSnapshot? = nil, status: [String: Any]?) thr
     drawn.frames = []
     try await Task.sleep(for: .milliseconds(2_000))
     #expect(drawn.frames.isEmpty, "a closed panel drew \(drawn.frames.count) times")
+    // A scan starts meanwhile: the picture is put right for the next open, and waking is not played.
+    drawn.state = .looking
+    try await Task.sleep(for: .milliseconds(1_500))
+    #expect(drawn.frames.count <= 3, "a closed panel played \(drawn.frames)")
+    drawn.frames = []
     open()
     #expect(try await plays(), "opened again, it shows one picture: \(drawn.frames)")
 }

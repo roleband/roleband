@@ -93,7 +93,7 @@ struct SetupView: View {
                         if model.step == .connection {
                             Spacer(minLength: 0)
                             // Beside the heading, where the list below keeps its room however tall it grows.
-                            LightView(state: model.preparationLight, greets: true).accessibilityHidden(true)
+                            LightView(state: model.preparationLight, greets: model.preparationGreets).accessibilityHidden(true)
                         }
                     }
                     content

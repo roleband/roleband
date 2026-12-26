@@ -68,8 +68,8 @@ each state (`LauncherModel.light`,
 | A hold that needs the person, an engine that stopped, failed or does not answer | Needs you: an exclamation mark beside it |
 
 What needs the person outranks a scan that runs, and a scan outranks what waits behind it.
-New roles light nothing. The mark changes in a third of a second, through one or two pictures
-on the way, and then rests; it never keeps moving, and under Reduce Motion it changes at once.
+New roles light nothing. The mark changes through one or two pictures on the way, a tenth of a
+second each, and then rests; it never keeps moving, and under Reduce Motion it changes at once.
 The accessibility label says the state in words. The icon has no tooltip: macOS can leave a
 status item's tooltip on the desktop when the item sits in a collapsed menu bar, and a scan
 changes the state all through. At rest, an update the person can install adds a download arrow
@@ -78,7 +78,7 @@ arrow.
 
 The panel header is the light alone, in colour, without the product name, and shows the same
 state (`LightView`): it looks about while a scan runs, sleeps while scans wait, wakes and lies
-down in between, and stands still when it needs the person. It draws nothing while its window
+down in between, and stands still when it needs the person. It plays nothing while its window
 is closed, and holds one frame under Reduce Motion. It stands on the window itself, with
 nothing around it but its glow; a light window adds a soft shadow under it. When the menu-bar item cannot be seen (off screen, or behind the
 camera housing of a notched display), the panel opens as a window instead of a
@@ -127,7 +127,7 @@ separate window before setup when the app is outside Applications. Get ready
 shows actual database, model and service progress, including downloaded bytes,
 verification, offline waiting and actionable failures. The light stands beside the heading:
 asleep until the first part is done, looking about while the rest goes on, and glad once when
-everything is there. A port or database another
+everything is there. While only the model waits for a connection it rests without being glad. A port or database another
 program holds stops it with the panel's message, which names that program, and a
 held port offers Use port N in the gold place. Continue becomes available
 when the database and service are usable, even while the model waits offline.
