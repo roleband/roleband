@@ -627,6 +627,45 @@ test("desktop navigation starts compact and expands from the rail control", asyn
   await expect(page.locator(".brand-copy")).toBeVisible();
 });
 
+for (const theme of ["dark", "light"] as const) {
+  test(`the product mark loads and stays inside the rail or the top bar, ${theme}`, async ({ page }, testInfo) => {
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await page.goto("/");
+    const phone = testInfo.project.name === "mobile";
+    const mark = page.locator(phone ? ".mobile-brand [data-brand-mark]" : ".rail-brand [data-brand-mark]");
+    const home = page.locator(phone ? ".topbar" : ".nav-rail");
+
+    const stays = async () => {
+      await expect(mark).toBeVisible();
+      const [inner, outer] = [(await mark.boundingBox())!, (await home.boundingBox())!];
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+      expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+      expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+    };
+    await stays();
+
+    // The server answers a missing file with the app's page, so each picture is decoded.
+    const widths = await mark.evaluate(async (node) => {
+      const urls = [...getComputedStyle(node).backgroundImage.matchAll(/url\("([^"]+)"\)/g)].map(([, url]) => url);
+      return Promise.all(urls.map(async (url) => {
+        const picture = new Image();
+        picture.src = url;
+        await picture.decode();
+        return picture.naturalWidth;
+      }));
+    });
+    expect(widths).toEqual(theme === "light" ? [53, 53] : [53]);
+
+    if (phone) return;
+    await page.getByRole("button", { name: "Expand navigation" }).click();
+    await expect(home).toHaveCSS("width", "204px");
+    await stays();
+    const [picture, name] = [(await mark.boundingBox())!, (await page.locator(".brand-copy").boundingBox())!];
+    expect(name.x).toBeGreaterThanOrEqual(picture.x + picture.width);
+  });
+}
+
 test("while a plugin answers pay, a row at a company it has not read leaves the cell empty and says why on hover", async ({
   page,
 }) => {

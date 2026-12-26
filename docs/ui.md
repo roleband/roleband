@@ -1414,15 +1414,22 @@ There are two icon sets, split by job, and the product's own mark.
   Claude's is its company mark; the Codex app's is drawn for the set
   (`ui/marks/codex.ts`: the app's cloud with its prompt cut out), because the
   icon set has no OpenAI mark. A letter never stands in for either.
-- **The product mark:** `ui/BrandMark`, one colour (`currentColor`), on the
-  rail tile and the mobile header, drawn from the same geometry as the
-  favicons (`public/favicon-*.png`). The Mac app shows the light that
-  `brand/` draws instead ([Native launcher](#native-launcher-updates)). The favicons come as a pair, dark ink (`favicon-light-*.png`) for a
-  light tab strip and white (`favicon-*.png`) for a dark one, and `index.html`
+- **The product mark:** `ui/BrandMark`, the light with his lantern
+  ([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)), at the
+  head of the rail and in the mobile header. He is in his own colours and stands
+  on the page with no tile, still, and only a light page lays a shadow under him.
+  One square of the drawing is one CSS pixel in the rail, so do not resize him to
+  fit a place; only the mobile header, too low for him, shows him smaller.
+  `brand/write_icons.py` draws every PNG in `public/`, never edited
+  by hand; the Mac app shows the same light ([Native launcher](#native-launcher-updates)).
+  A tab is too small for his colours, so the favicons are one ink, as a pair:
+  dark (`favicon-light-*.png`) for a light tab strip and white
+  (`favicon-*.png`) for a dark one. `index.html`
   lets the browser choose by its light or dark setting, not the app's theme: the
   strip belongs to the browser. A strip that goes against that setting, such as
-  a dark private window on a light system, can still hide the mark.
-  `images/logo.svg` is the mark on its tile.
+  a dark private window on a light system, can still hide the mark. The touch
+  icon and the installed app's icons show him in colour on night blue.
+  `images/logo.svg`, the picture in the README, is a radar mark on a tile.
 
 Never inline an `<svg>` glyph, a Unicode character or a CSS `content:` glyph
 as an icon. Chart and map SVG is data, not an icon. A company's brand colour

@@ -95,6 +95,14 @@ describe("app icons", () => {
     }
   });
 
+  it("shows the rail's mark at one CSS pixel a square, with its shadow in the same frame", () => {
+    const sheet = readFileSync(join(ROOT, "src/ui/BrandMark.css"), "utf8");
+    const drawn = [/\bwidth: (\d+)px/, /\bheight: (\d+)px/].map((side) => Number(side.exec(sheet)?.[1]));
+    const pictures = new Set([...sheet.matchAll(/url\("\/([^"]+)"\)/g)].map(([, name]) => name));
+    expect([...pictures].sort()).toEqual(["brand-mark-shadow.png", "brand-mark.png"]);
+    for (const name of pictures) expect(pngSize(join(PUBLIC, name)), name).toEqual(drawn);
+  });
+
   it("gives the manifest a name and an installable icon of every declared size, one of them maskable", () => {
     const manifest = JSON.parse(readFileSync(join(PUBLIC, "manifest.webmanifest"), "utf8"));
     expect(manifest.name).toBeTruthy();
