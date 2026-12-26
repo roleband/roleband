@@ -170,7 +170,24 @@ private struct Shown: View {
 
 /// The panel is a popover the app keeps, so its views live on while it is closed, all day long.
 @MainActor
-@Test func theLightDrawsWhileItsPanelIsOpenAndNothingOnceItIsClosed() async throws {
+@Test(.timeLimit(.minutes(2))) func theLightPlaysWhileItsPanelIsOpenAndNothingOnceItIsClosed() async throws {
+    if let report = AppCopy.report {
+        await AppCopy.runApp()
+        try await panelFrames().joined(separator: "\n").write(to: report, atomically: true, encoding: .utf8)
+        return
+    }
+    let lines = try await AppCopy.run("theLightPlaysWhileItsPanelIsOpenAndNothingOnceItIsClosed")
+    let frames = lines.map { line in line.split(separator: " ").dropFirst().compactMap { Int($0) } }
+    try #require(frames.count == 4, "\(lines)")
+    #expect(Set(frames[0]).count > 1, "the open panel shows one picture: \(lines)")
+    #expect(frames[1].isEmpty, "a closed panel drew: \(lines)")
+    #expect(frames[2].count <= 3, "a closed panel played the way into a new state: \(lines)")
+    #expect(Set(frames[3]).count > 1, "opened again, it shows one picture: \(lines)")
+}
+
+/// The frames the panel draws while it is open, closed, closed as the state changes, and open again.
+@MainActor
+private func panelFrames() async throws -> [String] {
     let drawn = Drawn()
     let popover = NSPopover()
     popover.animates = false
@@ -180,28 +197,25 @@ private struct Shown: View {
     window.isReleasedWhenClosed = false
     window.orderFront(nil)
     defer { popover.close(); window.close() }
-    func open() { popover.show(relativeTo: window.contentView!.bounds, of: window.contentView!, preferredEdge: .maxY) }
-    func plays() async throws -> Bool {
-        for _ in 0..<60 {
-            if Set(drawn.frames).count > 1 { return true }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        return false
+    var lines: [String] = []
+    func watch(_ name: String, seconds: Double, untilItMoves: Bool = false) async throws {
+        drawn.frames = []
+        let end = Date.now.addingTimeInterval(seconds)
+        while Date.now < end, !(untilItMoves && Set(drawn.frames).count > 1) { try await Task.sleep(for: .milliseconds(50)) }
+        lines.append(([name] + drawn.frames.map(String.init)).joined(separator: " "))
     }
+    func open() { popover.show(relativeTo: window.contentView!.bounds, of: window.contentView!, preferredEdge: .maxY) }
     open()
-    #expect(try await plays(), "the open panel shows one picture: \(drawn.frames)")
+    try await watch("open", seconds: 15, untilItMoves: true)
     popover.close()
     try await Task.sleep(for: .milliseconds(400))
-    drawn.frames = []
-    try await Task.sleep(for: .milliseconds(2_000))
-    #expect(drawn.frames.isEmpty, "a closed panel drew \(drawn.frames.count) times")
+    try await watch("closed", seconds: 2)
     // A scan starts meanwhile: the picture is put right for the next open, and waking is not played.
     drawn.state = .looking
-    try await Task.sleep(for: .milliseconds(1_500))
-    #expect(drawn.frames.count <= 3, "a closed panel played \(drawn.frames)")
-    drawn.frames = []
+    try await watch("changed", seconds: 1.5)
     open()
-    #expect(try await plays(), "opened again, it shows one picture: \(drawn.frames)")
+    try await watch("reopened", seconds: 15, untilItMoves: true)
+    return lines
 }
 
 /// Nothing is drawn around the light, so it belongs to the window it is on, and only a light window

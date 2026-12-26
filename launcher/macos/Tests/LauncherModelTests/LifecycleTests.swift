@@ -132,66 +132,10 @@ private actor Sources {
     return delegate.repliedBy
 }
 
-/// A copy of this test process that runs one test, for the quits above. A quit waits in AppKit's
-/// event loop, and once a process has waited there AppKit stops its main run loop whenever the
-/// window server sends it an event. An app's event loop carries on. A test process has only the
-/// Swift runtime's bare run loop, which returns, and the runtime then exits with status 0 and the
-/// remaining tests never run.
-private enum QuitCopy {
-    static let marker = "ROLEBAND_TEST_QUIT_REPORT"
-    /// Where this process writes how its quits ended, when it is the copy.
-    static var report: URL? { ProcessInfo.processInfo.environment[marker].map { URL(fileURLWithPath: $0) } }
-
-    /// Runs `test` alone in a copy and returns the lines it reported.
-    static func run(_ test: String) async throws -> [String] {
-        let arguments = ProcessInfo.processInfo.arguments
-        let flag = try #require(arguments.firstIndex(of: "--test-bundle-path"), "not started by `swift test`")
-        let bundle = try #require(arguments.dropFirst(flag + 1).first)
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("quit-copy-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let report = folder.appendingPathComponent("report"), log = folder.appendingPathComponent("log")
-        FileManager.default.createFile(atPath: log.path, contents: nil)
-        let output = try FileHandle(forWritingTo: log)
-        defer { try? output.close() }
-        let copy = Process()
-        copy.executableURL = URL(fileURLWithPath: arguments[0])
-        copy.arguments = ["--test-bundle-path", bundle, "--filter", test, bundle, "--testing-library", "swift-testing"]
-        copy.environment = ProcessInfo.processInfo.environment.merging([marker: report.path]) { $1 }
-        copy.standardInput = FileHandle.nullDevice
-        copy.standardOutput = output
-        copy.standardError = output
-        try copy.run()
-        defer { if copy.isRunning { copy.terminate() } }
-        var said: String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
-        var endings: [String] {
-            ((try? String(contentsOf: report, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-        }
-        do {
-            while copy.isRunning { try await Task.sleep(for: .milliseconds(20)) }
-        } catch {
-            Issue.record("the copy did not end; its quits so far: \(endings), and it said: \(said)")
-            throw error
-        }
-        try #require(copy.terminationStatus == 0, "the copy's quits: \(endings), and it said: \(said)")
-        return endings
-    }
-
-    /// Runs the main thread in AppKit's event loop, as the app does, until the process ends.
-    @MainActor static func runApp() async {
-        await withCheckedContinuation { running in
-            RunLoop.main.perform {
-                running.resume()
-                MainActor.assumeIsolated { NSApplication.shared.run() }
-            }
-        }
-    }
-}
-
 @MainActor
 @Test(.timeLimit(.minutes(1))) func aQuitAskedForFromATaskOrASignalLetsTheShutdownItWaitsForRun() async throws {
-    if let report = QuitCopy.report {
-        await QuitCopy.runApp()
+    if let report = AppCopy.report {
+        await AppCopy.runApp()
         let quits: [@MainActor (@escaping @MainActor () -> Void) -> Void] = [
             { body in Task { @MainActor in body() } },
             { body in Task { @MainActor in AppQuit.request(body) } },
@@ -205,7 +149,7 @@ private enum QuitCopy {
         }
         return
     }
-    let endings = try await QuitCopy.run("aQuitAskedForFromATaskOrASignalLetsTheShutdownItWaitsForRun")
+    let endings = try await AppCopy.run("aQuitAskedForFromATaskOrASignalLetsTheShutdownItWaitsForRun")
     try #require(endings.count == 3)
     #expect(endings[0] == "timeout", "a quit straight from a task, as the update hand-off made it, must reproduce the hang")
     #expect(endings[1] == "shutdown", "a quit asked for from a task")

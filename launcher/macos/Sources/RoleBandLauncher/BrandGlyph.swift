@@ -34,7 +34,8 @@ enum BrandGlyph {
         let image = NSImage(size: mark.size, flipped: false) { rect in
             mark.draw(in: rect)
             if let symbol {
-                symbol.draw(in: NSRect(x: rect.maxX - symbol.size.width, y: rect.minY + 1, width: symbol.size.width, height: symbol.size.height))
+                // Of a fixed size, because a symbol's own differs between versions of macOS.
+                symbol.draw(in: NSRect(x: rect.maxX - 7.5, y: rect.minY + 1, width: 7.5, height: 7.5))
             }
             return true
         }
