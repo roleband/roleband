@@ -165,56 +165,62 @@ private func model(host: OwnedEngineSnapshot? = nil, status: [String: Any]?) thr
 }
 private struct Shown: View {
     @ObservedObject var drawn: Drawn
-    var body: some View { LightView(state: drawn.state, drew: { drawn.frames.append($0) }) }
+    let holdsStill: Bool
+    var body: some View { LightView(state: drawn.state, holdsStill: holdsStill, drew: { drawn.frames.append($0) }) }
 }
 
-/// The panel is a popover the app keeps, so its views live on while it is closed, all day long.
+/// The panel is a popover the app keeps, so its views live on while it is closed, all day long. The
+/// test says itself whether motion is reduced: a Mac that runs it may have the setting on.
 @MainActor
 @Test(.timeLimit(.minutes(2))) func theLightPlaysWhileItsPanelIsOpenAndNothingOnceItIsClosed() async throws {
     if let report = AppCopy.report {
         await AppCopy.runApp()
-        try await panelFrames().joined(separator: "\n").write(to: report, atomically: true, encoding: .utf8)
+        let lines = try await panelFrames(holdsStill: false) + panelFrames(holdsStill: true)
+        try lines.joined(separator: "\n").write(to: report, atomically: true, encoding: .utf8)
         return
     }
     let lines = try await AppCopy.run("theLightPlaysWhileItsPanelIsOpenAndNothingOnceItIsClosed")
     let frames = lines.map { line in line.split(separator: " ").dropFirst().compactMap { Int($0) } }
-    try #require(frames.count == 4, "\(lines)")
+    try #require(frames.count == 8, "\(lines)")
     #expect(Set(frames[0]).count > 1, "the open panel shows one picture: \(lines)")
     #expect(frames[1].isEmpty, "a closed panel drew: \(lines)")
     #expect(frames[2].count <= 3, "a closed panel played the way into a new state: \(lines)")
     #expect(Set(frames[3]).count > 1, "opened again, it shows one picture: \(lines)")
+    // Under Reduce Motion each state is one picture, open or closed.
+    let clips = try #require(LightSheet.shipped).clips
+    let asleep = try #require(clips["asleep"]).still, looking = try #require(clips["look"]).still
+    #expect(Set(frames[4]) == [asleep] && frames[5].isEmpty, "\(lines)")
+    #expect(Set(frames[6]) == [looking] && Set(frames[7]).isSubset(of: [looking]), "\(lines)")
 }
 
 /// The frames the panel draws while it is open, closed, closed as the state changes, and open again.
 @MainActor
-private func panelFrames() async throws -> [String] {
+private func panelFrames(holdsStill: Bool) async throws -> [String] {
     let drawn = Drawn()
     let popover = NSPopover()
     popover.animates = false
     // Asleep changes its picture most often of the states that rest: every 0.8 seconds.
-    popover.contentViewController = NSHostingController(rootView: Shown(drawn: drawn))
+    popover.contentViewController = NSHostingController(rootView: Shown(drawn: drawn, holdsStill: holdsStill))
     let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 80, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.orderFront(nil)
     defer { popover.close(); window.close() }
     var lines: [String] = []
-    func watch(_ name: String, seconds: Double, untilItMoves: Bool = false) async throws {
+    func watch(_ name: String, seconds: Double, untilItMoves: Bool = false, after start: () -> Void = {}) async throws {
         drawn.frames = []
+        start()
         let end = Date.now.addingTimeInterval(seconds)
         while Date.now < end, !(untilItMoves && Set(drawn.frames).count > 1) { try await Task.sleep(for: .milliseconds(50)) }
         lines.append(([name] + drawn.frames.map(String.init)).joined(separator: " "))
     }
     func open() { popover.show(relativeTo: window.contentView!.bounds, of: window.contentView!, preferredEdge: .maxY) }
-    open()
-    try await watch("open", seconds: 15, untilItMoves: true)
+    try await watch("open", seconds: holdsStill ? 2 : 15, untilItMoves: true, after: open)
     popover.close()
     try await Task.sleep(for: .milliseconds(400))
     try await watch("closed", seconds: 2)
     // A scan starts meanwhile: the picture is put right for the next open, and waking is not played.
-    drawn.state = .looking
-    try await watch("changed", seconds: 1.5)
-    open()
-    try await watch("reopened", seconds: 15, untilItMoves: true)
+    try await watch("changed", seconds: 1.5) { drawn.state = .looking }
+    try await watch("reopened", seconds: holdsStill ? 2 : 15, untilItMoves: true, after: open)
     return lines
 }
 

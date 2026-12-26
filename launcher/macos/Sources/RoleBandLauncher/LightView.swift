@@ -11,10 +11,12 @@ struct LightView: View {
     let state: LightState
     /// Lifts the lantern once on coming to rest, for work the person waited for.
     var greets = false
+    /// Whether to hold still; nil follows the Mac's Reduce Motion.
+    var holdsStill: Bool?
     /// Hears each frame as it is drawn, so a test can see that a closed panel draws none.
     var drew: (Int) -> Void = { _ in }
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     @ViewState private var arrival = Arrival()
     /// A closed popover keeps its views without `onDisappear`, and a timeline in them keeps running.
     @ViewState private var visible = false
@@ -27,6 +29,7 @@ struct LightView: View {
     }
 
     var body: some View {
+        let reduceMotion = holdsStill ?? systemReducesMotion
         let script = arrival.state == state ? arrival.script : LightScript(from: nil, to: state)
         TimelineView(Moments(script: reduceMotion || !visible ? nil : script, since: arrival.date)) { timeline in
             let index = reduceMotion || arrival.state != state ? script?.still
