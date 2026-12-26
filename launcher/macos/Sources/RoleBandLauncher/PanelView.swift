@@ -67,8 +67,9 @@ private struct PanelHeader: View {
     var body: some View {
         PaletteReader { p in
             VStack(spacing: 3) {
-                Image(nsImage: BrandGlyph.menuBar).renderingMode(.template).resizable()
-                    .frame(width: 24, height: 24).foregroundStyle(p.accent)
+                // The status card and the menu bar's label say the state in words.
+                LightView(state: model.light)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: "RoleBand")).accessibilityAddTraits(.isHeader)
                 // Attach mode on every tab: the engine belongs to the source install, so Quit here
                 // leaves it scanning and there is nothing to restart.

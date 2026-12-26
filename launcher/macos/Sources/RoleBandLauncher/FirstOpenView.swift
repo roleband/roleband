@@ -76,17 +76,24 @@ struct SetupView: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(Self.progressLabel(model.step, copy: model.copy))
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(model.text(heading, model.helpValues)).font(.system(size: 22, weight: .bold))
-                            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                        Text(model.text(subtitle, model.setupStopKey == nil ? [:] : model.helpValues))
-                            .font(.system(size: 13)).foregroundStyle(palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        // The footer offers the next free port beside this reason.
-                        if let refusal = model.setupPortRefusal {
-                            Text(model.text(refusal.key, refusal.values)).font(.system(size: 13)).foregroundStyle(palette.warning)
-                                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently)
-                                .announces(model.text(refusal.key, refusal.values))
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(model.text(heading, model.helpValues)).font(.system(size: 22, weight: .bold))
+                                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            Text(model.text(subtitle, model.setupStopKey == nil ? [:] : model.helpValues))
+                                .font(.system(size: 13)).foregroundStyle(palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            // The footer offers the next free port beside this reason.
+                            if let refusal = model.setupPortRefusal {
+                                Text(model.text(refusal.key, refusal.values)).font(.system(size: 13)).foregroundStyle(palette.warning)
+                                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently)
+                                    .announces(model.text(refusal.key, refusal.values))
+                            }
+                        }
+                        if model.step == .connection {
+                            Spacer(minLength: 0)
+                            // Beside the heading, where the list below keeps its room however tall it grows.
+                            LightView(state: model.preparationLight, greets: true).accessibilityHidden(true)
                         }
                     }
                     content
@@ -166,7 +173,7 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 group {
                     HStack(spacing: 14) {
-                        Image(nsImage: BrandGlyph.menuBar).renderingMode(.template).foregroundStyle(palette.graphic)
+                        Image(nsImage: BrandGlyph.menuBar(.calm)).renderingMode(.template).foregroundStyle(palette.graphic)
                             .frame(width: 36, height: 30).accessibilityHidden(true)
                         Text(model.text("first-menu-hint")).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)

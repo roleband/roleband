@@ -1,3 +1,4 @@
+import AppKit
 import LauncherCore
 import SwiftUI
 
@@ -17,8 +18,8 @@ struct ReleaseNotesView: View {
                     }
                 }
                 Spacer()
-                Image(nsImage: BrandGlyph.master).renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 52, height: 52).accessibilityHidden(true)
+                Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable().frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
             }.padding(28).frame(maxWidth: .infinity)
                 .background(Color(nsColor: .windowBackgroundColor)).zIndex(1)
             Divider()

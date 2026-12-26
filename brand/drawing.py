@@ -37,12 +37,23 @@ METAL, METAL_LIGHT, METAL_DARK = "#4B5B70", "#7C8EA6", "#2B3442"
 GLASS, GLASS_BRIGHT = "#FFF3C4", "#FFFFFF"
 #: The lantern's glass, edge and middle: out, burning low, and shining.
 LANTERN_GLASS = {"out": ("#3A4658", "#46546A"), "low": ("#F7E3A1", "#FFF6C8"), "lit": (GLASS, GLASS_BRIGHT)}
+#: The sides of burning glass away from the night, where pale glass would fade into a light page.
+GLASS_EDGE = "#E3C06A"
 SPARK, SPARK_LIGHT, SPARK_CORE = "#FF9A3C", "#FFD84A", "#FFF3B0"
-SIGN, SLEEP = "#FFB020", "#B9B2E8"
-#: His light on whatever lies behind him, in red, green and blue; a figure adds how strong it is.
-WARMTH = "#FFCD60"
-#: A paper plane is a role that lands in his light: its lit side, its shaded side and its fold.
-PAPER, GOLD = ("#FBF3DC", "#E3D7B8", "#C2B48E"), ("#FFEC9A", "#FFD84A", "#E8A800")
+#: The exclamation mark and the sleeper's letters say something, so both hold 3:1 on white and on black.
+SIGN, SLEEP = "#CF7A00", "#8A7FD6"
+#: The light a figure throws on the page behind it, which shows through: his own, further out and
+#: near him, then the lantern's, then the beam's edge and middle.
+GLOW, GLOW_NEAR = "#FFBE4621", "#FFC85A3D"
+GLOW_ASLEEP, GLOW_ASLEEP_NEAR = "#FFBE4614", "#FFC85A26"
+LAMPLIGHT, LAMPLIGHT_NEAR = "#FFD67829", "#FFE08C4D"
+BEAM, BEAM_NEAR = "#FFDC8233", "#FFE8A061"
+#: What he stands on where the page is lighter than he is.
+SHADOW = "#08101E42"
+#: A letter is a role that lands in his light. It has a dark edge, so it is a letter on any page, and
+#: a coral seal, because the person has not read it yet.
+LETTER, LETTER_EDGE, LETTER_FOLD = "#FBF3DC", "#5E4A2E", "#C9B88E"
+SEAL, SEAL_LIGHT = "#FF7A5C", "#FFB09A"
 
 #: The first row of the ground, and the row under his widest part, which no pose moves.
 GROUND_ROW = 51
@@ -233,8 +244,9 @@ def _draw_sparks(picture: Picture, middle: int, pose: Pose) -> None:
     picture[x3, y3] = SPARK
 
 
-def _draw_him(picture: Picture, middle: int, pose: Pose) -> None:
-    """Him, his sparks, his lantern and his sign, over whatever the picture holds already."""
+def _draw_him(picture: Picture, middle: int, pose: Pose, edged: bool = False) -> None:
+    """Him, his sparks, his lantern and his sign, over whatever the picture holds already. `edged`
+    gives burning glass its amber sides."""
     awake = pose.tip >= LICK_ROWS
     tone = AWAKE if awake else ASLEEP
     hands = WAIST + 2 - pose.hop
@@ -248,6 +260,9 @@ def _draw_him(picture: Picture, middle: int, pose: Pose) -> None:
     if not pose.grounded:
         _draw_pole(picture, middle, pose)
         _draw_lantern(picture, *lantern, pose.glass)
+    if edged and pose.glass != "out":
+        for x in (lantern[0] - 5, lantern[0] + 4):
+            _rect(picture, x, lantern[1] + 3, 1, 9, GLASS_EDGE)
     _draw_hand(picture, middle + 10, hands - (0 if pose.grounded else pose.lift), tone)
     if pose.sign == "needs":
         _rect(picture, middle - 17, WAIST - pose.tip - 2, 3, 8, SIGN)
@@ -271,60 +286,56 @@ def picture() -> Picture:
     return out
 
 
-def _warm(picture: Picture, squares: Picture, strength: float) -> None:
-    """Lay his light over squares, adding to the light they already hold."""
-    for square in squares:
-        clear = 1 - int(picture[square][7:], 16) / 255 if square in picture else 1
-        picture[square] = f"{WARMTH}{round(255 * (1 - clear * (1 - strength))):02X}"
-
-
 def figure(pose: Pose, middle: int) -> Picture:
     """Him in any pose with nothing behind him but his own light, which lets the page through."""
-    light: Picture = {}
+    out: Picture = {}
     awake = pose.tip >= LICK_ROWS
-    size, glow = (0.8, 0.075) if awake else (0.6, 0.04)
-
-    def shine(x: float, y: float, rx: float, ry: float, strength: float, first_row: int = 0) -> None:
-        squares: Picture = {}
-        _disc(squares, x, y, rx, ry, "", first_row)
-        _warm(light, squares, strength)
-
-    y = 37 if awake else 41
-    shine(middle, y - pose.hop, 23 * size, 23 * size, glow)
-    shine(middle, y - pose.hop, 17 * size, 17 * size, glow)
+    size, y = (0.8, 37) if awake else (0.6, 41)
+    far, near = (GLOW, GLOW_NEAR) if awake else (GLOW_ASLEEP, GLOW_ASLEEP_NEAR)
+    _disc(out, middle, GROUND_ROW + 0.5, 15, 2.6, far, first_row=GROUND_ROW)
+    _disc(out, middle, y - pose.hop, 23 * size, 23 * size, far)
+    _disc(out, middle, y - pose.hop, 17 * size, 17 * size, near)
     column, row = middle + pose.lantern[0], pose.lantern[1]
     if pose.glass != "out":
-        reach, near = (1.3, 0.16) if pose.glass == "lit" else (1, 0.1)
-        shine(column, row + 7, 10 * reach, 10 * reach, 0.09)
-        shine(column, row + 7, 7 * reach, 7 * reach, near)
-    shine(middle, GROUND_ROW + 0.5, 15, 2.6, glow * 1.7, GROUND_ROW)
+        reach = 1.3 if pose.glass == "lit" else 1
+        _disc(out, column, row + 7, 10 * reach, 10 * reach, LAMPLIGHT)
+        _disc(out, column, row + 7, 7 * reach, 7 * reach, LAMPLIGHT_NEAR)
     if pose.beam:
-        for inset in (0, 2):
-            cone: Picture = {}
+        for inset, colour in ((0, BEAM), (2, BEAM_NEAR)):
             for line in range(row + 14, GROUND_ROW):
                 half = round((3 + (line - row - 14) * 0.42) * pose.beam) - inset
                 if half > 0:
-                    _rect(cone, column - half, line, 2 * half, 1, "")
-            _warm(light, cone, 0.21)
-    _draw_him(light, middle, pose)
-    return light
-
-
-def plane(paper: tuple[str, str, str]) -> Picture:
-    """A paper plane flying left, 14 squares wide."""
-    size = 14 / 18
-    lit, shade, fold = paper
-    faces = (((18, 0), (0, 7), (9, 10)), ((18, 0), (9, 10), (13, 18)), ((9, 10), (13, 18), (8, 14)))
-    out: Picture = {}
-    for corners, colour in zip(faces, (lit, shade, fold), strict=True):
-        points = [((18 - x) * size, y * size) for x, y in corners]
-        for y in range(14):
-            for x in range(14):
-                sides = [(x + 0.5 - ax) * (by - ay) - (y + 0.5 - ay) * (bx - ax)
-                         for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True)]
-                if min(sides) >= 0 or max(sides) <= 0:
-                    out[x, y] = colour
+                    _rect(out, column - half, line, 2 * half, 1, colour)
+    _draw_him(out, middle, pose, edged=True)
     return out
+
+
+def shadow(middle: int) -> Picture:
+    """What lies under him on a light page. On a dark one it would be a hole in his own light."""
+    out: Picture = {}
+    _disc(out, middle, GROUND_ROW + 0.5, 12, 1.6, SHADOW)
+    return out
+
+
+def letter(width: int, height: int, lean: int = 0) -> Picture:
+    """A sealed letter. `lean` shifts its top against its foot, as it falls."""
+    squares: Picture = {}
+    middle = width // 2
+    for y in range(height):
+        for x in range(width):
+            edge = x in (0, width - 1) or y in (0, height - 1)
+            squares[x, y] = LETTER_EDGE if edge else LETTER
+    for x in range(1, middle):
+        y = 1 + round((x - 1) * (height / 2 - 1) / max(1, middle - 1))
+        squares[x, y] = squares[width - 1 - x, y] = LETTER_FOLD
+    seal = 3 if width >= 15 else 2 if width >= 11 else 1
+    x, y = middle - seal // 2, round(height / 2) - 1
+    _rect(squares, x, y, seal, seal, SEAL)
+    if seal == 3:
+        squares[x + 1, y + 1] = SEAL_LIGHT
+    leant = {(x + round(lean * (y - height / 2) / 3), y): colour for (x, y), colour in squares.items()}
+    left = min(x for x, _ in leant)
+    return {(x - left, y): colour for (x, y), colour in leant.items()}
 
 
 def background(row: int) -> str:

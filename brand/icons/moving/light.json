@@ -204,30 +204,34 @@
    "loop": true,
    "still": 20
   },
-  "walk-left": {
+  "look": {
    "frames": [
     [
      23,
-     180
+     1100
     ],
     [
      24,
-     180
+     420
     ],
     [
      25,
-     180
+     1100
     ],
     [
-     26,
-     180
+     24,
+     420
     ]
    ],
    "loop": true,
    "still": 24
   },
-  "walk-right": {
+  "walk-left": {
    "frames": [
+    [
+     26,
+     180
+    ],
     [
      27,
      180
@@ -239,25 +243,35 @@
     [
      29,
      180
-    ],
+    ]
+   ],
+   "loop": true,
+   "still": 27
+  },
+  "walk-right": {
+   "frames": [
     [
      30,
+     180
+    ],
+    [
+     31,
+     180
+    ],
+    [
+     32,
+     180
+    ],
+    [
+     23,
      180
     ]
    ],
    "loop": true,
-   "still": 28
+   "still": 31
   },
   "shine": {
    "frames": [
-    [
-     31,
-     90
-    ],
-    [
-     32,
-     90
-    ],
     [
      33,
      90
@@ -265,34 +279,42 @@
     [
      34,
      90
-    ]
-   ],
-   "loop": false,
-   "still": 34
-  },
-  "found": {
-   "frames": [
-    [
-     35,
-     1400
     ],
     [
-     34,
+     35,
+     90
+    ],
+    [
+     36,
      90
     ]
    ],
    "loop": false,
-   "still": 34
+   "still": 36
   },
-  "needs-you": {
+  "found": {
    "frames": [
     [
+     37,
+     1400
+    ],
+    [
      36,
-     1000
+     90
     ]
    ],
    "loop": false,
    "still": 36
+  },
+  "needs-you": {
+   "frames": [
+    [
+     38,
+     1000
+    ]
+   ],
+   "loop": false,
+   "still": 38
   }
  }
 }

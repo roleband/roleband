@@ -443,7 +443,7 @@ launcher-first-done-title = 你的雷达已准备就绪
 
 launcher-first-done-body = 你的雷达在浏览器中打开，你可以在那里告诉它要找什么。
 
-launcher-first-menu-hint = 菜单栏中的雷达会显示正在进行的每次扫描，并可随时打开雷达。
+launcher-first-menu-hint = 菜单栏中的图标会显示正在进行的每次扫描，并可随时打开雷达。
 
 launcher-first-database = 数据库
 

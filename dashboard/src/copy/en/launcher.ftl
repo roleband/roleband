@@ -535,7 +535,7 @@ launcher-first-done-title = Your radar is ready
 launcher-first-done-body = Your radar opens in the browser, where you tell it what to look for.
 
 # kind=sentence
-launcher-first-menu-hint = The radar in the menu bar shows each scan as it runs and opens Radar any time.
+launcher-first-menu-hint = The icon in the menu bar shows each scan as it runs and opens Radar any time.
 
 # kind=heading
 launcher-first-database = Database

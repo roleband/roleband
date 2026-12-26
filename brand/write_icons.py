@@ -1,5 +1,8 @@
 """Write every icon file, and the sheet of his movements, from the drawing.
 
+A file goes where the app that shows it reads it. The rest wait in `brand/icons/`, with the
+icon set the Mac app's build turns into its icon.
+
 Usage (from anywhere):
     python brand/write_icons.py
 
@@ -18,7 +21,9 @@ import drawing
 import moving
 import small_sizes
 
-ICONS = Path(__file__).resolve().parent / "icons"
+ROOT = Path(__file__).resolve().parents[1]
+ICONS = "brand/icons"
+MAC_RESOURCES = "launcher/macos/Sources/LauncherCore/Resources"
 
 RGBA = tuple[int, int, int, int]
 #: The colour of one pixel, by column and row.
@@ -156,47 +161,53 @@ def logo() -> bytes:
     return "\n".join(lines).encode()
 
 
+def _picture(width: int, height: int, picture: drawing.Picture) -> bytes:
+    return png(width, height, lambda x, y: rgba(picture[x, y]) if (x, y) in picture else CLEAR)
+
+
 def moving_files() -> dict[str, bytes]:
-    """The sheet of his frames side by side, what to play from it, and the planes that land by him."""
+    """The sheet of his frames side by side, what to play from it, his shadow, and the letters that
+    land by him."""
     pictures, clips = moving.sheet()
     width, height = moving.WIDTH, moving.HEIGHT
-
-    def paint(x: int, y: int) -> RGBA:
-        colour = pictures[x // width].get((x % width, y))
-        return rgba(colour) if colour else CLEAR
-
-    out = {"moving/light.png": png(width * len(pictures), height, paint),
-           "moving/light.json": (json.dumps(clips, indent=1) + "\n").encode()}
-    for name, paper in moving.PLANES.items():
-        plane = drawing.plane(paper)
-        out[f"moving/{name}.png"] = png(14, 14, lambda x, y, plane=plane: rgba(plane[x, y]) if (x, y) in plane else CLEAR)
+    side_by_side = {(x + number * width, y): colour for number, picture in enumerate(pictures) for (x, y), colour in picture.items()}
+    light = {"light.png": _picture(width * len(pictures), height, side_by_side),
+             "light.json": (json.dumps(clips, indent=1) + "\n").encode(),
+             "light-shadow.png": _picture(width, height, moving.shadow())}
+    out = {f"{folder}/{name}": data for folder in (f"{ICONS}/moving", MAC_RESOURCES) for name, data in light.items()}
+    for name, (wide, tall, lean) in moving.LETTERS.items():
+        letter = drawing.letter(wide, tall, lean)
+        out[f"{ICONS}/moving/{name}.png"] = _picture(max(x for x, _ in letter) + 1, tall, letter)
     return out
 
 
 def files() -> dict[str, bytes]:
-    """Every file: its path under `icons/`, and its bytes."""
+    """Every file: its path from the repository's root, and its bytes."""
     app = {size: app_icon(size, scale, margin) for size, (margin, scale) in MAC_APP.items()}
-    out = {f"mac/RoleBandLauncher.iconset/{name}.png": app[size] for name, size in ICONSET.items()}
-    for state, sizes in small_sizes.MENU_BAR.items():
+    out = {f"{ICONS}/mac/RoleBandLauncher.iconset/{name}.png": app[size] for name, size in ICONSET.items()}
+    marks = {f"menu-bar-{state}": sizes for state, sizes in small_sizes.MENU_BAR.items()}
+    for state, moments in small_sizes.MENU_BAR_LEAD_IN.items():
+        marks |= {f"menu-bar-{state}-from-{number}": sizes for number, sizes in enumerate(moments, 1)}
+    for name, sizes in marks.items():
         for size, parts in sizes.items():
             suffix = "" if size == 18 else "@2x"
-            out[f"mac/menu-bar/{state}-18{suffix}.png"] = mark(size, small_sizes.stamp(parts, size), TEMPLATE_INK)
+            out[f"{MAC_RESOURCES}/{name}-18{suffix}.png"] = mark(size, small_sizes.stamp(parts, size), TEMPLATE_INK)
     for name, colour in TAB_INK.items():
         for size in (16, 32, 48):
-            out[f"dashboard/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
+            out[f"{ICONS}/dashboard/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
     for name, size, scale, round_corners in DASHBOARD:
-        out[f"dashboard/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
-    out["logo.svg"] = logo()
+        out[f"{ICONS}/dashboard/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
+    out[f"{ICONS}/logo.svg"] = logo()
     return out | moving_files()
 
 
 def main() -> None:
     written = files()
     for path, data in written.items():
-        target = ICONS / path
+        target = ROOT / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    print(f"Wrote {len(written)} files to {ICONS}")
+    print(f"Wrote {len(written)} files")
 
 
 if __name__ == "__main__":

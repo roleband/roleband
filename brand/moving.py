@@ -3,7 +3,8 @@
 A clip is a list of poses with the milliseconds each stays. Every pose is drawn once onto one
 sheet, one pixel a square and nothing behind him, and a clip names its frames by their place on
 it. An app plays a clip by showing those frames in order, enlarged by a whole number with no
-smoothing; it moves him across a screen by whole squares, and draws a plane where it flies.
+smoothing; it moves him across a screen by whole squares, lays his shadow under him on a light
+page, and draws a letter where it falls.
 
 A clip that loops lasts as long as its state does. Walking stands for work that is going on; at
 rest he stays where he is, and only his eyelids move, or the letters over him while he sleeps.
@@ -71,23 +72,39 @@ CLIPS: dict[str, Clip] = {
     "settle": Clip((*_wake()[::-1], (ASLEEP, STEP))),
     # Work waits: he sleeps, and only the letters drift.
     "asleep": Clip(tuple((replace(ASLEEP, drift=drift), 800) for drift in (0, 1, 2)), loop=True, still=0),
+    # Work goes on where he has no room to walk: he holds the lit lantern and looks about.
+    "look": Clip(((replace(LIT, look="right", lantern=(27, 17)), 1100), (LIT, 420),
+                  (replace(LIT, look="left", lantern=(25, 17)), 1100), (LIT, 420)), loop=True, still=1),
     # Work goes on: he walks with the lantern lit, then stops and opens its light.
     "walk-left": Clip(tuple(_walk("left")), loop=True, still=1),
     "walk-right": Clip(tuple(_walk("right")), loop=True, still=1),
     "shine": Clip(tuple((replace(LIT, look="right", beam=beam / 4), STEP) for beam in range(1, 5))),
-    # Something landed in his light.
+    # A letter landed in his light.
     "found": Clip(((replace(LIT, beam=1, eyes="happy"), 1400), (replace(LIT, beam=1, look="right"), STEP))),
     # It is the person's turn: the lantern is out, and he does not move.
     "needs-you": Clip(((Pose(lantern=(24, 14), glass="out", lift=5, sign="needs"), 1000),)),
 }
 
-PLANES = {"plane": drawing.PAPER, "plane-gold": drawing.GOLD}
+#: A role on its way into his light, then in it: the letter's width, height and lean.
+LETTERS = {"letter-far": (9, 6, 0), "letter-near": (13, 9, -1), "letter-low": (17, 12, 1), "letter": (17, 12, 0)}
+
+
+def _framed(picture: drawing.Picture) -> drawing.Picture:
+    """A picture moved into a frame. A square that would fall outside it is refused, never cut off."""
+    out = {(x, y - TOP_ROW): colour for (x, y), colour in picture.items()}
+    outside = sorted(square for square in out if not (0 <= square[0] < WIDTH and 0 <= square[1] < HEIGHT))
+    if outside:
+        raise ValueError(f"A picture leaves its frame at {outside[0]}")
+    return out
+
+
+def shadow() -> drawing.Picture:
+    """His shadow, in a frame of its own."""
+    return _framed(drawing.shadow(MIDDLE))
 
 
 def sheet() -> tuple[list[drawing.Picture], dict[str, object]]:
-    """Every different frame once, in the order the clips first show it, and what to play.
-
-    A square of him that would fall outside the frame is refused, never cut off."""
+    """Every different frame once, in the order the clips first show it, and what to play."""
     poses: list[Pose] = []
     clips = {}
     for name, clip in CLIPS.items():
@@ -97,14 +114,7 @@ def sheet() -> tuple[list[drawing.Picture], dict[str, object]]:
                 poses.append(pose)
             order.append([poses.index(pose), duration])
         clips[name] = {"frames": order, "loop": clip.loop, "still": order[clip.still][0]}
-    pictures = []
-    for pose in poses:
-        picture = {(x, y - TOP_ROW): colour for (x, y), colour in drawing.figure(pose, MIDDLE).items()}
-        outside = [square for square in picture if not (0 <= square[0] < WIDTH and 0 <= square[1] < HEIGHT)]
-        if outside:
-            raise ValueError(f"{pose} leaves its frame at {sorted(outside)[0]}")
-        pictures.append(picture)
-    return pictures, {
+    return [_framed(drawing.figure(pose, MIDDLE)) for pose in poses], {
         "frame": {"width": WIDTH, "height": HEIGHT},
         "stands": {"column": MIDDLE, "row": drawing.GROUND_ROW - TOP_ROW},
         "clips": clips,

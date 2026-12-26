@@ -303,6 +303,43 @@ MENU_BAR: dict[str, dict[int, list[Part]]] = {
     },
 }
 
+_LANTERN_LIGHTING_36 = """
+...####...
+.########.
+##########
+.##....##.
+.##....##.
+.##....##.
+.##.##.##.
+.##.##.##.
+.########.
+.########.
+##########
+"""
+_LANTERN_LIGHTING_18 = """
+.###.
+#####
+#...#
+#####
+#####
+"""
+_PLAIN_18 = [(_AWAKE_18, 0, 4), (_POLE_18, 10, 0), (_LANTERN_18, 13, 2)]
+_PLAIN_36 = [(_AWAKE_36, 0, 13), (_POLE_36, 19, 1), (_LANTERN_36, 26, 5)]
+
+#: What the menu bar shows for a moment on the way into a state, before its mark: the lantern
+#: lights, he lies down, or he stands without a sign.
+MENU_BAR_LEAD_IN: dict[str, list[dict[int, list[Part]]]] = {
+    "calm": [{18: _PLAIN_18, 36: _PLAIN_36}],
+    "looking": [
+        {18: [*_PLAIN_18[:2], (_LANTERN_LIGHTING_18, 13, 2)], 36: [*_PLAIN_36[:2], (_LANTERN_LIGHTING_36, 26, 5)]},
+        {18: [(_LOOKING_18, 0, 4), (_POLE_18, 10, 0), (_LANTERN_LIT_18, 13, 2)],
+         36: [(_LOOKING_36, 0, 13), (_POLE_36, 19, 1), (_LANTERN_LIT_36, 26, 5)]},
+    ],
+    "needs-you": [{18: _PLAIN_18, 36: _PLAIN_36}],
+    "asleep": [{18: [(_ASLEEP_18, 0, 10), (_LANTERN_DOWN_18, 12, 12)],
+                36: [(_ASLEEP_36, 0, 19), (_LANTERN_DOWN_36, 24, 23)]}],
+}
+
 # --- marks, 32 and 16 pixels: the browser tab ---
 
 _AWAKE_32 = """

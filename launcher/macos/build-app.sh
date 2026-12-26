@@ -59,10 +59,7 @@ fi
 if [ -n "${ROLEBAND_LAUNCHER_DEMO_RELEASE_FILE:-}" ]; then
   plutil -insert RoleBandDemoReleaseFile -string "$ROLEBAND_LAUNCHER_DEMO_RELEASE_FILE" "$STAGE/Contents/Info.plist"
 fi
-ICONSET="$STAGE/Contents/Resources/RoleBandLauncher.iconset"
-swift "$LAUNCHER_ROOT/Tools/Icon.swift" "$ICONSET"
-iconutil -c icns "$ICONSET" -o "$STAGE/Contents/Resources/RoleBandLauncher.icns"
-rm -r "$ICONSET"
+iconutil -c icns "$REPO_ROOT/brand/icons/mac/RoleBandLauncher.iconset" -o "$STAGE/Contents/Resources/RoleBandLauncher.icns"
 codesign --force --sign - "$STAGE"
 codesign --verify --strict "$STAGE"
 mv "$STAGE" "$APP_PATH"

@@ -260,7 +260,7 @@
   "first-settings-note": "Puedes volver a estas opciones desde la barra de menús.",
   "first-done-title": "Tu radar está listo",
   "first-done-body": "Tu radar se abre en el navegador, donde le indicas qué buscar.",
-  "first-menu-hint": "El radar de la barra de menús muestra cada escaneo en curso y abre Radar cuando quieras.",
+  "first-menu-hint": "El icono de la barra de menús muestra cada escaneo en curso y abre Radar cuando quieras.",
   "first-database": "Base de datos",
   "first-database-creating": "Creando tu base de datos…",
   "first-model": "Modelo de clasificación",

@@ -86,10 +86,10 @@ private func withPictureModel(_ body: (LauncherModel, PictureEngine, AsyncStream
         }
         await engine.set(try json(["activity": "idle", "attention": ["coverage", "stuck_scan"]]), scan: try json(rest))
         await model.refreshAndWait()
-        #expect(model.symbol == "checkmark.circle" && model.menuBarBadge == nil && model.titleKey == "ready")
+        #expect(model.symbol == "checkmark.circle" && model.light == .calm && model.titleKey == "ready")
         await engine.set(try json(["activity": "idle", "hold": ["kind": "attention", "reason": "schema_pending"]]), scan: try json(rest))
         await model.refreshAndWait()
-        #expect(model.symbol == "exclamationmark.circle" && model.menuBarBadge != nil, "an engine hold still marks the card and the menu bar")
+        #expect(model.symbol == "exclamationmark.circle" && model.light == .needsYou, "an engine hold still marks the card and the menu bar")
         await engine.set(try json(["activity": "scanning"]), scan: try json(live))
         await model.refreshAndWait()
         #expect(model.scanPicture?.inFlight.map(\.name) == ["Nvidia"])

@@ -56,14 +56,31 @@ Developer ID the installed app does not accept yet: its banner says the version
 is signed differently and offers the release page instead, because only a
 download by hand can install it.
 
-The menu bar shows the product mark in every state, as a template image. A state
-other than at rest (starting or scanning, paused, an engine hold, no engine) adds its
-symbol as a badge in the mark's lower right corner; the accessibility label says the
-state in words. The icon has no tooltip: macOS can leave a status item's tooltip on the
-desktop when the item sits in a collapsed menu bar, and a scan changes the state all
-through. At rest, an update the person can install takes the badge as a download arrow,
-and the label adds its version; any other state's badge outranks it. The panel header is the gold mark alone, without
-the product name. When the menu-bar item cannot be seen (off screen, or behind the
+The menu bar shows the product's light as a template image, with a mark of its own for
+each state (`LauncherModel.light`,
+[0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)):
+
+| The app knows | Mark |
+|---|---|
+| Ready | Calm |
+| Starting, recovering, scanning, updating, before the first answer | Looking: the lantern is lit |
+| Paused, waiting or queued | Asleep: the lantern stands on the ground |
+| A hold that needs the person, an engine that stopped, failed or does not answer | Needs you: an exclamation mark beside it |
+
+What needs the person outranks a scan that runs, and a scan outranks what waits behind it.
+New roles light nothing. The mark changes in a third of a second, through one or two pictures
+on the way, and then rests; it never keeps moving, and under Reduce Motion it changes at once.
+The accessibility label says the state in words. The icon has no tooltip: macOS can leave a
+status item's tooltip on the desktop when the item sits in a collapsed menu bar, and a scan
+changes the state all through. At rest, an update the person can install adds a download arrow
+in the free corner under the lantern, and the label adds its version; the other marks carry no
+arrow.
+
+The panel header is the light alone, in colour, without the product name, and shows the same
+state (`LightView`): it looks about while a scan runs, sleeps while scans wait, wakes and lies
+down in between, and stands still when it needs the person. It draws nothing while its window
+is closed, and holds one frame under Reduce Motion. It stands on the window itself, with
+nothing around it but its glow; a light window adds a soft shadow under it. When the menu-bar item cannot be seen (off screen, or behind the
 camera housing of a notched display), the panel opens as a window instead of a
 popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
 closes on a click anywhere outside it, the menu bar included, as the system's own menu-bar
@@ -108,7 +125,9 @@ link that opens the Radar on New (`/?lens=new`); with none, the count is plain.
 First open uses Welcome, Get ready, At login and Ready. Placement guidance is a
 separate window before setup when the app is outside Applications. Get ready
 shows actual database, model and service progress, including downloaded bytes,
-verification, offline waiting and actionable failures. A port or database another
+verification, offline waiting and actionable failures. The light stands beside the heading:
+asleep until the first part is done, looking about while the rest goes on, and glad once when
+everything is there. A port or database another
 program holds stops it with the panel's message, which names that program, and a
 held port offers Use port N in the gold place. Continue becomes available
 when the database and service are usable, even while the model waits offline.
@@ -1396,9 +1415,9 @@ There are two icon sets, split by job, and the product's own mark.
   (`ui/marks/codex.ts`: the app's cloud with its prompt cut out), because the
   icon set has no OpenAI mark. A letter never stands in for either.
 - **The product mark:** `ui/BrandMark`, one colour (`currentColor`), on the
-  rail tile and the mobile header. The master drawing, the app icon, the
-  menu-bar glyph and the favicons (`public/favicon-*.png`) are drawn from one
-  geometry. The favicons come as a pair, dark ink (`favicon-light-*.png`) for a
+  rail tile and the mobile header, drawn from the same geometry as the
+  favicons (`public/favicon-*.png`). The Mac app shows the light that
+  `brand/` draws instead ([Native launcher](#native-launcher-updates)). The favicons come as a pair, dark ink (`favicon-light-*.png`) for a
   light tab strip and white (`favicon-*.png`) for a dark one, and `index.html`
   lets the browser choose by its light or dark setting, not the app's theme: the
   strip belongs to the browser. A strip that goes against that setting, such as

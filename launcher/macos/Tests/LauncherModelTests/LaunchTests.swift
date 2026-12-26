@@ -397,7 +397,7 @@ func aRefusedQuitOffersTheSameUpdateAgainAndKeepsCheckingForUpdates() async thro
     #expect(model.titleKey == "host-recovering" && model.verified == nil && model.engineActionKey == nil)
     await host.set(.needsAttention, diagnostics: "api: last useful error")
     await model.refreshHost()
-    #expect(model.titleKey == "host-attention" && model.menuBarBadge == "exclamationmark.triangle.fill")
+    #expect(model.titleKey == "host-attention" && model.light == .needsYou)
     #expect(model.diagnosticLines == "api: last useful error" && model.engineActionKey == "engine-restart")
     #expect(model.helpKey == "host-attention-body")
     // Another program took the app's database: the panel says so, and Restart is still the way back.
@@ -412,7 +412,7 @@ func aRefusedQuitOffersTheSameUpdateAgainAndKeepsCheckingForUpdates() async thro
     #expect(model.verified == nil)
     await model.startEngineAndWait()
     #expect(model.hostState == .running && model.verified != nil && model.diagnosticLines.isEmpty)
-    #expect(model.symbol == "checkmark.circle" && model.menuBarBadge == nil)
+    #expect(model.symbol == "checkmark.circle" && model.light == .calm)
     #expect(model.scheduleState?.enabled == true)
     #expect(await host.calls == ["start", "restart"])
     await host.set(.needsAttention, diagnostics: "jobs: couldn't stop", failStop: true)
