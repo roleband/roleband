@@ -34,7 +34,6 @@ import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from functools import partial
-from hashlib import sha256
 from typing import NamedTuple
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap, country_manifest
@@ -189,14 +188,6 @@ class _Query(NamedTuple):
     term: str
     facets: tuple[tuple[str, str], ...] = ()
 
-    @property
-    def key(self) -> str:
-        if not self.facets:
-            return self.term
-        # Facet combinations can exceed the tuning table's 120-character key.
-        canonical = json.dumps((self.term, sorted(self.facets)), ensure_ascii=False)
-        return f"{self.term[:48]}:facet:{sha256(canonical.encode()).hexdigest()}"
-
 
 def _facet_dimensions(facets: object) -> Iterator[tuple[str, dict[str, int]]]:
     pending = list(facets) if isinstance(facets, list) else []
@@ -306,6 +297,8 @@ class WorkdayAdapter(BaseAdapter):
                     continue
                 if query == root:
                     saturated = first.total is not None and first.total >= _WINDOW
+                    if saturated:
+                        self.truncated = True
 
                 async def total(_: _Query, declared: int | None = first.total) -> int | None:
                     return declared
@@ -319,9 +312,7 @@ class WorkdayAdapter(BaseAdapter):
                 )
                 split = children != [query]
                 ids = parent_ids if query == root else None if split else facet_ids
-                async for item in self._query_rows(
-                    query, first, read, ids, first_only=split and query != root,
-                ):
+                async for item in self._query_rows(query, first, read, ids):
                     job = self._to_rawjob(item, board)
                     if job is None or job.req_id in seen:
                         continue
@@ -369,8 +360,6 @@ class WorkdayAdapter(BaseAdapter):
         first: _Page,
         read: Callable[[_Query, int], Awaitable[_Page | None]],
         audit_ids: set[str] | None,
-        *,
-        first_only: bool,
     ) -> AsyncIterator[dict]:
         total = first.total
         query_ids: set[str] = set()
@@ -396,17 +385,17 @@ class WorkdayAdapter(BaseAdapter):
                     stop()
                     return []
                 page_ids.add(keys)
-            if first_only or total is None or offset + _PAGE >= min(total, _WINDOW):
+            if total is None or offset + _PAGE >= min(total, _WINDOW):
                 stop()
             return page.postings
 
         async for item in self.paged_listing(
             fetch_page,
             max_pages=(_WINDOW + _PAGE - 1) // _PAGE,
-            query_key=query.key,
+            query_key=query.term,
             declared_total=None if saturated else total,
             page_size=_PAGE,
-            use_learned_budget=not saturated or self._discovery,
+            use_learned_budget=not query.facets and (not saturated or self._discovery),
             term=query.term,
             facets=query.facets,
         ):
@@ -422,12 +411,13 @@ class WorkdayAdapter(BaseAdapter):
         if audit_ids is not None:
             audit_ids.update(query_ids)
         observation = self.query_observations[-1]
-        if saturated or read_stopped or total is None:
-            # An inaccessible remainder cannot teach a new pagination bound.
+        if query.facets or saturated or read_stopped or total is None:
+            # Only configured terms have stable keys. An inaccessible remainder
+            # cannot teach a new pagination bound for them either.
             self.query_observations.pop()
         self.close_listing(
             declared=total, unique=len(query_ids) + unkeyed,
-            query_cut=(first_only or saturated or read_stopped or
+            query_cut=(saturated or read_stopped or
                        observation.stop_reason in (StopReason.CEILING, StopReason.FRONTIER)),
             term=query.term, facets=query.facets,
         )
@@ -435,7 +425,6 @@ class WorkdayAdapter(BaseAdapter):
     def _audit_partition(self, term: str, parent_ids: set[str], facet_ids: set[str]) -> None:
         # Even every reachable parent row can miss jobs without a facet beyond
         # the window. CXS supplies no independent exact count for that parent.
-        self.truncated = True
         if facet_ids:
             logger.info(
                 "workday %s: %r facet leaves found %d additional postings and missed %d parent sightings",

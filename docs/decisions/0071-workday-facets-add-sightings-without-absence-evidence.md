@@ -13,7 +13,8 @@ search by each value would leave postings unseen.
 
 When a location search hits the window, read the reachable parent rows and
 then follow facets from that search under a shared per-source request budget.
-Each child keeps the location term. Requests use the adapter's existing HTTP
+Each child keeps the location term and contributes its reachable rows before
+any further refinement. Requests use the adapter's existing HTTP
 policy and take turns on the actual CXS host. Discovery probes keep their
 short parent walk. All rows use the ordinary requisition identity and detail
 selection.
@@ -29,6 +30,8 @@ reachable parent posting.
 
 - Saturated reads can add sightings without advancing misses for unseen jobs.
 - Ordinary uncapped reads retain closure when their own counts reconcile.
+- Only configured location terms supply pagination tuning history. Workday
+  controls the facet values and can change them between reads.
 - Faults in a required page and exhausted request budgets flow through the
   existing drift, refusal and truncation rules.
 

@@ -203,19 +203,19 @@ async def test_a_refined_query_can_divide_further_using_its_own_fresh_facets(cxs
         {"facetParameter": "locationCountry", "values": [{"id": us[0][1], "count": 8}, {"id": "other", "count": 4}]},
         {"facetParameter": "jobFamilyGroup", "values": [{"id": sale[-1][1], "count": 4}, {"id": product[-1][1], "count": 4}]},
     ]
-    cxs.children[us] = [1, 2, 3, 4, 5, 6, 7, 10]
+    cxs.children[us] = [1, 2, 3, 4, 11, 5, 6, 7, 10]
     cxs.children[sale] = [1, 2, 3, 4]
     cxs.children[product] = [5, 6, 7, 10]
     adapter = adapter_for(cxs)
 
     jobs = await fetch(adapter)
 
-    assert "JR10" in {job.req_id for job in jobs}
-    assert [call for call in cxs.queries if call.facets == us] == [Search(_TERM, us, 0)]
+    assert {"JR10", "JR11"} <= {job.req_id for job in jobs}
+    assert [call.offset for call in cxs.queries if call.facets == us] == [0, 2, 4]
     assert {call.facets for call in cxs.queries if len(call.facets) == 2} == {sale, product}
-    facet_keys = [observation.query_key for observation in adapter.query_observations if ":facet:" in observation.query_key]
-    assert len(facet_keys) == len(set(facet_keys)) == 3
-    assert all(len(key) <= 120 for key in facet_keys)
+    assert {observation.query_key for observation in adapter.query_observations} == {
+        term for term in adapter.planned_location_terms() if term != _TERM
+    }
 
 
 @pytest.mark.asyncio
@@ -390,6 +390,7 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     result = await pipeline.run_pipeline(companies=["nvidia"], max_list=1, hydrate=False)
 
     assert result["per_source"]["nvidia"]["outcome"] == "capped"
+    assert result["per_source"]["nvidia"]["truncated"] is True
     assert not any(query.facets for query in cxs.queries)
 
     cxs.root = [1]
