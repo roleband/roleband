@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -198,6 +199,48 @@ def test_a_stop_during_startup_ends_the_run_and_leaves_nothing_running(tmp_path)
     assert not runner.group_alive(launched.pgid)
     time.sleep(0.3)
     assert not runner.group_alive(launched.pgid), "nothing the run started may linger"
+
+
+class _Exiting:
+    """A stopped job the process check no longer finds, `lag` reads before the
+    system hands over its exit code."""
+
+    def __init__(self, monkeypatch, platform: str, *, running: bool, lag: float) -> None:
+        self.running, self.lag, self.code = running, lag, None
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(runner, "awake_seconds", time.monotonic)  # the real one reads this machine's clock
+        monkeypatch.setattr(runner, "group_alive", lambda _pgid: self.running)
+        monkeypatch.setattr(runner, "signal_group", self.stop)
+        monkeypatch.setitem(sys.modules, "tracker.platform.windows_process", SimpleNamespace(
+            owned_process=lambda _pid, **_identity: SimpleNamespace(create_time=lambda: 1.0) if self.running else None,
+            request_interrupt=self.stop, terminate=self.stop,
+        ))
+
+    def stop(self, *_args) -> bool:
+        self.running = False
+        return True
+
+    def poll(self) -> int | None:
+        if not self.running:
+            self.lag -= 1
+            if self.lag < 0:
+                self.code = -15
+        return self.code
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+@pytest.mark.parametrize(("running", "outcome"), [(True, "terminated"), (False, "gone")])
+def test_a_stop_returns_only_once_the_exit_code_is_collected(monkeypatch, platform, running, outcome):
+    job = _Exiting(monkeypatch, platform, running=running, lag=3)
+    assert asyncio.run(runner.stop_group(4242, 5, reap=job.poll, poll_seconds=0)) == outcome
+    assert job.code == -15, "the job was reported stopped before its exit code could be read"
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_a_stop_does_not_wait_for_ever_for_an_exit_code(monkeypatch, platform):
+    job = _Exiting(monkeypatch, platform, running=True, lag=float("inf"))
+    stop = runner.stop_group(4242, 5, reap=job.poll, poll_seconds=0)
+    assert asyncio.run(asyncio.wait_for(stop, 30)) == "terminated"
 
 
 @posix_processes

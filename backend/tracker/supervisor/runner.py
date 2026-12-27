@@ -304,7 +304,7 @@ async def stop_group(
     pgid: int,
     grace_seconds: float,
     *,
-    reap: Callable[[], object] | None = None,
+    reap: Callable[[], int | None] | None = None,
     poll_seconds: float = 0.05,
     run_id: int | None = None,
     proc_started_at: datetime | None = None,
@@ -313,8 +313,31 @@ async def stop_group(
     """Request a stop, allow `grace_seconds` of awake time, then end containment.
 
     `reap` collects our own child, which would otherwise linger as a zombie and
-    keep the group alive. Returns "gone", "terminated" or "killed"."""
+    keep the group alive. It answers the exit code, or None while there is none
+    yet, as `Popen.poll` does. Returns "gone", "terminated" or "killed"."""
+    outcome = await _end_group(
+        pgid, grace_seconds, reap=reap, poll_seconds=poll_seconds,
+        run_id=run_id, proc_started_at=proc_started_at, data_dir=data_dir,
+    )
+    # An exiting process stops being one we can find or signal before the system
+    # hands over its exit code, so a group seen gone may still have none to collect.
+    for _ in range(100):
+        if reap is None or reap() is not None:
+            break
+        await asyncio.sleep(poll_seconds)
+    return outcome
 
+
+async def _end_group(
+    pgid: int,
+    grace_seconds: float,
+    *,
+    reap: Callable[[], int | None] | None,
+    poll_seconds: float,
+    run_id: int | None,
+    proc_started_at: datetime | None,
+    data_dir: Path | None,
+) -> str:
     if sys.platform == "win32":
         from tracker.platform.windows_process import owned_process, request_interrupt, terminate
 
