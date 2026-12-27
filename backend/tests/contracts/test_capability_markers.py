@@ -449,7 +449,7 @@ def test_the_capability_table_has_one_row_per_registered_adapter():
             declares_total=False, board_probe=True, posting_page=True, transport=(),
         ),
         AdapterCapabilities(
-            name="workday", listing_scope="filtered", detail="per_posting", text_from_posting=True,
+            name="workday", listing_scope="windowed", detail="per_posting", text_from_posting=True,
             declares_total=True, board_probe=True, posting_page=False, transport=None,
         ),
         AdapterCapabilities(

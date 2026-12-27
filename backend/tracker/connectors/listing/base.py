@@ -818,7 +818,8 @@ class BaseAdapter(ABC):
     declares_total: bool = False
 
     def close_listing(
-        self, *, declared: int | None, unique: int, field: str = "total", **context: object
+        self, *, declared: int | None, unique: int, field: str = "total",
+        query_cut: bool | None = None, **context: object,
     ) -> None:
         """End a counted listing with the completeness verdict it earned.
 
@@ -843,12 +844,15 @@ class BaseAdapter(ABC):
 
         `field` names the board's own count in the drift note, so the alert
         still says which number went missing.
+        `query_cut` lets a caller that tracks each query separately count a
+        shortfall even if an earlier query set the source-wide truncation flag.
         """
         if declared is None:
             if self.declares_total:
                 self.drift.invalidate_listing(f"the board stated no {field}", **context)
             return
-        if not self.truncated and unique < declared:
+        cut = self.truncated if query_cut is None else query_cut
+        if not cut and unique < declared:
             self.drift.records_unaccounted(
                 declared - unique,
                 f"fewer unique postings than {field}",
@@ -867,6 +871,7 @@ class BaseAdapter(ABC):
         page_size: int | None = None,
         start: int = 0,
         item_key: Callable[[Any], str | None] | None = None,
+        use_learned_budget: bool = True,
         **context: object,
     ) -> AsyncIterator:
         """Drive ``fetch_page`` through ``platform.paging.paginate`` with the
@@ -886,6 +891,8 @@ class BaseAdapter(ABC):
         ``query_key`` that value wins. Either way the run is
         recorded in ``query_observations`` so the next tuning pass can move the
         bound on evidence — including the fact that it fired.
+        A caller that has already established the provider's window can set
+        `use_learned_budget=False` to read to that window despite an old bound.
 
         ``start`` is the first page index asked for: a read continuing from a
         position an earlier read reached (`resume_from`). The ceiling
@@ -898,7 +905,7 @@ class BaseAdapter(ABC):
         (`_page_reaches_frontier`). Without it, only `RawJob` items are keyed.
         """
         key = query_key if query_key is not None else _context_key(context)
-        ceiling = self.page_budget(key, max_pages)
+        ceiling = self.page_budget(key, max_pages) if use_learned_budget else max_pages
         stopped = False
         frontier = False
         calls = 0

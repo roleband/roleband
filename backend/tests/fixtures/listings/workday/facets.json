@@ -1,0 +1,21 @@
+[
+  {
+    "facetParameter": "locationMainGroup",
+    "values": [
+      {
+        "facetParameter": "locationCountry",
+        "values": [
+          {"id": "us", "descriptor": "United States", "count": 4},
+          {"id": "ca", "descriptor": "Canada", "count": 4}
+        ]
+      }
+    ]
+  },
+  {
+    "facetParameter": "distance",
+    "values": [
+      {"id": "near", "count": 3},
+      {"id": "far", "count": 3}
+    ]
+  }
+]
