@@ -12,6 +12,7 @@ import { sectorName } from "../../copy/vocab";
 import { companiesModelOtherCompanies } from "../../copy/gen/companies";
 import { Button } from "../../ui/Button";
 import { EmptyState } from "../../ui/EmptyState";
+import { GREETS } from "../../ui/lightScenes";
 import { narrowedBy, type NarrowingFilter } from "../../ui/emptyFilters";
 import { Icon } from "../../ui/Icon";
 import { Switch } from "../../ui/Switch";
@@ -380,7 +381,7 @@ export function CompanyProfilesView() {
     return (
       <main className="main prof-main" data-design-system="app" ref={rootRef}>
         <PageHeader title={shellNavCompanies()} />
-        <EmptyState title={profilesCompanyProfilesViewYouAreNotTrackingAny()}>
+        <EmptyState title={profilesCompanyProfilesViewYouAreNotTrackingAny()} light={GREETS}>
           <Msg of={profilesCompanyProfilesViewTrackOneInAndIts} elems={{ link: <Link to={ADD_COMPANIES_PATH}>{profilesCompanyProfilesViewSettingsCompanies()}</Link> }} />
         </EmptyState>
       </main>

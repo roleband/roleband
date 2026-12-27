@@ -1,12 +1,11 @@
 /* The shared classes the src/ui primitives render, stated once for every
  * screen.
  *
- * UNSCOPED: .loading/.spinner, .panel, .empty and its radar motif, .empty-hint
+ * UNSCOPED: .loading/.spinner, .panel, .empty, .empty-hint
  * and .kbd render under the `app` marker, under the SETTINGS marker and in the
  * wizard, which mounts no marker at all, so a marker gate here would have to
  * name every scope to distinguish nothing. These rules carry GEOMETRY as well
- * as colour (the radar motif's position, size and sweep animation,
- * .empty-hint's padding): they are the only statement of these classes.
+ * as colour (.empty-hint's padding): they are the only statement of these classes.
  *
  * The overlay primitives (Dialog, Popover, Sheet) paint their own chrome from
  * --app-* in their own sheets, and ui/Badge.css is the one tone table; none of
@@ -93,7 +92,7 @@
   line-height: 1.5;
 }
 
-/* EmptyState renders the radar motif with shared class names, like
+/* EmptyState renders its page variant with shared class names, like
    ResourceLoadState above. */
 .empty {
   padding: var(--app-space-6) var(--app-space-4);
@@ -134,51 +133,6 @@
   justify-content: center;
   gap: var(--app-space-3);
   margin-top: var(--app-space-4);
-}
-
-/* The motif's GEOMETRY. Without it a ring has a border-color and no
-   `position: absolute`, and the three circles stack vertically underneath the
-   copy. */
-.empty-art {
-  position: relative;
-  width: 88px;
-  height: 88px;
-  margin: 0 auto;
-  color: var(--app-text-faint);
-  opacity: 0.9;
-}
-
-.empty-art .ring {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--app-border-strong);
-  border-radius: 50%;
-}
-
-.empty-art .ring:nth-child(2) { inset: 18px; }
-.empty-art .ring:nth-child(3) { inset: 36px; }
-
-.empty-art .sweep {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 78%, var(--app-action-soft) 96%, var(--app-action-line) 100%);
-  animation: sweep 6s linear infinite;
-}
-
-@keyframes sweep {
-  to { transform: rotate(360deg); }
-}
-
-.empty-art .blip {
-  position: absolute;
-  left: 62%;
-  top: 30%;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--app-action);
-  box-shadow: 0 0 10px var(--app-action-glow);
 }
 
 /* Kbd renders the shared .kbd class, like ResourceLoadState above. */

@@ -264,18 +264,15 @@
 }
 
 /* ---- the wait for the first roles ----------------------------------------
-   Before the first scan finishes: the radar mark alone, larger and without
-   the empty state's frame, a title and one line. Its sweep is the shared
-   motif's, held still under reduced motion by the shell's rule. */
+   Before the first scan finishes: the light alone, larger and without the
+   empty state's frame, a title and one line. The stage gives him room to walk
+   to either side, as far as `SPOTS` in `scanLight.ts` takes him. */
 .board-first-scan .empty {
   padding: clamp(var(--app-space-6), 10vh, 120px) var(--app-space-4) var(--app-space-6);
   border: 0;
   font-variant-numeric: tabular-nums;
 }
-.board-first-scan .empty-art { width: 168px; height: 168px; opacity: 0.8; }
-.board-first-scan .empty-art .ring:nth-child(2) { inset: 34px; }
-.board-first-scan .empty-art .ring:nth-child(3) { inset: 68px; }
-.board-first-scan .empty-art .blip { width: 6px; height: 6px; }
+.board-first-scan .ui-light { --light-square: 3px; }
 .board-first-scan-finish {
   display: block;
   width: fit-content;

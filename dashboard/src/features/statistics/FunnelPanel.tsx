@@ -24,7 +24,7 @@ import {
 } from "../../copy/gen/insights";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
-import { EmptyState, RouterLink } from "../../ui";
+import { EmptyState, GREETS, RouterLink } from "../../ui";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { InsightHero, n } from "./InsightHero";
 
@@ -92,6 +92,7 @@ export function FunnelPanel() {
     return (
       <EmptyState
         title={insightsFunnelEmpty()}
+        light={GREETS}
         actions={<RouterLink variant="link" to="/">{insightsFunnelOpenRadar()}</RouterLink>}
       >
         {insightsFunnelEmptyHint()}

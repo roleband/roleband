@@ -61,7 +61,7 @@ import { JobList } from "../../patterns/jobs/JobList";
 import { useListGlide } from "../../patterns/jobs/useListGlide";
 import { useSearchParam } from "../../routing/useSearchParam";
 import { useSearchParamList } from "../../routing/useSearchParamList";
-import { AsyncBoundary, Button, Content, EmptyState, Msg, RAIL_QUERY, RouterLink, useToast } from "../../ui";
+import { AsyncBoundary, Button, Content, EmptyState, LOOKS_ABOUT, Msg, RAIL_QUERY, RouterLink, useToast } from "../../ui";
 import { RowSkeleton } from "../../ui/RowSkeleton";
 import { PASSED_OVER_ROUTE } from "../../routing/paths";
 import { PickFeedbackDialog, type PickFeedbackReason } from "./PickFeedbackDialog";
@@ -231,14 +231,14 @@ function TopPicksList({ picks, rootRef, onPicksChange }: {
       <Button variant="link" onClick={() => onModeChange("open")}>{radarShowAll()}</Button>
     </EmptyState>
   ) : filters.q.trim() ? (
-    <EmptyState title={picksEmptySearchTitle()} />
+    <EmptyState title={picksEmptySearchTitle()} light={LOOKS_ABOUT} />
   ) : narrowed && hidden > 0 && !inLens ? (
-    <EmptyState title={picksEmptyFilteredTitle()}>
+    <EmptyState title={picksEmptyFilteredTitle()} light={LOOKS_ABOUT}>
       {picksEmptyFiltered({ count: hidden })}{" "}
       <Button variant="link" onClick={resetAll}>{radarReset()}</Button>
     </EmptyState>
   ) : narrowed && (inLens || baseline.total === null) ? (
-    <EmptyState title={picksEmptyFilteredTitle()}>
+    <EmptyState title={picksEmptyFilteredTitle()} light={LOOKS_ABOUT}>
       <Button variant="link" onClick={resetAll}>{radarReset()}</Button>
     </EmptyState>
   ) : (

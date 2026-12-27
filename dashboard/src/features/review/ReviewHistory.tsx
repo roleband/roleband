@@ -1,4 +1,5 @@
 import { EmptyState } from "../../ui/EmptyState";
+import { LOOKS_ABOUT, STANDS } from "../../ui/lightScenes";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { SearchField } from "../../ui/SearchField";
 import { type ReactNode, useMemo, useRef, useState } from "react";
@@ -117,6 +118,8 @@ export function ReviewHistory({
     });
   }, [history, filter, query]);
 
+  const narrowed = filter !== "all" || query.trim() !== "";
+
   if (error) return <ResourceLoadState error={new Error(error)} failed={duplicatesReviewHistoryLoadFailed()} onRetry={onRetry} />;
 
   return (
@@ -146,7 +149,7 @@ export function ReviewHistory({
       {!history ? (
         <ResourceLoadState error={null} loading={duplicatesReviewHistoryLoading()} />
       ) : visible.length === 0 ? (
-        <EmptyState title={duplicatesReviewHistoryNoMatchingDecisions()}>{duplicatesReviewHistoryTryAnotherTitleRequisitionId()}</EmptyState>
+        <EmptyState title={duplicatesReviewHistoryNoMatchingDecisions()} light={narrowed ? LOOKS_ABOUT : STANDS}>{duplicatesReviewHistoryTryAnotherTitleRequisitionId()}</EmptyState>
       ) : (
         <ol className="review-history-list">
           {visible.map((item) => {

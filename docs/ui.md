@@ -580,7 +580,7 @@ screen happens to show them.
 | Status label or count | `Badge` (tone, variant, size); a job row's read-only label is `shape="tag"`. A badge is as wide as its content and its padding, the same on both sides, wherever it is placed, and its content is centred both ways; the workbench's Primitives/Badge shows the padding (Anatomy) and the layouts (Any layout) |
 | A count on a navigation item (a tab, a rail entry) | `CountBadge`; its `className` places it and sets nothing else |
 | Fetch states | `AsyncBoundary`, `ResourceLoadState` (shows only after 200 ms, so a short load never flashes), `Spinner`, `ProgressBar` (with no value, a running line for a wait nothing can measure) |
-| Empty result | `EmptyState` (`narrowedBy` explains which filters emptied it) |
+| Empty result | `EmptyState`; its page variant shows the light, and `light` picks what he does ([The light on a page](#the-light-on-a-page)) |
 | On/off setting | `Switch` |
 | Text the person copies to use elsewhere: a sentence for their assistant, a command | `CopyField` |
 | A file the person keeps, drawn as a page that opens it; an empty page that takes one, chosen or dropped | `FilePage` (a state mark, a download corner on hover), `FileDrop` (named by the words on it, with what a press does as its description; keeps the keyboard while a file is on its way; a file let go beside it is refused, not opened in the window) |
@@ -1454,6 +1454,31 @@ Settings (`routes/SettingsRoute.tsx`) and Profile mount
 shared component styles are `design/settings.css`. Every section
 heading is a real `h2` or `h3`.
 
+### The light on a page
+
+`ui/Light` plays the light with his lantern ([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md))
+from the sheet `brand/` draws for every app. A scene (`ui/lightScenes.ts`) says which clips follow
+each other. A page has one, over its title, and he moves only for something that happened:
+
+| Where | What he does |
+|---|---|
+| An empty page a person meets once in a while: the Pipeline, Compare, Notifications, Activity, Companies, Insights' Pipeline | `GREETS`: lifts the lantern once as the page opens |
+| Filters or a search hid everything | `LOOKS_ABOUT`: looks to both sides once |
+| Any other empty page, a daily one above all | `STANDS`: only blinks |
+| The way out of any of these is pointed at or focused | Holds the lantern up until it is not |
+| The first scan is about to start | Wakes, then stands |
+| The first scan runs | Walks a few steps and opens the lantern's light when more companies were read, at most every eight seconds; between walks he stands with it lit |
+| The first scan is on hold | Lies down and sleeps |
+| The first scan is stopped | Stands still with the lantern out and an exclamation mark |
+
+He is never beside an error or a rejection, nor in a table, a form, a dialog window or a small
+panel (`inline` and `preview` have no light). A `Cover` fills the window, so its empty page is a
+page like any other. He is hidden from screen readers, so the words say the
+state. Under reduced motion each scene is one picture, and a hidden tab stops him. A place sets
+his size with `--light-square`, whole pixels to a square of the drawing: 2 on an empty page, 3
+during the first scan. He stands on the page with nothing around him but his glow, and a light
+page lays a shadow under him.
+
 ### First-run setup
 
 A fresh install runs the welcome intro, then asks how to set up
@@ -1557,10 +1582,10 @@ holds it still. Once the Board has its filters, by either way, the screen opens
 the Board.
 
 The first pass ends when every followed company has been read once (`ever_read`
-of `required` in `/api/status`). Until then an empty board shows the radar mark
-and the scan's state (about to start; running, with the companies scanned and when
-to look again; on hold and why; or stopped, with Scan now), and the list is read
-again as companies are read. A list during the pass says how far it has got.
+of `required` in `/api/status`). Until then an empty board shows the light
+([what he does](#the-light-on-a-page)) and the scan's state (about to start;
+running, with the companies scanned and when to look again; on hold and why; or
+stopped, with Scan now), and the list is read again as companies are read. A list during the pass says how far it has got.
 After it, an empty board tells its own filters apart from what the person is
 looking for, and the last page of a list says where to change either; while the
 person follows only some companies, following more comes before changing the
@@ -2284,6 +2309,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
+| The light plays each scene from its sheet, holds one picture under reduced motion and stops in a hidden tab; he walks only when the scan read more companies, and rests between | `ui/Light.test.tsx`, `ui/EmptyState.test.tsx`, `features/opportunities/scanLight.test.ts`, `board-first-scan.spec.ts` |
 | Opened by its address, the Workspace's side column is drawn where it stays, whenever its code arrives: the stage and the CV's page never move from under a press | `job-detail.spec.ts`, `features/applications/usePostingPipeline.test.tsx` |
 | A role's interview rounds stand in the order added, whatever their days: a round with no day yet says so in its place, has no calendar file and is on no day of Up next, and its card says so; the next round to come leads and ticks its own preparation from the role's skills, comp band and company, its notes starting from the round before it, while each later round is one line with its day; a new day keeps a round where it was; a round behind the person asks how it went above the fold until answered; the rounds with an outcome fold under one line that counts them, absent with none, and open newest first, each with its outcome as a mark named for assistive technology, its day and time (an all-day round as its day and "all day", another year's with its year) and its name wrapping inside the column; no round is numbered | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/Workspace.test.tsx`, `features/applications/roundPrep.test.ts`, `interview-rounds.spec.ts`, `applications.spec.ts` |
 | A proposed change to a role's rounds (a new round, a new date, a cancellation), from a recruiter's mail the person's assistant read or an invite in their calendar, stands over the rounds with where it came from and why; only Accept or Not now acts on it, and either takes it off the page; History names a round a proposal or the calendar changed, and where the change came from | `features/applications/WorkspaceInterviews.test.tsx`, `features/applications/usePostingWorkspace.test.tsx`, `features/applications/ActivityFeed.test.tsx`, `features/applications/pageRules.test.ts`, `round-proposals.spec.ts` |

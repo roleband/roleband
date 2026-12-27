@@ -1,7 +1,8 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, mockGet, test, type Page } from "./fixtures";
 import { jobListFixture, statusFixture } from "../../src/test/fixtures";
 import type { SystemStatus } from "../../src/api";
 import { msg } from "../../src/test/msg";
+import sheet from "../../src/ui/light.json" with { type: "json" };
 import { installBoardRoutes, twoJobList } from "./boardHarness";
 
 /* The board through a new install's first scan: until every followed company
@@ -210,4 +211,56 @@ test("roles found mid-scan reach an empty board without waiting for the scan to 
   await page.clock.runFor(35_000);
   await expect(page.getByText(twoJobList.items[0].title).first()).toBeVisible();
   await expect(empty(page)).toHaveCount(0);
+});
+
+/** The light over the scan's words: the frame he shows, and how far from the middle he stands. */
+const light = (page: Page) => empty(page).locator(".ui-light-figure").evaluate((node) => {
+  const style = (node as HTMLElement).style;
+  return { frame: Number(style.getPropertyValue("--light-frame")), column: Number(style.getPropertyValue("--light-column")) };
+});
+
+test("the light walks on when companies are read, and stands still while none are", async ({ page }) => {
+  let read = 12;
+  await installBoardRoutes(page);
+  await mockGet(page, "/api/status", (route) => route.fulfill({ json: firstScan({}, { ever_read: read }) }));
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: EMPTY }));
+  await page.clock.install();
+  await page.goto("/");
+  await expect(empty(page).getByText(msg("radar-first-scan-running-title"))).toBeVisible();
+
+  await page.clock.runFor(20_000);
+  expect((await light(page)).column, "nothing was read, so he has not moved").toBe(0);
+
+  // The answer to a read arrives in its own time, so the page's clock goes on until he sets off.
+  read = 15;
+  await expect.poll(async () => {
+    await page.clock.runFor(1_000);
+    return (await light(page)).column;
+  }, { message: "he walks on" }).not.toBe(0);
+  await page.clock.runFor(6_000);
+  expect((await light(page)).frame, "and stands there with the lantern lit").toBe(sheet.clips.look.still);
+  // His whole frame stays inside the board he walks on.
+  const [him, board] = [(await empty(page).locator(".ui-light-figure").boundingBox())!, (await empty(page).boundingBox())!];
+  expect(him.x).toBeGreaterThanOrEqual(board.x);
+  expect(him.x + him.width).toBeLessThanOrEqual(board.x + board.width);
+});
+
+test("the light sleeps while the scan is held, and his picture loads", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await board(page, firstScan({
+    running: false,
+    jobs: [{
+      key: "scan", job: "scan", state: "waiting", reason: "waiting_for_mains", since: new Date().toISOString(),
+      next_at: null, run_id: null, progress: null, waiting: null, queued: 1,
+    }],
+  }));
+  await expect.poll(async () => (await light(page)).frame).toBe(sheet.clips.asleep.still);
+  // The server answers a missing file with the app's page, so the sheet is decoded.
+  const width = await empty(page).locator(".ui-light-figure").evaluate(async (node) => {
+    const picture = new Image();
+    picture.src = /url\("([^"]+light\.png)"\)/.exec(getComputedStyle(node).backgroundImage)![1];
+    await picture.decode();
+    return picture.naturalWidth;
+  });
+  expect(width).toBeGreaterThan(sheet.clips["needs-you"].still * sheet.frame.width);
 });

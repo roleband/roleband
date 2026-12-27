@@ -86,6 +86,9 @@ const CHARTER: Record<string, FactClass> = {
   // size it declares: a browser shows one favicon and never reports a touch
   // icon or a manifest icon that is missing or mis-sized.
   "shell/appIcons.test.ts": "ownership",
+  // That the sheet cuts his frames at the size the drawing gives them: no
+  // unit render draws a background.
+  "ui/Light.test.tsx": "ownership",
   // Which value a provider passes: a fact about how the source builds it,
   // which one render cannot show (it re-renders the same either way).
   "context/provider-values.test.ts": "ownership",

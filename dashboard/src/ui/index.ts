@@ -65,6 +65,7 @@ export { Kbd } from "./Kbd";
 export { InfoTip } from "./InfoTip";
 export { Tip } from "./Tip";
 export { EmptyState } from "./EmptyState";
+export { GREETS, LOOKS_ABOUT } from "./lightScenes";
 export type { EmptyStateArt, EmptyStateVariant } from "./EmptyState";
 export { narrowedBy } from "./emptyFilters";
 export type { NarrowingFilter } from "./emptyFilters";

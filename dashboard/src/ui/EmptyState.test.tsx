@@ -1,20 +1,84 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setReducedMotion } from "../test/reducedMotion";
 import { EmptyState } from "./EmptyState";
+import sheet from "./light.json";
+import { GREETS, still, type LightScene } from "./lightScenes";
 
-/* The variant split exists because the primitive's page furniture — an 88px
- * radar, a dashed frame, a centred `--app-type-name` heading — is sized for a
+const frame = () => Number(document.querySelector<HTMLElement>(".ui-light-figure")!.style.getPropertyValue("--light-frame"));
+
+/* The variant split exists because the primitive's page furniture (the light
+ * with his lantern, a dashed frame, a centred `--app-type-name` heading) is sized for a
  * screen's whole content column. An empty can sit INSIDE a furnished
  * container (a register body under its own column head, a 260px selector
  * rail), where that card is a regression rather than a fix. */
 describe("EmptyState", () => {
-  it("gives the page variant the radar motif, and hides it from assistive tech", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives the page variant the light, and hides him from assistive tech", () => {
     const { container } = render(<EmptyState title="No saved roles yet" />);
 
     expect(screen.getByText("No saved roles yet")).toBeInTheDocument();
-    const art = container.querySelector(".empty-art");
-    expect(art).toHaveAttribute("aria-hidden", "true");
-    expect(art?.querySelectorAll(".ring")).toHaveLength(3);
+    expect(container.querySelector(".empty-art .ui-light")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  /* Reduced motion shows the one picture each scene stands for, so what he does is read at once. */
+  it("holds the lantern up while the way out is pointed at or focused, and not over the words", async () => {
+    setReducedMotion(true);
+    const user = userEvent.setup();
+    render(<EmptyState title="No saved roles yet" light={GREETS} actions={<a href="/">Open the Radar</a>} />);
+    const { calm, point } = sheet.clips;
+    expect(frame()).toBe(calm.still);
+
+    await user.hover(screen.getByRole("link"));
+    expect(frame()).toBe(point.still);
+    await user.hover(screen.getByText("No saved roles yet"));
+    expect(frame()).toBe(calm.still);
+
+    await user.tab();
+    expect(screen.getByRole("link")).toHaveFocus();
+    expect(frame()).toBe(point.still);
+    await user.tab();
+    expect(frame()).toBe(calm.still);
+  });
+
+  const sleeps: LightScene = (column) => ({ opening: [], rest: [still("asleep", column)], still: still("asleep", column) });
+
+  it("keeps the lantern up until the way out is neither pointed at nor focused", async () => {
+    setReducedMotion(true);
+    const user = userEvent.setup();
+    render(<EmptyState title="No saved roles yet" light={GREETS} actions={<a href="/">Open the Radar</a>} />);
+    const { calm, point } = sheet.clips;
+    await user.tab();
+    await user.hover(screen.getByRole("link"));
+    await user.unhover(document.querySelector(".empty")!);
+    expect(frame(), "the pointer left, and the link is still focused").toBe(point.still);
+    await user.hover(screen.getByRole("link"));
+    await user.tab();
+    expect(frame(), "the focus left, and the link is still pointed at").toBe(point.still);
+    await user.unhover(document.querySelector(".empty")!);
+    expect(frame()).toBe(calm.still);
+  });
+
+  it("does not wake him with a hand he held out before he fell asleep", async () => {
+    setReducedMotion(true);
+    const user = userEvent.setup();
+    const page = (light: LightScene) => <EmptyState title="The board" light={light} actions={<a href="/">Finish setup</a>} />;
+    const { rerender } = render(page(GREETS));
+    await user.tab();
+    expect(frame()).toBe(sheet.clips.point.still);
+    rerender(page(sleeps));
+    expect(frame()).toBe(sheet.clips.asleep.still);
+    await user.tab();
+    expect(frame()).toBe(sheet.clips.asleep.still);
+  });
+
+  it("lets him sleep when a link is pointed at", async () => {
+    setReducedMotion(true);
+    render(<EmptyState title="On hold" light={sleeps} actions={<a href="/">Finish setup</a>} />);
+    await userEvent.setup().hover(screen.getByRole("link"));
+    expect(frame()).toBe(sheet.clips.asleep.still);
   });
 
   it("drops the motif and the frame for the inline variant", () => {
