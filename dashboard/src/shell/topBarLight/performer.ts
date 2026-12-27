@@ -1,4 +1,5 @@
-import { ACTS, act, clip, jumpsHome, jumpsIn, rests, still, type Act, type Place, type Room, type Step } from "./moves";
+import { clip, still, type Place } from "../../ui/smallLight";
+import { ACTS, act, jumpsHome, jumpsIn, rests, type Act, type Room, type Step } from "./moves";
 
 /* What the light does in the top bar, and when. Mostly he stands there: a thing now and then with a
  * long quiet after it, never the same one twice in a row, and after a few he goes home for a while.

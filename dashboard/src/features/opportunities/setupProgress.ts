@@ -31,7 +31,7 @@ export type SetupView =
   /** The assistant asks and saves. */
   | { state: "knowing"; at: number }
   /** The assistant reads the roles a run was handed. */
-  | { state: "reading"; at: number; read: number; total: number }
+  | { state: "reading"; at: number; read: number; total: number; picks: number }
   /** Setup is unfinished and no assistant has called for a while. */
   | { state: "quiet"; at: number };
 
@@ -74,7 +74,7 @@ export function setupView({ setup, apps, reading, now, previous = 0 }: {
   }
   const at = Math.max(previous, linePosition(setup, reading));
   if (apps && !apps.some((app) => within(app.last_call_at, now))) return { state: "quiet", at };
-  if (reading && reading.total > 0) return { state: "reading", at, read: Math.min(reading.read, reading.total), total: reading.total };
+  if (reading && reading.total > 0) return { state: "reading", at, read: Math.min(reading.read, reading.total), total: reading.total, picks: reading.picks };
   return { state: "knowing", at };
 }
 

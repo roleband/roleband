@@ -121,7 +121,7 @@ async def _state(session: AsyncSession) -> PicksStateResponse:
             deferred=list(progress.deferred),
             last_call_at=await last_call_in(session, "picks"),
         ),
-        reading=RunProgress(read=reading[0], total=reading[1]) if reading is not None else None,
+        reading=RunProgress(read=reading[0], total=reading[1], picks=reading[2]) if reading is not None else None,
     )
 
 

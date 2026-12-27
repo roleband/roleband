@@ -17824,9 +17824,12 @@ export interface components {
         };
         /**
          * RunProgress
-         * @description A run still open: the roles it was handed and how many it has judged.
+         * @description A run still open: the roles it was handed, how many it has judged, and how many of those
+         *     are picks.
          */
         RunProgress: {
+            /** Picks */
+            picks: number;
             /** Read */
             read: number;
             /** Total */

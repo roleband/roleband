@@ -41360,8 +41360,12 @@
    },
    "RunProgress": {
     "additionalProperties": false,
-    "description": "A run still open: the roles it was handed and how many it has judged.",
+    "description": "A run still open: the roles it was handed, how many it has judged, and how many of those\nare picks.",
     "properties": {
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     },
      "read": {
       "title": "Read",
       "type": "integer"
@@ -41373,7 +41377,8 @@
     },
     "required": [
      "read",
-     "total"
+     "total",
+     "picks"
     ],
     "title": "RunProgress",
     "type": "object"

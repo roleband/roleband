@@ -1,18 +1,9 @@
-import sheet from "../../ui/light-small.json";
+import { clip, FRAME, footstep, still, type Place, type SmallStep } from "../../ui/smallLight";
 
-/* The small light's moves, as steps to draw one after another. Places are in the window's pixels: his
- * middle, and the floor he stands on. One square of his drawing is one pixel, and he moves by whole
- * ones. The frames and how long each stays come from `brand/small_light.py`. */
+/* The light's moves in the top bar, as steps to draw one after another. Places are in the window's
+ * pixels, and he moves by whole ones. */
 
-export const FRAME = { ...sheet.frame, middle: sheet.stands.column, ground: sheet.stands.row };
-
-export interface Place {
-  x: number;
-  y: number;
-}
-export interface Step extends Place {
-  frame: number;
-  ms: number;
+export interface Step extends SmallStep {
   /** Part of a jump between his corner and the bar, and which of the two he is over: his corner may
    *  move under him, and so may the bar's room. */
   over?: "corner" | "bar";
@@ -24,18 +15,13 @@ export interface Room {
   floor: number;
 }
 
-type ClipName = keyof typeof sheet.clips;
-
 /** How far his light and his lantern reach from his middle, on each side. */
 export const REACH = { left: FRAME.middle, right: FRAME.width - FRAME.middle };
 /** Out of sight over the window's edge, whatever pose he is in. */
 const ABOVE = -12;
 
-export const clip = (name: ClipName, { x, y }: Place): Step[] => sheet.clips[name].frames.map(([frame, ms]) => ({ frame, ms, x, y }));
-export const still = (name: ClipName, { x, y }: Place, ms = 0): Step => ({ frame: sheet.clips[name].still, ms, x, y });
-
 /** A clip that goes round, for this long. */
-export function rests(name: ClipName, at: Place, ms: number): Step[] {
+export function rests(name: "calm" | "asleep", at: Place, ms: number): Step[] {
   const round = clip(name, at);
   const steps: Step[] = [];
   for (let left = ms, n = 0; left > 0; n++) {
@@ -50,13 +36,11 @@ const PACE = 2;
 
 /** He walks there, two pixels at a time. */
 function walks(from: Place, to: number): Step[] {
+  const far = Math.abs(to - from.x);
   const way = Math.sign(to - from.x);
-  const feet = sheet.clips[way < 0 ? "walk-left" : "walk-right"].frames;
-  return Array.from({ length: Math.ceil(Math.abs(to - from.x) / PACE) }, (_, n) => {
-    const [frame, ms] = feet[Math.floor(n / 2) % feet.length];
-    const x = from.x + way * Math.min(PACE * (n + 1), Math.abs(to - from.x));
-    return { frame, ms: ms / 2, x, y: from.y };
-  });
+  return Array.from({ length: Math.ceil(far / PACE) }, (_, n) => (
+    { ...footstep(way, n), x: from.x + way * Math.min(PACE * (n + 1), far), y: from.y }
+  ));
 }
 
 /** He hops there: a crouch, then an arc for each hop. */

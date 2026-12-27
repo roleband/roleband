@@ -66,21 +66,21 @@ describe("setupView while setup goes on", () => {
   });
 
   it("reads the open run: the count and the mark between the answers' end and step 2", () => {
-    const view = setupView({ setup: at("trial"), apps: apps({ "claude-code": 0 }), reading: { read: 21, total: 50 }, now: NOW });
+    const view = setupView({ setup: at("trial"), apps: apps({ "claude-code": 0 }), reading: { read: 21, total: 50, picks: 3 }, now: NOW });
     expect(view).toEqual({
-      state: "reading", read: 21, total: 50, at: ANSWERS_END + ((READING_END - ANSWERS_END) * 21) / 50,
+      state: "reading", read: 21, total: 50, picks: 3, at: ANSWERS_END + ((READING_END - ANSWERS_END) * 21) / 50,
     });
   });
 
   it("shows no reading without an open run, or for a run handed nothing", () => {
     expect(setupView({ setup: at("trial"), apps: apps({ "claude-code": 0 }), reading: null, now: NOW }))
       .toEqual({ state: "knowing", at: ANSWERS_END });
-    expect(setupView({ setup: at("trial"), apps: apps({ "claude-code": 0 }), reading: { read: 0, total: 0 }, now: NOW }).state)
+    expect(setupView({ setup: at("trial"), apps: apps({ "claude-code": 0 }), reading: { read: 0, total: 0, picks: 0 }, now: NOW }).state)
       .toBe("knowing");
   });
 
   it("goes quiet in the middle of a run when the assistant stops calling", () => {
-    expect(setupView({ setup: at("trial"), apps: apps({ "claude-code": 12 }), reading: { read: 21, total: 50 }, now: NOW }).state)
+    expect(setupView({ setup: at("trial"), apps: apps({ "claude-code": 12 }), reading: { read: 21, total: 50, picks: 0 }, now: NOW }).state)
       .toBe("quiet");
   });
 
@@ -116,12 +116,12 @@ describe("linePosition", () => {
       deferred: ["calibration", "trial"],
     });
     expect(linePosition(skipped, null)).toBe(READING_END);
-    expect(linePosition(at("trial"), { read: 50, total: 50 })).toBe(READING_END);
+    expect(linePosition(at("trial"), { read: 50, total: 50, picks: 0 })).toBe(READING_END);
     expect(READING_END).toBeLessThan(1);
   });
 
   it("counts no more roles read than the run was handed", () => {
-    expect(linePosition(at("trial"), { read: 80, total: 50 })).toBe(READING_END);
+    expect(linePosition(at("trial"), { read: 80, total: 50, picks: 0 })).toBe(READING_END);
   });
 
   it("follows the engine's stages, not a fixed count of them", () => {

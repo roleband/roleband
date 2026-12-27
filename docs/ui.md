@@ -1471,6 +1471,7 @@ each other. A page has one, over its title, and he moves only for something that
 | The first scan runs | Walks a few steps and opens the lantern's light when more companies were read, at most every eight seconds; between walks he stands with it lit |
 | The first scan is on hold | Lies down and sleeps |
 | The first scan is stopped | Stands still with the lantern out and an exclamation mark |
+| Top picks' onboarding, on the picture's field of dots | See [Onboarding](#onboarding) |
 
 He is never beside an error or a rejection, nor in a table, a form, a dialog window or a small
 panel (`inline` and `preview` have no light). A `Cover` fills the window, so its empty page is a
@@ -1750,6 +1751,20 @@ The mark never moves back, and stops short of step 2: the stage after the
 trial turns the checks on, and the list takes over at that moment. The mark
 pulses, the arrow marches, the dot being read breathes and the mark glides to
 each new place; reduced motion and the quiet state hold all of it still.
+
+The light stands on the picture's field (`patterns/assistantInvite/FieldLight.tsx`, his small
+drawing), and the dots around his lantern shine. What he does is what the engine says:
+
+- Before setup he greets once, and goes where the person points in the field.
+- While the assistant asks, he stands with the lantern lit, and is glad when an answer is saved.
+- While it reads, his lantern is at the dot being read: each new count, he walks on to it. When
+  the count of picks (`reading.picks`) has grown, he is glad and a sealed letter flies from the
+  lantern to the card. The dots of the picks stay lit: one found while the screen is open is where
+  the reading was, and earlier ones are spread over what was read.
+- While setup waits in the chat he lies down, the lantern out.
+
+He takes no press and covers neither the figure nor its caption. Under reduced motion he is one
+picture in his place, and no letter flies.
 
 ### Dense register
 
@@ -2331,6 +2346,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Top picks' Showing: its picks or the hidden picks, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksHidden.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
+| The light on Top picks' onboarding has his lantern at the role being read, sends a letter for a pick and for nothing else, follows the pointer before setup, sleeps while the chat is quiet | `patterns/assistantInvite/fieldWalk.test.ts`, `top-picks-onboarding.spec.ts` |
 | The light in the top bar keeps between the title and the controls at 1024px, moves nothing there and blocks no control; his menu's choices hold after a reload; reduced motion and a page's own scene keep him in his corner | `top-bar-light.spec.ts`, `shell/topBarLight/performer.test.ts`, `shell/topBarLight/TopBarLight.test.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | The light plays each scene from its sheet, holds one picture under reduced motion and stops in a hidden tab; he walks only when the scan read more companies, and rests between | `ui/Light.test.tsx`, `ui/EmptyState.test.tsx`, `features/opportunities/scanLight.test.ts`, `board-first-scan.spec.ts` |
