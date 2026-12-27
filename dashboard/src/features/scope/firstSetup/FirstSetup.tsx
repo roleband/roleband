@@ -60,6 +60,8 @@ import {
   setupRefused,
   useAccessSwitch,
 } from "../../../patterns/assistantInvite/AssistantInvite";
+import { FieldLight } from "../../../patterns/assistantInvite/FieldLight";
+import type { FieldMood } from "../../../patterns/assistantInvite/fieldWalk";
 import { Onboarding } from "../../../patterns/onboarding/Onboarding";
 import {
   ASSISTANT_SETUP_PATH,
@@ -82,6 +84,7 @@ import {
   assistantView,
   doorsView,
   firstOpenStep,
+  lightDot,
   savedAnswers,
   showsFootnote,
   thinnedDots,
@@ -393,6 +396,7 @@ export function AssistantSetup() {
     <SetupPicture
       state={state}
       saved={answers}
+      mood={MOOD[view.state]}
       moving={view.state === "starting" || view.state === "knowing" || view.state === "ready"}
     />
   );
@@ -475,16 +479,22 @@ function SetupStatus({ view, host }: { view: Exclude<AssistantView, { state: "fi
   }
 }
 
+const MOOD: Record<AssistantView["state"], FieldMood> = {
+  first: "waits", starting: "asks", knowing: "asks", ready: "asks", quiet: "sleeps", finished: "waits",
+};
+
 /* The picture: every company within reach as a field of dots, an arrow, and
    the radar they will be narrowed to as an empty funnel with its five names.
    Each saved answer thins the field a little; the five the funnel draws fill
    their level and brighten its name, and its value is one hover away. The pay
    floor and the companies are not written: they thin the field and move the
    mark. With every answer saved the card is lit and what is left of the field
-   turns gold. */
-function SetupPicture({ state, saved, moving }: {
+   turns gold. The light stands on the field once it is known how far setup is,
+   so he greets nobody who is half way. */
+function SetupPicture({ state, saved, mood, moving }: {
   state: FirstSetupState | null;
   saved: readonly Answer[];
+  mood: FieldMood;
   moving: boolean;
 }) {
   const directory = useAsyncResource(() => api.companyDirectoryStatus(), [], { keep: "companies/directory-status" });
@@ -511,7 +521,9 @@ function SetupPicture({ state, saved, moving }: {
         caption={profileSetupReachCaption()}
         dot={(i) => (rank[i] < out ? "is-out" : ready ? "is-gold" : undefined)}
         count={FIELD_DOTS}
-      />
+      >
+        {state && <FieldLight mood={mood} dot={lightDot(saved.length)} answered={saved.length} />}
+      </DotField>
       <PictureArrow moving={moving} />
       <RadarCard saved={saved} values={values} lit={ready} />
     </div>

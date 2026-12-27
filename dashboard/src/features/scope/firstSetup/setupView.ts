@@ -123,6 +123,23 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
+const COLUMNS = 20;
+/** The rows the light goes along, one per answer, so his way is no straight line. */
+const LIGHT_ROWS = [7, 5, 8, 6, 4, 7, 5, 6] as const;
+
+/** The dot the light on the field holds his lantern at. Each saved answer
+ *  takes some dots away, and he goes on to one that is left, nearer the
+ *  radar. */
+export function lightDot(saved: number): number {
+  const answers = Math.min(Math.max(saved, 0), ANSWERS.length);
+  const out = new Set(thinningOrder(FIELD_DOTS).slice(0, thinnedDots(answers, FIELD_DOTS)));
+  const [column, row] = [3 + 2 * answers, LIGHT_ROWS[answers]];
+  const away = (dot: number) => Math.hypot((dot % COLUMNS) - column, Math.floor(dot / COLUMNS) - row);
+  return Array.from({ length: FIELD_DOTS }, (_, dot) => dot)
+    .filter((dot) => !out.has(dot))
+    .reduce((best, dot) => (away(dot) < away(best) ? dot : best));
+}
+
 /** The walk step to open by hand: the first the saved answers leave open, or
  *  the first step when nothing is saved. */
 export function firstOpenStep(saved: readonly Answer[]): WalkView {

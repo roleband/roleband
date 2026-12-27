@@ -78,7 +78,9 @@ export class FieldWalk {
       news = true;
       this.rounds = 0;
       this.glad = this.cheering = false;
-    } else if (world.mood === "asks" && world.answered > before.answered) news = this.glad = true;
+    }
+    // Also when the answer is what brought the chat back.
+    if (world.mood === "asks" && world.answered > before.answered) news = this.glad = true;
     const far = Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y));
     this.pace = world.mood === "waits" ? LED : Math.max(2, Math.ceil(far / ARRIVES_IN));
     // On his way he keeps his own pace, however often the place is moved, and gladness is played to its

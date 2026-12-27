@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "../../hooks/reducedMotion";
 import { lightOnPage } from "../../ui/lightOnPage";
+import { zoomOf } from "../../ui/motionPlay";
 import { drawSmallLight, type Place } from "../../ui/smallLight";
 import { FieldWalk, LANTERN, type FieldMood } from "./fieldWalk";
 import "../../ui/smallLight.css";
@@ -8,30 +9,29 @@ import "./fieldLight.css";
 
 /* The light on an onboarding's field of dots (AssistantInvite, DotField). He stands with his lantern
  * at one dot, and the dots around it shine. Before setup begins he goes where the person points in
- * the field. While roles are read his lantern is at the one being read, and for a pick a sealed
- * letter flies from it to the card. He is decoration: the figure, the caption and the status line
- * say the same. */
+ * the field. Then his lantern is at the dot the screen names, and for a pick a sealed letter flies
+ * from it to the card. He is decoration: the figure, the caption and the status line say the same.
+ *
+ * First setup is magnified with CSS `zoom`: what is measured on the screen is divided by it before
+ * he or a letter is placed. */
 
-const COLUMNS = 20;
-const DOT = 6;
 /** How many steps a letter's flight takes, how long each, and how high it goes. */
 const FLIGHT = { steps: 20, ms: 55, rise: 34 };
 const LETTER = { width: 17, height: 12 };
 
-/** The middle of a dot, in the pixels of a field this wide. */
-function dotAt(index: number, width: number, height: number, rows: number): Place {
-  const across = (width - DOT) / (COLUMNS - 1);
-  const down = rows > 1 ? (height - DOT) / (rows - 1) : 0;
-  return { x: DOT / 2 + (index % COLUMNS) * across, y: DOT / 2 + Math.floor(index / COLUMNS) * down };
+/** The middle of one of the field's dots, which share the layer's box. */
+function dotAt(layer: HTMLElement, index: number): Place {
+  const dot = layer.parentElement?.querySelector(".invite-dots")?.children[index] as HTMLElement | undefined;
+  if (!dot) return { x: 0, y: 0 };
+  return { x: dot.offsetLeft + dot.offsetWidth / 2, y: dot.offsetTop + dot.offsetHeight / 2 };
 }
 
 /** `dot`: where his lantern belongs. `answered`: how much of the answers is saved. `picks`: how many
  *  the run has, when that is known; each new one sends a letter to `card`, whose mark swells as it
  *  lands. */
-export function FieldLight({ mood, dot, rows, answered, picks, card }: {
+export function FieldLight({ mood, dot, answered, picks, card }: {
   mood: FieldMood;
   dot: number;
-  rows: number;
   answered: number;
   picks?: number;
   card?: React.RefObject<HTMLElement | null>;
@@ -55,7 +55,8 @@ export function FieldLight({ mood, dot, rows, answered, picks, card }: {
       if (!mark) return;
       const here = node.getBoundingClientRect();
       const there = mark.getBoundingClientRect();
-      const to = { x: there.left + there.width / 2 - here.left, y: there.top + there.height / 2 - here.top };
+      const zoom = zoomOf(node);
+      const to = { x: (there.left + there.width / 2 - here.left) / zoom, y: (there.top + there.height / 2 - here.top) / zoom };
       let n = 0;
       window.clearTimeout(flight);
       const step = () => {
@@ -95,8 +96,7 @@ export function FieldLight({ mood, dot, rows, answered, picks, card }: {
   useLayoutEffect(() => {
     const node = layer.current!;
     const place = () => {
-      const { offsetWidth: width, offsetHeight: height } = node;
-      const lantern = (mood === "waits" ? led.current : null) ?? dotAt(dot, width, height, rows);
+      const lantern = (mood === "waits" ? led.current : null) ?? dotAt(node, dot);
       walk.current?.set({ mood, lantern, answered, picks, still: reduced });
     };
     if (mood !== "waits") led.current = null;
@@ -107,7 +107,8 @@ export function FieldLight({ mood, dot, rows, answered, picks, card }: {
     const field = node.parentElement;
     const lead = (event: PointerEvent) => {
       const box = node.getBoundingClientRect();
-      const inside = (value: number, most: number) => Math.max(0, Math.min(most, value));
+      const zoom = zoomOf(node);
+      const inside = (value: number, most: number) => Math.max(0, Math.min(most, value)) / zoom;
       led.current = { x: inside(event.clientX - box.left, box.width), y: inside(event.clientY - box.top, box.height) };
       place();
     };
@@ -117,7 +118,7 @@ export function FieldLight({ mood, dot, rows, answered, picks, card }: {
       watch?.disconnect();
       if (leads) field?.removeEventListener("pointermove", lead);
     };
-  }, [mood, dot, rows, answered, picks, reduced]);
+  }, [mood, dot, answered, picks, reduced]);
 
   return (
     <div ref={layer} className="field-light" aria-hidden="true">

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
 import { byHand } from "./setupDoors";
 import {
-  facetsFixture, jobListFixture, notificationsFixture, settingsSaveFixture, statsFixture, statusFixture,
+  agentAccessFixture, facetsFixture, firstSetupStateFixture, jobListFixture, notificationsFixture, settingsSaveFixture, statsFixture, statusFixture,
   usageStateFixture,
 } from "../../src/test/fixtures";
 import type { ScopeSettingsPayload } from "../../src/api";
@@ -386,6 +386,30 @@ export function magnificationTests({ browser, magnifies }: Engine) {
         }
       });
       await forget(page);
+    }
+  });
+
+  test("the light on the assistant screen goes to the pointer, magnified", async ({ page }) => {
+    await installSetup(page);
+    await mockGet(page, "/api/setup/state", (route) => route.fulfill({ json: firstSetupStateFixture() }));
+    await mockGet(page, "/api/companies/directory/status", (route) => route.fulfill({ json: { size: 12_480, following: false } }));
+    await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ json: { ...agentAccessFixture, enabled: true, allow_writes: true } }));
+    await page.setViewportSize({ width: 2200, height: 1300 });
+    await page.goto("/welcome/assistant");
+    const him = page.locator(".field-light .ui-small-light");
+    await expect(him).toBeVisible();
+    if (magnifies) await expect.poll(() => measuredZoom(page)).toBeGreaterThan(1.2);
+    const field = (await page.locator(".invite-dots").boundingBox())!;
+    for (const [across, down] of [[0.85, 0.8], [0.3, 0.4]]) {
+      const point = { x: Math.round(field.x + field.width * across), y: Math.round(field.y + field.height * down) };
+      await page.mouse.move(point.x + 4, point.y);
+      await page.mouse.move(point.x, point.y);
+      // His lantern is 38 across and 18 down in his own 51 pixels.
+      await expect.poll(() => him.evaluate((el, to) => {
+        const at = el.getBoundingClientRect();
+        const zoom = at.width / 51;
+        return Math.hypot(at.left + 38 * zoom - to.x, at.top + 18 * zoom - to.y);
+      }, point), { timeout: 10_000 }).toBeLessThan(2);
     }
   });
 
