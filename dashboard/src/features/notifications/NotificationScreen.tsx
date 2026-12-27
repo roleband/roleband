@@ -4,7 +4,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { FilterSurface } from "../../patterns/FilterSurface";
 import { PageHeader } from "../../patterns/PageHeader";
 import { Pager } from "../../patterns/Pager";
-import { AsyncBoundary, Button, EmptyState, RAIL_QUERY, SearchField } from "../../ui";
+import { AsyncBoundary, Button, EmptyState, GREETS, LOOKS_ABOUT, RAIL_QUERY, SearchField } from "../../ui";
 import { RailShell } from "../../patterns/RailShell";
 import { NotificationFilters } from "./NotificationFilters";
 import { NotificationRow } from "./NotificationRow";
@@ -62,7 +62,7 @@ export function NotificationScreen() {
         refreshFailed={notificationsNotificationScreenRefreshFailed()}
         isEmpty={(d) => d.items.length === 0}
         empty={
-          <EmptyState title={notificationsNotificationScreenNothingHereYet({ choice: (narrowed) ? "yes" : "no" })}>
+          <EmptyState title={notificationsNotificationScreenNothingHereYet({ choice: (narrowed) ? "yes" : "no" })} light={narrowed ? LOOKS_ABOUT : GREETS}>
             {notificationsNotificationScreenScansNewRolesForYou({ choice: (narrowed) ? "yes" : "no" })}
           </EmptyState>
         }

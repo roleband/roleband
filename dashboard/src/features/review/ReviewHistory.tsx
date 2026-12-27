@@ -1,4 +1,5 @@
 import { EmptyState } from "../../ui/EmptyState";
+import { LOOKS_ABOUT } from "../../ui/lightScenes";
 import { ResourceLoadState } from "../../ui/ResourceLoadState";
 import { SearchField } from "../../ui/SearchField";
 import { type ReactNode, useMemo, useRef, useState } from "react";
@@ -146,7 +147,7 @@ export function ReviewHistory({
       {!history ? (
         <ResourceLoadState error={null} loading={duplicatesReviewHistoryLoading()} />
       ) : visible.length === 0 ? (
-        <EmptyState title={duplicatesReviewHistoryNoMatchingDecisions()}>{duplicatesReviewHistoryTryAnotherTitleRequisitionId()}</EmptyState>
+        <EmptyState title={duplicatesReviewHistoryNoMatchingDecisions()} light={LOOKS_ABOUT}>{duplicatesReviewHistoryTryAnotherTitleRequisitionId()}</EmptyState>
       ) : (
         <ol className="review-history-list">
           {visible.map((item) => {

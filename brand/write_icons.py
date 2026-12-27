@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ICONS = "brand/icons"
 MAC_RESOURCES = "launcher/macos/Sources/LauncherCore/Resources"
 DASHBOARD_PUBLIC = "dashboard/public"
+DASHBOARD_UI = "dashboard/src/ui"
 
 RGBA = tuple[int, int, int, int]
 #: The colour of one pixel, by column and row.
@@ -175,7 +176,9 @@ def moving_files() -> dict[str, bytes]:
     light = {"light.png": _picture(width * len(pictures), height, side_by_side),
              "light.json": (json.dumps(clips, indent=1) + "\n").encode(),
              "light-shadow.png": _picture(width, height, moving.shadow())}
-    out = {f"{folder}/{name}": data for folder in (f"{ICONS}/moving", MAC_RESOURCES) for name, data in light.items()}
+    out = {f"{MAC_RESOURCES}/{name}": data for name, data in light.items()}
+    # The dashboard reads what to play as it is built, and the pictures from its server.
+    out |= {f"{DASHBOARD_UI if name.endswith('.json') else DASHBOARD_PUBLIC}/{name}": data for name, data in light.items()}
     for name, (wide, tall, lean) in moving.LETTERS.items():
         letter = drawing.letter(wide, tall, lean)
         out[f"{ICONS}/moving/{name}.png"] = _picture(max(x for x, _ in letter) + 1, tall, letter)

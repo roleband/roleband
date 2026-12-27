@@ -28,10 +28,11 @@ the others.
   New roles light nothing: they arrive most days, and a mark lit most days says nothing.
 - **Marks have one ink**, so the system can tint them for a light or a dark bar.
 - **He walks, shines and wakes only when work is going on**, and each of those stands for
-  something that happened. An empty page gets one greeting. At rest he stays where he is:
-  standing he blinks now and then, and asleep only the letters over him drift. While
-  something needs the person he does not move at all, and neither does a mark: the one in
-  the menu bar changes and then rests. There is never more than one large light on a screen,
+  something that happened. An empty page gets one movement as it opens, and he lifts the
+  lantern while its way out is pointed at. At rest he stays where he is: standing he
+  blinks now and then, and asleep only the letters over him drift. While something needs
+  the person he does not move at all, and neither does a mark: the one in the menu bar
+  changes and then rests. There is never more than one large light on a screen,
   and none beside an error, a closed role or a rejection.
 - **He stands on the page itself, dark or light,** with nothing around him but his glow. The
   glow shows the page through, and burning glass has amber sides so it holds on white. A

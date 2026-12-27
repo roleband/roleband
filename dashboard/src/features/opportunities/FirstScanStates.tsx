@@ -43,8 +43,9 @@ import { useSyncActions, useSyncStatus } from "../../context/SyncState";
 import { number as copyNumber, time } from "../../copy/format";
 import { useInstallSetUp } from "../../routing/installSetUp";
 import { DOORS_PATH } from "../../routing/setupMode";
-import { Button, EmptyState, Msg, RouterLink } from "../../ui";
+import { Button, EmptyState, LOOKS_ABOUT, Msg, RouterLink } from "../../ui";
 import { firstScan, nothingFitsYet, type FirstScan, type FirstScanWhen } from "./firstScan";
+import { useScanLight } from "./scanLight";
 import { ADD_COMPANIES_PATH } from "../../routing/landing";
 
 /* The board's words for the first scan: the empty board, the line over a
@@ -81,6 +82,7 @@ export function OpenBoardEmpty({ narrowed, onClear }: { narrowed: boolean; onCle
   const scan = useFirstScan();
   const setUp = useInstallSetUp();
   const { triggerSync } = useSyncActions();
+  const light = useScanLight(scan);
   // Until the status answers there is nothing true to say about why the
   // board is empty; a sentence about filters would be a guess.
   if (!scan) return null;
@@ -88,7 +90,7 @@ export function OpenBoardEmpty({ narrowed, onClear }: { narrowed: boolean; onCle
   if (scan.phase === "done") {
     if (narrowed) {
       return (
-        <EmptyState title={radarEmptyFilteredTitle()}>
+        <EmptyState title={radarEmptyFilteredTitle()} light={LOOKS_ABOUT}>
           <Button variant="link" onClick={onClear}>{radarEmptyFilteredClear()}</Button>
         </EmptyState>
       );
@@ -165,7 +167,7 @@ export function OpenBoardEmpty({ narrowed, onClear }: { narrowed: boolean; onCle
   }
   return (
     <div className="board-first-scan" data-phase={scan.phase}>
-      <EmptyState title={title}>
+      <EmptyState title={title} light={light}>
         {body}
         {filtered}
         {finish}

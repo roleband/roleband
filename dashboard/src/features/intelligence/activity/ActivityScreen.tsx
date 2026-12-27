@@ -7,7 +7,7 @@ import { useMeasuredCssSize } from "../../../hooks/useMeasuredCssSize";
 import { PageHeader } from "../../../patterns/PageHeader";
 import { useSearchParam } from "../../../routing/useSearchParam";
 import {
-  AsyncBoundary, Button, EmptyState, FilterChip, Icon, Menu, MenuGroup, MenuRadio, RouterLink, SEARCH_DEBOUNCE_MS, SearchField,
+  AsyncBoundary, Button, EmptyState, GREETS, LOOKS_ABOUT, FilterChip, Icon, Menu, MenuGroup, MenuRadio, RouterLink, SEARCH_DEBOUNCE_MS, SearchField,
 } from "../../../ui";
 import { ActivityInspector, ActivityInspectorNote } from "./ActivityInspector";
 import { ActivityList } from "./ActivityList";
@@ -178,7 +178,7 @@ export function ActivityScreen() {
   const narrowed = kind !== "all" || category !== ANY || app !== ANY || range !== "month" || query !== "";
   const picked = entryId(searchParams.get("entry"));
   const emptyState = (
-    <EmptyState title={activityEmptyTitle({ choice: narrowed ? "yes" : "no" })}>
+    <EmptyState title={activityEmptyTitle({ choice: narrowed ? "yes" : "no" })} light={narrowed ? LOOKS_ABOUT : GREETS}>
       {activityEmptyBody({ choice: narrowed ? "yes" : "no" })}
     </EmptyState>
   );

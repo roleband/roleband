@@ -28,6 +28,8 @@ ICONSET = ICONS / "mac/RoleBandLauncher.iconset"
 #: Every PNG at the top of the dashboard's public folder is drawn here.
 DASHBOARD = ROOT / "dashboard/public"
 BRAND_MARKS = (DASHBOARD / "brand-mark.png", DASHBOARD / "brand-mark-shadow.png")
+#: What the dashboard plays from its sheet, which it reads as it is built.
+PLAY_LIST = ROOT / "dashboard/src/ui/light.json"
 MOVING = ICONS / "moving"
 STATES = ("calm", "looking", "needs-you", "asleep")
 #: How many marks lead into each state before its own rests.
@@ -85,9 +87,10 @@ def drawn() -> dict[str, bytes]:
 
 
 def committed_files(root: Path) -> dict[str, bytes]:
-    """The files the script owns: all of `brand/icons/`, the dashboard's pictures, and the Mac app's
-    resources but for its words."""
+    """The files the script owns: all of `brand/icons/`, the dashboard's pictures and what it plays
+    from them, and the Mac app's resources but for its words."""
     places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / DASHBOARD.relative_to(ROOT)).glob("*.png"),
+              root / PLAY_LIST.relative_to(ROOT),
               *(root / MAC.relative_to(ROOT)).glob("*")]
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
             if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
@@ -161,7 +164,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
-    assert drawn - set(MOVING.iterdir()) - {MAC / "light.png", MAC / "light-shadow.png", *BRAND_MARKS} == set(expected)
+    assert drawn - set(MOVING.iterdir()) - {folder / name for folder in (MAC, DASHBOARD) for name in ("light.png", "light-shadow.png")} - set(BRAND_MARKS) == set(expected)
     for path, size in expected.items():
         assert read_png(path.read_bytes())[:2] == (size, size), path.name
 
@@ -180,9 +183,10 @@ def test_a_mark_on_the_way_into_a_state_never_shows_the_sign_before_the_mark_doe
         assert last < rests, state
 
 
-def test_the_mac_app_plays_the_sheet_every_app_plays():
-    for name in ("light.png", "light.json", "light-shadow.png"):
-        assert (MAC / name).read_bytes() == (MOVING / name).read_bytes(), name
+def test_the_mac_app_and_the_dashboard_play_the_same_sheet():
+    for name in ("light.png", "light-shadow.png"):
+        assert (MAC / name).read_bytes() == (DASHBOARD / name).read_bytes(), name
+    assert (MAC / PLAY_LIST.name).read_bytes() == PLAY_LIST.read_bytes()
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
@@ -297,7 +301,7 @@ def test_the_logo_is_the_app_icon_square_for_square():
 
 # --- his movements: one sheet of frames, and the clips an app plays from it ---
 
-PLAYS = json.loads((MOVING / "light.json").read_text(encoding="utf-8"))
+PLAYS = json.loads(PLAY_LIST.read_text(encoding="utf-8"))
 CLIPS = PLAYS["clips"]
 #: Colours that say one thing: the burning glass, the exclamation mark, the sleeper's letters.
 LOW_GLASS, SIGN, SLEEP = (0xF7, 0xE3, 0xA1), (0xCF, 0x7A, 0x00), (0x8A, 0x7F, 0xD6)
@@ -305,7 +309,7 @@ LOW_GLASS, SIGN, SLEEP = (0xF7, 0xE3, 0xA1), (0xCF, 0x7A, 0x00), (0x8A, 0x7F, 0x
 
 @pytest.fixture(scope="module")
 def frames() -> list[Pixels]:
-    width, height, sheet = read_png((MOVING / "light.png").read_bytes())
+    width, height, sheet = read_png((DASHBOARD / "light.png").read_bytes())
     wide = PLAYS["frame"]["width"]
     assert height == PLAYS["frame"]["height"] and width % wide == 0
     out: list[Pixels] = [{} for _ in range(width // wide)]
@@ -421,7 +425,7 @@ def test_burning_glass_has_amber_sides_so_it_holds_on_a_light_page(frames):
 
 def test_his_shadow_is_apart_from_him_and_lies_under_his_feet(frames):
     """On a dark page a shadow is a hole in his light, so it is a picture of its own that a light page adds."""
-    width, height, shadow = read_png((MOVING / "light-shadow.png").read_bytes())
+    width, height, shadow = read_png((DASHBOARD / "light-shadow.png").read_bytes())
     assert (width, height) == (PLAYS["frame"]["width"], PLAYS["frame"]["height"])
     dark = {place for place, value in shadow.items() if value[3]}
     column, ground = PLAYS["stands"]["column"], PLAYS["stands"]["row"]

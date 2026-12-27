@@ -5,7 +5,7 @@ import { Cover } from "../../patterns/Cover";
 import { CompanyChip } from "../../patterns/companies/CompanyChip";
 import { StarButton } from "../../patterns/jobs/JobControls";
 import { JobLinkRow } from "../../patterns/jobs/JobLinkRow";
-import { Badge, Button, EmptyState, Icon, ResourceLoadState } from "../../ui";
+import { Badge, Button, EmptyState, GREETS, Icon, ResourceLoadState } from "../../ui";
 import { ATTRIBUTES, Attr, AttrView, attributeDiffers } from "./attributes";
 import { groupLedger } from "../../patterns/ledger";
 import { DescriptionColumn, columnDescriptions, nothingShared, nothingToRead } from "./descriptions";
@@ -112,7 +112,7 @@ export function CompareScreen({
 
   if (ids.length < 2) {
     return shell(
-      <EmptyState title={compareScreenPickAtLeastTwo()}>
+      <EmptyState title={compareScreenPickAtLeastTwo()} light={GREETS}>
         <Msg
           of={compareScreenOnYourOrInUse}
           elems={{

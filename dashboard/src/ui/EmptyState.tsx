@@ -1,4 +1,6 @@
-import { useId } from "react";
+import { useId, useState } from "react";
+import { Light } from "./Light";
+import { ANSWERS, LOWERS, POINTS, STANDS, type LightScene } from "./lightScenes";
 import "./EmptyState.css";
 
 export type EmptyStateVariant = "page" | "inline" | "preview";
@@ -59,16 +61,49 @@ function GhostRows() {
   );
 }
 
-/* Quiet radar motif for empty states: three rings, a sweep, one blip. */
+/** The way out under the pointer or the keyboard's focus, if this is one. */
+const wayOut = (target: EventTarget) => (target as Element).closest("a, button") !== null;
+
+/* The page variant: the light over the title. While the way out is pointed at or focused he holds
+ * the lantern up, and lowers it after; asleep, or at work, he does not. */
+function PageEmpty({ title, light, children, actions }: {
+  title: React.ReactNode;
+  light: LightScene;
+  children?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  const [hand, setHand] = useState<{ scene: LightScene; over: LightScene } | null>(null);
+  const point = (at: boolean) => setHand((now) => {
+    if (at) return ANSWERS.has(light) ? { scene: POINTS, over: light } : null;
+    return now?.scene === POINTS ? { scene: LOWERS, over: light } : now;
+  });
+  return (
+    <div
+      className="empty"
+      onPointerOver={(e) => point(wayOut(e.target))}
+      onPointerLeave={() => point(false)}
+      onFocus={(e) => point(wayOut(e.target))}
+      onBlur={() => point(false)}
+    >
+      {/* A page whose reason changed under his hand plays its new scene. */}
+      <div className="empty-art"><Light scene={hand?.over === light ? hand.scene : light} /></div>
+      <div className="big">{title}</div>
+      {children && <div className="empty-body">{children}</div>}
+      {actions && <div className="empty-actions">{actions}</div>}
+    </div>
+  );
+}
+
 export function EmptyState({
   title,
   variant = "page",
   art = "chart",
+  light = STANDS,
   children,
   actions,
 }: {
   title: React.ReactNode;
-  /** `page` owns a screen's whole content column — the motif, centred, in its
+  /** `page` owns a screen's whole content column — the light, centred, in its
    *  dashed frame. `inline` is for an empty INSIDE a container that is still
    *  furnished (a register body under its column head, the 260px company
    *  selector): same voice, no furniture. `preview` is for a container whose
@@ -79,6 +114,8 @@ export function EmptyState({
   variant?: EmptyStateVariant;
   /** The preview variant's silhouette: a line chart, or table rows. */
   art?: EmptyStateArt;
+  /** The page variant's scene: what the light does as the page opens. */
+  light?: LightScene;
   children?: React.ReactNode;
   /** The ways out, a row of their own under the body (page and preview): a
    *  button set in a sentence's line crowds it. The inline variant has none,
@@ -105,18 +142,5 @@ export function EmptyState({
       </div>
     );
   }
-  return (
-    <div className="empty">
-      <div className="empty-art" aria-hidden="true">
-        <span className="ring" />
-        <span className="ring" />
-        <span className="ring" />
-        <span className="sweep" />
-        <span className="blip" />
-      </div>
-      <div className="big">{title}</div>
-      {children && <div className="empty-body">{children}</div>}
-      {actions && <div className="empty-actions">{actions}</div>}
-    </div>
-  );
+  return <PageEmpty title={title} light={light} actions={actions}>{children}</PageEmpty>;
 }

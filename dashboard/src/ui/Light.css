@@ -1,0 +1,26 @@
+/* His stage, as wide as his frame unless a place gives him room to walk. `--light-square` is the
+   whole number of pixels each square of the drawing takes there; `Light.tsx` sets the frame and
+   the column. */
+.ui-light {
+  --light-square: 2px;
+  display: flex;
+  justify-content: center;
+}
+
+.ui-light-figure {
+  flex: none;
+  width: calc(60 * var(--light-square));
+  height: calc(51 * var(--light-square));
+  background-image: url("/light.png");
+  background-position: calc(-60 * var(--light-square) * var(--light-frame, 0)) 0;
+  background-size: auto 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  transform: translateX(calc(var(--light-column, 0) * var(--light-square)));
+}
+
+/* Only a light page lays a shadow under him: on a dark one it would be a hole in his glow. */
+[data-theme="light"] .ui-light-figure {
+  background-image: url("/light.png"), url("/light-shadow.png");
+  background-position: calc(-60 * var(--light-square) * var(--light-frame, 0)) 0, 0 0;
+}

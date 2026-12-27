@@ -1,5 +1,5 @@
 import { applicationsEmpty, applicationsEmptyHint, applicationsEmptyRadar, applicationsNoMatches } from "../../copy/gen/applications";
-import { EmptyState, RouterLink } from "../../ui";
+import { EmptyState, GREETS, RouterLink } from "../../ui";
 
 /* The pipeline's two empty states, the same in the Board, the List and Up
  * next: nothing saved yet, and filters that leave nothing to show. */
@@ -9,6 +9,7 @@ export function PipelineEmpty() {
   return (
     <EmptyState
       title={applicationsEmpty()}
+      light={GREETS}
       actions={<RouterLink variant="link" to="/">{applicationsEmptyRadar()}</RouterLink>}
     >
       {applicationsEmptyHint()}

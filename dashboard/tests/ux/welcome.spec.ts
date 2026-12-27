@@ -683,11 +683,11 @@ for (const [when, levels] of [
 }
 
 /* Until every followed company has been read once the board waits for its
-   first roles with the radar mark alone, unframed and larger, a title and its
+   first roles with the light alone, unframed and larger, a title and its
    lines: the companies read so far and when to look again while the scan
    runs, or that it is about to start. An install that left setup for later
    is offered the way back into it. */
-test("before the first scan ends the board shows the radar mark, a title and the scan's lines", async ({ page }) => {
+test("before the first scan ends the board shows the light, a title and the scan's lines", async ({ page }) => {
   await install(page, CONFIGURED);
   const textFor = async (status: typeof NEVER_SCANNED, title: string) => {
     await page.unroute("/api/status");
@@ -704,12 +704,12 @@ test("before the first scan ends the board shows the radar mark, a title and the
   expect(await textFor({ ...NEVER_SCANNED, running: false, last_run_started_at: null, scheduler: { ...NEVER_SCANNED.scheduler, ever_read: 0 } },
     msg("radar-first-scan-starting-title"))).toContain(msg("radar-first-scan-starting"));
 
-  // The mark alone: no frame, larger than an ordinary empty state's, and
+  // The light alone: no frame, larger than an ordinary empty state's, and
   // nothing in the board's place but the title and the scan's two lines.
   await textFor(NEVER_SCANNED, msg("radar-first-scan-running-title"));
   const empty = page.locator(".board-first-scan .empty");
   await expect(empty).toHaveCSS("border-top-style", "none");
-  expect((await empty.locator(".empty-art").boundingBox())!.width).toBeGreaterThanOrEqual(160);
+  expect((await empty.locator(".ui-light-figure").boundingBox())!.width).toBeGreaterThanOrEqual(160);
   expect((await empty.innerText()).split("\n").filter((line) => line.trim())).toHaveLength(3);
   await expect(empty.getByRole("link", { name: msg("radar-empty-first-scan-finish") })).toHaveCount(0);
 });

@@ -1,11 +1,11 @@
-/* The PAGE variant's family (`.empty`, `.empty-art` and its motif, `.big`)
+/* The PAGE variant's family (`.empty`, `.empty-art`, `.big`)
    lives in design/overlays.css with the other shared classes. CSS here
    follows the primitive rule: co-located with the primitive, `ui-`
    prefixed. */
 
 /* The INLINE variant, for an empty that happens inside a container that is
    still furnished: the register body under its own column head, the 260px
-   company selector beside the profile it drives. The page variant's 88px radar,
+   company selector beside the profile it drives. The page variant's light,
    dashed frame and centred `--app-type-name` heading are sized for a screen's
    whole content column — dropped into a 260px rail they overwhelm it. This one
    keeps the voice (a stated title, then the way out)
