@@ -23,6 +23,7 @@ from tracker.db.models import (
     JobFeedback,
     JobLifecycleEvent,
     JobLineage,
+    JobPlaceSetMember,
     Notification,
     ScrapeRun,
     TrackedCompany,
@@ -376,6 +377,25 @@ async def test_hiding_any_member_hides_the_role(api_client, db_session):
     assert await _board(api_client) == (1, [other.id])
     # Showing Hidden lists the posting the person hid.
     assert (await _board(api_client, dismissed_only=True))[1] == [bristol.id]
+
+
+@pytest.mark.asyncio
+async def test_hiding_a_posting_split_out_of_its_set_leaves_the_set_listed(api_client, db_session):
+    """Broken rule caught: a posting the person said is a different role keeps
+    its row in the set, and hiding it hides the role it was split from."""
+    london, bristol, other = await _london_bristol(db_session)
+    split = await _job(db_session, 3, "Manchester")
+    split.workplace_type, split.comp_median = "hybrid", 200_000
+    await db_session.commit()
+    await rebuild_place_sets(db_session)
+    await db_session.commit()
+    await review_place_set_member(db_session, split.id, "different")
+    db_session.add(JobFeedback(job_id=split.id, verdict="dismissed"))
+    await db_session.commit()
+    held = {row.job_id: row for row in await db_session.scalars(select(JobPlaceSetMember))}
+    assert held[split.id].status == "rejected" and held[split.id].set_id == held[london.id].set_id
+
+    assert sorted((await _board(api_client))[1]) == sorted([london.id, other.id])
 
 
 @pytest.mark.asyncio

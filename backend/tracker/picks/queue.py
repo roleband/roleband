@@ -263,6 +263,12 @@ async def rules_to_read(session: AsyncSession, body: BriefBody, job_ids: Collect
     return {job_id: ids for job_id, ids in found.items() if ids}
 
 
+def _arrived(stmt: Select[*tuple[Any, ...]], filters: dict[str, Any], since: datetime) -> Select[Any]:
+    """`stmt` over the roles `filters` admit that arrived since `since`. A count
+    selects from them directly, for the reason `counts` does."""
+    return apply_job_filters(stmt.select_from(Job), filters).where(Job.first_seen >= since, is_new_job_clause())
+
+
 @dataclass(frozen=True)
 class RuledOut:
     #: Arrivals any checkable rule rules out.
@@ -279,14 +285,13 @@ async def ruled_out_since(session: AsyncSession, body: BriefBody, since: datetim
     rules = checkable_rules(body)
     if not rules:
         return RuledOut(total=0, by_rule=[])
-    filters = await _scope_filters(session, None)
-    arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
-    row = (await session.execute(
+    row = (await session.execute(_arrived(
         select(
             func.count().filter(ruled_out(body)),
             *(func.count().filter(excludes(rule)) for rule in rules),
-        ).select_from(Job).where(Job.id.in_(arrivals))
-    )).one()
+        ),
+        await _scope_filters(session, None), since,
+    ))).one()
     return RuledOut(total=row[0] or 0, by_rule=[(rule, row[1 + index] or 0) for index, rule in enumerate(rules)])
 
 
@@ -296,11 +301,8 @@ async def kept_since(
     """The roles in the top picks scope (`scope`, or the one stored) first
     seen since `since` that no checkable rule of `body` rules out, open or
     not: what a stretch of arrivals leaves the judge."""
-    filters = await _scope_filters(session, scope)
-    arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
-    return int(await session.scalar(
-        select(func.count()).select_from(Job).where(Job.id.in_(arrivals), not_(ruled_out(body)))
-    ) or 0)
+    arrivals = _arrived(select(func.count()), await _scope_filters(session, scope), since)
+    return int(await session.scalar(arrivals.where(not_(ruled_out(body)))) or 0)
 
 
 @dataclass(frozen=True)
@@ -327,20 +329,19 @@ async def volume(
     arrived in the last `VOLUME_DAYS` days, counted per local day under the
     checkable rules of `body`. A role counts on the day it was first seen,
     whether or not it is still open."""
-    filters = await _scope_filters(session, scope)
     since = now - timedelta(days=VOLUME_DAYS)
-    arrivals = apply_job_filters(select(Job.id), filters).where(Job.first_seen >= since, is_new_job_clause())
     rules = checkable_rules(body)
     out = ruled_out(body)
     day = func.date(func.timezone(local_zone().key, Job.first_seen))
-    rows = (await session.execute(
+    rows = (await session.execute(_arrived(
         select(
             day,
             func.count().filter(not_(out)),
             func.count(),
             *(func.count().filter(excludes(rule)) for rule in rules),
-        ).select_from(Job).where(Job.id.in_(arrivals)).group_by(day)
-    )).all()
+        ).group_by(day),
+        await _scope_filters(session, scope), since,
+    ))).all()
     kept = [row[1] for row in rows]
     total = sum(row[2] for row in rows)
     return Volume(

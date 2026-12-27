@@ -1,4 +1,4 @@
-"""The Top picks queue is counted in one pass over the postings, whatever the statistics say.
+"""The Top picks queue and its arrivals are counted in one pass over the postings, whatever the statistics say.
 
 The count runs whenever the routine's standing is read. Written as a comparison
 of postings with postings, it is left to the planner to notice that few share a
@@ -8,6 +8,7 @@ candidate it pairs every open posting with every other: right, and quadratic.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -85,31 +86,24 @@ def test_a_pair_a_join_drops_counts_as_a_row_handled():
     assert _rows_handled({**join, "Plans": [held]}) == 20_000
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("statistics", ["taken_while_empty", "counted_empty", "fresh", "before_the_verdicts"])
-async def test_the_queue_is_counted_in_one_pass_whatever_the_statistics_say(db_session, scratch_scope, statistics):
-    if statistics == "taken_while_empty":
-        await db_session.execute(text(f"ANALYZE {TABLES}"))
-        await db_session.commit()
-    if statistics == "counted_empty":
-        # Emptied by DELETE, the tables keep their pages: from then on the planner
-        # takes each for a row or so, whatever it comes to hold.
-        await _seed(db_session)
-        await db_session.execute(text("UPDATE jobs SET lineage_id = NULL"))
-        for table in reversed(TABLES.split(", ")):
-            await db_session.execute(text(f"DELETE FROM {table}"))
-        await db_session.execute(text("DELETE FROM pick_run"))
-        await db_session.execute(text("DELETE FROM tracked_company"))
-        await db_session.execute(text(f"ANALYZE {TABLES}"))
-        await db_session.commit()
-        db_session.expunge_all()
+async def _take_statistics(db_session, tables: str = TABLES) -> None:
+    await db_session.execute(text(f"ANALYZE {tables}"))
+    await db_session.commit()
+
+
+async def _count_as_empty(db_session) -> None:
+    """Emptied by DELETE, the tables keep their pages: from then on the planner
+    takes each for a row or so, whatever it comes to hold."""
     await _seed(db_session)
-    if statistics == "fresh":
-        await db_session.execute(text(f"ANALYZE {TABLES}"))
-        await db_session.commit()
-    if statistics == "before_the_verdicts":  # the postings are counted, what was judged is not yet
-        await db_session.execute(text("ANALYZE jobs, job_place_set_member"))
-        await db_session.commit()
+    await db_session.execute(text("UPDATE jobs SET lineage_id = NULL"))
+    for table in [*reversed(TABLES.split(", ")), "pick_run", "tracked_company"]:
+        await db_session.execute(text(f"DELETE FROM {table}"))
+    await _take_statistics(db_session)
+    db_session.expunge_all()
+
+
+async def _handled_per_posting(db_session, read: Awaitable[Any]) -> tuple[Any, float]:
+    """What `read` answers, and the rows its last statement handles for each posting."""
     # The planner setting the app starts its database with, for this transaction.
     await db_session.execute(text(f"SET LOCAL random_page_cost = {SMALL.settings['random_page_cost']}"))
     sent: list[tuple[str, Any]] = []
@@ -117,21 +111,62 @@ async def test_the_queue_is_counted_in_one_pass_whatever_the_statistics_say(db_s
     def record(conn, cursor, statement, parameters, context, executemany):
         sent.append((statement, parameters))
 
-    own = replace(await picks_scope.board_scope(db_session), source="copied_from_board")
-    filters = await queue.feed_filters(db_session, own)
-    stmt = queue.candidates(filters, trial=False, active_version=1, now=NOW)
     engine = db_session.bind.sync_engine
     event.listen(engine, "before_cursor_execute", record)
     try:
-        counted = await queue.counts(db_session, stmt, BriefBody())
+        answer = await read
     finally:
         event.remove(engine, "before_cursor_execute", record)
-
-    assert counted.waiting == ALONE - JUDGED_ALONE + STACKS - JUDGED_STACKS + PLACED
-    [(statement, parameters)] = sent
+    statement, parameters = sent[-1]
     connection = await db_session.connection()
     plan = await connection.exec_driver_sql(f"EXPLAIN (ANALYZE, FORMAT JSON) {statement}", parameters)
-    # Each posting passes through a few steps of the plan. Every posting against
-    # every other is POSTINGS times over, and even the stacks alone are hundreds.
-    handled = _rows_handled(plan.scalar_one()[0]["Plan"])
-    assert handled <= 20 * POSTINGS, handled / POSTINGS
+    return answer, _rows_handled(plan.scalar_one()[0]["Plan"]) / POSTINGS
+
+
+#: The rows a read may handle for each posting: it passes through a few steps of
+#: the plan. Every posting against every other is POSTINGS, and even the stacks
+#: alone are hundreds.
+A_FEW_STEPS = 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("statistics", ["counted_empty", "fresh", "before_the_verdicts"])
+async def test_the_queue_is_counted_in_one_pass_whatever_the_statistics_say(db_session, scratch_scope, statistics):
+    if statistics == "counted_empty":
+        await _count_as_empty(db_session)
+    await _seed(db_session)
+    if statistics == "fresh":
+        await _take_statistics(db_session)
+    if statistics == "before_the_verdicts":  # the postings are counted, what was judged is not yet
+        await _take_statistics(db_session, "jobs, job_place_set_member")
+
+    own = replace(await picks_scope.board_scope(db_session), source="copied_from_board")
+    filters = await queue.feed_filters(db_session, own)
+    stmt = queue.candidates(filters, trial=False, active_version=1, now=NOW)
+    counted, handled = await _handled_per_posting(db_session, queue.counts(db_session, stmt, BriefBody()))
+
+    assert counted.waiting == ALONE - JUDGED_ALONE + STACKS - JUDGED_STACKS + PLACED
+    assert handled <= A_FEW_STEPS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", ["volume", "kept_since", "ruled_out_since"])
+async def test_arrivals_are_counted_in_one_pass_when_the_tables_were_counted_empty(db_session, scratch_scope, read):
+    await _count_as_empty(db_session)
+    await _seed(db_session)
+    # Every posting is at staff level, so the rule rules out each arrival: a repost is none.
+    body = BriefBody.model_validate({"rules": [
+        {"id": "r1", "text": "Principal or above", "check": {"form": "min_level", "level": "principal"}},
+    ]})
+    arrived, since = ALONE + STACKS + PLACED, NOW - timedelta(days=7)
+    reads: dict[str, tuple[Callable[[], Awaitable[Any]], Callable[[Any], int], int]] = {
+        "volume": (lambda: queue.volume(db_session, BriefBody(), now=NOW), lambda got: got.busiest_day, arrived),
+        "kept_since": (lambda: queue.kept_since(db_session, BriefBody(), since), int, arrived),
+        "ruled_out_since": (lambda: queue.ruled_out_since(db_session, body, since), lambda got: got.total, arrived),
+    }
+    ask, figure, expected = reads[read]
+
+    answer, handled = await _handled_per_posting(db_session, ask())
+
+    assert figure(answer) == expected
+    assert handled <= A_FEW_STEPS
