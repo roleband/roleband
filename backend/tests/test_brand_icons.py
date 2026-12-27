@@ -394,6 +394,18 @@ def test_a_tray_sign_stands_clear_of_him_and_says_what_it_should(size):
             assert sum(2 * y - rows[0] - rows[-1] for _, y in sign) > 0, "the arrow points down"
 
 
+def enclosed(mark: set[tuple[int, int]], size: int) -> set[tuple[int, int]]:
+    """The empty pixels that ink closes off from the edge of the picture."""
+    empty = {(x, y) for x in range(-1, size + 1) for y in range(-1, size + 1)} - mark
+    outside, reached = {(-1, -1)}, [(-1, -1)]
+    while reached:
+        x, y = reached.pop()
+        found = {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} & empty - outside
+        outside |= found
+        reached.extend(found)
+    return empty - outside
+
+
 @pytest.mark.parametrize("size", TRAY_SIZES)
 def test_a_tray_lantern_is_lit_only_while_he_looks_and_stands_only_while_he_sleeps(size):
     for state in TRAY_STATES:
@@ -401,10 +413,10 @@ def test_a_tray_lantern_is_lit_only_while_he_looks_and_stands_only_while_he_slee
         lantern = {(x, y) for x, y in mark if x >= size * 0.75}
         raised = {place for place in lantern if place[1] < size * 0.45}
         assert (len(raised) == 0) == (state == "paused"), state
-        # Its glass is a hole in the mark unless it is lit.
-        column = {y for x, y in lantern if x == max(x for x, _ in lantern) - size // 10}
-        hollow = column != set(range(min(column), max(column) + 1))
-        assert hollow or state == "scanning", state
+        # Unlit, its glass is a hole its frame closes all round; lit, the glass is ink. The hook
+        # that holds it up can close a hole too, above it.
+        glass = {(x, y) for x, y in enclosed(mark, size) if x >= size * 0.75 and y >= size * 0.2}
+        assert (len(glass) == 0) == (state == "scanning"), state
 
 
 # --- his movements: one sheet of frames, and the clips an app plays from it ---

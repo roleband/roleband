@@ -131,9 +131,10 @@ public static class Companion
             var lines = new List<FlyoutLine>();
             if (reason is not null) lines.Add(new FlyoutLine(copy[reason]));
             if (lastLine is not null) lines.Add(lastLine);
-            // A wait ends by itself, so the icon sleeps as in a pause; only a hold the person can lift asks for them.
-            return hold.Kind == "attention" ? Ready(copy["needs-attention"], lines, TrayBadge.Attention)
-                : Ready(copy["waiting"], lines, TrayBadge.Paused);
+            if (hold.Kind == "attention") return Ready(copy["needs-attention"], lines, TrayBadge.Attention);
+            // A wait that ends by itself sleeps, as a pause does. Sites switched off stay off until somebody
+            // switches them on, so that wait asks for the person.
+            return Ready(copy["waiting"], lines, reason == "reason-provider-off" ? TrayBadge.Attention : TrayBadge.Paused);
         }
 
         var picture = status.Picture;

@@ -187,10 +187,11 @@ data folder: starting it again, from Start or anywhere else, hands the start to 
 colour, carries the state: calm when ready; looking, with the lantern lit, while scanning or
 starting; asleep, with the lantern on the ground, while paused or waiting; and calm with a sign
 beside him when something needs the person (an exclamation mark), the engine has stopped (a cross)
-or an update is offered (an arrow down). The arrow shows only while nothing else does. A wait ends
-by itself, so it sleeps rather than asks. Each state ships as an .ico per taskbar theme with frames
-for 16, 20, 24, 28, 32, 40 and 48 pixels: he is drawn at four of them, and the other three repeat a
-drawing on whole pixels. The frame for the notification area's size is taken, never a scaled one; the
+or an update is offered (an arrow down). The arrow shows only while nothing else does. A wait that
+ends by itself sleeps rather than asks; careers sites that are switched off stay off until somebody
+switches them on, so that wait shows the exclamation mark. Each state ships as an .ico per taskbar
+theme with frames for 16, 20, 24, 28, 32, 40 and 48 pixels: he is drawn at four of them, and the
+other three repeat a drawing on whole pixels. The frame for the notification area's size is taken, never a scaled one; the
 icon follows the taskbar's theme and scale as they change, and a contrast theme takes the set
 whose ink stands out on its window colour. The
 icon's name, which screen readers read, gives the product and the state on one line within the
