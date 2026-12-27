@@ -1,7 +1,7 @@
 import { expect, test, viewChoices, type Page } from "./fixtures";
 import { statusFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
-import { installBoardRoutes } from "./boardHarness";
+import { installBoardRoutes, twoJobList } from "./boardHarness";
 import { installEveryRoute } from "./routesHarness";
 
 /* The light out of his corner: he jumps into the free part of the top bar and plays there. The bar
@@ -127,9 +127,12 @@ test("back to the icon: he is in his corner after a reload too, and the menu the
   await page.clock.runFor(120_000);
   await expect(figure(page)).toBeHidden();
 
+  // At once: sooner than he leaves by himself, on a clock that only this test moves.
+  await page.clock.pauseAt(new Date(Date.now() + 3_600_000));
   await corner(page).click({ button: "right" });
   await page.getByRole("button", { name: msg("light-plays") }).click();
-  await page.clock.runFor(4_000);
+  await expect.poll(() => saved["top-bar.light"]).toBe("plays");
+  await page.clock.runFor(1_000);
   await expect(figure(page)).toBeVisible();
 });
 
@@ -146,4 +149,23 @@ test("there is one of him: while a page shows him he keeps to his corner", async
   await expect(page.locator(".empty .ui-light")).toBeVisible();
   await page.clock.runFor(120_000);
   await expect(figure(page)).toBeHidden();
+});
+
+test("beside an open role he is in his corner, also when his code comes after the role", async ({ page }) => {
+  await page.route(/TopBarLight/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  await installBoardRoutes(page);
+  await installEveryRoute(page);
+  await page.route("/api/status", (route) => route.fulfill({ json: quiet }));
+  await page.route("/api/jobs?**", (route) => route.fulfill({ json: twoJobList }));
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByText(twoJobList.items[0].title).first().click();
+  await expect(page.locator(".workspace")).toHaveAttribute("inert", "");
+  await expect(page.locator(".top-bar-light")).toBeAttached({ timeout: 10_000 });
+  await page.clock.runFor(60_000);
+  await expect(figure(page)).toBeHidden();
+  await expect(corner(page)).not.toHaveAttribute("data-away");
 });

@@ -1491,7 +1491,7 @@ minutes (`WAITS` in `performer.ts`).
 
 - He is on a layer of his own under every overlay. It moves nothing in the bar and takes no press
   but on his body: a click makes him hop. He keeps between the title and the controls
-  (`.route-spacer`) with his glow and all, steps aside at once when that stretch shrinks, and stays
+  (`.route-spacer`) with his glow and all, steps aside at once when that stretch shrinks, in the air too, and stays
   in his corner when it leaves him under 48px to move in, or when something covers the bar.
 - What the scan says comes before play, ranked as in the Mac's menu bar: he stands still with the
   lantern out and an exclamation mark when it needs the person, walks and looks about while it
@@ -1499,7 +1499,8 @@ minutes (`WAITS` in `performer.ts`).
 - A right click on him, in the bar or in his corner, offers the two of Play, Stand still and Back to
   the icon that are not in force. Settings > Preferences offers all three to a keyboard. It is a view choice (`top-bar.light`), and
   he plays until the person says otherwise.
-- Under reduced motion he is the still icon in his corner. A hidden tab and his open menu hold him.
+  A choice is answered at once, wherever it is made; his rest at home ends for it, and for a scan.
+- Under reduced motion he is the still icon in his corner, with no menu. A hidden tab and his open menu hold him.
 
 ### First-run setup
 

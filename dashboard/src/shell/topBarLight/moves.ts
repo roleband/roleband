@@ -13,8 +13,9 @@ export interface Place {
 export interface Step extends Place {
   frame: number;
   ms: number;
-  /** In the air between his corner and the bar, where the bar's free room does not hold him. */
-  loose?: true;
+  /** Part of a jump between his corner and the bar, and which of the two he is over: his corner may
+   *  move under him, and so may the bar's room. */
+  over?: "corner" | "bar";
 }
 /** Where his middle may be: between the page's title and the bar's controls, on the bar's floor. */
 export interface Room {
@@ -74,28 +75,27 @@ function hops(from: Place, to: number, count: number): Step[] {
 }
 
 /** Up out of the window's top edge, so on his way he passes over nothing the bar says. */
-function leaves(from: Place): Step[] {
-  const steps = clip("crouch", from).map((step): Step => ({ ...step, loose: true }));
+function leaves(from: Place, over: "corner" | "bar"): Step[] {
+  const steps = clip("crouch", from).map((step): Step => ({ ...step, over }));
   for (let y = from.y, speed = 13; y > ABOVE; speed = Math.max(speed - 1, 5)) {
     y -= speed;
-    steps.push({ ...still("rise", { x: from.x, y }, 50), loose: true });
+    steps.push({ ...still("rise", { x: from.x, y }, 50), over });
   }
-  return [...steps, { ...still("rise", { x: from.x, y: ABOVE - FRAME.height }, 260), loose: true }];
+  return [...steps, { ...still("rise", { x: from.x, y: ABOVE - FRAME.height }, 260), over }];
 }
 
-/** And down again somewhere else. In his corner he lands outside the bar's room. */
-function arrives(to: Place, home: boolean): Step[] {
+/** And down again somewhere else. */
+function arrives(to: Place, over: "corner" | "bar"): Step[] {
   const steps: Step[] = [];
   for (let y = ABOVE, speed = 4; y < to.y; speed += 2) {
     y = Math.min(y + speed, to.y);
-    steps.push({ ...still("fall", { x: to.x, y }, 50), loose: true });
+    steps.push({ ...still("fall", { x: to.x, y }, 50), over });
   }
-  const lands = clip("land", to);
-  return [...steps, ...(home ? lands.map((step): Step => ({ ...step, loose: true })) : lands)];
+  return [...steps, ...clip("land", to).map((step): Step => ({ ...step, over }))];
 }
 
-export const jumpsIn = (corner: Place, to: Place): Step[] => [...leaves(corner), ...arrives(to, false)];
-export const jumpsHome = (from: Place, corner: Place): Step[] => [...leaves(from), ...arrives(corner, true)];
+export const jumpsIn = (corner: Place, to: Place): Step[] => [...leaves(corner, "corner"), ...arrives(to, "bar")];
+export const jumpsHome = (from: Place, corner: Place): Step[] => [...leaves(from, "bar"), ...arrives(corner, "corner")];
 
 /** A number from `low` to `high`, whole. */
 const between = (low: number, high: number, random: () => number) => Math.round(low + random() * (high - low));

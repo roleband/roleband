@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sheet from "../../ui/light-small.json";
+import * as moves from "./moves";
 import type { Step } from "./moves";
 import { Performer, WAITS, type World } from "./performer";
 
@@ -33,9 +34,8 @@ describe("the light in the top bar", () => {
       pass(60 * MINUTE);
       const steps = seen.filter((step) => step !== null);
       for (const step of steps) {
-        if (step.loose) {
-          // Between the two he rises over his corner or the room, never over the title between them.
-          expect(step.x === corner.x || (step.x >= room.left && step.x <= room.right)).toBe(true);
+        if (step.over === "corner") {
+          expect(step.x).toBe(corner.x);
         } else {
           expect(step.x).toBeGreaterThanOrEqual(room.left);
           expect(step.x).toBeLessThanOrEqual(room.right);
@@ -84,7 +84,7 @@ describe("the light in the top bar", () => {
       pass(10);
       expect(last()).not.toBeNull();
       pass(5 * MINUTE);
-      expect(seen.every((step) => step && !step.loose && step.y === room.floor)).toBe(true);
+      expect(seen.every((step) => step && !step.over && step.y === room.floor)).toBe(true);
       performer.stop();
     }
   });
@@ -106,7 +106,8 @@ describe("the light in the top bar", () => {
   it("finishes a jump he has begun before he does as he is told", () => {
     const { performer, seen, last, pass } = perform();
     performer.set(PLAYS);
-    while (!last()?.loose) pass(50);
+    for (let n = 0; n < 1_000 && !last()?.over; n++) pass(50);
+    expect(last()?.over).toBe("corner");
     pass(400);
     performer.set({ ...PLAYS, room: null });
     pass(10_000);
@@ -179,5 +180,157 @@ describe("the light in the top bar", () => {
       pass(1_500);
       expect(seen.every((step) => step!.y === room.floor)).toBe(true);
     }
+  });
+
+  it("plays on when he is let out again on a page that opened with him standing still", () => {
+    const { performer, seen, last, pass } = perform();
+    performer.set({ ...PLAYS, still: true });
+    pass(MINUTE);
+    performer.set(PLAYS, true);
+    seen.length = 0;
+    pass(MINUTE);
+    expect(seen).not.toContain(null);
+    expect(last()).not.toBeNull();
+    expect(new Set(seen.map((step) => step!.frame)).size, "and does things").toBeGreaterThan(3);
+  });
+
+  it("answers a choice at once, though his menu still holds him when it is made", () => {
+    for (const still of [false, true]) {
+      const { performer, last, pass } = perform();
+      performer.set({ ...PLAYS, room: null });
+      pass(10 * MINUTE);
+      performer.hold("menu", true);
+      performer.set({ ...PLAYS, still }, true);
+      expect(last()).toBeNull();
+      performer.hold("menu", false);
+      pass(100);
+      expect(last()).not.toBeNull();
+      performer.stop();
+    }
+  });
+
+  /** Plays until he is home for his rest, which is minutes long. */
+  function restsAtHome() {
+    const one = perform();
+    one.performer.set(PLAYS);
+    one.pass(10_000);
+    for (let n = 0; n < 2_000 && one.last(); n++) one.pass(500);
+    expect(one.last()).toBeNull();
+    return one;
+  }
+
+  it("rests at home for minutes, but not when the person or the scan calls him", () => {
+    const rests = restsAtHome();
+    rests.pass(WAITS.home[0] - 1_000);
+    expect(rests.last()).toBeNull();
+    rests.seen.length = 0;
+    rests.pass(WAITS.home[1] - WAITS.home[0] + 2_000);
+    expect(rests.seen.some((step) => step !== null), "and then he comes out").toBe(true);
+    rests.performer.stop();
+
+    const calls: World[] = [{ ...PLAYS, still: true }, { ...PLAYS, mood: "works" }];
+    for (const call of calls) {
+      const { performer, last, pass } = restsAtHome();
+      performer.set(call);
+      pass(WAITS.first[1] + 1_000);
+      expect(last()).not.toBeNull();
+      performer.stop();
+    }
+  });
+
+  it("rests no longer for a tab that is hidden now and then, nor for a page that covers the bar", () => {
+    const hidden = restsAtHome();
+    hidden.seen.length = 0;
+    for (let at = 0; at < WAITS.home[1]; at += MINUTE) {
+      hidden.performer.hold("hidden", true);
+      hidden.pass(MINUTE / 2);
+      hidden.performer.hold("hidden", false);
+      hidden.pass(MINUTE / 2);
+    }
+    expect(hidden.seen.some((step) => step !== null), "he came out").toBe(true);
+    hidden.performer.stop();
+
+    const covered = restsAtHome();
+    covered.performer.cut();
+    covered.performer.set({ ...PLAYS, room: null });
+    covered.pass(1_000);
+    covered.performer.set(PLAYS);
+    covered.pass(MINUTE);
+    expect(covered.last(), "a closed cover does not end his rest").toBeNull();
+  });
+
+  it("comes back to the floor however often he is touched", () => {
+    const { performer, seen, pass } = perform();
+    performer.set(PLAYS);
+    pass(12_000);
+    seen.length = 0;
+    for (let n = 0; n < 30; n++) {
+      performer.touch();
+      pass(170);
+    }
+    const highest = Math.min(...seen.map((step) => step!.y));
+    expect(highest).toBeLessThan(room.floor);
+    expect(room.floor - highest).toBeLessThanOrEqual(8);
+  });
+
+  it("is not touched in the middle of a jump, nor while something holds him", () => {
+    const { performer, seen, last, pass } = perform();
+    performer.set(PLAYS);
+    for (let n = 0; n < 1_000 && last()?.over !== "bar"; n++) pass(50);
+    const before = last();
+    performer.touch();
+    expect(last()).toBe(before);
+    pass(10_000);
+    performer.hold("menu", true);
+    seen.length = 0;
+    performer.touch();
+    pass(2_000);
+    expect(seen).toEqual([]);
+    performer.hold("menu", false);
+    pass(600);
+    expect(seen.every((step) => step!.y === room.floor), "nor later for a touch made then").toBe(true);
+  });
+
+  it("falls into the room as it is when he lands, not across a title that grew under him", () => {
+    const { performer, seen, last, pass } = perform();
+    performer.set(PLAYS);
+    for (let n = 0; n < 1_000 && !last()?.over; n++) pass(50);
+    const grown = { ...room, left: 300 };
+    performer.set({ ...PLAYS, room: grown });
+    seen.length = 0;
+    pass(3_000);
+    const over = seen.filter((step) => step!.over !== "corner");
+    expect(over.length).toBeGreaterThan(5);
+    expect(over.every((step) => step!.x >= grown.left)).toBe(true);
+  });
+
+  it("lands in his corner where it is now, when the rail widened on his way", () => {
+    const { performer, seen, last, pass } = perform();
+    performer.set(PLAYS);
+    pass(MINUTE);
+    performer.set({ ...PLAYS, room: null });
+    pass(600);
+    const moved = { x: 40, y: corner.y };
+    performer.set({ corner: moved, room: null, mood: "free", still: false });
+    pass(5_000);
+    expect(last()).toBeNull();
+    expect(seen.filter((step) => step?.over === "corner").slice(-3).every((step) => step!.x === moved.x)).toBe(true);
+    expect(seen.filter((step) => step === null), "in one jump").toHaveLength(1);
+  });
+});
+
+describe("what he does next", () => {
+  it("is never the same thing twice running", () => {
+    const names: string[] = [];
+    const spied = vi.spyOn(moves, "act").mockImplementation((name, at) => {
+      names.push(name);
+      return [{ frame: 0, ms: 100, x: at.x, y: at.y }];
+    });
+    const { performer, pass } = perform(5);
+    performer.set(PLAYS);
+    pass(120 * MINUTE);
+    spied.mockRestore();
+    expect(names.length).toBeGreaterThan(50);
+    names.slice(1).forEach((name, n) => expect(name).not.toBe(names[n]));
   });
 });

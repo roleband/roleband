@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SystemStatus } from "../../api";
 import { useSyncStatus } from "../../context/SyncState";
 import {
@@ -9,6 +9,7 @@ import {
   lightTitle,
 } from "../../copy/gen/light";
 import { usePrefersReducedMotion } from "../../hooks/reducedMotion";
+import { useViewChoicesAnswered } from "../../hooks/viewChoices";
 import { chooseTopBarLight, TOP_BAR_LIGHT, useTopBarLight, type TopBarLightChoice } from "../../hooks/topBarLight";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { BEHIND_COVER } from "../../ui/Overlay";
@@ -38,6 +39,19 @@ export function moodOf(status: SystemStatus | null, syncing: boolean): Mood | nu
   return "free";
 }
 
+/** Whether a cover lies over the bar: the page behind one is inert (ui/Overlay, BEHIND_COVER). Read
+ *  from the page itself, because a cover marks what is there as it opens, and he may come later. */
+function useCovered(free: HTMLElement | null): boolean {
+  const page = free?.closest(`[${BEHIND_COVER}]`) ?? null;
+  const follow = useCallback((changed: () => void) => {
+    if (!page) return () => {};
+    const watch = new MutationObserver(changed);
+    watch.observe(page, { attributes: true, attributeFilter: ["inert"] });
+    return () => watch.disconnect();
+  }, [page]);
+  return useSyncExternalStore(follow, () => page?.hasAttribute("inert") ?? false);
+}
+
 export default function TopBarLight({ corner, free, waits }: {
   /** The mark in the rail, his place while he is still. */
   corner: HTMLElement | null;
@@ -50,27 +64,19 @@ export default function TopBarLight({ corner, free, waits }: {
   const reduced = usePrefersReducedMotion();
   const onPage = useLightOnPage();
   const mood = moodOf(status, syncing);
-  const layer = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLDivElement>(null);
   const performer = useRef<Performer | null>(null);
-  const [covered, setCovered] = useState(false);
+  const covered = useCovered(free);
+  const answered = useViewChoicesAnswered();
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  const asked = useRef(false);
+  /** The choice in force once the saved ones are read: a different one is the person's, made here or
+   *  in Settings, and he answers it at once. */
+  const known = useRef<TopBarLightChoice | null>(null);
 
-  // Under a cover the bar is inert and out of sight, and so is he (ui/Overlay, BEHIND_COVER).
+  const goes = !reduced && !onPage && !covered && choice !== "corner" && mood !== null;
   useEffect(() => {
-    const node = layer.current!;
-    const read = () => setCovered(node.hasAttribute("inert"));
-    const watch = new MutationObserver(read);
-    watch.observe(node, { attributes: true, attributeFilter: ["inert"] });
-    return () => watch.disconnect();
-  }, []);
-
-  const goes = !reduced && !onPage && choice !== "corner" && mood !== null;
-  const away = !corner || !free || covered;
-  useEffect(() => {
-    if (away) return;
+    if (!corner || !free) return;
     const one = new Performer((step) => {
       corner.toggleAttribute("data-away", step !== null);
       const node = figure.current;
@@ -89,11 +95,14 @@ export default function TopBarLight({ corner, free, waits }: {
       performer.current = null;
       one.stop();
     };
-  }, [away, corner, free, waits]);
+  }, [corner, free, waits]);
 
   useEffect(() => {
-    if (away) return;
-    const place = () => {
+    if (!corner || !free) return;
+    if (covered) performer.current?.cut();
+    const asked = known.current !== null && known.current !== choice;
+    if (answered) known.current = choice;
+    const place = (told = false) => {
       const from = corner.getBoundingClientRect();
       const gap = free.getBoundingClientRect();
       const bar = free.parentElement!.getBoundingClientRect();
@@ -101,24 +110,26 @@ export default function TopBarLight({ corner, free, waits }: {
       const home: Place = { x: Math.round(from.left) + FRAME.middle, y: Math.round(from.top) + FRAME.ground };
       // A rail that is not drawn (a phone's) has no corner to leave.
       const fits = from.width > 0 && room.right - room.left >= ROOM_MIN;
-      performer.current?.set({ corner: home, room: goes && fits ? room : null, mood: mood ?? "free", still: choice === "still" }, asked.current);
-      asked.current = false;
+      performer.current?.set({ corner: home, room: goes && fits ? room : null, mood: mood ?? "free", still: choice === "still" }, told);
     };
-    place();
-    const watch = new ResizeObserver(place);
+    place(asked);
+    const resized = () => place();
+    const watch = new ResizeObserver(resized);
     watch.observe(free);
     watch.observe(corner);
-    window.addEventListener("resize", place);
+    window.addEventListener("resize", resized);
     return () => {
       watch.disconnect();
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", resized);
     };
-  }, [away, corner, free, waits, goes, mood, choice]);
+  }, [corner, free, waits, covered, goes, mood, choice, answered]);
 
   useEffect(() => performer.current?.hold("menu", menu !== null), [menu]);
 
   // On his body in the bar and on the mark in his corner alike.
   useEffect(() => {
+    // Under reduced motion he is the icon whatever is chosen, so there is nothing to offer.
+    if (reduced) return;
     const open = (event: MouseEvent) => {
       event.preventDefault();
       setMenu(event.currentTarget as HTMLElement);
@@ -132,19 +143,18 @@ export default function TopBarLight({ corner, free, waits }: {
       body?.removeEventListener("contextmenu", open);
       body?.removeEventListener("click", touch);
     };
-  }, [corner, body]);
+  }, [corner, body, reduced]);
 
   const choose = (next: TopBarLightChoice) => {
-    asked.current = true;
     void chooseTopBarLight(next);
     setMenu(null);
   };
 
   return (
     <>
-      <div ref={layer} className="top-bar-light" {...{ [BEHIND_COVER]: "" }}>
+      <div className="top-bar-light">
         <div ref={figure} className="top-bar-light-figure" aria-hidden="true" hidden>
-          <span ref={setBody} className="top-bar-light-body" title={lightTitle()} />
+          <span ref={setBody} className="top-bar-light-body" title={choice === "plays" ? lightTitle() : undefined} />
         </div>
       </div>
       <Menu isOpen={menu !== null} onClose={() => setMenu(null)} anchor={menu} label={lightMenuAria()} align="start">
