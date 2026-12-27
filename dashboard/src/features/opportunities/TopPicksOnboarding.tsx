@@ -42,6 +42,8 @@ import {
   useAccessSwitch,
   DOTS,
 } from "../../patterns/assistantInvite/AssistantInvite";
+import { FieldLight } from "../../patterns/assistantInvite/FieldLight";
+import type { FieldMood } from "../../patterns/assistantInvite/fieldWalk";
 import { Onboarding } from "../../patterns/onboarding/Onboarding";
 import { AssistantMark, Msg } from "../../ui";
 import { latestCaller, setupView, type SetupView } from "./setupProgress";
@@ -180,17 +182,40 @@ function SetupStatus({ view, host }: { view: Exclude<SetupView, { state: "first"
   }
 }
 
-/** The few dots of the picture's field that are lit. */
+/** The few dots of the picture's field that are lit before anything is read. */
 const LIT = new Set([27, 76, 113]);
+/** Where the light holds his lantern while no role is read. */
+const RESTS_AT = 110;
+const ROWS = DOTS / 20;
+
+const MOOD: Record<SetupView["state"], FieldMood> = {
+  first: "waits", starting: "asks", knowing: "asks", reading: "reads", quiet: "sleeps",
+};
+
+/** The dot being read. A run's roles are spread over the whole field. */
+const dotRead = (read: number, total: number) => Math.min(DOTS - 1, Math.round((read / total) * DOTS));
 
 /** Each dot's look while a run is read: those before the one being read are
  *  read and dim but the picks stay lit, the one being read is bright, the rest
- *  wait. A run's roles are spread over the whole field. */
-function readDot(i: number, read: number, total: number): string | undefined {
-  const upTo = Math.round((read / total) * DOTS);
-  if (i === upTo) return "is-now";
-  if (i > upTo) return undefined;
-  return LIT.has(i) ? "is-lit" : "is-read";
+ *  wait. */
+function readDot(i: number, now: number, picks: readonly number[]): string | undefined {
+  if (i === now) return "is-now";
+  if (picks.includes(i)) return "is-lit";
+  return i > now ? undefined : "is-read";
+}
+
+/** The dots of the picks found so far. One found while the screen is open is
+ *  where the reading was; those from before it opened are spread over what was
+ *  read, since the engine says how many there are and not which. `picks` is
+ *  undefined while it is not known, and the dots keep their places. */
+function usePickDots(picks: number | undefined, now: number): readonly number[] {
+  const [dots, setDots] = useState<readonly number[] | null>(null);
+  if (picks === undefined || picks === dots?.length) return dots ?? [];
+  const next = dots === null || picks < dots.length
+    ? Array.from({ length: picks }, (_, n) => Math.round(((n + 0.5) / picks) * now))
+    : [...dots, ...Array.from({ length: picks - dots.length }, (_, n) => Math.max(0, now - 1 - n))];
+  setDots(next);
+  return next;
 }
 
 /* The picture: today's new roles as a field of dots with a few lit, an arrow,
@@ -204,23 +229,42 @@ function PickPicture({ view }: { view?: SetupView }) {
   const count = useMissionStats()?.new_today ?? 0;
   const reading = view?.state === "reading" ? view : null;
   const moving = view !== undefined && view.state !== "quiet" && view.state !== "first";
+  const now = reading ? dotRead(reading.read, reading.total) : RESTS_AT;
+  // A quiet run is not read here, and still has its picks.
+  const picks = reading ? reading.picks : view?.state === "quiet" ? undefined : 0;
+  const picked = usePickDots(picks, now);
+  const card = useRef<HTMLDivElement>(null);
+  const light = (
+    <FieldLight
+      mood={MOOD[view?.state ?? "first"]}
+      dot={now}
+      rows={ROWS}
+      answered={view === undefined || view.state === "first" ? 0 : view.at}
+      picks={picks}
+      card={card}
+    />
+  );
   return (
     <div className="picks-picture">
       {reading ? (
         <DotField
           figure={F(reading.read)}
           caption={picksOnboardReadingCount({ total: reading.total })}
-          dot={(i) => readDot(i, reading.read, reading.total)}
-        />
+          dot={(i) => readDot(i, now, picked)}
+        >
+          {light}
+        </DotField>
       ) : (
         <DotField
           figure={count > 0 ? F(count) : undefined}
           caption={picksOnboardCount({ count })}
           dot={(i) => (LIT.has(i) ? "is-lit" : undefined)}
-        />
+        >
+          {light}
+        </DotField>
       )}
       <PictureArrow moving={moving} />
-      <div className={`picks-picture-card${reading ? " is-reading" : ""}`}>
+      <div ref={card} className={`picks-picture-card${reading ? " is-reading" : ""}`}>
         <div className="picks-picture-card-head" aria-hidden="true">
           <Glow />
           <span className="picks-picture-label">{shellNavTopPicks()}</span>

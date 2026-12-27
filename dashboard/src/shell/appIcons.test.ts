@@ -105,10 +105,10 @@ describe("app icons", () => {
     // The mark is the first of the frames that lie side by side.
     const [wide, tall] = pngSize(join(PUBLIC, "light-small.png"));
     expect([wide % width, tall]).toEqual([0, height]);
-    // What he wears in the top bar is cut the same way.
-    const bar = readFileSync(join(ROOT, "src/shell/topBarLight/TopBarLight.css"), "utf8");
-    expect(bar).toContain(`width: ${width}px;\n  height: ${height}px;`);
-    expect(bar.match(/calc\(-(\d+)px \* var\(--light-frame, 0\)\)/g)).toEqual(Array(2).fill(`calc(-${width}px * var(--light-frame, 0))`));
+    // Where he moves he is cut the same way.
+    const moving = readFileSync(join(ROOT, "src/ui/smallLight.css"), "utf8");
+    expect(moving).toContain(`width: ${width}px;\n  height: ${height}px;`);
+    expect(moving.match(/calc\(-(\d+)px \* var\(--light-frame, 0\)\)/g)).toEqual(Array(2).fill(`calc(-${width}px * var(--light-frame, 0))`));
   });
 
   it("gives the manifest a name and an installable icon of every declared size, one of them maskable", () => {

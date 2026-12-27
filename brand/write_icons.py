@@ -186,7 +186,9 @@ def moving_files() -> dict[str, bytes]:
     out |= {f"{DASHBOARD_UI if name.endswith('.json') else DASHBOARD_PUBLIC}/{name}": data for name, data in (light | small).items()}
     for name, (wide, tall, lean) in moving.LETTERS.items():
         letter = drawing.letter(wide, tall, lean)
-        out[f"{ICONS}/moving/{name}.png"] = _picture(max(x for x, _ in letter) + 1, tall, letter)
+        # The dashboard flies the finished letter; the ones that grow as they fall wait for an app.
+        folder = DASHBOARD_PUBLIC if name == "letter" else f"{ICONS}/moving"
+        out[f"{folder}/{name}.png"] = _picture(max(x for x, _ in letter) + 1, tall, letter)
     return out
 
 

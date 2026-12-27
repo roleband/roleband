@@ -7,24 +7,6 @@
   pointer-events: none;
 }
 
-/* The same picture as the mark in his corner (ui/BrandMark), frame by frame. */
-.top-bar-light-figure {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 51px;
-  height: 42px;
-  background-image: url("/light-small.png");
-  background-position: calc(-51px * var(--light-frame, 0)) 0;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
-
-[data-theme="light"] .top-bar-light-figure {
-  background-image: url("/light-small.png"), url("/light-small-shadow.png");
-  background-position: calc(-51px * var(--light-frame, 0)) 0, 0 0;
-}
-
 /* Him and his lantern, without the glow around them. */
 .top-bar-light-body {
   position: absolute;

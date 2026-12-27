@@ -287,12 +287,14 @@ export const DOTS = 180;
 /** The picture's left side: a figure and its caption over a field of dots.
  *  `dot` gives each dot's look (`is-lit`, `is-read`, `is-now`, `is-out`,
  *  `is-gold`), or none for the field's grey. */
-export function DotField({ figure, caption, dot, count = DOTS }: {
+export function DotField({ figure, caption, dot, count = DOTS, children }: {
   figure?: ReactNode;
   caption?: ReactNode;
   dot: (index: number) => string | undefined;
   /** Twenty to a row. */
   count?: number;
+  /** Laid over the dots, in their box: the light (FieldLight). */
+  children?: ReactNode;
 }) {
   return (
     <div className="invite-field">
@@ -302,8 +304,11 @@ export function DotField({ figure, caption, dot, count = DOTS }: {
           <span>{caption}</span>
         </p>
       )}
-      <div className="invite-dots" aria-hidden="true">
-        {Array.from({ length: count }, (_, i) => <i key={i} className={dot(i)} />)}
+      <div className="invite-dots-box">
+        <div className="invite-dots" aria-hidden="true">
+          {Array.from({ length: count }, (_, i) => <i key={i} className={dot(i)} />)}
+        </div>
+        {children}
       </div>
     </div>
   );

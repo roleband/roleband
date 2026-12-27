@@ -179,6 +179,8 @@ test.describe("the assistant screen", () => {
     expect(dots.width, "the field and the card are one width").toBeCloseTo(radar.width, 0);
     expect(dots.height, "and one height").toBeCloseTo(radar.height, 0);
     expect(dots.y).toBeCloseTo(radar.y, 0);
+    const rows = await box(page.locator(".invite-dots"));
+    expect(rows.y + rows.height, "the dots go on to the card's foot").toBeCloseTo(radar.y + radar.height, 0);
     expect(overlapping(await laidOut(picture(page), ".invite-field, .invite-arrow, .setup-radar"))).toEqual([]);
     await expectFullyVisible(picture(page), "the picture");
     await testInfo.attach("assistant-first", { body: await page.screenshot(), contentType: "image/png" });

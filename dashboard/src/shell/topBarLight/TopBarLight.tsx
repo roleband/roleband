@@ -14,8 +14,10 @@ import { chooseTopBarLight, TOP_BAR_LIGHT, useTopBarLight, type TopBarLightChoic
 import { Menu, MenuItem } from "../../ui/Menu";
 import { BEHIND_COVER } from "../../ui/Overlay";
 import { useLightOnPage } from "../../ui/lightOnPage";
-import { FRAME, REACH, type Place, type Room } from "./moves";
+import { drawSmallLight, FRAME, type Place } from "../../ui/smallLight";
+import { REACH, type Room } from "./moves";
 import { Performer, type Mood, type Waits } from "./performer";
+import "../../ui/smallLight.css";
 import "./TopBarLight.css";
 
 /* The light out of his corner: he jumps over the window's top edge into the free part of the top bar,
@@ -79,12 +81,7 @@ export default function TopBarLight({ corner, free, waits }: {
     if (!corner || !free) return;
     const one = new Performer((step) => {
       corner.toggleAttribute("data-away", step !== null);
-      const node = figure.current;
-      if (!node) return;
-      node.hidden = step === null;
-      if (!step) return;
-      node.style.setProperty("--light-frame", String(step.frame));
-      node.style.transform = `translate(${step.x - FRAME.middle}px, ${step.y - FRAME.ground}px)`;
+      drawSmallLight(figure.current, step);
     }, waits);
     performer.current = one;
     const follow = () => one.hold("hidden", document.visibilityState === "hidden");
@@ -153,7 +150,7 @@ export default function TopBarLight({ corner, free, waits }: {
   return (
     <>
       <div className="top-bar-light">
-        <div ref={figure} className="top-bar-light-figure" aria-hidden="true" hidden>
+        <div ref={figure} className="ui-small-light top-bar-light-figure" aria-hidden="true" hidden>
           <span ref={setBody} className="top-bar-light-body" title={choice === "plays" ? lightTitle() : undefined} />
         </div>
       </div>

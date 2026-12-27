@@ -1945,24 +1945,24 @@ async def test_the_app_reads_how_far_the_open_run_has_read_and_nothing_once_it_c
 
     # The run is handed three roles: the brief's base floor rules the fourth out.
     run = await _begin(api_client, limit=1)
-    assert (await _state(api_client))["reading"] == {"read": 0, "total": 3}, "handed, nothing judged yet"
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 3, "picks": 0}, "handed, nothing judged yet"
 
     first = run["batch"][0]["job"]
     assert await _outcomes(api_client, run, [_pick(first)]) == {first: None}
-    assert (await _state(api_client))["reading"] == {"read": 1, "total": 3}
+    assert (await _state(api_client))["reading"] == {"read": 1, "total": 3, "picks": 1}
     # A verdict sent again for a role read already is refused and reads nothing more.
     second = _data(*await _next(api_client, run=run["run"], cursor=1))["batch"][0]["job"]
     assert await _outcomes(api_client, run, [
         _pick(first), {"job": second, "verdict": "pass", "pass_code": "not_better"},
     ]) == {first: "already_judged", second: None}
-    assert (await _state(api_client))["reading"] == {"read": 2, "total": 3}
+    assert (await _state(api_client))["reading"] == {"read": 2, "total": 3, "picks": 1}, "a role passed over is read, and no pick"
 
     _data(*await _write(api_client, "POST", "/picks/runs/finish", {"run": run["run"], "outcome": "finished"}))
     assert (await _state(api_client))["reading"] is None, "a finished run reads as no run"
 
     # A run left open past the bound reads as abandoned before any write closes it.
     left = await _begin(api_client)
-    assert (await _state(api_client))["reading"] == {"read": 0, "total": 1}
+    assert (await _state(api_client))["reading"] == {"read": 0, "total": 1, "picks": 0}
     await db_session.execute(update(PickRun).where(PickRun.id == left["run"]).values(
         started_at=datetime.now(UTC) - ABANDONED_AFTER - timedelta(minutes=1),
     ))

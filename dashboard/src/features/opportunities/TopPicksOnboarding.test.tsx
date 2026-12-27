@@ -452,7 +452,7 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
 
   it("counts the roles read in the run, lights the card and leaves the footnote out", async () => {
     calling(0);
-    const { container } = renderOnboarding(going("trial", { read: 21, total: 50 }));
+    const { container } = renderOnboarding(going("trial", { read: 21, total: 50, picks: 0 }));
     await settle();
     expect(status()).toHaveTextContent(
       msg("picks-onboard-reading", { lead: msg("picks-onboard-reading-lead", { host: "Claude Code" }) }),
@@ -469,6 +469,54 @@ describe("TopPicksOnboarding while setup goes on in the assistant", () => {
     expect(dots.slice(now + 1).every((dot) => dot.className === "")).toBe(true);
     expect(at()).toBeGreaterThan(0.75);
     expect(at()).toBeLessThan(1);
+  });
+
+  it("lights as many dots as the run has picks, and one found while the screen is open where the reading was", async () => {
+    calling(0);
+    const { container, rerender } = renderOnboarding(going("trial", { read: 20, total: 50, picks: 2 }));
+    await settle();
+    const dots = () => [...container.querySelectorAll(".invite-dots > i")];
+    const lit = () => dots().flatMap((dot, i) => (dot.classList.contains("is-lit") ? [i] : []));
+    const before = lit();
+    expect(before).toHaveLength(2);
+    rerender(
+      <ToastProvider>
+        <TopPicksOnboarding picks={going("trial", { read: 25, total: 50, picks: 3 })} onPicksChange={vi.fn()} />
+      </ToastProvider>,
+    );
+    const now = dots().findIndex((dot) => dot.classList.contains("is-now"));
+    expect(lit()).toEqual([...before, now - 1]);
+  });
+
+  it("keeps the picks' dots in their places when the chat goes quiet in a run and carries on", async () => {
+    vi.useFakeTimers();
+    try {
+      calling(0);
+      const { container, rerender } = renderOnboarding(going("trial", { read: 15, total: 30, picks: 2 }));
+      await settle();
+      const picks = going("trial", { read: 15, total: 30, picks: 3 });
+      rerender(
+        <ToastProvider>
+          <TopPicksOnboarding picks={picks} onPicksChange={vi.fn()} />
+        </ToastProvider>,
+      );
+      const lit = () => [...container.querySelectorAll(".invite-dots > i")].flatMap((dot, i) => (dot.classList.contains("is-lit") ? [i] : []));
+      const before = lit();
+      expect(before).toHaveLength(3);
+      const turn = async (minutes: number) => {
+        calling(minutes);
+        await act(async () => {
+          vi.advanceTimersByTime(ONBOARD_POLL_MS);
+        });
+      };
+      await turn(11);
+      expect(status()).toHaveTextContent(msg("picks-onboard-quiet"));
+      await turn(0);
+      expect(status()).toHaveTextContent(msg("picks-onboard-reading-lead", { host: "Claude Code" }));
+      expect(lit()).toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says setup waits in the chat once it went quiet, and gives the sentence for that assistant alone", async () => {

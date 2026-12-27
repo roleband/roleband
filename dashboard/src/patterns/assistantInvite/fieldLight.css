@@ -1,0 +1,36 @@
+/* Laid over the field's dots, inside their box (AssistantInvite's `.invite-dots-box`). It takes no
+   press: the field under it is read, not used. */
+.field-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The field's dots once more, in the action colour, seen only around his lantern. The grid is the one
+   `.invite-dots` lays: twenty columns from edge to edge, 6px dots, a row gap of `space-2`. */
+.field-light-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 3px 3px, var(--app-action) 2.5px, transparent 3.2px);
+  background-size: calc((100% - 6px) / 19) calc(6px + var(--app-space-2));
+  -webkit-mask-image: radial-gradient(circle 54px at var(--lantern-x, 0) var(--lantern-y, 0), var(--app-canvas) 25%, transparent);
+  mask-image: radial-gradient(circle 54px at var(--lantern-x, 0) var(--lantern-y, 0), var(--app-canvas) 25%, transparent);
+}
+
+.field-light[data-dark] .field-light-dots {
+  visibility: hidden;
+}
+
+.field-light-letter {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 17px;
+  height: 12px;
+  background: url("/letter.png") no-repeat;
+  image-rendering: pixelated;
+}
+
+.field-light-letter[hidden] {
+  display: none;
+}

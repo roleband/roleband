@@ -94,10 +94,12 @@ class PicksSetup(Built):
 
 
 class RunProgress(Built):
-    """A run still open: the roles it was handed and how many it has judged."""
+    """A run still open: the roles it was handed, how many it has judged, and how many of those
+    are picks."""
 
     read: int
     total: int
+    picks: int
 
 
 class PicksStateResponse(Built):

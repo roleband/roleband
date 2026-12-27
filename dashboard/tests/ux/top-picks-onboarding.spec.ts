@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test";
 import type { AgentAccessState, PicksState } from "../../src/api";
 import { agentAccessFixture, picksSetupFixture, picksStateFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
+import sheet from "../../src/ui/light-small.json" with { type: "json" };
 import { expect, mockApi, mockGet, test } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
 import { healthyState, installTopPicksRoutes } from "./topPicksHarness";
@@ -232,7 +233,7 @@ test.describe("while setup goes on in the assistant", () => {
     held.picks = going("rules");
     await expect.poll(() => markAt(page), { timeout: 10_000 }).toBeGreaterThan(early);
 
-    held.picks = going("trial", { read: 21, total: 50 });
+    held.picks = going("trial", { read: 21, total: 50, picks: 0 });
     await expect(status(page)).toHaveText(
       msg("picks-onboard-reading", { lead: msg("picks-onboard-reading-lead", { host: CLAUDE }) }), { timeout: 10_000 },
     );
@@ -263,7 +264,7 @@ test.describe("while setup goes on in the assistant", () => {
 
   test("the mark pulses and the arrow marches while the assistant works, and everything stops once it is quiet", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "animations on pseudo-elements are listed in Chromium");
-    const held = await installOnboarding(page, { picks: going("trial", { read: 21, total: 50 }), access: connected(0) });
+    const held = await installOnboarding(page, { picks: going("trial", { read: 21, total: 50, picks: 0 }), access: connected(0) });
     await page.goto("/top-picks");
     await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }));
     await expect.poll(() => looping(page)).toEqual(
@@ -284,7 +285,7 @@ test.describe("while setup goes on in the assistant", () => {
   test("under reduced motion nothing loops, and the mark still stands where setup is", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "animations on pseudo-elements are listed in Chromium");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await installOnboarding(page, { picks: going("trial", { read: 21, total: 50 }), access: connected(0) });
+    await installOnboarding(page, { picks: going("trial", { read: 21, total: 50, picks: 0 }), access: connected(0) });
     await page.goto("/top-picks");
     await expect(status(page)).toContainText(msg("picks-onboard-reading-lead", { host: CLAUDE }));
     expect(await looping(page)).toEqual([]);
@@ -340,7 +341,7 @@ test.describe("layout", () => {
   for (const width of [1440, 2000]) {
     for (const [what, picks, minutes] of [
       ["starting", starting(), 0],
-      ["reading", going("trial", { read: 21, total: 50 }), 0],
+      ["reading", going("trial", { read: 21, total: 50, picks: 0 }), 0],
       ["quiet", going("rules"), 30],
     ] as const) {
       test(`at ${width}, ${what}: the progress line is flush with the picture, its status centred under it`, async ({ page, isMobile }) => {
@@ -399,7 +400,7 @@ test.describe("layout", () => {
         ...agentAccessFixture, enabled: true, allow_writes: false,
         apps: agentAccessFixture.apps.map((one) => (one.app === app ? { ...one, last_call_at: minutesAgo(minutes) } : one)),
       });
-      const held = await installOnboarding(page, { picks: going("trial", { read: 4, total: 30 }), access: calling(0) });
+      const held = await installOnboarding(page, { picks: going("trial", { read: 4, total: 30, picks: 0 }), access: calling(0) });
       await page.goto("/top-picks");
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       const section = onboarding(page);
@@ -463,5 +464,125 @@ test.describe("layout", () => {
     expect(ring.style).not.toBe("none");
     expect(ring.width).toBeGreaterThan(0);
     expect(ring.offset + ring.width).toBeLessThanOrEqual(0);
+  });
+});
+
+/* The light on the picture's field. He is decoration, so these find him by his class, and read where
+   his lantern is against the dots. */
+test.describe("the light on the field", () => {
+  const LANTERN = { x: 38, y: 18 };
+  const figure = (page: Page) => onboarding(page).locator(".field-light .ui-small-light");
+  /** How far the middle of his lantern is from the middle of the dot being read, or from a place. */
+  const away = (page: Page, from: { x: number; y: number } | ".is-now") => onboarding(page).evaluate((el, [place, lantern]) => {
+    const him = el.querySelector(".field-light .ui-small-light")!.getBoundingClientRect();
+    const at = { x: him.left + lantern.x, y: him.top + lantern.y };
+    const box = typeof place === "string" ? el.querySelector(`.invite-dots > ${place}`)!.getBoundingClientRect() : null;
+    // Its middle, whatever size the dot breathes at.
+    const to = box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : place as { x: number; y: number };
+    return Math.hypot(at.x - to.x, at.y - to.y);
+  }, [from, LANTERN] as const);
+  const reads = (read: number, picks: number) => going("trial", { read, total: 50, picks });
+
+  test("his lantern is at the role being read, and never over the count of roles read", async ({ page }) => {
+    const held = await installOnboarding(page, { picks: reads(1, 0), access: connected() });
+    await page.goto("/top-picks");
+    await expect.poll(() => away(page, ".is-now")).toBeLessThan(1.5);
+    // The first row is where he stands nearest to the words over the field.
+    const covers = await onboarding(page).evaluate((el) => {
+      const words = el.querySelector(".invite-count")!.getBoundingClientRect();
+      const him = el.querySelector(".field-light .ui-small-light")!.getBoundingClientRect();
+      // What is drawn starts six squares under the top of his frame.
+      return him.top + 6 < words.bottom;
+    });
+    expect(covers).toBe(false);
+
+    held.picks = reads(24, 0);
+    await expect(onboarding(page).locator(".invite-figure")).toHaveText("24", { timeout: 10_000 });
+    await expect.poll(() => away(page, ".is-now"), { timeout: 5_000 }).toBeLessThan(1.5);
+    // There is one of him: the mark in the rail stays the icon.
+    if (!test.info().project.name.includes("mobile")) await expect(page.locator(".rail-brand [data-brand-mark]")).not.toHaveAttribute("data-away");
+  });
+
+  test("a pick sends a letter to the card and stays lit; a role passed over sends none", async ({ page }) => {
+    const held = await installOnboarding(page, { picks: reads(5, 1), access: connected() });
+    await page.goto("/top-picks");
+    const letter = onboarding(page).locator(".field-light-letter");
+    const lit = onboarding(page).locator(".invite-dots > .is-lit");
+    await expect(lit).toHaveCount(1);
+    // Every place the letter is drawn at, from now on.
+    await letter.evaluate((node) => {
+      const seen: number[] = [];
+      (window as unknown as { __letter: number[] }).__letter = seen;
+      new MutationObserver(() => {
+        if (!(node as HTMLElement).hidden) seen.push(node.getBoundingClientRect().left);
+      }).observe(node, { attributes: true });
+    });
+    const flown = () => page.evaluate(() => (window as unknown as { __letter: number[] }).__letter);
+
+    held.picks = reads(8, 1);
+    await expect(onboarding(page).locator(".invite-figure")).toHaveText("8", { timeout: 10_000 });
+    await expect.poll(() => away(page, ".is-now"), { timeout: 5_000 }).toBeLessThan(1.5);
+    expect(await flown(), "a pick there was before, and a role that is none").toEqual([]);
+
+    held.picks = reads(10, 2);
+    await expect.poll(async () => (await flown()).length, { timeout: 12_000 }).toBeGreaterThan(15);
+    await expect(letter).toBeHidden();
+    const path = await flown();
+    const mark = (await onboarding(page).locator(".picks-picture-card .invite-glow").first().boundingBox())!;
+    expect(path[path.length - 1], "it lands on the card's mark").toBeGreaterThan(mark.x - 20);
+    await expect(lit).toHaveCount(2);
+  });
+
+  test("a letter on its way is gone once reduced motion is turned on", async ({ page }) => {
+    const held = await installOnboarding(page, { picks: reads(5, 0), access: connected() });
+    await page.goto("/top-picks");
+    const letter = onboarding(page).locator(".field-light-letter");
+    await expect.poll(() => away(page, ".is-now")).toBeLessThan(1.5);
+    // Turned on in the page, as the flight is short.
+    await letter.evaluate((node) => {
+      new MutationObserver(() => {
+        if (!(node as HTMLElement).hidden) (window as unknown as { __flew: boolean }).__flew = true;
+      }).observe(node, { attributes: true });
+    });
+    held.picks = reads(5, 3);
+    await page.waitForFunction(() => (window as unknown as { __flew?: boolean }).__flew, undefined, { timeout: 12_000 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(letter).toBeHidden({ timeout: 500 });
+    await page.waitForTimeout(1_500);
+    await expect(letter, "nor does the next one set off").toBeHidden();
+  });
+
+  test("before setup he goes where the person points in the field, and takes no press", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "a touch does not point");
+    await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });
+    await page.goto("/top-picks");
+    await expect(figure(page)).toBeVisible();
+    const field = (await onboarding(page).locator(".invite-dots").boundingBox())!;
+    const point = { x: Math.round(field.x + 60), y: Math.round(field.y + 40) };
+    await page.mouse.move(point.x + 5, point.y);
+    await page.mouse.move(point.x, point.y);
+    await expect.poll(() => away(page, point), { timeout: 10_000 }).toBeLessThan(1.5);
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".field-light") === null, point)).toBe(true);
+  });
+
+  test("he sleeps with his lantern out while setup waits in the chat, and holds still under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const held = await installOnboarding(page, { picks: going("trial"), access: connected(30) });
+    await page.goto("/top-picks");
+    const frame = () => figure(page).evaluate((node) => Number((node as HTMLElement).style.getPropertyValue("--light-frame")));
+    await expect.poll(frame).toBe(sheet.clips.asleep.still);
+    await expect(onboarding(page).locator(".field-light")).toHaveAttribute("data-dark");
+
+    held.access = connected();
+    held.picks = reads(20, 0);
+    await expect(onboarding(page).locator(".invite-figure")).toHaveText("20", { timeout: 10_000 });
+    await expect.poll(frame).toBe(sheet.clips.look.still);
+    // Reduced motion leaves each change a transition of a hundredth of a millisecond, which holds the
+    // old place until the next frame. A walk there would take many.
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(await away(page, ".is-now"), "there at once, with no walk").toBeLessThan(1.5);
+    held.picks = reads(21, 1);
+    await expect(onboarding(page).locator(".invite-figure")).toHaveText("21", { timeout: 10_000 });
+    await expect(onboarding(page).locator(".field-light-letter")).toBeHidden();
   });
 });

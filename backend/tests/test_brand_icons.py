@@ -165,7 +165,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
-    assert drawn - set(MOVING.iterdir()) - {path for folder in (MAC, DASHBOARD) for path in folder.glob("light*.png")} == set(expected)
+    assert drawn - set(MOVING.iterdir()) - {path for folder in (MAC, DASHBOARD) for path in folder.glob("l*.png")} == set(expected)
     for path, size in expected.items():
         assert read_png(path.read_bytes())[:2] == (size, size), path.name
 
@@ -419,7 +419,7 @@ def test_his_shadow_is_apart_from_him_and_lies_under_his_feet(frames):
 def test_a_letter_grows_as_it_falls_and_is_sealed_and_edged_all_the_way():
     sizes = []
     for name in ("letter-far", "letter-near", "letter-low", "letter"):
-        width, height, letter = read_png((MOVING / f"{name}.png").read_bytes())
+        width, height, letter = read_png(((DASHBOARD if name == "letter" else MOVING) / f"{name}.png").read_bytes())
         solid = {place: value[:3] for place, value in letter.items() if value[3]}
         assert (0xFF, 0x7A, 0x5C) in solid.values(), f"{name} has no seal"
         rim = {(x, y) for x, y in solid if any((x + dx, y + dy) not in solid for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))}

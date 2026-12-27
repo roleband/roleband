@@ -49,6 +49,11 @@ const covers = (page: Page) => page.evaluate(() => {
 test("he jumps from his corner into the bar and never covers its title or its controls", async ({ page }) => {
   // A long title on the narrowest desktop window: the least room he gets.
   await page.setViewportSize({ width: 1024, height: 700 });
+  // What he does next is chance: the same chance each run, so that he gets about in the time watched.
+  await page.addInitScript(() => {
+    let n = 7;
+    Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  });
   await open(page, "/settings/companies");
   await expect(corner(page)).not.toHaveAttribute("data-away");
   const widths = () => page.locator(".topbar > *").evaluateAll((items) => items.map((item) => {
@@ -62,7 +67,6 @@ test("he jumps from his corner into the bar and never covers its title or its co
   }, { timeout: 15_000 }).toBe(true);
 
   const places = new Set<string>();
-  // What he does next is chance, so he is watched until he has been in many places, not for a time.
   for (let n = 0; n < 500 && places.size < 30; n++) {
     await page.clock.runFor(n < 60 ? 50 : 400);
     expect(await covers(page)).toEqual([]);

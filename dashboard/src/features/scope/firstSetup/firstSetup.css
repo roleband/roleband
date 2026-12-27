@@ -322,8 +322,12 @@
   flex-direction: column;
 }
 
-.setup-picture > .invite-field > .invite-dots {
+.setup-picture > .invite-field > .invite-dots-box {
   flex: 1;
+  display: grid;
+}
+
+.setup-picture .invite-dots {
   align-content: start;
 }
 

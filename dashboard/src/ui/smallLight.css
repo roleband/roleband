@@ -1,0 +1,23 @@
+/* His figure on the small sheet, one CSS pixel a square, placed by `drawSmallLight` over whatever it
+   is laid in: the same picture as the mark in his corner (ui/BrandMark), frame by frame. */
+.ui-small-light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 51px;
+  height: 42px;
+  background-image: url("/light-small.png");
+  background-position: calc(-51px * var(--light-frame, 0)) 0;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+.ui-small-light[hidden] {
+  display: none;
+}
+
+/* Only a light page lays a shadow under him: on a dark one it would be a hole in his glow. */
+[data-theme="light"] .ui-small-light {
+  background-image: url("/light-small.png"), url("/light-small-shadow.png");
+  background-position: calc(-51px * var(--light-frame, 0)) 0, 0 0;
+}
