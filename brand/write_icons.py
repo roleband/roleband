@@ -19,6 +19,7 @@ from pathlib import Path
 
 import drawing
 import moving
+import small_light
 import small_sizes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,39 +168,26 @@ def _picture(width: int, height: int, picture: drawing.Picture) -> bytes:
     return png(width, height, lambda x, y: rgba(picture[x, y]) if (x, y) in picture else CLEAR)
 
 
-def moving_files() -> dict[str, bytes]:
-    """The sheet of his frames side by side, what to play from it, his shadow, and the letters that
-    land by him."""
-    pictures, clips = moving.sheet()
-    width, height = moving.WIDTH, moving.HEIGHT
+def _sheet(name: str, pictures: list[drawing.Picture], plays: dict[str, object], shadow: drawing.Picture,
+           width: int, height: int) -> dict[str, bytes]:
+    """The frames side by side, what to play from them, and the shadow that lies under each."""
     side_by_side = {(x + number * width, y): colour for number, picture in enumerate(pictures) for (x, y), colour in picture.items()}
-    light = {"light.png": _picture(width * len(pictures), height, side_by_side),
-             "light.json": (json.dumps(clips, indent=1) + "\n").encode(),
-             "light-shadow.png": _picture(width, height, moving.shadow())}
+    return {f"{name}.png": _picture(width * len(pictures), height, side_by_side),
+            f"{name}.json": (json.dumps(plays, indent=1) + "\n").encode(),
+            f"{name}-shadow.png": _picture(width, height, shadow)}
+
+
+def moving_files() -> dict[str, bytes]:
+    """His sheet for a page or a panel, his small one for the top bar, and the letters that land by him."""
+    light = _sheet("light", *moving.sheet(), moving.shadow(), moving.WIDTH, moving.HEIGHT)
+    small = _sheet("light-small", *small_light.sheet(), small_light.shadow(), small_light.WIDTH, small_light.HEIGHT)
     out = {f"{MAC_RESOURCES}/{name}": data for name, data in light.items()}
     # The dashboard reads what to play as it is built, and the pictures from its server.
-    out |= {f"{DASHBOARD_UI if name.endswith('.json') else DASHBOARD_PUBLIC}/{name}": data for name, data in light.items()}
+    out |= {f"{DASHBOARD_UI if name.endswith('.json') else DASHBOARD_PUBLIC}/{name}": data for name, data in (light | small).items()}
     for name, (wide, tall, lean) in moving.LETTERS.items():
         letter = drawing.letter(wide, tall, lean)
         out[f"{ICONS}/moving/{name}.png"] = _picture(max(x for x, _ in letter) + 1, tall, letter)
     return out
-
-
-#: The dashboard's mark, columns and rows. An odd width centres on a whole pixel in the rail,
-#: which is 71 wide inside its edge, and an even height in its row and in the top bar.
-BRAND_MARK = (53, 48)
-
-
-def brand_mark() -> dict[str, bytes]:
-    """The app icon's light with nothing behind him, for the dashboard's own chrome, one pixel a
-    square, and his shadow in a frame of the same size, which a light page lays under him."""
-    light, shadow = drawing.figure(drawing.ICON, drawing.ICON_MIDDLE), drawing.shadow(drawing.ICON_MIDDLE)
-    columns, rows = zip(*light, strict=True)
-    left, top = min(columns), min(rows)
-    if max(columns) - left >= BRAND_MARK[0] or max(rows) - top >= BRAND_MARK[1]:
-        raise ValueError("The dashboard's mark leaves its frame")
-    return {name: _picture(*BRAND_MARK, {(x - left, y - top): colour for (x, y), colour in picture.items()})
-            for name, picture in (("brand-mark", light), ("brand-mark-shadow", shadow))}
 
 
 def files() -> dict[str, bytes]:
@@ -218,8 +206,6 @@ def files() -> dict[str, bytes]:
             out[f"{DASHBOARD_PUBLIC}/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
     for name, size, scale, round_corners in DASHBOARD:
         out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
-    for name, picture in brand_mark().items():
-        out[f"{DASHBOARD_PUBLIC}/{name}.png"] = picture
     out[f"{ICONS}/logo.svg"] = logo()
     return out | moving_files()
 

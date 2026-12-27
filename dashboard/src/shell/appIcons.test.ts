@@ -99,8 +99,16 @@ describe("app icons", () => {
     const sheet = readFileSync(join(ROOT, "src/ui/BrandMark.css"), "utf8");
     const drawn = [/\bwidth: (\d+)px/, /\bheight: (\d+)px/].map((side) => Number(side.exec(sheet)?.[1]));
     const pictures = new Set([...sheet.matchAll(/url\("\/([^"]+)"\)/g)].map(([, name]) => name));
-    expect([...pictures].sort()).toEqual(["brand-mark-shadow.png", "brand-mark.png"]);
-    for (const name of pictures) expect(pngSize(join(PUBLIC, name)), name).toEqual(drawn);
+    expect([...pictures].sort()).toEqual(["light-small-shadow.png", "light-small.png"]);
+    const [width, height] = drawn;
+    expect(pngSize(join(PUBLIC, "light-small-shadow.png"))).toEqual([width, height]);
+    // The mark is the first of the frames that lie side by side.
+    const [wide, tall] = pngSize(join(PUBLIC, "light-small.png"));
+    expect([wide % width, tall]).toEqual([0, height]);
+    // What he wears in the top bar is cut the same way.
+    const bar = readFileSync(join(ROOT, "src/shell/topBarLight/TopBarLight.css"), "utf8");
+    expect(bar).toContain(`width: ${width}px;\n  height: ${height}px;`);
+    expect(bar.match(/calc\(-(\d+)px \* var\(--light-frame, 0\)\)/g)).toEqual(Array(2).fill(`calc(-${width}px * var(--light-frame, 0))`));
   });
 
   it("gives the manifest a name and an installable icon of every declared size, one of them maskable", () => {

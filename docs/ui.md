@@ -1418,8 +1418,9 @@ There are two icon sets, split by job, and the product's own mark.
   ([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)), at the
   head of the rail and in the mobile header. He is in his own colours and stands
   on the page with no tile, still, and only a light page lays a shadow under him.
-  One square of the drawing is one CSS pixel in the rail, so do not resize him to
-  fit a place; only the mobile header, too low for him, shows him smaller.
+  The picture is the first frame of his small sheet (`brand/small_light.py`), one
+  square to a CSS pixel, so do not resize him to fit a place. He can leave the
+  rail for the top bar ([The light in the top bar](#the-light-in-the-top-bar)).
   `brand/write_icons.py` draws every PNG in `public/`, never edited
   by hand; the Mac app shows the same light ([Native launcher](#native-launcher-updates)).
   A tab is too small for his colours, so the favicons are one ink, as a pair:
@@ -1478,6 +1479,27 @@ state. Under reduced motion each scene is one picture, and a hidden tab stops hi
 his size with `--light-square`, whole pixels to a square of the drawing: 2 on an empty page, 3
 during the first scan. He stands on the page with nothing around him but his glow, and a light
 page lays a shadow under him.
+
+### The light in the top bar
+
+On a page without a scene of his, the light plays in the top bar (`shell/topBarLight/`). He jumps
+from his corner in the rail over the window's top edge and lands in the bar's free stretch, so on
+his way he crosses no word. There he stands, and now and then does one thing: walks, hops, greets,
+swings the lantern, looks about, sneezes, trips, or visits an end of his room. The quiet after each
+is 9 to 24 seconds, no thing comes twice running, and after 5 to 9 of them he goes home for 4 to 8
+minutes (`WAITS` in `performer.ts`).
+
+- He is on a layer of his own under every overlay. It moves nothing in the bar and takes no press
+  but on his body: a click makes him hop. He keeps between the title and the controls
+  (`.route-spacer`) with his glow and all, steps aside at once when that stretch shrinks, and stays
+  in his corner when it leaves him under 48px to move in, or when something covers the bar.
+- What the scan says comes before play, ranked as in the Mac's menu bar: he stands still with the
+  lantern out and an exclamation mark when it needs the person, walks and looks about while it
+  runs, and sleeps while scans wait.
+- A right click on him, in the bar or in his corner, offers the two of Play, Stand still and Back to
+  the icon that are not in force. Settings > Preferences offers all three to a keyboard. It is a view choice (`top-bar.light`), and
+  he plays until the person says otherwise.
+- Under reduced motion he is the still icon in his corner. A hidden tab and his open menu hold him.
 
 ### First-run setup
 
@@ -2308,6 +2330,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Top picks' Showing: its picks or the hidden picks, each with both voices and Put it back, counted as a list of its own; Passed over lists only the assistant's passes; the end line names Passed over every week; long words, rings and contrast at 1440 and 2000 | `features/opportunities/topPicksHidden.test.tsx`, `features/opportunities/TopPicksScreen.test.tsx`, `top-picks.spec.ts`, `passed-over.spec.ts` |
 | Onboarding: the copy control; Top picks' onboarding follows the setup conversation and gives way to the list | `ui/CopyField.test.tsx`, `features/opportunities/setupProgress.test.ts`, `features/opportunities/TopPicksOnboarding.test.tsx`, `top-picks-onboarding.spec.ts` |
 | First-run setup magnification: the factor, window units, placed pop-ups, the planet's pointer | `features/scope/setupZoom.test.ts`, `features/scope/welcome/globeDrag.test.ts`, `setup-magnification.spec.ts`, `setup-magnification-webkit.spec.ts`, `setup-magnification-unhinted.spec.ts` |
+| The light in the top bar keeps between the title and the controls at 1024px, moves nothing there and blocks no control; his menu's choices hold after a reload; reduced motion and a page's own scene keep him in his corner | `top-bar-light.spec.ts`, `shell/topBarLight/performer.test.ts`, `shell/topBarLight/TopBarLight.test.ts` |
 | The board during and after the first scan | `board-first-scan.spec.ts` |
 | The light plays each scene from its sheet, holds one picture under reduced motion and stops in a hidden tab; he walks only when the scan read more companies, and rests between | `ui/Light.test.tsx`, `ui/EmptyState.test.tsx`, `features/opportunities/scanLight.test.ts`, `board-first-scan.spec.ts` |
 | Opened by its address, the Workspace's side column is drawn where it stays, whenever its code arrives: the stage and the CV's page never move from under a press | `job-detail.spec.ts`, `features/applications/usePostingPipeline.test.tsx` |

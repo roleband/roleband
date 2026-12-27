@@ -60,6 +60,8 @@ import { BEHIND_COVER } from "./ui/Overlay";
 import { BrandMark } from "./ui/BrandMark";
 import { onSharingAnswered } from "./diagnostics/sharingAnswered";
 
+// Decoration, so its code never holds up the first screen.
+const TopBarLight = lazy(() => import("./shell/topBarLight/TopBarLight"));
 // Usage sharing asks a configured install once (docs/architecture.md); lazy,
 // so its words stay out of the startup chunk.
 const UsageConsentGate = lazy(() => import("./shell/UsageConsentGate"));
@@ -142,6 +144,8 @@ function Shell() {
   const { screenSearchRef, showNewSignals, clearNewSignals, showReposts, clearReposts, clearLenses } = useMissionActions();
   const theme = useChosenTheme();
   const [navExpanded, toggleNav] = useSideBarExpanded();
+  const [lightCorner, setLightCorner] = useState<HTMLElement | null>(null);
+  const [barRoom, setBarRoom] = useState<HTMLElement | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [capturing, setCapturing] = useState<CaptureKind | null>(null);
@@ -398,6 +402,7 @@ function Shell() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onRadar={clearLenses}
+          brand={setLightCorner}
         />
       )}
 
@@ -440,7 +445,7 @@ function Shell() {
               The board's search lives in the board's own toolbar (the
               settings idiom — search leads the screen it filters); what stays
               in chrome is the one genuinely global instrument, the palette. */}
-          <div className="route-spacer" />
+          <div className="route-spacer" ref={setBarRoom} />
           <button
             className="tb-cmdk"
             onClick={() => setPaletteOpen(true)}
@@ -512,6 +517,13 @@ function Shell() {
           </>)}
         </div>
       </div>
+
+      {/* Decoration: without its code, or after a fault in it, the mark stays in its corner. */}
+      {!room && (
+        <ErrorBoundary onError={(error, info) => recordClientError(error, "overlay", info.componentStack)} fallback={() => null}>
+          <Suspense fallback={null}><TopBarLight corner={lightCorner} free={barRoom} /></Suspense>
+        </ErrorBoundary>
+      )}
 
       {/* In-app navigation: a cover — a role, or the comparison — floats over the
           preserved background page. Which slot a route renders in decides its

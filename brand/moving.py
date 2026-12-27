@@ -103,17 +103,23 @@ def shadow() -> drawing.Picture:
     return _framed(drawing.shadow(MIDDLE))
 
 
-def sheet() -> tuple[list[drawing.Picture], dict[str, object]]:
-    """Every different frame once, in the order the clips first show it, and what to play."""
+def played(clips: dict[str, Clip]) -> tuple[list[Pose], dict[str, object]]:
+    """Every different pose once, in the order the clips first show it, and the clips by its place."""
     poses: list[Pose] = []
-    clips = {}
-    for name, clip in CLIPS.items():
+    out: dict[str, object] = {}
+    for name, clip in clips.items():
         order = []
         for pose, duration in clip.frames:
             if pose not in poses:
                 poses.append(pose)
             order.append([poses.index(pose), duration])
-        clips[name] = {"frames": order, "loop": clip.loop, "still": order[clip.still][0]}
+        out[name] = {"frames": order, "loop": clip.loop, "still": order[clip.still][0]}
+    return poses, out
+
+
+def sheet() -> tuple[list[drawing.Picture], dict[str, object]]:
+    """His frames, and what to play."""
+    poses, clips = played(CLIPS)
     return [_framed(drawing.figure(pose, MIDDLE)) for pose in poses], {
         "frame": {"width": WIDTH, "height": HEIGHT},
         "stands": {"column": MIDDLE, "row": drawing.GROUND_ROW - TOP_ROW},
