@@ -125,6 +125,18 @@ def figure(pose: Pose) -> Picture:
         reach = 1.25 if pose.glass == "lit" else 1
         drawing.disc(out, column, row + 5, 8 * reach, 8 * reach, drawing.LAMPLIGHT)
         drawing.disc(out, column, row + 5, 5.6 * reach, 5.6 * reach, drawing.LAMPLIGHT_NEAR)
+    _draw_him(out, pose)
+    # His own light may reach past the frame, where the bar ends; nothing of him does.
+    outside = sorted(place for place, colour in out.items()
+                     if len(colour) == 7 and not (0 <= place[0] < WIDTH and 0 <= place[1] < HEIGHT))
+    if outside:
+        raise ValueError(f"A small picture leaves its frame at {outside[0]}: {pose}")
+    return {(x, y): colour for (x, y), colour in out.items() if 0 <= x < WIDTH and 0 <= y < HEIGHT}
+
+
+def _draw_him(out: Picture, pose: Pose) -> None:
+    awake = pose.tip >= LICK_ROWS
+    column, row = MIDDLE + pose.lantern[0], pose.lantern[1]
     tone = AWAKE if awake else ASLEEP
     hands = WAIST + 2 - pose.hop
     if pose.grounded:
@@ -144,12 +156,19 @@ def figure(pose: Pose) -> Picture:
         top = WAIST - pose.tip - pose.drift
         drawing.stamp(out, MIDDLE + 6, top - 5, ("####", "..#.", ".#..", "####"), drawing.SLEEP)
         drawing.stamp(out, MIDDLE + 11, top - 13, ("#####", "...#.", "..#..", ".#...", "#####"), drawing.SLEEP)
-    # His own light may reach past the frame, where the bar ends; nothing of him does.
-    outside = sorted(place for place, colour in out.items()
-                     if len(colour) == 7 and not (0 <= place[0] < WIDTH and 0 <= place[1] < HEIGHT))
-    if outside:
-        raise ValueError(f"A small picture leaves its frame at {outside[0]}: {pose}")
-    return {(x, y): colour for (x, y), colour in out.items() if 0 <= x < WIDTH and 0 <= y < HEIGHT}
+
+
+def icon() -> Picture:
+    """The app icon's picture at this size: him with the lantern lit and closer in, on opaque light."""
+    out: Picture = {}
+    column, row = MIDDLE + ICON.lantern[0], ICON.lantern[1]
+    drawing.disc(out, MIDDLE, 27, 15, 15, drawing.HALO)
+    drawing.disc(out, MIDDLE, 27, 11, 11, drawing.HALO_NEAR)
+    drawing.disc(out, column, row + 5, 10, 10, drawing.LANTERN_HALO)
+    drawing.disc(out, column, row + 5, 7, 7, drawing.LANTERN_HALO_NEAR)
+    drawing.disc(out, MIDDLE, GROUND + 0.5, 12, 2.1, drawing.POOL, first_row=GROUND)
+    _draw_him(out, ICON)
+    return out
 
 
 def shadow() -> Picture:
@@ -160,6 +179,8 @@ def shadow() -> Picture:
 
 CALM = Pose(tip=TIP_ROWS, lantern=(21, 14))
 LIT = replace(CALM, lantern=(21, 12), glass="lit", lift=2)
+#: In an icon there is no room for him to swing the lantern, so it hangs nearer.
+ICON = replace(LIT, lantern=(18, 12))
 SLEEPS = Pose(tip=TIP_ROWS_ASLEEP, eyes="shut", lantern=(18, 28), glass="out", grounded=True, sign="sleep")
 DUCKS = replace(CALM, tip=12, lantern=(21, 17), eyes="blink")
 GLAD = replace(CALM, eyes="happy", lantern=(21, 9), glass="lit", lift=3)

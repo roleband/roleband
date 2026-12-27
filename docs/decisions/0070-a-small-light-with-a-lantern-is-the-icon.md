@@ -27,6 +27,9 @@ the others.
   lantern lit, while a scan runs; asleep, with the lantern on the ground, while scans are
   paused or waiting; and an exclamation mark beside him when something needs the person.
   New roles light nothing: they arrive most days, and a mark lit most days says nothing.
+- **The Windows notification area shows the same marks.** Two more signs take the exclamation
+  mark's place there: a cross while the engine is stopped, and an arrow down while an update is
+  offered. Windows does not tint an icon, so each taskbar theme has files in its own ink.
 - **Marks have one ink**, so the system can tint them for a light or a dark bar.
 - **He walks, shines and wakes only when work is going on**, and each of those stands for
   something that happened. An empty page gets one movement as it opens, and he lifts the
@@ -57,7 +60,7 @@ the others.
   flame and burn, which next to work mean losing a job or being worn out.
 - A new size needs a drawing of its own when a square of the drawing is less than a pixel.
 - The script writes each app its files where that app reads them. Files no app reads yet wait
-  in `brand/icons/`, and such an app still shows the radar mark.
+  in `brand/icons/`.
 - A person who asked for less motion sees the frame each clip names for that.
 - `backend/tests/test_brand_icons.py` draws every file again and fails when a committed one
   differs. It also holds the sizes, the single ink, the lantern in every mark, the

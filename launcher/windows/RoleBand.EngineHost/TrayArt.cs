@@ -1,7 +1,7 @@
 namespace RoleBand.EngineHost;
 
-/// <summary>The notification-area icon's files: one .ico per taskbar theme and state, each holding frames drawn
-/// for 16, 20, 24 and 32 pixels.</summary>
+/// <summary>The notification-area icon's files: one .ico per taskbar theme and state, each holding frames for
+/// 16, 20, 24, 28, 32, 40 and 48 pixels. <c>brand/write_icons.py</c> writes them.</summary>
 public static class TrayArt
 {
     public static string File(TrayBadge badge, bool lightTaskbar) =>

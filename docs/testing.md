@@ -125,9 +125,8 @@ launch from Start waiting for the engine rather than opening Settings; the Setti
 words in all three languages. `TrayArtTests` hold the notification-area icon to one file per state and
 taskbar theme, each frame taken at the size it was drawn for, and the flyout's place against a
 taskbar on any edge, an auto-hidden one and a second display. The icon files come from
-`launcher/windows/Tools/make_icons.py`, which draws `icons.py` with an installed Edge or Chrome;
-`test_icons.py` holds every asset to its size, each tray frame to its own drawing and every badge to
-a real cut-out.
+`brand/write_icons.py`; `backend/tests/test_brand_icons.py` holds each to its size, each state to a
+shape of its own and each frame to one ink.
 `ScanTests` drive the scan model with status replies in the engine's schema: which press
 each scan queue allows, the picture against the status card, the gold place, the new-roles link,
 the schedule line, words for every state in all three languages, and Scan now and Pause refusing a

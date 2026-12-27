@@ -101,12 +101,12 @@ public sealed class CompanionTests
     }
 
     [TestMethod]
-    public void AHoldNeedsAttentionWithItsReasonAndAnUnfinishedSetupSaysSo()
+    public void AHoldNeedsAttentionWithItsReasonAWaitSleepsAndAnUnfinishedSetupSaysSo()
     {
         var held = View(Ready, Status(Reply(hold: new JsonObject { ["kind"] = "attention", ["reason"] = "model_missing" })));
         Assert.AreEqual(("Needs attention", English["reason-model"], TrayBadge.Attention), (held.Title, held.Lines[0].Text, held.Badge));
         var waiting = View(Ready, Status(Reply(hold: new JsonObject { ["kind"] = "waiting", ["reason"] = "preflight_running" })));
-        Assert.AreEqual((English["waiting"], TrayBadge.Attention), (waiting.Title, waiting.Badge));
+        Assert.AreEqual((English["waiting"], TrayBadge.Paused), (waiting.Title, waiting.Badge));
 
         var unfinished = View(new EngineSnapshot(EngineState.Starting), setupComplete: false);
         Assert.AreEqual((TrayBadge.Attention, "RoleBand: Setup isn't finished"), (unfinished.Badge, unfinished.Tooltip));
