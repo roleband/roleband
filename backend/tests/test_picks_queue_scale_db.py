@@ -124,9 +124,11 @@ async def _handled_per_posting(db_session, read: Awaitable[Any]) -> tuple[Any, f
 
 
 #: The rows a read may handle for each posting: it passes through a few steps of
-#: the plan. Every posting against every other is POSTINGS, and even the stacks
-#: alone are hundreds.
-A_FEW_STEPS = 20
+#: the plan. The room is for a plan that reads by bitmap, which Postgres may choose
+#: once it has analysed some of the tables by itself: it also counts the index
+#: entries of the rows `_count_as_empty` deleted. Every posting against every other
+#: is POSTINGS, and even the stacks alone are hundreds.
+A_FEW_STEPS = 40
 
 
 @pytest.mark.asyncio
