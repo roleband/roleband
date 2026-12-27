@@ -106,6 +106,23 @@ describe("the light on a field of dots", () => {
     expect(field.found).toEqual([]);
   });
 
+  it("is glad of the answer that wakes a quiet chat, and of the first one, but not of those saved before he came", () => {
+    const glad = clips.greet.frames[2][0];
+    const field = onAField({ ...READS, mood: "sleeps", answered: 3 });
+    const goesOn = (world: Partial<FieldWorld>) => {
+      const from = field.seen.length;
+      field.walk.set({ ...READS, ...world });
+      field.pass(10_000);
+      return field.seen.slice(from).map((step) => step.frame);
+    };
+    expect(goesOn({ mood: "asks", answered: 3 }), "the chat goes on, nothing new saved").not.toContain(glad);
+    goesOn({ mood: "sleeps", answered: 3 });
+    expect(goesOn({ mood: "asks", answered: 4 })).toContain(glad);
+    goesOn({ mood: "waits", answered: 0 });
+    expect(goesOn({ mood: "asks", answered: 1 })).toContain(glad);
+    expect(field.found).toEqual([]);
+  });
+
   it("sends nothing for picks there were before he came, nor again after the chat was quiet", () => {
     const field = onAField({ ...READS, mood: "sleeps", picks: undefined });
     field.walk.set({ ...READS, picks: 3 });
