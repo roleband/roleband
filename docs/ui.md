@@ -1471,8 +1471,9 @@ each other. A page has one, over its title, and he moves only for something that
 | The first scan is on hold | Lies down and sleeps |
 | The first scan is stopped | Stands still with the lantern out and an exclamation mark |
 
-He is never beside an error or a rejection, nor in a table, a form, a dialog or a small panel
-(`inline` and `preview` have no light). He is hidden from screen readers, so the words say the
+He is never beside an error or a rejection, nor in a table, a form, a dialog window or a small
+panel (`inline` and `preview` have no light). A `Cover` fills the window, so its empty page is a
+page like any other. He is hidden from screen readers, so the words say the
 state. Under reduced motion each scene is one picture, and a hidden tab stops him. A place sets
 his size with `--light-square`, whole pixels to a square of the drawing: 2 on an empty page, 3
 during the first scan. He stands on the page with nothing around him but his glow, and a light

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, mockGet, test, type Page } from "./fixtures";
 import { jobListFixture, statusFixture } from "../../src/test/fixtures";
 import type { SystemStatus } from "../../src/api";
 import { msg } from "../../src/test/msg";
@@ -222,8 +222,8 @@ const light = (page: Page) => empty(page).locator(".ui-light-figure").evaluate((
 test("the light walks on when companies are read, and stands still while none are", async ({ page }) => {
   let read = 12;
   await installBoardRoutes(page);
-  await page.route("/api/status", (route) => route.fulfill({ json: firstScan({}, { ever_read: read }) }));
-  await page.route("/api/jobs?**", (route) => route.fulfill({ json: EMPTY }));
+  await mockGet(page, "/api/status", (route) => route.fulfill({ json: firstScan({}, { ever_read: read }) }));
+  await mockGet(page, "/api/jobs?**", (route) => route.fulfill({ json: EMPTY }));
   await page.clock.install();
   await page.goto("/");
   await expect(empty(page).getByText(msg("radar-first-scan-running-title"))).toBeVisible();

@@ -64,6 +64,16 @@ function GhostRows() {
 /** The way out under the pointer or the keyboard's focus, if this is one. */
 const wayOut = (target: EventTarget) => (target as Element).closest("a, button") !== null;
 
+/** Whether the way out is under the pointer and whether it is focused, each on its own, and what he
+ *  does about it, over one scene. */
+interface Hand {
+  over: LightScene;
+  pointed: boolean;
+  focused: boolean;
+  scene: LightScene;
+}
+const atRest = (over: LightScene): Hand => ({ over, pointed: false, focused: false, scene: over });
+
 /* The page variant: the light over the title. While the way out is pointed at or focused he holds
  * the lantern up, and lowers it after; asleep, or at work, he does not. */
 function PageEmpty({ title, light, children, actions }: {
@@ -72,21 +82,24 @@ function PageEmpty({ title, light, children, actions }: {
   children?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
-  const [hand, setHand] = useState<{ scene: LightScene; over: LightScene } | null>(null);
-  const point = (at: boolean) => setHand((now) => {
-    if (at) return ANSWERS.has(light) ? { scene: POINTS, over: light } : null;
-    return now?.scene === POINTS ? { scene: LOWERS, over: light } : now;
+  const [hand, setHand] = useState(() => atRest(light));
+  // A page whose reason changed plays its new scene, whatever he was pointing at.
+  if (hand.over !== light) setHand(atRest(light));
+  const point = (change: Partial<Pick<Hand, "pointed" | "focused">>) => setHand((now) => {
+    const next = { ...now, ...change };
+    const up = next.pointed || next.focused;
+    if (up === (now.pointed || now.focused) || !ANSWERS.has(now.over)) return next;
+    return { ...next, scene: up ? POINTS : LOWERS };
   });
   return (
     <div
       className="empty"
-      onPointerOver={(e) => point(wayOut(e.target))}
-      onPointerLeave={() => point(false)}
-      onFocus={(e) => point(wayOut(e.target))}
-      onBlur={() => point(false)}
+      onPointerOver={(e) => point({ pointed: wayOut(e.target) })}
+      onPointerLeave={() => point({ pointed: false })}
+      onFocus={(e) => point({ focused: wayOut(e.target) })}
+      onBlur={() => point({ focused: false })}
     >
-      {/* A page whose reason changed under his hand plays its new scene. */}
-      <div className="empty-art"><Light scene={hand?.over === light ? hand.scene : light} /></div>
+      <div className="empty-art"><Light scene={hand.scene} /></div>
       <div className="big">{title}</div>
       {children && <div className="empty-body">{children}</div>}
       {actions && <div className="empty-actions">{actions}</div>}

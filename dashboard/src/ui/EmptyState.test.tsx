@@ -43,9 +43,39 @@ describe("EmptyState", () => {
     expect(frame()).toBe(calm.still);
   });
 
+  const sleeps: LightScene = (column) => ({ opening: [], rest: [still("asleep", column)], still: still("asleep", column) });
+
+  it("keeps the lantern up until the way out is neither pointed at nor focused", async () => {
+    setReducedMotion(true);
+    const user = userEvent.setup();
+    render(<EmptyState title="No saved roles yet" light={GREETS} actions={<a href="/">Open the Radar</a>} />);
+    const { calm, point } = sheet.clips;
+    await user.tab();
+    await user.hover(screen.getByRole("link"));
+    await user.unhover(document.querySelector(".empty")!);
+    expect(frame(), "the pointer left, and the link is still focused").toBe(point.still);
+    await user.hover(screen.getByRole("link"));
+    await user.tab();
+    expect(frame(), "the focus left, and the link is still pointed at").toBe(point.still);
+    await user.unhover(document.querySelector(".empty")!);
+    expect(frame()).toBe(calm.still);
+  });
+
+  it("does not wake him with a hand he held out before he fell asleep", async () => {
+    setReducedMotion(true);
+    const user = userEvent.setup();
+    const page = (light: LightScene) => <EmptyState title="The board" light={light} actions={<a href="/">Finish setup</a>} />;
+    const { rerender } = render(page(GREETS));
+    await user.tab();
+    expect(frame()).toBe(sheet.clips.point.still);
+    rerender(page(sleeps));
+    expect(frame()).toBe(sheet.clips.asleep.still);
+    await user.tab();
+    expect(frame()).toBe(sheet.clips.asleep.still);
+  });
+
   it("lets him sleep when a link is pointed at", async () => {
     setReducedMotion(true);
-    const sleeps: LightScene = (column) => ({ opening: [], rest: [still("asleep", column)], still: still("asleep", column) });
     render(<EmptyState title="On hold" light={sleeps} actions={<a href="/">Finish setup</a>} />);
     await userEvent.setup().hover(screen.getByRole("link"));
     expect(frame()).toBe(sheet.clips.asleep.still);
