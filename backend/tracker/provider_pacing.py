@@ -279,11 +279,9 @@ PROVIDER_PACING: dict[str, ProviderPacing] = {
         min_delay_seconds=None,
         max_boards_in_flight=3,
         host_scope=HostScope.PER_TENANT,
-        evidence="each tenant is its OWN deployment"
-                 " (`{tenant}.wd{N}.myworkdayjobs.com`), so boards neither"
-                 " share capacity nor share a failure. The adapter already"
-                 " retries in-band on 403/429, which is the tenant's signal"
-                 " and not the provider's.",
+        evidence="tenant-hosted boards have separate deployments, while boards on the same"
+                 " shared myworkdaysite.com host share a pacer and breaker. The HTTP transport"
+                 " retries 429 and counts 403 as a refusal.",
     ),
     "eightfold": ProviderPacing(
         provider="eightfold",

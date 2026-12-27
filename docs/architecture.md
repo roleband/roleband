@@ -1213,6 +1213,8 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   it was read: the adapter stops there and leaves the shortfall to
   `close_listing`, so a few rows on a large board read `lossy`, never `degraded`. A total at the search window is the window: refine with
   `platform.paging.expand_saturated`, only on facets verified to fail closed.
+  [Workday facet reads](decisions/0071-workday-facets-add-sightings-without-absence-evidence.md)
+  extend a capped listing's sightings while its closure authority stays withheld.
 - **Scope is not closure.** Leaving scope flips `jobs.in_scope`; it never closes,
   reopens or reposts a posting.
 - **One order for scope writes.** Everything that changes what `jobs.in_scope` is

@@ -550,7 +550,9 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
                   " reason the decision is the user's per company rather than"
                   " ours once for the family",
                   "the source is not paused: collection continues at the"
-                  " user's direction"),
+                  " user's direction",
+                  "a capped location search uses facet values returned by that search on the same"
+                  " CXS POST route, with the original location term"),
     ),
     "eightfold": SourceReview(
         provider="eightfold",

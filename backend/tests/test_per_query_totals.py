@@ -86,26 +86,18 @@ def _workday(terms: dict[str, tuple[int, list[str]]]) -> WorkdayAdapter:
         ] if body["offset"] == 0 else []
         return httpx.Response(200, json={"total": total, "jobPostings": rows})
 
-    adapter = WorkdayAdapter("nvidia")
+    adapter = WorkdayAdapter("nvidia", location_groups=["silicon_valley"])
+    adapter.location_queries = {"silicon_valley": list(terms)}
     adapter.collection_consent = SOURCE_REVIEWS["workday"].wall_fingerprint
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter._limiter = RateLimiter(0.0)
     return adapter
 
 
-async def _workday_terms(adapter, terms: list[str]) -> list:
-    board = adapter._resolve()
-    seen: set[str] = set()
-    out = []
-    for term in terms:
-        out.extend([job async for job in adapter._fetch_term(board.cxs + "/jobs", board, term, seen)])
-    return out
-
-
 @pytest.mark.asyncio
 async def test_workday_holds_each_term_to_its_total_across_overlapping_terms():
     adapter = _workday({"Santa Clara": (2, ["JR1", "JR2"]), "United States": (3, ["JR1", "JR2", "JR3"])})
-    jobs = await _workday_terms(adapter, ["Santa Clara", "United States"])
+    jobs = [job async for job in adapter.fetch()]
 
     assert len(jobs) == 3
     assert adapter.drift.listing_complete
@@ -114,7 +106,7 @@ async def test_workday_holds_each_term_to_its_total_across_overlapping_terms():
 @pytest.mark.asyncio
 async def test_workday_short_term_is_counted():
     adapter = _workday({"United States": (4, ["JR1", "JR2", "JR3"])})
-    await _workday_terms(adapter, ["United States"])
+    assert len([job async for job in adapter.fetch()]) == 3
     assert (adapter.drift.listing_complete, adapter.drift.records_dropped) == (False, 1)
 
 
@@ -125,7 +117,7 @@ async def test_workday_total_at_the_window_is_the_window_not_a_count():
     difference against a healthy board; it is our view that ended, so the run
     is `truncated` — no closure, no health change."""
     adapter = _workday({"United States": (2000, ["JR1", "JR2", "JR3"])})
-    await _workday_terms(adapter, ["United States"])
+    assert len([job async for job in adapter.fetch()]) == 3
 
     assert adapter.truncated is True
     assert adapter.drift.records_dropped == 0

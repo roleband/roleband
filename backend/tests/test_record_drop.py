@@ -24,7 +24,7 @@ import pytest
 from tests.factories import scope_filter
 from tracker.config import get_settings
 from tracker.connectors.listing.base import RateLimiter
-from tracker.connectors.listing.workday import WorkdayAdapter, WorkdayBoard
+from tracker.connectors.listing.workday import WorkdayAdapter
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
 from tracker.db import repo
 from tracker.platform.drift import SchemaDriftDetector
@@ -125,10 +125,9 @@ def _workday(pages: dict[int, dict], requests: list[int] | None = None) -> Workd
 
 
 async def _drain(adapter: WorkdayAdapter) -> list:
-    return [
-        job
-        async for job in adapter._fetch_term("https://x/jobs", WorkdayBoard("h", "t", "s"), "Santa Clara", set())
-    ]
+    adapter.location_queries = {"silicon_valley": ["Santa Clara"]}
+    async with adapter.client:
+        return [job async for job in adapter.fetch()]
 
 
 @pytest.mark.asyncio

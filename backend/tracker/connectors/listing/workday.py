@@ -18,6 +18,7 @@ pattern). Workday caps `limit` at 20 and has no stable, tenant-portable location
 facet (facet ids are opaque GUIDs that drift), so we narrow the same way the
 Google adapter does: issue one `searchText` query per configured location term
 and let `config.LOCATION_GROUPS` substring-match the exact metros downstream.
+Facets served by a capped query can uncover more postings for that same term.
 
 Resolution mirrors Greenhouse/Ashby: a DB-registered company passes its host+site
 in `board_token` ("{host}|{site}"); a built-in falls back to `WORKDAY_TENANTS`.
@@ -29,24 +30,27 @@ tenant and the token names it: "{host}|{site}|{tenant}".
 from __future__ import annotations
 
 import json
+import logging
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from functools import partial
 from typing import NamedTuple
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap, country_manifest
+from tracker.platform.paging import StopReason, expand_saturated
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import RawJob, WorkplaceType
 
-_PAGE = 20  # Workday hard-caps the CXS page size at 20 (limit>20 returns none)
-# 2000 postings a term: CXS serves a single searchText up to its 2000-row window
-# (`_WINDOW`), so this drains a high-volume metro and pages a country-wide term
-# to the window.
-_MAX_PAGES = 100
-#: CXS caps `total` itself at 2000, so a total at the cap is the window, not a
-#: count. Offsets past a total still return rows, so the declared total is the
-#: only end a term has — and the only evidence.
+logger = logging.getLogger(__name__)
+
+_PAGE = 20
+# CXS can repeat postings beyond its result window.
 _WINDOW = 2000
+_MAX_FACET_DEPTH = 2
+_MAX_FACET_VALUES = 16
+# Leave the ordinary location reads their full allowance. All refinements on a
+# source share one additional request budget, with retries paced separately.
+_MAX_FACET_REQUESTS = 125
 
 # Built-in Workday companies: slug -> "{host}|{site}". `tenant` (the CXS path
 # segment) is the host's first label. A DB-added company overrides via
@@ -123,8 +127,9 @@ def posting_key(item: dict) -> str:
     "Hybrid", "New") holds no whitespace either: an id holds a digit, a badge
     does not, and the path names the id.
     """
+    bullets = item.get("bulletFields")
     bare = [
-        text for bullet in item.get("bulletFields") or []
+        text for bullet in (bullets if isinstance(bullets, list) else [])
         if (text := str(bullet).strip() if bullet is not None else "") and not re.search(r"\s", text)
     ]
     path = str(item.get("externalPath") or "")
@@ -165,14 +170,74 @@ def declared_total(body: str) -> int | None:
         data = json.loads(body)
     except ValueError:
         return None
-    total = data.get("total") if isinstance(data, dict) else None
-    return total if isinstance(total, int) else None
+    return _total(data) if isinstance(data, dict) and isinstance(data.get("jobPostings"), list) else None
+
+
+def _total(data: dict) -> int | None:
+    total = data.get("total")
+    return total if type(total) is int and total >= 0 else None
+
+
+class _Page(NamedTuple):
+    total: int | None
+    postings: list[object]
+    facets: object
+
+
+class _Query(NamedTuple):
+    term: str
+    facets: tuple[tuple[str, str], ...] = ()
+
+
+def _facet_dimensions(facets: object) -> Iterator[tuple[str, dict[str, int]]]:
+    pending = list(facets) if isinstance(facets, list) else []
+    while pending:
+        facet = pending.pop()
+        if not isinstance(facet, dict) or not isinstance(values := facet.get("values"), list):
+            continue
+        name = facet.get("facetParameter")
+        if not isinstance(name, str) or not name or name.casefold() == "distance":
+            continue
+        counts: dict[str, int] = {}
+        for value in values:
+            if not isinstance(value, dict):
+                continue
+            if "facetParameter" in value:
+                pending.append(value)
+                continue
+            key, count = value.get("id"), value.get("count")
+            if isinstance(key, str) and key and type(count) is int and count > 0:
+                counts[key] = max(counts.get(key, 0), count)
+        if len(counts) >= 2:
+            yield name, counts
+
+
+def _refine(query: _Query, facets: object) -> list[_Query]:
+    if len(query.facets) >= _MAX_FACET_DEPTH:
+        return []
+    applied = dict(query.facets)
+    choices = [(name, counts) for name, counts in _facet_dimensions(facets) if name not in applied]
+    if not choices:
+        return []
+
+    def cost(choice: tuple[str, dict[str, int]]) -> tuple[bool, bool, int, int, int, str]:
+        name, counts = choice
+        largest = max(counts.values())
+        # Counts can overlap or omit uncategorized jobs. They rank searches
+        # for discovery, but cannot prove how many distinct postings they cover.
+        return (sum(counts.values()) < _WINDOW, len(counts) > _MAX_FACET_VALUES,
+                largest, len(counts), -sum(counts.values()), name)
+
+    name, counts = min(choices, key=cost)
+    # Finish the values likely to fit before spending the budget on a capped one.
+    values = sorted(counts, key=lambda value: (counts[value] >= _WINDOW, -counts[value], value))
+    return [_Query(query.term, (*query.facets, (name, value))) for value in values[:_MAX_FACET_VALUES]]
 
 
 class WorkdayAdapter(BaseAdapter):
     name = "workday"
     posted_date = "published"  # the detail's `startDate`, else `postedOn`
-    listing_scope = "filtered"  # one `searchText` query per location term
+    listing_scope = "windowed"  # refine capped location terms with their own facets
     detail = "per_posting"  # `hydrate` reads each kept posting's text
     text_from_posting = True  # its `detail_payload` rebuilt from the posting url
     location_queries = WORKDAY_LOCATION_QUERIES
@@ -199,95 +264,172 @@ class WorkdayAdapter(BaseAdapter):
             raise ValueError(f"no Workday host/site configured for '{self.company}'")
         return parse_board(token)
 
+    def pacing_scope(self) -> str:
+        try:
+            host = self._resolve().host
+        except ValueError:
+            return super().pacing_scope()
+        return f"{self.name}:{host.lower()}"
+
     async def fetch(self) -> AsyncIterator[RawJob]:
         board = self._resolve()
         jobs_url = board.cxs + "/jobs"
-        def fetch_term(term: str, seen: set[str]) -> AsyncIterator[RawJob]:
-            return self._fetch_term(jobs_url, board, term, seen)
+        facet_requests_left = _MAX_FACET_REQUESTS
+
+        async def read(query: _Query, offset: int) -> _Page | None:
+            nonlocal facet_requests_left
+            if query.facets:
+                if facet_requests_left == 0:
+                    return None
+                facet_requests_left -= 1
+            return await self._read_listing_page(jobs_url, query, offset)
+
+        async def fetch_term(term: str, seen: set[str]) -> AsyncIterator[RawJob]:
+            root = _Query(term)
+            parent_ids: set[str] = set()
+            facet_ids: set[str] = set()
+            pending = [root]
+            saturated = False
+            while pending:
+                query = pending.pop()
+                first = await read(query, 0)
+                if first is None:
+                    continue
+                if query == root:
+                    saturated = first.total is not None and first.total >= _WINDOW
+                    if saturated:
+                        self.truncated = True
+
+                async def total(_: _Query, declared: int | None = first.total) -> int | None:
+                    return declared
+
+                children = (
+                    await expand_saturated(
+                        [query], declared_total=total, refine=partial(_refine, facets=first.facets),
+                        window=_WINDOW,
+                    )
+                    if saturated and not self._discovery and facet_requests_left else [query]
+                )
+                split = children != [query]
+                ids = parent_ids if query == root else None if split else facet_ids
+                async for item in self._query_rows(query, first, read, ids):
+                    job = self._to_rawjob(item, board)
+                    if job is None or job.req_id in seen:
+                        continue
+                    seen.add(job.req_id)
+                    self.keep_held_places(job)
+                    if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
+                        await self.place_from_page(job, partial(self._read_places, board=board))
+                    yield job
+                if split:
+                    pending.extend(reversed(children))
+            if saturated:
+                self._audit_partition(term, parent_ids, facet_ids)
 
         async for job in self.scan_location_queries(self.planned_location_terms(), fetch_term):
             yield job
 
-    async def _fetch_term(
-        self,
-        jobs_url: str,
-        board: WorkdayBoard,
-        term: str,
-        seen: set[str],
-    ) -> AsyncIterator[RawJob]:
-        total: int | None = None
-        term_ids: set[str] = set()
-        unkeyed = 0  # rows served with no id: still rows `total` includes
+    async def _read_listing_page(self, jobs_url: str, query: _Query, offset: int) -> _Page | None:
+        body = {
+            "appliedFacets": {name: [value] for name, value in query.facets},
+            "limit": _PAGE, "offset": offset, "searchText": query.term,
+        }
+        context = {"term": query.term, "facets": query.facets, "offset": offset}
+        response = await self.post(jobs_url, json=body)
+        if response.status_code != 200:
+            self.drift.invalidate_listing("non-200 jobs search", status=response.status_code, **context)
+            return None
+        try:
+            data = response.json()
+        except ValueError:
+            # A tenant can redirect the JSON endpoint to a maintenance page.
+            self.drift.invalidate_listing("non-JSON jobs response (redirect/maintenance?)", **context)
+            return None
+        postings = data.get("jobPostings") if isinstance(data, dict) else None
+        if not isinstance(postings, list):
+            self.drift.invalidate_listing("missing 'jobPostings' array", **context)
+            return None
+        total = _total(data)
+        if offset == 0 and total is not None and len(postings) > total:
+            self.drift.invalidate_listing("first jobs page exceeds its total", total=total, **context)
+        return _Page(total, postings, data.get("facets"))
 
-        async def fetch_page(index: int, stop: Callable[[], None]) -> list[dict]:
-            nonlocal total
+    async def _query_rows(
+        self,
+        query: _Query,
+        first: _Page,
+        read: Callable[[_Query, int], Awaitable[_Page | None]],
+        audit_ids: set[str] | None,
+    ) -> AsyncIterator[dict]:
+        total = first.total
+        query_ids: set[str] = set()
+        unkeyed = 0
+        page_ids: set[tuple[str, ...]] = set()
+        saturated = total is not None and total >= _WINDOW
+        read_stopped = False
+        context = {"term": query.term, "facets": query.facets}
+
+        async def fetch_page(index: int, stop: Callable[[], None]) -> list[object]:
+            nonlocal read_stopped
             offset = index * _PAGE
-            body = {"appliedFacets": {}, "limit": _PAGE, "offset": offset, "searchText": term}
-            resp = await self.post(jobs_url, json=body)
-            if resp.status_code != 200:
-                self.drift.invalidate_listing(
-                    "non-200 jobs search", status=resp.status_code, term=term, offset=offset
-                )
+            page = first if index == 0 else await read(query, offset)
+            if page is None:
+                read_stopped = True
                 stop()
                 return []
-            try:
-                data = resp.json()
-            except (ValueError, json.JSONDecodeError):
-                # A 303 to the tenant's maintenance page is followed to non-JSON
-                # HTML (status 200). Degrade to drift, never crash the source.
-                self.drift.invalidate_listing(
-                    "non-JSON jobs response (redirect/maintenance?)",
-                    url=str(resp.url), term=term, offset=offset,
-                )
+            keys = tuple(sorted(posting_key(item) if isinstance(item, dict) else "" for item in page.postings))
+            if keys and all(keys):
+                if keys in page_ids:
+                    read_stopped = True
+                    self.drift.invalidate_listing("repeated jobs page", offset=offset, **context)
+                    stop()
+                    return []
+                page_ids.add(keys)
+            if total is None or offset + _PAGE >= min(total, _WINDOW):
                 stop()
-                return []
-            if total is None:
-                total = data.get("total")
-                self.drift.require(isinstance(total, int), "missing 'total' count", term=term)
-                if isinstance(total, int) and total >= _WINDOW:
-                    # The window, not a count: collect what is addressable and
-                    # never claim the term complete (amazon's rule).
-                    self.truncated = True
-            postings = data.get("jobPostings")
-            if not isinstance(postings, list):
-                self.drift.invalidate_listing("missing 'jobPostings' array", term=term, offset=offset)
-                stop()
-                return []
-            if not postings:
-                stop()
-                return []
-            if isinstance(total, int) and offset + _PAGE >= total:
-                stop()
-            return postings
+            return page.postings
 
         async for item in self.paged_listing(
             fetch_page,
-            max_pages=_MAX_PAGES,
-            query_key=term,
-            declared_total=lambda: total,
+            max_pages=(_WINDOW + _PAGE - 1) // _PAGE,
+            query_key=query.term,
+            declared_total=None if saturated else total,
             page_size=_PAGE,
-            term=term,
+            use_learned_budget=not query.facets and (not saturated or self._discovery),
+            term=query.term,
+            facets=query.facets,
         ):
-            # The term's own rows, keyed as `_to_rawjob` keys them, before the
-            # cross-term dedupe.
-            if isinstance(item, dict):
-                key = posting_key(item)
-                if key:
-                    term_ids.add(key)
-                else:
-                    unkeyed += 1
-            job = self._to_rawjob(item, board)
-            if job is None or job.req_id in seen:
+            if not isinstance(item, dict):
+                unkeyed += 1
+                self.drift.drop_record("invalid posting row", **context)
                 continue
-            seen.add(job.req_id)
-            # Before the count-only branch: a page read in this scan replaces
-            # the set, and a row whose card is not count-only never reaches
-            # that branch at all, which is where held places were being lost.
-            self.keep_held_places(job)
-            if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
-                await self.place_from_page(job, partial(self._read_places, board=board))
-            yield job
-        self.close_listing(declared=total, unique=len(term_ids) + unkeyed, field="total", term=term)
+            if key := posting_key(item):
+                query_ids.add(key)
+            else:
+                unkeyed += 1
+            yield item
+        if audit_ids is not None:
+            audit_ids.update(query_ids)
+        observation = self.query_observations[-1]
+        if query.facets or saturated or read_stopped or total is None:
+            # Only configured terms have stable keys. An inaccessible remainder
+            # cannot teach a new pagination bound for them either.
+            self.query_observations.pop()
+        self.close_listing(
+            declared=total, unique=len(query_ids) + unkeyed,
+            query_cut=(saturated or read_stopped or
+                       observation.stop_reason in (StopReason.CEILING, StopReason.FRONTIER)),
+            term=query.term, facets=query.facets,
+        )
+
+    def _audit_partition(self, term: str, parent_ids: set[str], facet_ids: set[str]) -> None:
+        # Even every reachable parent row can miss jobs without a facet beyond
+        # the window. CXS supplies no independent exact count for that parent.
+        if facet_ids:
+            logger.info(
+                "workday %s: %r facet leaves found %d additional postings and missed %d parent sightings",
+                self.company, term, len(facet_ids - parent_ids), len(parent_ids - facet_ids),
+            )
 
     async def _read_places(self, job: RawJob, board: WorkdayBoard) -> list[str] | None:
         """A count-only row's places, from its detail. The answer is kept on
@@ -322,7 +464,10 @@ class WorkdayAdapter(BaseAdapter):
         external_path = item.get("externalPath")
         title = item.get("title")
         req_id = posting_key(item)
-        if not req_id or not title or not external_path:
+        if (
+            not req_id or not isinstance(title, str) or not title.strip()
+            or not isinstance(external_path, str) or not external_path
+        ):
             # One unusable row inside a page that otherwise served fine. What we
             # can still say about it depends entirely on whether it named itself.
             if req_id:
