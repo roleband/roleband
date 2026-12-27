@@ -5,6 +5,8 @@ companies, and explicit by-ID picks (Compare's `ids`, Favorites' `favorites_only
 never do — a saved job whose company was later hidden must still resolve.
 """
 
+import re
+
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
@@ -76,7 +78,7 @@ def test_dismissed_rows_hide_from_browse_and_stay_filterable_back():
     # a place set whose member is dismissed (the role's mark)...
     browse = _filter_sql({"status": "open"})
     assert "NOT (jobs.id IN (SELECT job_feedback.job_id" in browse
-    assert "job_place_set_member_2.job_id IN (SELECT job_feedback.job_id" in browse
+    assert re.search(r"job_place_set_member_\d+\.job_id IN \(SELECT job_feedback\.job_id", browse)
 
     # ...the Dismissed lens inverts the filter instead of stacking it...
     only = _filter_sql({"dismissed_only": True})

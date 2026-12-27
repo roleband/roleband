@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import Select, and_, exists, false, func, or_, select, true, tuple_
+from sqlalchemy import Select, and_, false, func, or_, select, true, tuple_
 from sqlalchemy.orm import aliased
 
 from tracker.db.models import Job, JobPlaceSetMember
@@ -21,7 +21,6 @@ from tracker.db.models import Job, JobPlaceSetMember
 EFFECTIVE_FIRST_SEEN_SQL = "coalesce(j.lineage_first_seen, j.first_seen)"
 
 
-_SELF_MEMBER = aliased(JobPlaceSetMember)
 _PEER_MEMBER = aliased(JobPlaceSetMember)
 _PEER = aliased(Job)
 
@@ -108,17 +107,20 @@ def place_set_member_in(job_ids):
     """ORM clause: this posting, or another member of its place set, is in
     `job_ids` (a select of ids). Hiding any member hides the role
     (a role-level rule, evaluated per set), so a place
-    filter cannot bring it back through a sibling."""
-    return or_(
-        Job.id.in_(job_ids),
-        exists().where(
-            _SELF_MEMBER.job_id == Job.id,
-            _SELF_MEMBER.status == "auto",
-            _PEER_MEMBER.set_id == _SELF_MEMBER.set_id,
-            _PEER_MEMBER.status == "auto",
-            _PEER_MEMBER.job_id.in_(job_ids),
-        ),
+    filter cannot bring it back through a sibling.
+
+    The members are read once per statement, each set asked whether one of its
+    own is in `job_ids`. Members joined to members leave the planner free to
+    pair every one with every other when its statistics undercount them."""
+    member = (
+        select(
+            _PEER_MEMBER.job_id,
+            func.bool_or(_PEER_MEMBER.job_id.in_(job_ids)).over(partition_by=_PEER_MEMBER.set_id).label("holds_one"),
+        )
+        .where(_PEER_MEMBER.status == "auto", _PEER_MEMBER.set_id.isnot(None))
+        .subquery("place_set_holding")
     )
+    return or_(Job.id.in_(job_ids), Job.id.in_(select(member.c.job_id).where(member.c.holds_one)))
 
 
 def is_new_job_clause():
