@@ -11,6 +11,7 @@ import {
   agentAccessFixture, firstSetupStateFixture, notificationsFixture, statsFixture, statusFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
+import sheet from "../../src/ui/light-small.json" with { type: "json" };
 import { expect, mockApi, mockGet, test } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
 import { scopeCatalog } from "./scopeFixtures";
@@ -243,6 +244,45 @@ test.describe("the assistant screen", () => {
     await expect(page.locator(".invite-arrow")).not.toHaveClass(/\bis-moving\b/);
     expect(await looping(page), "nothing marches while it waits").toEqual([]);
     await testInfo.attach("assistant-quiet", { body: await page.screenshot(), contentType: "image/png" });
+  });
+
+  test("the light is glad of an answer at a company still in reach, and lies down while the chat is quiet", async ({ page }) => {
+    const held = await install(page, { state: firstSetupStateFixture(["track"], { minutes: 0, draft: KNOWN }), access: CONNECTED });
+    await page.goto("/welcome/assistant");
+    /** The look of the dot his lantern is at, or null while it is at none. */
+    const lights = () => field(page).evaluate((el) => {
+      const him = el.querySelector(".ui-small-light")!.getBoundingClientRect();
+      const dots = [...el.querySelectorAll(".invite-dots > i")];
+      const near = dots.findIndex((dot) => {
+        const at = dot.getBoundingClientRect();
+        return Math.hypot(at.left + at.width / 2 - him.left - 38, at.top + at.height / 2 - him.top - 18) < 1.5;
+      });
+      return near < 0 ? null : { dot: near, look: dots[near].className };
+    });
+    await expect.poll(lights).toEqual({ dot: expect.any(Number), look: "" });
+    const before = (await lights())!.dot;
+    // Every picture he is drawn in from now on, and any letter that sets off.
+    await field(page).evaluate((el) => {
+      const seen = { frames: new Set<string>(), letter: false };
+      (window as unknown as { __seen: typeof seen }).__seen = seen;
+      new MutationObserver(() => {
+        seen.frames.add(el.querySelector<HTMLElement>(".ui-small-light")!.style.getPropertyValue("--light-frame"));
+        seen.letter ||= !el.querySelector<HTMLElement>(".field-light-letter")!.hidden;
+      }).observe(el, { attributes: true, subtree: true });
+    });
+    held.state = firstSetupStateFixture(["track", "level", "places", "discipline"], { minutes: 0, draft: KNOWN });
+    const glad = String(sheet.clips.greet.frames[2][0]);
+    const seen = () => page.evaluate(() => {
+      const { frames, letter } = (window as unknown as { __seen: { frames: Set<string>; letter: boolean } }).__seen;
+      return { frames: [...frames], letter };
+    });
+    await expect.poll(async () => (await seen()).frames, { timeout: 12_000 }).toContain(glad);
+    expect(await lights()).toEqual({ dot: expect.any(Number), look: "" });
+    expect((await lights())!.dot % 20, "nearer the radar").toBeGreaterThan(before % 20);
+    expect((await seen()).letter, "no role is found yet").toBe(false);
+
+    held.state = firstSetupStateFixture(["track", "level", "places", "discipline"], { minutes: 30, draft: KNOWN });
+    await expect(page.locator(".field-light")).toHaveAttribute("data-dark", { timeout: 12_000 });
   });
 
   test("the arrow marches while the assistant works, and stands still with reduced motion", async ({ page }) => {

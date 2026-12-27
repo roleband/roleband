@@ -3,12 +3,14 @@ import { firstSetupStateFixture, scopeCatalogFixture } from "../../../test/fixtu
 import { handOff, radarValues } from "./handOff";
 import {
   ANSWERS,
+  FIELD_DOTS,
   LIVE_WINDOW_MS,
   READY_AT,
   THINNED_AT_READY,
   assistantView,
   doorsView,
   firstOpenStep,
+  lightDot,
   linePosition,
   stepsLeft,
   thinnedDots,
@@ -95,6 +97,16 @@ describe("the field thins as answers land", () => {
     const first = order.slice(0, thinnedDots(1, 180));
     const neighbours = first.filter((dot, i) => i > 0 && Math.abs(dot - first[i - 1]) === 1);
     expect(neighbours).toEqual([]);
+  });
+
+  it("leaves the light a dot that is not dim, nearer the radar with each answer, clear of the words above", () => {
+    const places = Array.from({ length: ANSWERS.length + 1 }, (_, saved) => lightDot(saved));
+    places.forEach((dot, saved) => {
+      expect(thinningOrder(FIELD_DOTS).slice(0, thinnedDots(saved, FIELD_DOTS)), `${saved} saved`).not.toContain(dot);
+      expect(dot).toBeGreaterThanOrEqual(3 * 20);
+      expect(dot).toBeLessThan(FIELD_DOTS);
+      if (saved > 0) expect(dot % 20).toBeGreaterThan(places[saved - 1] % 20);
+    });
   });
 });
 

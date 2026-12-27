@@ -186,7 +186,6 @@ function SetupStatus({ view, host }: { view: Exclude<SetupView, { state: "first"
 const LIT = new Set([27, 76, 113]);
 /** Where the light holds his lantern while no role is read. */
 const RESTS_AT = 110;
-const ROWS = DOTS / 20;
 
 const MOOD: Record<SetupView["state"], FieldMood> = {
   first: "waits", starting: "asks", knowing: "asks", reading: "reads", quiet: "sleeps",
@@ -238,7 +237,6 @@ function PickPicture({ view }: { view?: SetupView }) {
     <FieldLight
       mood={MOOD[view?.state ?? "first"]}
       dot={now}
-      rows={ROWS}
       answered={view === undefined || view.state === "first" ? 0 : view.at}
       picks={picks}
       card={card}
