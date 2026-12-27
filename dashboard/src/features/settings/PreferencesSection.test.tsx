@@ -1,12 +1,33 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { STAGE_LABEL } from "../../copy/vocabulary";
 import { msg } from "../../test/msg";
 import { fakeViewChoiceServer } from "../../test/viewChoicesServer";
+import { setReducedMotion } from "../../test/reducedMotion";
 import { PreferencesSection } from "./PreferencesSection";
 
 describe("Settings › Preferences", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers what the light's own menu offers, and saves the choice", async () => {
+    const server = fakeViewChoiceServer({});
+    render(<PreferencesSection />);
+    const group = screen.getByRole("group", { name: msg("settings-top-bar-light-label") });
+    const button = (name: string) => within(group).getByRole("button", { name });
+    expect(button(msg("light-plays"))).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button(msg("light-corner")));
+    expect(button(msg("light-corner"))).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(server.saved()).toEqual({ "top-bar.light": "corner" }));
+  });
+
+  it("says why he keeps to his corner on a computer that asks for less motion", () => {
+    setReducedMotion(true);
+    fakeViewChoiceServer({});
+    render(<PreferencesSection />);
+    expect(screen.getByText(msg("settings-top-bar-light-reduced"))).toBeInTheDocument();
+  });
+
   it("holds language and region, and none of the side bar's switches", () => {
     fakeViewChoiceServer({});
     render(<PreferencesSection />);

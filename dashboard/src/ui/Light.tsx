@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "../hooks/reducedMotion";
+import { lightOnPage } from "./lightOnPage";
 import type { LightScene, LightStep } from "./lightScenes";
 import "./Light.css";
 
@@ -12,6 +13,7 @@ export function Light({ scene }: { scene: LightScene }) {
   const figure = useRef<HTMLSpanElement>(null);
   const column = useRef(0);
   const reduced = usePrefersReducedMotion();
+  useLayoutEffect(lightOnPage, []);
 
   useLayoutEffect(() => {
     const paint = (step: LightStep) => {

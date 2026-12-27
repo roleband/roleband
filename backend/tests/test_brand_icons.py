@@ -27,9 +27,10 @@ MAC = ROOT / "launcher/macos/Sources/LauncherCore/Resources"
 ICONSET = ICONS / "mac/RoleBandLauncher.iconset"
 #: Every PNG at the top of the dashboard's public folder is drawn here.
 DASHBOARD = ROOT / "dashboard/public"
-BRAND_MARKS = (DASHBOARD / "brand-mark.png", DASHBOARD / "brand-mark-shadow.png")
 #: What the dashboard plays from its sheet, which it reads as it is built.
 PLAY_LIST = ROOT / "dashboard/src/ui/light.json"
+#: The same for the smaller sheet, whose first frame is the mark in the rail.
+SMALL_PLAY_LIST = ROOT / "dashboard/src/ui/light-small.json"
 MOVING = ICONS / "moving"
 STATES = ("calm", "looking", "needs-you", "asleep")
 #: How many marks lead into each state before its own rests.
@@ -90,7 +91,7 @@ def committed_files(root: Path) -> dict[str, bytes]:
     """The files the script owns: all of `brand/icons/`, the dashboard's pictures and what it plays
     from them, and the Mac app's resources but for its words."""
     places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / DASHBOARD.relative_to(ROOT)).glob("*.png"),
-              root / PLAY_LIST.relative_to(ROOT),
+              root / PLAY_LIST.relative_to(ROOT), root / SMALL_PLAY_LIST.relative_to(ROOT),
               *(root / MAC.relative_to(ROOT)).glob("*")]
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
             if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
@@ -164,7 +165,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
-    assert drawn - set(MOVING.iterdir()) - {folder / name for folder in (MAC, DASHBOARD) for name in ("light.png", "light-shadow.png")} - set(BRAND_MARKS) == set(expected)
+    assert drawn - set(MOVING.iterdir()) - {path for folder in (MAC, DASHBOARD) for path in folder.glob("light*.png")} == set(expected)
     for path, size in expected.items():
         assert read_png(path.read_bytes())[:2] == (size, size), path.name
 
@@ -228,7 +229,7 @@ def test_the_tab_marks_are_one_shape_in_dark_ink_and_in_white(size):
 COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png"])
 CORAL, EDGE, FACE, EYE = (0xEC, 0x5A, 0x48), (0xFF, 0x9A, 0x3C), (0xFF, 0xEC, 0x9A), (0x15, 0x12, 0x1B)
 CHEEK, GLASS, POLE, NIGHT = (0xFF, 0x7A, 0x5C), (0xFF, 0xF3, 0xC4), (0x7C, 0x8E, 0xA6), (0x0C, 0x1B, 0x2A)
-GLASS_SIDE = (0xE3, 0xC0, 0x6A)
+GLASS_SIDE, METAL, EDGE_SHADE = (0xE3, 0xC0, 0x6A), (0x4B, 0x5B, 0x70), (0xF4, 0x85, 0x2B)
 
 
 @pytest.mark.parametrize("path", COLOUR_ICONS, ids=lambda path: path.stem)
@@ -262,25 +263,6 @@ def test_nothing_of_him_leaves_the_circle_a_maskable_icon_keeps():
     for (x, y), (*rgb, _) in pixels(DASHBOARD / "icon-maskable-512.png").items():
         if tuple(rgb) in his:
             assert (x + 0.5 - 256) ** 2 + (y + 0.5 - 256) ** 2 <= 204.8**2, (x, y)
-
-
-def test_the_dashboards_mark_is_the_app_icons_light_with_no_box_around_him():
-    (width, height, mark), shadow = read_png(BRAND_MARKS[0].read_bytes()), read_png(BRAND_MARKS[1].read_bytes())
-    assert shadow[:2] == (width, height), "a page lays one over the other"
-    assert {mark[x, y][3] for x in (0, width - 1) for y in (0, height - 1)} == {0}, "a corner is painted"
-    # The touch icon draws the same light at four pixels a square, on its night ground.
-    touch = {(x // 4, y // 4): value for (x, y), value in pixels(DASHBOARD / "apple-touch-icon.png").items()}
-    his = {CORAL, EDGE, FACE, EYE, CHEEK, POLE}
-    body = {place: tuple(rgb) for place, (*rgb, alpha) in mark.items() if alpha == 255 and tuple(rgb) in his}
-    same = {place: tuple(rgb) for place, (*rgb, _) in touch.items() if tuple(rgb) in his}
-    left, top = (min(place[axis] for place in same) - min(place[axis] for place in body) for axis in (0, 1))
-    assert {(x + left, y + top): colour for (x, y), colour in body.items()} == same
-    # Pale glass fades into a light page, so off the night it has amber sides.
-    row = min(y for (_, y), value in mark.items() if value == (*GLASS_SIDE, 255))
-    sides = sorted(x for (x, y), value in mark.items() if y == row and value == (*GLASS_SIDE, 255))
-    assert len(sides) == 2 and all(mark[x, row][3] == 255 for x in range(*sides))
-    under = [place for place, value in shadow[2].items() if value[3]]
-    assert under and min(y for _, y in under) > max(y for (_, y), colour in body.items() if colour == EYE)
 
 
 def test_the_logo_is_the_app_icon_square_for_square():
@@ -458,8 +440,65 @@ def test_a_part_that_would_be_cut_off_or_is_ragged_is_refused(drawn):
 
 def test_the_generator_needs_nothing_installed_and_names_no_machine():
     """Anyone with Python can redraw the icons, on any checkout."""
-    allowed = {"collections", "dataclasses", "json", "math", "pathlib", "struct", "zlib", "drawing", "moving", "small_sizes"}
+    allowed = {"collections", "dataclasses", "json", "math", "pathlib", "struct", "zlib", "drawing", "moving", "small_light", "small_sizes"}
     for source in BRAND.glob("*.py"):
         text = source.read_text(encoding="utf-8")
         assert set(re.findall(r"^(?:from|import) (\w+)", text, re.MULTILINE)) <= allowed, source.name
         assert "/Users/" not in text, source.name
+
+
+# --- the small sheet, for the rail's mark and the top bar ---
+
+SMALL = json.loads(SMALL_PLAY_LIST.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def small_frames() -> list[Pixels]:
+    width, height, sheet = read_png((DASHBOARD / "light-small.png").read_bytes())
+    wide = SMALL["frame"]["width"]
+    assert height == SMALL["frame"]["height"] and width % wide == 0
+    return [{(x, y): sheet[number * wide + x, y] for x in range(wide) for y in range(height)} for number in range(width // wide)]
+
+
+def test_the_small_sheet_plays_every_frame_it_has_and_none_too_fast(small_frames):
+    played = {index for clip in SMALL["clips"].values() for index, _ in clip["frames"]}
+    assert played == set(range(len(small_frames)))
+    assert all(duration >= 80 for clip in SMALL["clips"].values() for _, duration in clip["frames"])
+    # The rail's mark is a page's first look at him: he stands there calm.
+    assert SMALL["clips"]["calm"]["still"] == 0
+
+
+def test_the_small_light_is_the_same_light_in_every_frame(small_frames):
+    sleeping = {index for name in ("asleep", "settle", "wake") for index, _ in SMALL["clips"][name]["frames"]}
+    for number, frame in enumerate(small_frames):
+        solid = colours(frame)
+        assert {METAL, POLE} <= solid, f"frame {number} has no lantern"
+        if number not in sleeping:
+            assert {CORAL, EDGE, FACE, EYE, CHEEK} <= solid, f"frame {number} lacks a part of him"
+        # Pale glass fades into a light page, so wherever it burns it has amber sides.
+        assert (GLASS_SIDE in solid) == bool(solid & {GLASS, LOW_GLASS}), number
+    # As in the full drawing: the lantern to the right of his eyes, and its glass above them.
+    calm = {place: value[:3] for place, value in small_frames[0].items() if value[3] == 255}
+    eyes, glass = ([place for place, colour in calm.items() if colour == wanted] for wanted in (EYE, LOW_GLASS))
+    assert min(x for x, _ in glass) > max(x for x, _ in eyes)
+    assert min(y for _, y in glass) < min(y for _, y in eyes)
+
+
+def test_the_small_light_keeps_his_place_and_his_feet_on_the_ground(small_frames):
+    """He is moved by whole frames, so in one he may not slide; only a step or a jump lifts him."""
+    column, ground = SMALL["stands"]["column"], SMALL["stands"]["row"]
+    for name, clip in SMALL["clips"].items():
+        for index, _ in clip["frames"]:
+            his = [(x, y) for (x, y), value in small_frames[index].items() if value[:3] in (EDGE, EDGE_SHADE) and value[3] == 255]
+            if not his:
+                continue
+            assert ground - 2 <= max(y for _, y in his) <= ground, name
+            left, right = (sorted(x for x, _ in his)[end] for end in (0, -1))
+            assert abs(left + right + 1 - 2 * column) <= 4, name
+
+
+def test_the_small_shadow_lies_under_his_feet():
+    width, height, shadow = read_png((DASHBOARD / "light-small-shadow.png").read_bytes())
+    assert (width, height) == (SMALL["frame"]["width"], SMALL["frame"]["height"])
+    dark = {place for place, value in shadow.items() if value[3]}
+    assert dark and all(abs(y - SMALL["stands"]["row"]) <= 2 for _, y in dark)

@@ -14,7 +14,7 @@ import {
   shellThemeLight,
   shellThemeTitle,
 } from "../copy/gen/shell";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { FEATURES_PATH, MENU, NAV_TABS, type MenuEntry, type MenuGroup } from "../navigation";
 import { pipelineViewUnder } from "../routing/paths";
@@ -36,6 +36,8 @@ interface Props {
   /** Pressed on the Radar entry: the open board, whatever lens the Radar wears.
    *  A lens lives in memory, not the address, so a link to `/` alone keeps it. */
   onRadar?: () => void;
+  /** The mark in the rail's corner, for the light that leaves it. */
+  brand?: Ref<HTMLSpanElement>;
 }
 
 const FEATURES = NAV_TABS.find((tab) => tab.path === FEATURES_PATH)!;
@@ -44,7 +46,7 @@ const FEATURES = NAV_TABS.find((tab) => tab.path === FEATURES_PATH)!;
 const entryAt = (pathname: string): MenuEntry | undefined =>
   MENU.find((entry) => entry.path && (entry.path === "/" ? pathname === "/" : pathname === entry.path || pathname.startsWith(`${entry.path}/`)));
 
-export function NavRail({ expanded, onToggleExpanded, theme, onToggleTheme, onRadar }: Props) {
+export function NavRail({ expanded, onToggleExpanded, theme, onToggleTheme, onRadar, brand }: Props) {
   const unseenPick = usePicksDot();
   const choices = useViewChoices();
   const menu = listedMenu(choices);
@@ -138,7 +140,7 @@ export function NavRail({ expanded, onToggleExpanded, theme, onToggleTheme, onRa
     >
       <div className="rail-top">
         <div className="rail-brand">
-          <BrandMark />
+          <BrandMark ref={brand} />
           <span className="brand-copy">
             <strong>{shellBrand()}</strong>
             <small>{shellBrandLine()}</small>

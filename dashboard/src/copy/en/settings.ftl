@@ -32,6 +32,16 @@ settings-region-automatic = System
 # kind=label note="A region option: the country, then a sample of its formats"
 settings-region-option = { $country }: { $number }, { $date }
 
+## Settings > Preferences > Top bar
+# kind=heading note="The Preferences card for the small light that plays in the top bar"
+settings-top-bar-title = Top bar
+# kind=label note="What the small light with a lantern, the app's icon, does in the top bar; its choices are light-plays, -still and -corner"
+settings-top-bar-light-label = Light with the lantern
+# kind=sentence note="Under the choice"
+settings-top-bar-light-description = Now and then it leaves its corner to walk and play in the free space up there. A right click on it offers the same choice.
+# kind=sentence note="Under the choice, in place of the description, while the computer asks for less motion"
+settings-top-bar-light-reduced = It stays in its corner while this computer is set to reduce motion.
+
 ## Settings > Preferences > Pipeline
 # kind=heading note="The Preferences card for how roles in the pipeline are set up"
 settings-pipeline-title = Pipeline

@@ -815,3 +815,9 @@ settings-plugin-settings-load-failed = 无法加载这个插件
 settings-plugin-settings-refresh-failed = 无法更新这个插件。显示的是上一次的结果。
 
 settings-chronograph-dial-company-locked = { $company }：{ $scan }于 { $time }。{ $reason }
+
+## Settings > Preferences > Top bar
+settings-top-bar-title = 顶栏
+settings-top-bar-light-label = 提灯的小灯
+settings-top-bar-light-description = 它偶尔会离开角落，到上方的空白处走动和玩耍。在它上面点击右键也能选择。
+settings-top-bar-light-reduced = 这台电脑设置为减少动态效果时，它会留在角落。

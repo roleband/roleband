@@ -403,12 +403,6 @@ textarea {
   display: none;
 }
 
-/* At three quarters he fits the bar's height. */
-.mobile-brand .ui-brand-mark {
-  width: 40px;
-  height: 36px;
-}
-
 .route-breadcrumb {
   min-width: max-content;
   display: flex;

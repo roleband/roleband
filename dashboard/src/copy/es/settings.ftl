@@ -877,3 +877,9 @@ settings-plugin-settings-load-failed = No se pudo cargar este plugin
 settings-plugin-settings-refresh-failed = No se pudo actualizar este plugin. Se muestra el último resultado.
 
 settings-chronograph-dial-company-locked = { $company }: { $scan } a las { $time }. { $reason }
+
+## Settings > Preferences > Top bar
+settings-top-bar-title = Barra superior
+settings-top-bar-light-label = Luz con el farol
+settings-top-bar-light-description = De vez en cuando sale de su esquina para pasear y jugar en el espacio libre de arriba. Un clic derecho sobre ella ofrece la misma opción.
+settings-top-bar-light-reduced = Se queda en su esquina mientras este equipo esté configurado para reducir el movimiento.

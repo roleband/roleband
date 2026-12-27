@@ -17,7 +17,8 @@ the others.
   name of the main screen.
 - **He has one drawing.** `brand/` holds it, with one script that writes every icon file.
   No app, page or document draws him again. Sizes too small for the drawing are set pixel
-  by pixel beside it, never shrunk from it.
+  by pixel beside it, never shrunk from it. The dashboard's rail and top bar have a smaller
+  drawing of him, as able to move as the full one, because at full size he is as tall as the bar.
 - **His look is fixed.** Two large dark eyes, coral cheeks, a coral tip, three sparks that
   rise from it, each smaller than the last. In the app icon night blue is behind him. He has
   no mouth.
@@ -34,12 +35,17 @@ the others.
   the person he does not move at all, and neither does a mark: the one in the menu bar
   changes and then rests. There is never more than one large light on a screen,
   and none beside an error, a closed role or a rejection.
+- **In the dashboard's top bar he plays.** Only there does he move for no reason but company:
+  he jumps over from his corner now and then, walks, hops, swings the lantern, trips, and goes
+  home. Most of the time he stands, never does a thing twice running, and never comes near the
+  bar's words or controls. What a scan does comes before play. A right click, or a setting,
+  has him stand still or go back to being the icon. He plays by default.
 - **He stands on the page itself, dark or light,** with nothing around him but his glow. The
   glow shows the page through, and burning glass has amber sides so it holds on white. A
   light page adds a soft shadow under him; on a dark one that would be a hole in his light.
 - **A role that lands in his light is a sealed letter,** with a dark edge and a coral seal.
-- **His movements are one sheet of frames** drawn from the same source, and every app plays
-  that sheet, so he moves alike everywhere.
+- **His movements are one sheet of frames** for each of his two sizes, drawn from the same source, and every app plays
+  those, so he moves alike everywhere.
 - **Words call him a light.** The interface says "the icon in the menu bar" and does not
   print his name.
 
@@ -69,6 +75,9 @@ the others.
   darkest thing on the page, so it takes the eye before the state and the one main action,
   and it reads as a piece of another app.
 - **A paper plane for a role.** Pale and pointed, it reads as a mouse pointer.
+- **Keep him still in the dashboard's corner.** Quieter, but it leaves the liveliest part of the
+  product a picture. The risk is a distraction at the top of every page, which the long pauses,
+  the choice on him and reduced motion answer.
 - **Animate him in each app's own code.** Smoother, but the web and the Mac would each hold a
   copy of him, and he is made of whole squares, which smooth motion blurs.
 - **Draw the files when each app is built.** Nothing generated to commit, but every build

@@ -655,7 +655,8 @@ for (const theme of ["dark", "light"] as const) {
         return picture.naturalWidth;
       }));
     });
-    expect(widths).toEqual(theme === "light" ? [53, 53] : [53]);
+    expect(widths).toHaveLength(theme === "light" ? 2 : 1);
+    for (const width of widths) expect(width % 51).toBe(0);
 
     if (phone) return;
     await page.getByRole("button", { name: msg("shell-rail-expand-aria") }).click();

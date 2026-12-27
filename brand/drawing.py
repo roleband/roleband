@@ -98,20 +98,20 @@ ICON = Pose(lantern=(21, 15), glass="lit", lift=6)
 VIEW = (8, 7, 45)
 
 
-def _rect(picture: Picture, x: int, y: int, width: int, height: int, colour: str) -> None:
+def rect(picture: Picture, x: int, y: int, width: int, height: int, colour: str) -> None:
     for row in range(y, y + height):
         for column in range(x, x + width):
             picture[column, row] = colour
 
 
-def _disc(picture: Picture, x: float, y: float, rx: float, ry: float, colour: str, first_row: int = 0) -> None:
+def disc(picture: Picture, x: float, y: float, rx: float, ry: float, colour: str, first_row: int = 0) -> None:
     for row in range(max(first_row, int(y - ry) - 1), int(y + ry) + 2):
         for column in range(int(x - rx) - 1, int(x + rx) + 2):
             if ((column + 0.5 - x) / rx) ** 2 + ((row + 0.5 - y) / ry) ** 2 <= 1:
                 picture[column, row] = colour
 
 
-def _bar(picture: Picture, x: int, y: int, half: float, colour: str) -> None:
+def bar(picture: Picture, x: int, y: int, half: float, colour: str) -> None:
     """One row of squares, `half` wide on each side of column edge `x`."""
     for column in range(int(x - half) - 1, int(x + half) + 2):
         if abs(column + 0.5 - x) <= half:
@@ -168,37 +168,37 @@ def _draw_body(picture: Picture, middle: int, pose: Pose) -> None:
     _draw_eyes(picture, middle, top + tip - 6, pose)
     for x in (middle - 9, middle + 5):
         y = top + tip + 5
-        _rect(picture, x, y, 4, 2, cheek)
-        _rect(picture, x + 1, y - 1, 2, 4, cheek)
+        rect(picture, x, y, 4, 2, cheek)
+        rect(picture, x + 1, y - 1, 2, 4, cheek)
 
 
 def _draw_eyes(picture: Picture, middle: int, y: int, pose: Pose) -> None:
     for x in (middle - 9, middle + 3):
         if pose.eyes == "blink":
-            _rect(picture, x, y + 4, 6, 2, EYE)
+            rect(picture, x, y + 4, 6, 2, EYE)
         elif pose.eyes == "shut":
-            _stamp(picture, x, y + 4, ("#....#", "##..##", ".####."), EYE)
+            stamp(picture, x, y + 4, ("#....#", "##..##", ".####."), EYE)
         elif pose.eyes == "happy":
-            _stamp(picture, x - 1, y + 2, ("..####..", ".##..##.", "##....##", "#......#"), EYE)
+            stamp(picture, x - 1, y + 2, ("..####..", ".##..##.", "##....##", "#......#"), EYE)
         else:
             x += {"left": -1, "right": 2}.get(pose.look, 0)
-            _rect(picture, x + 1, y, 4, 9, EYE)
-            _rect(picture, x, y + 1, 6, 7, EYE)
+            rect(picture, x + 1, y, 4, 9, EYE)
+            rect(picture, x, y + 1, 6, 7, EYE)
             # The large highlight sits where he looks; the small one across from it.
             large, small = {"up": ((3, 1), (1, 6)), "down": ((1, 5), (4, 2))}.get(pose.look, ((1, 1), (4, 6)))
-            _rect(picture, x + large[0], y + large[1], 2, 2, EYE_LIGHT)
+            rect(picture, x + large[0], y + large[1], 2, 2, EYE_LIGHT)
             picture[x + small[0], y + small[1]] = EYE_LIGHT
 
 
-def _stamp(picture: Picture, x: int, y: int, rows: tuple[str, ...], colour: str) -> None:
+def stamp(picture: Picture, x: int, y: int, rows: tuple[str, ...], colour: str) -> None:
     for row, line in enumerate(rows):
         for column, character in enumerate(line):
             if character == "#":
                 picture[x + column, y + row] = colour
 
 
-def _draw_hand(picture: Picture, x: int, y: int, tone: Tone) -> None:
-    _rect(picture, x, y, 3, 3, tone[0])
+def draw_hand(picture: Picture, x: int, y: int, tone: Tone) -> None:
+    rect(picture, x, y, 3, 3, tone[0])
     picture[x + 1, y + 1] = tone[2]
 
 
@@ -208,9 +208,9 @@ def _draw_pole(picture: Picture, middle: int, pose: Pose) -> None:
     x1, y1 = x - 4, y - 6
     steps = max(abs(x1 - x0), abs(y1 - y0))
     for step in range(steps + 1):
-        _rect(picture, round(x0 + (x1 - x0) * step / steps), round(y0 + (y1 - y0) * step / steps), 2, 1, METAL_LIGHT)
-    _rect(picture, x1, y1 - 1, 5, 1, METAL_LIGHT)
-    _rect(picture, x, y - 6, 1, 3, METAL_LIGHT)
+        rect(picture, round(x0 + (x1 - x0) * step / steps), round(y0 + (y1 - y0) * step / steps), 2, 1, METAL_LIGHT)
+    rect(picture, x1, y1 - 1, 5, 1, METAL_LIGHT)
+    rect(picture, x, y - 6, 1, 3, METAL_LIGHT)
 
 
 def _draw_lantern(picture: Picture, x: int, y: int, glass: str) -> None:
@@ -218,14 +218,14 @@ def _draw_lantern(picture: Picture, x: int, y: int, glass: str) -> None:
         for column in range(x - 4, x + 5):
             if 1.2 <= math.hypot(column + 0.5 - x, row + 0.5 - (y - 1.5)) <= 2.6:
                 picture[column, row] = METAL_LIGHT
-    _bar(picture, x, y + 1, 3.5, METAL)
-    _bar(picture, x, y + 2, 5.5, METAL)
+    bar(picture, x, y + 1, 3.5, METAL)
+    bar(picture, x, y + 2, 5.5, METAL)
     side, bright = LANTERN_GLASS[glass]
     for row in range(y + 3, y + 12):
-        _bar(picture, x, row, 5, side)
-        _bar(picture, x, row, 2, bright)
-    _bar(picture, x, y + 12, 5.5, METAL)
-    _bar(picture, x, y + 13, 6.5, METAL_DARK)
+        bar(picture, x, row, 5, side)
+        bar(picture, x, row, 2, bright)
+    bar(picture, x, y + 12, 5.5, METAL)
+    bar(picture, x, y + 13, 6.5, METAL_DARK)
 
 
 def _draw_sparks(picture: Picture, middle: int, pose: Pose) -> None:
@@ -236,11 +236,11 @@ def _draw_sparks(picture: Picture, middle: int, pose: Pose) -> None:
         risen = pose.rise * (order + 2) // 2
         places.append((middle + x + risen // 2, top - y - risen))
     (x, y), (x2, y2), (x3, y3) = places
-    _rect(picture, x, y, 3, 3, SPARK)
-    _rect(picture, x + 1, y, 1, 3, SPARK_LIGHT)
-    _rect(picture, x, y + 1, 3, 1, SPARK_LIGHT)
+    rect(picture, x, y, 3, 3, SPARK)
+    rect(picture, x + 1, y, 1, 3, SPARK_LIGHT)
+    rect(picture, x, y + 1, 3, 1, SPARK_LIGHT)
     picture[x + 1, y + 1] = SPARK_CORE
-    _rect(picture, x2, y2, 2, 2, SPARK_LIGHT)
+    rect(picture, x2, y2, 2, 2, SPARK_LIGHT)
     picture[x3, y3] = SPARK
 
 
@@ -254,7 +254,7 @@ def _draw_him(picture: Picture, middle: int, pose: Pose, edged: bool = False) ->
     if pose.grounded:
         _draw_lantern(picture, *lantern, pose.glass)
     _draw_body(picture, middle, pose)
-    _draw_hand(picture, middle - 13, hands, tone)
+    draw_hand(picture, middle - 13, hands, tone)
     if awake:
         _draw_sparks(picture, middle, pose)
     if not pose.grounded:
@@ -262,26 +262,26 @@ def _draw_him(picture: Picture, middle: int, pose: Pose, edged: bool = False) ->
         _draw_lantern(picture, *lantern, pose.glass)
     if edged and pose.glass != "out":
         for x in (lantern[0] - 5, lantern[0] + 4):
-            _rect(picture, x, lantern[1] + 3, 1, 9, GLASS_EDGE)
-    _draw_hand(picture, middle + 10, hands - (0 if pose.grounded else pose.lift), tone)
+            rect(picture, x, lantern[1] + 3, 1, 9, GLASS_EDGE)
+    draw_hand(picture, middle + 10, hands - (0 if pose.grounded else pose.lift), tone)
     if pose.sign == "needs":
-        _rect(picture, middle - 17, WAIST - pose.tip - 2, 3, 8, SIGN)
-        _rect(picture, middle - 17, WAIST - pose.tip + 8, 3, 3, SIGN)
+        rect(picture, middle - 17, WAIST - pose.tip - 2, 3, 8, SIGN)
+        rect(picture, middle - 17, WAIST - pose.tip + 8, 3, 3, SIGN)
     elif pose.sign == "sleep":
         y = WAIST - pose.tip - pose.drift
-        _stamp(picture, middle + 8, y - 6, ("####", "..#.", ".#..", "####"), SLEEP)
-        _stamp(picture, middle + 13, y - 16, ("######", "....#.", "...#..", "..#...", ".#....", "######"), SLEEP)
+        stamp(picture, middle + 8, y - 6, ("####", "..#.", ".#..", "####"), SLEEP)
+        stamp(picture, middle + 13, y - 16, ("######", "....#.", "...#..", "..#...", ".#....", "######"), SLEEP)
 
 
 def picture() -> Picture:
     """The app icon's picture. Squares it leaves out are the plain night or the ground."""
     out: Picture = {}
     middle, (column, row) = ICON_MIDDLE, ICON.lantern
-    _disc(out, middle, 37, 23 * 0.8, 23 * 0.8, HALO)
-    _disc(out, middle, 37, 17 * 0.8, 17 * 0.8, HALO_NEAR)
-    _disc(out, middle + column, row + 7, 13, 13, LANTERN_HALO)
-    _disc(out, middle + column, row + 7, 7 * 1.3, 7 * 1.3, LANTERN_HALO_NEAR)
-    _disc(out, middle, GROUND_ROW + 0.5, 15, 2.6, POOL, first_row=GROUND_ROW)
+    disc(out, middle, 37, 23 * 0.8, 23 * 0.8, HALO)
+    disc(out, middle, 37, 17 * 0.8, 17 * 0.8, HALO_NEAR)
+    disc(out, middle + column, row + 7, 13, 13, LANTERN_HALO)
+    disc(out, middle + column, row + 7, 7 * 1.3, 7 * 1.3, LANTERN_HALO_NEAR)
+    disc(out, middle, GROUND_ROW + 0.5, 15, 2.6, POOL, first_row=GROUND_ROW)
     _draw_him(out, middle, ICON)
     return out
 
@@ -292,20 +292,20 @@ def figure(pose: Pose, middle: int) -> Picture:
     awake = pose.tip >= LICK_ROWS
     size, y = (0.8, 37) if awake else (0.6, 41)
     far, near = (GLOW, GLOW_NEAR) if awake else (GLOW_ASLEEP, GLOW_ASLEEP_NEAR)
-    _disc(out, middle, GROUND_ROW + 0.5, 15, 2.6, far, first_row=GROUND_ROW)
-    _disc(out, middle, y - pose.hop, 23 * size, 23 * size, far)
-    _disc(out, middle, y - pose.hop, 17 * size, 17 * size, near)
+    disc(out, middle, GROUND_ROW + 0.5, 15, 2.6, far, first_row=GROUND_ROW)
+    disc(out, middle, y - pose.hop, 23 * size, 23 * size, far)
+    disc(out, middle, y - pose.hop, 17 * size, 17 * size, near)
     column, row = middle + pose.lantern[0], pose.lantern[1]
     if pose.glass != "out":
         reach = 1.3 if pose.glass == "lit" else 1
-        _disc(out, column, row + 7, 10 * reach, 10 * reach, LAMPLIGHT)
-        _disc(out, column, row + 7, 7 * reach, 7 * reach, LAMPLIGHT_NEAR)
+        disc(out, column, row + 7, 10 * reach, 10 * reach, LAMPLIGHT)
+        disc(out, column, row + 7, 7 * reach, 7 * reach, LAMPLIGHT_NEAR)
     if pose.beam:
         for inset, colour in ((0, BEAM), (2, BEAM_NEAR)):
             for line in range(row + 14, GROUND_ROW):
                 half = round((3 + (line - row - 14) * 0.42) * pose.beam) - inset
                 if half > 0:
-                    _rect(out, column - half, line, 2 * half, 1, colour)
+                    rect(out, column - half, line, 2 * half, 1, colour)
     _draw_him(out, middle, pose, edged=True)
     return out
 
@@ -313,7 +313,7 @@ def figure(pose: Pose, middle: int) -> Picture:
 def shadow(middle: int) -> Picture:
     """What lies under him on a light page. On a dark one it would be a hole in his own light."""
     out: Picture = {}
-    _disc(out, middle, GROUND_ROW + 0.5, 12, 1.6, SHADOW)
+    disc(out, middle, GROUND_ROW + 0.5, 12, 1.6, SHADOW)
     return out
 
 
@@ -330,7 +330,7 @@ def letter(width: int, height: int, lean: int = 0) -> Picture:
         squares[x, y] = squares[width - 1 - x, y] = LETTER_FOLD
     seal = 3 if width >= 15 else 2 if width >= 11 else 1
     x, y = middle - seal // 2, round(height / 2) - 1
-    _rect(squares, x, y, seal, seal, SEAL)
+    rect(squares, x, y, seal, seal, SEAL)
     if seal == 3:
         squares[x + 1, y + 1] = SEAL_LIGHT
     leant = {(x + round(lean * (y - height / 2) / 3), y): colour for (x, y), colour in squares.items()}
@@ -356,12 +356,12 @@ def mark() -> set[Square]:
     ink = {(middle + x, top + y) for x, y in body if any((x + dx, y + dy) not in body for dx, dy in _OUTLINE)}
     solid: Picture = {}
     for x in (middle - 6, middle + 2):
-        _rect(solid, x + 1, WAIST - 4, 2, 8, EYE)
-        _rect(solid, x, WAIST - 3, 4, 6, EYE)
+        rect(solid, x + 1, WAIST - 4, 2, 8, EYE)
+        rect(solid, x, WAIST - 3, 4, 6, EYE)
     column, row = middle + ICON.lantern[0], ICON.lantern[1]
     _draw_pole(solid, middle, ICON)
     _draw_lantern(solid, column, row, ICON.glass)
-    _rect(solid, column - 4, row + 4, 8, 7, "")
+    rect(solid, column - 4, row + 4, 8, 7, "")
     for x, y, side in ((middle + 5, top - 6, 3), (middle + 9, top - 11, 2)):
-        _rect(solid, x, y, side, side, SPARK)
+        rect(solid, x, y, side, side, SPARK)
     return ink | {square for square, colour in solid.items() if colour}

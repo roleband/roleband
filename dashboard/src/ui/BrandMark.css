@@ -1,16 +1,22 @@
-/* One square of the drawing is one CSS pixel, so his edges stay sharp at every whole density. He
-   stands on the page itself with nothing around him but his glow. */
+/* The first frame of his small sheet, at one CSS pixel a square, so his edges stay sharp at every
+   whole density and he leaves for the top bar as the same picture. He stands on the page itself
+   with nothing around him but his glow. */
 .ui-brand-mark {
   flex: none;
   display: block;
-  width: 53px;
-  height: 48px;
-  background-image: url("/brand-mark.png");
-  background-size: 100% 100%;
+  width: 51px;
+  height: 42px;
+  background-image: url("/light-small.png");
+  background-repeat: no-repeat;
   image-rendering: pixelated;
 }
 
 /* Only a light page lays a shadow under him: on a dark one it would be a hole in his glow. */
 [data-theme="light"] .ui-brand-mark {
-  background-image: url("/brand-mark.png"), url("/brand-mark-shadow.png");
+  background-image: url("/light-small.png"), url("/light-small-shadow.png");
+}
+
+/* He is out in the top bar; his place is kept. */
+.ui-brand-mark[data-away] {
+  background-image: none;
 }
