@@ -6,6 +6,26 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.2]
+
+A small light with a lantern is the new icon, and on the Mac it shows what the
+app is doing.
+
+- **The Mac menu bar.** The icon's shape says the state: calm when ready,
+  lantern lit while the app starts, scans or updates, asleep while scans are
+  paused or waiting, and an exclamation mark beside it when something needs
+  you. A change plays once, then the icon rests. An offered update keeps its
+  download arrow.
+- **The Mac panel and setup.** The top of the menu bar panel shows the same
+  state in colour. During setup the light sleeps, looks about as the parts
+  arrive, and is glad once when everything is there. With Reduce Motion on, it
+  stays still.
+- **In the browser.** The menu and the narrow top bar show the light in its own
+  colours on light and dark pages. The browser tab has it in one ink, and an
+  app installed from the browser or on a home screen has it on night blue.
+- **On Windows** the app keeps its present icon for now; the pages it opens in
+  the browser show the new one.
+
 ## [0.5.1]
 
 The Pipeline says whose move it is, postings read the way the employer wrote
