@@ -1757,10 +1757,10 @@ drawing), and the dots around his lantern shine. What he does is what the engine
 
 - Before setup he greets once, and goes where the person points in the field.
 - While the assistant asks, he stands with the lantern lit, and is glad when an answer is saved.
-- While it reads, his lantern is at the dot being read: each new count, he walks on to it. When
-  the count of picks (`reading.picks`) has grown, he is glad and a sealed letter flies from the
-  lantern to the card. The dots of the picks stay lit: one found while the screen is open is where
-  the reading was, and earlier ones are spread over what was read.
+- While it reads, his lantern is at the dot being read: each new count, he walks on to it. For
+  each new pick (`reading.picks`) he is glad and a sealed letter flies from the lantern to the
+  card. The dots of the picks stay lit: one found while the screen is open is where the reading
+  was, and earlier ones are spread over what was read.
 - While setup waits in the chat he lies down, the lantern out.
 
 He takes no press and covers neither the figure nor its caption. Under reduced motion he is one

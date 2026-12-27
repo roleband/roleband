@@ -12,9 +12,10 @@ export interface FieldWorld {
   mood: FieldMood;
   /** Where the middle of his lantern's glass is wanted, in the field's pixels. */
   lantern: Place;
-  /** How many good things have come so far: an answer saved, a pick found. More of them, and he is
-   *  glad once for each look, when he has arrived. */
-  good: number;
+  /** How much of the person's answers is saved. More of it while the assistant asks, and he is glad. */
+  answered: number;
+  /** How many picks the run has, when that is known. He is glad of each one found while he is here. */
+  picks?: number;
   /** One picture for what goes on, and no way there. */
   still: boolean;
 }
@@ -36,7 +37,11 @@ export class FieldWalk {
   private pace = 1;
   private paces = 0;
   private asleep = false;
+  /** An answer was saved, and he has not shown it yet. */
   private glad = false;
+  /** The picks last heard of, and those of them he has not been glad of yet. */
+  private picks: number | null = null;
+  private owed = 0;
   /** Rounds of what he does at rest before he only stands, or lies, there. */
   private rounds = 0;
   private hidden = false;
@@ -44,7 +49,7 @@ export class FieldWalk {
   /** While he is glad, which he is to the end of it. */
   private cheering = false;
 
-  /** `found` is told as he is glad of something good, with where his lantern is. */
+  /** `found` is told as he is glad of a pick, once for each, with where his lantern is. */
   constructor(
     private readonly draw: (step: SmallStep, burns: boolean) => void,
     private readonly found: (lantern: Place) => void = () => {},
@@ -53,12 +58,14 @@ export class FieldWalk {
   set(world: FieldWorld): void {
     const before = this.world;
     this.world = world;
+    let news = this.hear(world.picks);
     const to = { x: Math.round(world.lantern.x) - LANTERN.x, y: Math.round(world.lantern.y) - LANTERN.y };
     if (!before || before.still || world.still) {
       this.at = to;
       this.asleep = world.mood === "sleeps";
       this.steps = [];
       this.glad = this.cheering = this.walking = false;
+      this.owed = 0;
       if (world.still) {
         clearTimeout(this.timer);
         return this.show(still(REST[world.mood], to));
@@ -67,19 +74,31 @@ export class FieldWalk {
       if (world.mood === "waits") this.steps = clip("greet", to);
       return this.step();
     }
-    // Answers and picks are counted apart, so only more of the same is news.
-    if (world.mood === before.mood && world.good > before.good) this.glad = true;
     if (world.mood !== before.mood) {
+      news = true;
       this.rounds = 0;
-      this.steps = [];
-    }
+      this.glad = this.cheering = false;
+    } else if (world.mood === "asks" && world.answered > before.answered) news = this.glad = true;
     const far = Math.max(Math.abs(to.x - this.at.x), Math.abs(to.y - this.at.y));
     this.pace = world.mood === "waits" ? LED : Math.max(2, Math.ceil(far / ARRIVES_IN));
-    // What he plays at rest gives way to a walk; gladness is played to its end.
-    if (far > 0 && !this.cheering) this.steps = [];
-    // On his way he keeps his own pace, however often the place is moved: his next step sees it.
-    if (this.walking) return;
-    if (far > 0 || this.glad || world.mood !== before.mood) this.step();
+    // On his way he keeps his own pace, however often the place is moved, and gladness is played to its
+    // end: the step after sees what is new.
+    if (this.walking || this.cheering) return;
+    if (far === 0 && !news) return;
+    // What he plays at rest gives way.
+    this.steps = [];
+    this.step();
+  }
+
+  /** Whether there are new picks. Those there were before he came are none, and fewer than before are
+   *  another run's. */
+  private hear(picks: number | undefined): boolean {
+    const before = this.picks;
+    if (picks === undefined || picks === before) return false;
+    this.picks = picks;
+    if (before === null) return false;
+    this.owed = picks < before ? picks : this.owed + picks - before;
+    return this.owed > 0;
   }
 
   /** Stops him in a hidden tab, and lets him go on. */
@@ -130,10 +149,13 @@ export class FieldWalk {
       const left = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / this.pace);
       return { ...step, ms: step.ms * (mood === "waits" ? 0.5 : 1), x: this.at.x + Math.round(dx / left), y: this.at.y + Math.round(dy / left) };
     }
-    if (this.glad && mood !== "sleeps") {
+    if (mood !== "sleeps" && (this.glad || this.owed > 0)) {
       this.glad = false;
       this.cheering = true;
-      this.found({ x: this.at.x + LANTERN.x, y: this.at.y + LANTERN.y });
+      if (this.owed > 0) {
+        this.owed--;
+        this.found({ x: this.at.x + LANTERN.x, y: this.at.y + LANTERN.y });
+      }
       return plays(clip("greet", this.at));
     }
     if (mood === "sleeps" && !this.asleep) {

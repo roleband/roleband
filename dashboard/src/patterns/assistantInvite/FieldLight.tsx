@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "../../hooks/reducedMotion";
 import { lightOnPage } from "../../ui/lightOnPage";
 import { drawSmallLight, type Place } from "../../ui/smallLight";
@@ -25,14 +25,15 @@ function dotAt(index: number, width: number, height: number, rows: number): Plac
   return { x: DOT / 2 + (index % COLUMNS) * across, y: DOT / 2 + Math.floor(index / COLUMNS) * down };
 }
 
-/** `dot`: where his lantern belongs. `good`: how many answers are saved, or picks found; `letters`
- *  sends one to `card` for each pick, and lights the card's mark as it lands. */
-export function FieldLight({ mood, dot, rows, good, letters = false, card }: {
+/** `dot`: where his lantern belongs. `answered`: how much of the answers is saved. `picks`: how many
+ *  the run has, when that is known; each new one sends a letter to `card`, whose mark swells as it
+ *  lands. */
+export function FieldLight({ mood, dot, rows, answered, picks, card }: {
   mood: FieldMood;
   dot: number;
   rows: number;
-  good: number;
-  letters?: boolean;
+  answered: number;
+  picks?: number;
   card?: React.RefObject<HTMLElement | null>;
 }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -40,20 +41,18 @@ export function FieldLight({ mood, dot, rows, good, letters = false, card }: {
   const letter = useRef<HTMLSpanElement>(null);
   const walk = useRef<FieldWalk | null>(null);
   const led = useRef<Place | null>(null);
-  const sends = useRef(letters);
   const reduced = usePrefersReducedMotion();
   useLayoutEffect(lightOnPage, []);
-  useEffect(() => {
-    sends.current = letters;
-  }, [letters]);
 
+  // Begun anew when reduced motion is turned on or off, which ends a flight under way.
   useLayoutEffect(() => {
     const node = layer.current!;
+    const paper = letter.current!;
     let flight: number | undefined;
+    let landing: Animation | undefined;
     const fly = (from: Place) => {
-      const paper = letter.current;
       const mark = card?.current?.querySelector<HTMLElement>(".invite-glow");
-      if (!sends.current || !paper || !mark) return;
+      if (!mark) return;
       const here = node.getBoundingClientRect();
       const there = mark.getBoundingClientRect();
       const to = { x: there.left + there.width / 2 - here.left, y: there.top + there.height / 2 - here.top };
@@ -66,7 +65,7 @@ export function FieldLight({ mood, dot, rows, good, letters = false, card }: {
         paper.hidden = n > FLIGHT.steps;
         paper.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         if (n++ > FLIGHT.steps) {
-          mark.animate?.([{ transform: "scale(1)" }, { transform: "scale(2.2)" }, { transform: "scale(1)" }], { duration: 480, easing: "ease-out" });
+          landing = mark.animate?.([{ transform: "scale(1)" }, { transform: "scale(2.2)" }, { transform: "scale(1)" }], { duration: 480, easing: "ease-out" });
           return;
         }
         flight = window.setTimeout(step, FLIGHT.ms);
@@ -86,17 +85,19 @@ export function FieldLight({ mood, dot, rows, good, letters = false, card }: {
     return () => {
       document.removeEventListener("visibilitychange", follow);
       window.clearTimeout(flight);
+      landing?.cancel();
+      paper.hidden = true;
       one.stop();
       walk.current = null;
     };
-  }, [card]);
+  }, [card, reduced]);
 
   useLayoutEffect(() => {
     const node = layer.current!;
     const place = () => {
       const { offsetWidth: width, offsetHeight: height } = node;
       const lantern = (mood === "waits" ? led.current : null) ?? dotAt(dot, width, height, rows);
-      walk.current?.set({ mood, lantern, good, still: reduced });
+      walk.current?.set({ mood, lantern, answered, picks, still: reduced });
     };
     if (mood !== "waits") led.current = null;
     place();
@@ -116,7 +117,7 @@ export function FieldLight({ mood, dot, rows, good, letters = false, card }: {
       watch?.disconnect();
       if (leads) field?.removeEventListener("pointermove", lead);
     };
-  }, [mood, dot, rows, good, reduced]);
+  }, [mood, dot, rows, answered, picks, reduced]);
 
   return (
     <div ref={layer} className="field-light" aria-hidden="true">

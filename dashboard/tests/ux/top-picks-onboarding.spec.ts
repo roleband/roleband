@@ -533,6 +533,25 @@ test.describe("the light on the field", () => {
     await expect(lit).toHaveCount(2);
   });
 
+  test("a letter on its way is gone once reduced motion is turned on", async ({ page }) => {
+    const held = await installOnboarding(page, { picks: reads(5, 0), access: connected() });
+    await page.goto("/top-picks");
+    const letter = onboarding(page).locator(".field-light-letter");
+    await expect.poll(() => away(page, ".is-now")).toBeLessThan(1.5);
+    // Turned on in the page, as the flight is short.
+    await letter.evaluate((node) => {
+      new MutationObserver(() => {
+        if (!(node as HTMLElement).hidden) (window as unknown as { __flew: boolean }).__flew = true;
+      }).observe(node, { attributes: true });
+    });
+    held.picks = reads(5, 3);
+    await page.waitForFunction(() => (window as unknown as { __flew?: boolean }).__flew, undefined, { timeout: 12_000 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(letter).toBeHidden({ timeout: 500 });
+    await page.waitForTimeout(1_500);
+    await expect(letter, "nor does the next one set off").toBeHidden();
+  });
+
   test("before setup he goes where the person points in the field, and takes no press", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "a touch does not point");
     await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });

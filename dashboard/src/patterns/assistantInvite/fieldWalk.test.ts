@@ -5,7 +5,7 @@ import { FieldWalk, LANTERN, type FieldWorld } from "./fieldWalk";
 
 const { clips } = sheet;
 const framesOf = (name: keyof typeof clips) => clips[name].frames.map(([frame]) => frame);
-const READS: FieldWorld = { mood: "reads", lantern: { x: 100, y: 50 }, good: 0, still: false };
+const READS: FieldWorld = { mood: "reads", lantern: { x: 100, y: 50 }, answered: 0, picks: 0, still: false };
 
 function onAField(first: FieldWorld) {
   const seen: SmallStep[] = [];
@@ -53,7 +53,7 @@ describe("the light on a field of dots", () => {
   it("is glad of a pick once he is there, and says where", () => {
     const field = onAField(READS);
     const lantern = { x: 190, y: 66 };
-    field.walk.set({ ...READS, lantern, good: 2 });
+    field.walk.set({ ...READS, lantern, picks: 1 });
     field.pass(300);
     expect(field.found, "still on his way").toEqual([]);
     field.pass(2_700);
@@ -63,12 +63,61 @@ describe("the light on a field of dots", () => {
     expect(field.found, "once").toHaveLength(1);
   });
 
-  it("is not glad of a count that only changed its meaning", () => {
-    const field = onAField({ ...READS, mood: "asks", good: 0.6 });
+  it("is glad once for each pick, also of two that came together", () => {
+    const field = onAField(READS);
+    field.walk.set({ ...READS, picks: 2 });
+    field.pass(600);
+    // Heard again before he is through: nothing is skipped or told twice.
+    const drawn = field.seen.length;
+    field.walk.set({ ...READS, picks: 2 });
+    expect(field.seen).toHaveLength(drawn);
+    field.pass(10_000);
+    expect(field.found).toHaveLength(2);
+  });
+
+  it("is glad of a pick found in the same answer the reading began in", () => {
+    const field = onAField({ ...READS, mood: "asks", answered: 0.6 });
     field.pass(5_000);
-    field.walk.set({ ...READS, good: 3 });
+    field.walk.set({ ...READS, answered: 0.8, picks: 1 });
+    field.pass(5_000);
+    expect(field.found).toHaveLength(1);
+  });
+
+  it("takes no answer for a pick, also one he had no time to be glad of", () => {
+    const field = onAField({ ...READS, mood: "asks", answered: 0.2 });
+    field.pass(5_000);
+    field.walk.hide(true);
+    field.walk.set({ ...READS, mood: "asks", answered: 0.6 });
+    field.walk.set({ ...READS, answered: 0.8 });
+    const from = field.seen.length;
+    field.walk.hide(false);
     field.pass(5_000);
     expect(field.found).toEqual([]);
+    expect(field.seen.slice(from).map((step) => step.frame)).not.toContain(clips.greet.frames[2][0]);
+  });
+
+  it("is glad of an answer saved, and sends nothing for it", () => {
+    const field = onAField({ ...READS, mood: "asks", answered: 0.2 });
+    field.pass(5_000);
+    const from = field.seen.length;
+    field.walk.set({ ...READS, mood: "asks", answered: 0.4 });
+    field.pass(5_000);
+    expect(field.seen.slice(from).map((step) => step.frame)).toContain(clips.greet.frames[2][0]);
+    expect(field.found).toEqual([]);
+  });
+
+  it("sends nothing for picks there were before he came, nor again after the chat was quiet", () => {
+    const field = onAField({ ...READS, mood: "sleeps", picks: undefined });
+    field.walk.set({ ...READS, picks: 3 });
+    field.pass(5_000);
+    field.walk.set({ ...READS, mood: "sleeps", picks: undefined });
+    field.pass(5_000);
+    field.walk.set({ ...READS, picks: 3 });
+    field.pass(5_000);
+    expect(field.found).toEqual([]);
+    field.walk.set({ ...READS, picks: 4 });
+    field.pass(5_000);
+    expect(field.found).toHaveLength(1);
   });
 
   it("lies down when the chat goes quiet, his lantern out, and wakes when it goes on", () => {
@@ -113,7 +162,7 @@ describe("the light on a field of dots", () => {
 
   it("is one picture in his place when nothing may move", () => {
     const field = onAField({ ...READS, still: true });
-    field.walk.set({ ...READS, lantern: { x: 300, y: 3 }, good: 1, still: true });
+    field.walk.set({ ...READS, lantern: { x: 300, y: 3 }, picks: 1, still: true });
     expect(field.lantern()).toEqual({ x: 300, y: 3 });
     expect(field.found).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);

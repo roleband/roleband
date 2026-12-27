@@ -206,13 +206,16 @@ function readDot(i: number, now: number, picks: readonly number[]): string | und
 
 /** The dots of the picks found so far. One found while the screen is open is
  *  where the reading was; those from before it opened are spread over what was
- *  read, since the engine says how many there are and not which. */
-function usePickDots(picks: number, now: number): readonly number[] {
-  const spread = () => Array.from({ length: picks }, (_, n) => Math.round(((n + 0.5) / picks) * now));
-  const [dots, setDots] = useState<readonly number[]>(spread);
-  if (picks < dots.length) setDots(spread());
-  else if (picks > dots.length) setDots([...dots, ...Array.from({ length: picks - dots.length }, (_, n) => Math.max(0, now - 1 - n))]);
-  return dots;
+ *  read, since the engine says how many there are and not which. `picks` is
+ *  undefined while it is not known, and the dots keep their places. */
+function usePickDots(picks: number | undefined, now: number): readonly number[] {
+  const [dots, setDots] = useState<readonly number[] | null>(null);
+  if (picks === undefined || picks === dots?.length) return dots ?? [];
+  const next = dots === null || picks < dots.length
+    ? Array.from({ length: picks }, (_, n) => Math.round(((n + 0.5) / picks) * now))
+    : [...dots, ...Array.from({ length: picks - dots.length }, (_, n) => Math.max(0, now - 1 - n))];
+  setDots(next);
+  return next;
 }
 
 /* The picture: today's new roles as a field of dots with a few lit, an arrow,
@@ -227,16 +230,17 @@ function PickPicture({ view }: { view?: SetupView }) {
   const reading = view?.state === "reading" ? view : null;
   const moving = view !== undefined && view.state !== "quiet" && view.state !== "first";
   const now = reading ? dotRead(reading.read, reading.total) : RESTS_AT;
-  const picked = usePickDots(reading?.picks ?? 0, now);
+  // A quiet run is not read here, and still has its picks.
+  const picks = reading ? reading.picks : view?.state === "quiet" ? undefined : 0;
+  const picked = usePickDots(picks, now);
   const card = useRef<HTMLDivElement>(null);
   const light = (
     <FieldLight
       mood={MOOD[view?.state ?? "first"]}
       dot={now}
       rows={ROWS}
-      // Before the reading an answer saved is good news, and in it a pick is.
-      good={reading ? reading.picks : view === undefined || view.state === "first" ? 0 : view.at}
-      letters={reading !== null}
+      answered={view === undefined || view.state === "first" ? 0 : view.at}
+      picks={picks}
       card={card}
     />
   );
