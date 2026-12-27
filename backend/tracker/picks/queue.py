@@ -29,7 +29,7 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, exists, func, not_, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, and_, func, not_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -54,8 +54,16 @@ VOLUME_DAYS = 21
 #: The most postings a trial is handed.
 TRIAL_CAP = 30
 
-_PEER = aliased(Job)
-_JUDGED = aliased(Job)
+_JUDGED_JOB = aliased(Job)
+#: A verdict's posting, read by its id. OFFSET 0 keeps the planner from joining
+#: the verdicts to the postings, which reads every posting for each verdict
+#: when its statistics say there are next to none.
+_JUDGED = (
+    select(_JUDGED_JOB.content_hash, _JUDGED_JOB.first_seen, _JUDGED_JOB.lineage_id)
+    .where(_JUDGED_JOB.id == PickVerdict.job_id)
+    .offset(0)
+    .lateral("judged")
+)
 
 
 async def feed_filters(session: AsyncSession, scope: PicksScope | None = None) -> dict[str, Any]:
@@ -92,41 +100,51 @@ def closed_cases(active_version: int, now: datetime) -> Select[Any]:
             and_(PickVerdict.verdict == "pick", not_(_reacted(PickVerdict.job_id))),
             and_(PickVerdict.verdict == "near_miss", PickVerdict.created_at >= recent),
             and_(
-                PickVerdict.verdict == "pass", PickVerdict.pass_code == "not_better", _JUDGED.first_seen >= recent,
+                PickVerdict.verdict == "pass", PickVerdict.pass_code == "not_better", _JUDGED.c.first_seen >= recent,
             ),
         ),
     )
     return (
         select(PickVerdict.job_id)
-        .join(_JUDGED, _JUDGED.id == PickVerdict.job_id)
+        .select_from(PickVerdict)
+        .join(_JUDGED, true())
         .where(
             PickVerdict.trial.is_(False),
             PickVerdict.superseded_at.is_(None),
-            PickVerdict.content_hash == func.coalesce(_JUDGED.content_hash, ""),
+            PickVerdict.content_hash == func.coalesce(_JUDGED.c.content_hash, ""),
             not_(second_look),
         )
     )
 
 
-def _newer_in_stack(filters: dict[str, Any]) -> ColumnElement[bool]:
-    """Another posting of this one's duplicate stack that the feed admits is
-    newer. A newer posting the feed does not admit (hidden, closed,
-    outside the scope) never stands in for one it does."""
-    on_board = apply_job_filters(select(Job.id), filters).correlate(None)
-    return exists().where(
-        Job.lineage_id.isnot(None),
-        _PEER.lineage_id == Job.lineage_id,
-        _PEER.id.in_(on_board),
-        tuple_(func.coalesce(_PEER.lineage_seq, 0), _PEER.id) > tuple_(func.coalesce(Job.lineage_seq, 0), Job.id),
+def _stood_in_for(filters: dict[str, Any]) -> Select[Any]:
+    """Ids of the postings the feed admits that a newer one of their duplicate
+    stack, also admitted, stands in for. A newer posting the feed does not
+    admit (hidden, closed, outside the scope) never stands in for one it does.
+
+    The stacks are ranked once per statement, over their own postings. A
+    posting compared row by row with the admitted ones lets the planner pair
+    every open posting with every other: it cannot tell how few of them share
+    a stack, however fresh its statistics are."""
+    newest_first = func.row_number().over(
+        partition_by=Job.lineage_id, order_by=(func.coalesce(Job.lineage_seq, 0).desc(), Job.id.desc()),
     )
+    ranked = (
+        apply_job_filters(select(Job.id, newest_first.label("place")), filters)
+        .where(Job.lineage_id.isnot(None))
+        .correlate(None)
+        .subquery("stack_ranked")
+    )
+    return select(ranked.c.id).where(ranked.c.place > 1)
 
 
 def _case_closed(active_version: int, now: datetime) -> ColumnElement[bool]:
     closed = closed_cases(active_version, now)
-    stack = aliased(Job)
+    stacks = closed.with_only_columns(_JUDGED.c.lineage_id).where(_JUDGED.c.lineage_id.isnot(None))
     return or_(
         place_set_member_in(closed),
-        exists().where(Job.lineage_id.isnot(None), stack.lineage_id == Job.lineage_id, stack.id.in_(closed)),
+        # Without the first test a posting in no stack is neither closed nor open: NULL.
+        and_(Job.lineage_id.isnot(None), Job.lineage_id.in_(stacks)),
     )
 
 
@@ -135,7 +153,7 @@ def candidates(
 ) -> Select[Any]:
     """The postings an assistant would be asked about before any hard rule:
     steps 1 and 2 of the module's list."""
-    stmt = apply_job_filters(select(Job), filters).where(not_(_newer_in_stack(filters)))
+    stmt = apply_job_filters(select(Job), filters).where(Job.id.notin_(_stood_in_for(filters)))
     if trial:
         return stmt
     return stmt.where(not_(_case_closed(active_version, now)))
@@ -169,17 +187,18 @@ async def counts(
     removes. A role waits from when it was first seen, or from `since` (when
     the mode was turned on) if it was open before: a role open for months has
     not waited months for a judge that did not exist."""
-    ids = stmt.with_only_columns(Job.id).subquery()
     rules = checkable_rules(body)
     out = ruled_out(body)
     waiting_from = func.greatest(Job.first_seen, since) if since is not None else Job.first_seen
+    # Counted over the candidates themselves. Joined back to the postings by id,
+    # they could be read through again for each posting.
     row = (await session.execute(
-        select(
+        stmt.with_only_columns(
             func.count().filter(not_(out)),
             func.count().filter(out),
             func.min(waiting_from).filter(not_(out)),
             *(func.count().filter(excludes(rule)) for rule in rules),
-        ).select_from(Job).where(Job.id.in_(select(ids.c.id)))
+        )
     )).one()
     return QueueCounts(
         waiting=row[0] or 0,
