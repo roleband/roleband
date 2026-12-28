@@ -45,7 +45,6 @@ def test_the_app_s_copy_passes():
 
 
 def test_a_checkout_of_today_s_data_passes(checkout):
-    assert check_datasets.check(checkout) == []
     assert check_datasets.main(["--root", str(checkout)]) == 0
 
 

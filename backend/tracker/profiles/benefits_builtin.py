@@ -319,14 +319,14 @@ def _taxonomy_problems(raw: Any) -> list[str]:
     return out
 
 
-def _record_problems(line: int, r: dict[str, Any], companies: set[str], types: set[str]) -> list[str]:
-    """The rules one record keeps across its fields and against the app."""
+def _record_problems(line: int, r: dict[str, Any], companies: set[str] | None, types: set[str]) -> list[str]:
+    """The rules one record keeps across its fields, and against `companies` when they are given."""
     out = []
 
     def say(problem: str) -> None:
         out.append(f"{OBSERVATIONS.file}:{line}: {problem}")
 
-    if r.get("company") and r["company"] not in companies:
+    if companies is not None and r.get("company") and r["company"] not in companies:
         say(f"company {r['company']!r} is not a named company")
     if r.get("benefit_type") and r["benefit_type"] not in types:
         say(f"benefit_type {r['benefit_type']!r} is not in taxonomy.json")
@@ -354,16 +354,31 @@ def problems(directory: Path, companies: set[str]) -> list[str]:
     present = {p.name for p in directory.iterdir() if p.is_file()}
     out = [f"{name}: not a benefits dataset file" for name in sorted(present - set(FILES))]
     out += [f"{name}: missing" for name in sorted(set(FILES) - present)]
-    if out:
-        return out
+    return out or _content_problems(directory, companies, extra=False)
+
+
+def read_problems(directory: Path, companies: set[str]) -> tuple[list[str], int]:
+    """Every reason this version cannot read the copy at `directory`, and how many
+    records are for a company outside `companies`: those are never looked up.
+
+    Narrower than `problems`: a file or field a later version added is passed over."""
+    needed = (OBSERVATIONS.file, "taxonomy.json")
+    out = [f"{name}: missing" for name in needed if not (directory / name).is_file()]
+    if out := out or _content_problems(directory, None, extra=True):
+        return out, 0
+    with (directory / OBSERVATIONS.file).open(encoding="utf-8") as handle:
+        return [], sum(json.loads(line)["company"] not in companies for line in handle)
+
+
+def _content_problems(directory: Path, companies: set[str] | None, extra: bool) -> list[str]:
     try:
         raw = json.loads((directory / "taxonomy.json").read_text(encoding="utf-8"))
     except ValueError as error:
         return [f"taxonomy.json: not JSON ({error})"]
-    out += _taxonomy_problems(raw)
+    out = _taxonomy_problems(raw)
     types = {t.get("id") for t in raw.get("benefit_types", ())}
     path = directory / OBSERVATIONS.file
-    out += tables.problems(OBSERVATIONS, path)
+    out += tables.problems(OBSERVATIONS, path, extra=extra)
     with path.open(encoding="utf-8") as handle:
         for line, text in enumerate(handle, start=1):
             try:
