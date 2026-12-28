@@ -23,9 +23,9 @@ import pytest
 from tests.plugin_seed import cover
 from tracker.company_discovery import named_companies
 from tracker.db.models import CompanyBenefit, CompanyProfile, PluginInstall
+from tracker.platform import datasets
 from tracker.plugins.registry import COMPANY_BENEFITS
 from tracker.profiles.benefits_builtin import (
-    DATASET,
     OTHER,
     builtin_cells,
     classify,
@@ -38,6 +38,8 @@ from tracker.profiles.benefits_builtin import (
 
 #: One test drives Settings > Plugins, a route that can start a process.
 pytestmark = pytest.mark.usefixtures("no_escape")
+
+DATASET = datasets.folder("benefits")
 
 #: Lyft's 401(k) cell holds two employer mentions, worded differently.
 COMPANY, CELL = "lyft", "us_401k"

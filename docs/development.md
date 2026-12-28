@@ -464,6 +464,18 @@ From `backend/`, with the data checkout at `../../roleband-data`:
    checkout with uncommitted changes, a commit on no remote branch, or data that
    fails `scripts.check_datasets`.
 
+To run the app on other data without copying it here, start a process with
+`ROLEBAND_DATASET_DIR` set to the absolute path of a data checkout
+(`tracker/platform/datasets.py`). Everything that process reads comes from it, and a
+checkout without both `atlas/` and `benefits/` is refused. Set it for every process on
+one database, or for none: stored levels and estimates follow the data's content, so
+two processes on different data re-derive each other's rows. The test suite ignores it.
+
+A list of what a stored result was computed from (`CLASSIFIER_SOURCES`,
+`BUILD_SOURCES`, `ESTIMATE_SOURCES`) names a dataset file as
+`DataFile("atlas", "rungs.csv")`, never by its path in the package, so the same data
+gives the same fingerprint wherever it is read from.
+
 `tests/test_dataset_lock.py` fails on a copy that differs from its lock and on a
 trial pin, so a trial never lands. Never edit the pinned copy by hand.
 `tests/test_datasets.py` holds each rule `scripts.check_datasets` claims: the data

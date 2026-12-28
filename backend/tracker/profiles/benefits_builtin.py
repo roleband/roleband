@@ -30,10 +30,11 @@ from pathlib import Path
 from typing import Any
 
 from tracker.comp_providers.base import BUILTIN
-from tracker.platform import tables
+from tracker.platform import datasets, tables
 from tracker.platform.tables import Field, Table
 
-DATASET = Path(__file__).resolve().parent / "benefits_dataset"
+#: This dataset's name, as `platform.datasets` knows it.
+DATASET = "benefits"
 #: The group for a provider row no alias maps.
 OTHER = "other"
 
@@ -83,7 +84,7 @@ def _norm(label: str) -> str:
 
 @cache
 def taxonomy() -> Taxonomy:
-    raw = json.loads((DATASET / "taxonomy.json").read_text(encoding="utf-8"))
+    raw = json.loads((datasets.folder(DATASET) / "taxonomy.json").read_text(encoding="utf-8"))
     alias: dict[str, str] = {}
     for t in raw["benefit_types"]:
         for name in (t["label"], *t.get("aliases", ())):
@@ -106,7 +107,7 @@ def _cells() -> Mapping[str, tuple[Mapping[str, Any], ...]]:
     benefit type with evidence. Cells and the observations in each keep the
     file's first-seen order: the profile's tie-breaks follow it."""
     cells: dict[tuple[str, str], dict[str, Any]] = {}
-    with (DATASET / "observations.jsonl").open(encoding="utf-8") as handle:
+    with (datasets.folder(DATASET) / OBSERVATIONS.file).open(encoding="utf-8") as handle:
         for line in handle:
             record = json.loads(line)
             key = (record.pop("company"), record.pop("benefit_type"))

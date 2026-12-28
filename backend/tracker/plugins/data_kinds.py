@@ -7,9 +7,9 @@ mixed with ours, and turning it off brings ours back unchanged. Nothing is lost 
 runtime, and a plugin's rows are retired or hidden, never deleted, except by
 the user's own Remove data. Identity and the pay policy never switch.
 
-A file in `levels/atlas/` or `profiles/benefits_dataset/` that is not declared
-here fails `tests/test_data_kinds.py` by name: a new file must say which kind it
-serves before the switch can be proven to cover it.
+A file of either dataset (`platform.datasets`) that is not declared here fails
+`tests/test_data_kinds.py` by name: a new file must say which kind it serves
+before the switch can be proven to cover it.
 """
 
 from __future__ import annotations
@@ -18,8 +18,10 @@ from dataclasses import dataclass
 
 from tracker.plugins.registry import COMPANY_BENEFITS, COMPANY_FACTS, PAY_LEVELS, PAY_OBSERVATIONS
 
-ATLAS = "levels/atlas/"
-BENEFITS = "profiles/benefits_dataset/"
+#: Each dataset, as its files are named here: by dataset and file, never by a
+#: path in the package.
+ATLAS = "atlas/"
+BENEFITS = "benefits/"
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,7 @@ class DataKind:
     slot: str | None
     #: Where our dataset answers it (module), for a reader of this table.
     builtin: str
-    #: Our files behind it, relative to `tracker/`.
+    #: Our files behind it, as `DataFile` writes them.
     files: tuple[str, ...]
     #: What a person sees of it.
     shows: str

@@ -129,10 +129,10 @@ def _scratch_url(database: str) -> tuple[str, str]:
 
 
 def _atlas_checksum() -> str:
-    from tracker.levels.atlas import ATLAS_DIR
+    from tracker.platform import datasets
 
     digest = hashlib.sha256()
-    for path in sorted(Path(ATLAS_DIR).iterdir()):
+    for path in sorted(datasets.folder("atlas").iterdir()):
         if path.is_file():
             digest.update(path.name.encode())
             digest.update(path.read_bytes())

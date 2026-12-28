@@ -21,6 +21,11 @@ from pathlib import Path
 
 import pytest
 
+# The suite holds the data the app ships, whatever data the developer's shell or the
+# engine that started this run reads. Test modules load the datasets as they are
+# imported, so this comes before the first of them.
+os.environ.pop("ROLEBAND_DATASET_DIR", None)
+
 #: The fewest workers a run gets: what a four-CPU CI runner can give.
 MIN_WORKERS = 4
 #: The most workers a run gets; past it the workers contend more than they gain.

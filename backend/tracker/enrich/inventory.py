@@ -15,6 +15,8 @@ from functools import cache
 from pathlib import Path
 
 from tracker.enrich.enricher import Annotation
+from tracker.platform.datasets import DataFile
+from tracker.platform.source_fingerprint import source_fingerprint
 from tracker.schema import RawJob
 
 
@@ -89,9 +91,8 @@ _TRACKER = Path(__file__).resolve().parents[1]
 #: What `annotate` reads besides the posting: the classifiers, the taxonomy and
 #: its data files, the leveling model, as `annotate` imports them. The
 #: model is listed file by file: `levels/pay.py` never decides a band, and a
-#: pay-policy edit must not re-annotate every stored posting. A path that does
-#: not exist would silently drop out of the hash, so a test checks each one.
-CLASSIFIER_SOURCES = (
+#: pay-policy edit must not re-annotate every stored posting.
+CLASSIFIER_SOURCES: tuple[str | DataFile, ...] = (
     "enrich", "taxonomy", "levels/__init__.py", "levels/model.py", "levels/companies.py",
     "levels/ladder.py", "levels/titles.py", "levels/words.py", "levels/vocabulary.py",
     "levels/atlas.py",
@@ -100,8 +101,8 @@ CLASSIFIER_SOURCES = (
     # The ladders as data: an edit to a rung or a printed code
     # re-levels the inventory like an edit to the code does. The pay tables are
     # not here: the inventory has no pay.
-    "levels/atlas/companies.csv", "levels/atlas/ladders.csv", "levels/atlas/rungs.csv",
-    "levels/atlas/printed.csv", "levels/atlas/rung_titles.csv",
+    DataFile("atlas", "companies.csv"), DataFile("atlas", "ladders.csv"), DataFile("atlas", "rungs.csv"),
+    DataFile("atlas", "printed.csv"), DataFile("atlas", "rung_titles.csv"),
 )
 
 
@@ -113,14 +114,4 @@ def classifier_fingerprint() -> str:
     changes: a classification can move only when the code or data that
     computes it does.
     """
-    digest = hashlib.sha256()
-    for entry in CLASSIFIER_SOURCES:
-        root = _TRACKER / entry
-        files = [root] if root.is_file() else sorted(
-            path for path in root.rglob("*")
-            if path.is_file() and path.suffix in {".py", ".tsv", ".json"} and "__pycache__" not in path.parts
-        )
-        for path in files:
-            digest.update(str(path.relative_to(_TRACKER)).encode())
-            digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return source_fingerprint(CLASSIFIER_SOURCES, _TRACKER)

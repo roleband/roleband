@@ -89,6 +89,8 @@ from tracker.enrich.builtin_pay import (
 from tracker.enrich.builtin_pay import Index as BuiltinIndex
 from tracker.enrich.comp import OURS, CompResolver, EstimateSet
 from tracker.enrich.enricher import ESTIMATE_FIELDS, estimate_values
+from tracker.platform.datasets import DataFile
+from tracker.platform.source_fingerprint import source_fingerprint
 from tracker.plugins.registry import ESTIMATE_SLOTS, PAY_LEVELS, Providers, load_providers
 from tracker.schema import LevelBand, LevelBasis
 from tracker.taxonomy.locations import pay_country
@@ -104,9 +106,8 @@ MAX_RESTARTS = 3
 _TRACKER = Path(__file__).resolve().parents[1]
 #: What the estimate reads besides the reference rows and the job: the resolver
 #: and its two providers, the rung choice and US-row rule, the family map, the
-#: rung pay and labels, and the atlas files behind them. A path that does not
-#: exist would silently drop out of the hash, so a test checks each one.
-ESTIMATE_SOURCES = (
+#: rung pay and labels, and the atlas files behind them.
+ESTIMATE_SOURCES: tuple[str | DataFile, ...] = (
     "enrich/comp.py",
     "comp_providers/base.py",
     "comp_providers/table.py",
@@ -130,22 +131,17 @@ ESTIMATE_SOURCES = (
     "levels/words.py",
     "levels/vocabulary.py",
     "db/queries/reference_pay.py",
-    "levels/atlas/companies.csv",
-    "levels/atlas/ladders.csv",
-    "levels/atlas/rungs.csv",
-    "levels/atlas/printed.csv",
-    "levels/atlas/company_facts.csv",
+    DataFile("atlas", "companies.csv"),
+    DataFile("atlas", "ladders.csv"),
+    DataFile("atlas", "rungs.csv"),
+    DataFile("atlas", "printed.csv"),
+    DataFile("atlas", "company_facts.csv"),
 )
 
 @cache
 def builtin_fingerprint() -> str:
     """sha256 over the estimate's code and atlas files (`ESTIMATE_SOURCES`)."""
-    digest = hashlib.sha256()
-    for entry in ESTIMATE_SOURCES:
-        path = _TRACKER / entry
-        digest.update(entry.encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return source_fingerprint(ESTIMATE_SOURCES, _TRACKER)
 
 
 @dataclass(frozen=True)

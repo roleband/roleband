@@ -23,6 +23,7 @@ from tracker.enrich import level_pay
 from tracker.enrich.builtin_pay import BuiltinPayProvider, build_rows, index_rows
 from tracker.levels import atlas
 from tracker.pay_store.posted_pay import build
+from tracker.platform import datasets
 from tracker.schema import LevelBand
 
 SWE = "software_engineering"
@@ -111,9 +112,9 @@ def atlas_copy(tmp_path):
     """The pinned atlas, copied so a test can add rows; the app reads it while the
     fixture lasts and its own copy again afterwards."""
     copy = tmp_path / "atlas"
-    shutil.copytree(atlas.ATLAS_DIR, copy)
+    shutil.copytree(datasets.folder("atlas"), copy)
     level_pay.level_bases.cache_clear()
-    with atlas._reading(copy):
+    with datasets.reading("atlas", copy):
         yield copy
     level_pay.level_bases.cache_clear()
 
