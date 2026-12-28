@@ -40,6 +40,10 @@ REVIEWED: Mapping[str, str] = {
     "cadence": "Lead is filed at wage level II and paid beside Engineer II",
 }
 
+#: Each dataset's table shapes in this code. An edition states its own, and another
+#: major version is refused before its files are read.
+SCHEMAS: Mapping[str, str] = {atlas.DATASET: atlas.SCHEMA_VERSION, benefits_builtin.DATASET: benefits_builtin.SCHEMA_VERSION}
+
 _URL = re.compile(r"https?://|www\.", re.I)
 #: The one dataset file that links: its card points to the licence.
 _MAY_LINK = {(benefits_builtin.DATASET, "README.md")}

@@ -19,6 +19,8 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
+from tracker.platform.releases import ReleaseError
+
 FORMAT = 1
 ARCHITECTURE = "x64"
 #: Windows 11 21H2, the minimum the package manifest declares.
@@ -33,10 +35,6 @@ _FEED = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", re.ASCII)
 _PACKAGE_NAME = re.compile(r"[A-Za-z0-9.-]{3,50}", re.ASCII)
 _KEYS = {"format", "platform", "version", "package_version", "package_name", "publisher", "architecture",
          "minimum_windows_build", "commit", "tag", "feed", "package", "sha256", "bytes", "release_key_sha256"}
-
-
-class ReleaseError(ValueError):
-    """The files are not an authorized RoleBand release for this installation."""
 
 
 @dataclass(frozen=True)

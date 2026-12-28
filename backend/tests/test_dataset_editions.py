@@ -1,0 +1,704 @@
+"""Signed dataset editions: what is taken, held, refused, given up and never asked for.
+
+- Only an edition a trusted key signed under its own id is ever used, and never an older one.
+- One this version cannot read is refused; one that moved too far waits for a yes.
+- A withdrawn, damaged or unreadable edition falls back, once.
+- A stop at any point leaves the edition in use whole.
+- Without data keys, or with update checks off, no request is sent.
+
+Every key is made here, and GitHub is a fake that logs each request.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import subprocess
+import sys
+from dataclasses import fields
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ed25519
+
+from tests.data_editions import (
+    NOW,
+    REPOSITORY,
+    Publisher,
+    edition_id,
+    noted,
+    shipped_files,
+    without_rows,
+)
+from tracker.dataset_contract.rules import SCHEMAS
+from tracker.dataset_editions import examine, manifest
+from tracker.dataset_editions import store as stores
+from tracker.dataset_editions.client import AUTOMATIC_INTERVAL, Result, check
+from tracker.dataset_editions.manifest import EditionId, Trust, read_trust, verify
+from tracker.dataset_editions.store import (
+    SHIPPED_COPY,
+    Held,
+    InUse,
+    NotExamined,
+    Refusal,
+    State,
+    Store,
+)
+from tracker.platform.releases import ReleaseError
+from tracker.platform.windows_release import Identity, is_important, sign_important, verify_offer
+
+E1, E2, E3, E4 = "2026.12.01.1", "2026.12.02.1", "2026.12.03.1", "2026.12.04.1"
+SMALL = {"atlas/rungs.csv": b"company,code\ngoogle,L3\n", "atlas/companies.csv": b"slug\ngoogle\n",
+         "benefits/observations.jsonl": b'{"company": "google"}\n'}
+CODE = "abc1234"
+
+
+def small(text: str) -> dict[str, bytes]:
+    return {**SMALL, "atlas/companies.csv": text.encode()}
+
+
+def good(_folder: Path, _current: Path | None = None) -> examine.Report:
+    return examine.Report()
+
+
+def readable(_folder: Path) -> tuple[str, ...]:
+    return ()
+
+
+@pytest.fixture
+def github() -> Publisher:
+    return Publisher()
+
+
+@pytest.fixture
+def store(tmp_path) -> Store:
+    return Store(tmp_path / "datasets")
+
+
+def ask(store: Store, github: Publisher, *, trust: Trust | None | str = "its own", **options) -> Result:
+    options = {"allowed": True, "manual": True, "bundled": None, "schemas": SCHEMAS, "code": CODE, "now": NOW,
+               "examine": good, **options}
+    return check(store, github.trust if trust == "its own" else trust, transport=github.transport, **options)
+
+
+def start(store: Store, github: Publisher, **options) -> InUse:
+    options = {"bundled": None, "code": CODE, "contract": readable, **options}
+    return store.settle(options.pop("trust", github.trust), **options)
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*")
+            if path.is_file() and path.parent != folder}
+
+
+# --------------------------------------------------------------------------- #
+# The id, the manifest and its signature
+# --------------------------------------------------------------------------- #
+
+
+def test_ids_compare_as_numbers_and_only_real_days_are_ids():
+    assert edition_id("2026.12.02.10") > edition_id("2026.12.02.9") > edition_id("2026.02.28.99")
+    assert str(edition_id("2026.02.03.4")) == "2026.02.03.4"
+    for text in ("2026.02.30.1", "2026.2.3.1", "2026.12.02", "2026.12.02.0", "2026.12.02.1\n", "٢٠٢٦.12.02.1", None, 5):
+        with pytest.raises(ReleaseError):
+            EditionId.parse(text)
+    assert EditionId.of_tag("edition-2026.12.02.1") == edition_id(E2)
+    assert [EditionId.of_tag(tag) for tag in ("v1.2.3", "2026.12.02.1", "edition-", "edition-edition-2026.12.02.1")] == [None] * 4
+
+
+def test_the_release_key_and_its_spare_sign_editions_and_nobody_else_does(github):
+    for key in (github.key, github.spare):
+        assert verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, key=key)).edition == edition_id(E1)
+    with pytest.raises(ReleaseError, match="trusted key"):
+        verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, key=ed25519.Ed25519PrivateKey.generate()))
+
+
+def test_a_signature_is_good_for_one_edition_and_one_manifest(github):
+    payload, signature = github.signed(E1, SMALL)
+    for edition, changed in ((E2, payload), (E1, payload.replace(b'"size": ', b'"size": 1')), (E1, payload + b"\n")):
+        with pytest.raises(ReleaseError, match="trusted key"):
+            verify(github.trust, edition_id(edition), changed, signature)
+
+
+def test_no_signed_file_stands_in_for_another(github):
+    """One key signs app releases, important marks and editions."""
+    identity = Identity("roleband/roleband", github.trust.release_key, "RoleBand.Trial", "CN=Trial", github.trust.spare_key)
+    payload, signature = github.signed(E1, SMALL)
+    assert not is_important(identity, "1.2.3", signature)
+    with pytest.raises(ReleaseError, match="does not match the trusted key"):
+        verify_offer(identity, "0.0.1", b"", payload, signature)
+    mark = sign_important(github.key, identity, "1.2.3")
+    release = github.key.sign(b"checksum line\n" + payload)
+    for other in (mark, release, github.key.sign(payload)):
+        with pytest.raises(ReleaseError, match="trusted key"):
+            verify(github.trust, edition_id(E1), payload, other)
+
+
+@pytest.mark.parametrize(("fields", "says"), [
+    ({"format": 2}, "format"),
+    ({"edition": E2}, "another edition's"),
+    ({"repository": "someone/else"}, "another repository's"),
+    ({"commit": "main"}, "no data commit"),
+    ({"expires": "2020-01-01T00:00:00Z"}, "before it was cut"),
+    ({"expires": "2031-01-01T00:00:00"}, "no moment"),
+    ({"schema": {"atlas": "4.0.0"}}, "schema version"),
+    ({"withdraws": [E1]}, "earlier ones"),
+    ({"withdraws": None}, "withdraws"),
+    ({"reviewed": {"edition": E1, "reason": " "}}, "without a reason"),
+    ({"reviewed": {"edition": E2, "reason": "new source"}}, "later edition"),
+])
+def test_a_signed_manifest_that_makes_no_sense_is_refused(github, fields, says):
+    with pytest.raises(ReleaseError, match=says):
+        verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, **fields))
+
+
+@pytest.mark.parametrize("name", [
+    "../rungs.csv", "a/b.csv", "a\\b.csv", ".hidden", "rungs.csv.", "nul", "CON.csv", "a:b", "", "x" * 101, "RUNGS.csv"])
+def test_a_file_name_a_disk_could_misread_is_refused(github, name):
+    """Signed or not, a name never leaves the edition's folder nor meets another's file."""
+    with pytest.raises(ReleaseError, match="cannot keep|twice"):
+        verify(github.trust, edition_id(E1), *github.signed(E1, {**SMALL, f"atlas/{name}": b"x"}))
+
+
+def test_what_a_later_version_adds_to_a_manifest_is_passed_over(github):
+    record = github.manifest(E1, SMALL)
+    datasets = {**record["datasets"], "places": {"files": {"cities.csv": {"sha256": "0" * 64, "size": 10**12}}}}
+    found = verify(github.trust, edition_id(E1), *github.signed(
+        E1, SMALL, datasets=datasets, schema={**SCHEMAS, "places": "9.0.0"}, mirrors=["elsewhere"]))
+    assert {file.dataset for file in found.files} == {"atlas", "benefits"}
+
+
+def test_data_keys_are_read_whole_or_not_at_all(github):
+    keys = {"release_public_key": base64.b64encode(github.trust.release_key).decode(),
+            "spare_release_public_key": base64.b64encode(github.trust.spare_key).decode()}
+    record = {"format": 1, "repository": REPOSITORY, **keys}
+    assert read_trust(record) == github.trust
+    broken = [None, {}, {**record, "format": 2}, {**record, "extra": 1}, {**record, "repository": "no-owner"},
+              {**record, "release_public_key": "AAAA"}, {**record, "release_public_key": "not base64!"},
+              {**record, "spare_release_public_key": keys["release_public_key"]},
+              {name: value for name, value in record.items() if name != "spare_release_public_key"}]
+    for damaged in broken:
+        with pytest.raises(ReleaseError):
+            read_trust(damaged)
+
+
+def test_the_cutting_tool_reads_a_manifest_with_only_the_signing_packages():
+    blocked = "import sys; sys.modules.update(dict.fromkeys(('httpx', 'sqlalchemy', 'pydantic')))"
+    found = subprocess.run([sys.executable, "-c", f"{blocked}; import tracker.dataset_editions.manifest"],
+                           capture_output=True, text=True)
+    assert found.returncode == 0, found.stderr
+
+
+# --------------------------------------------------------------------------- #
+# When a request is sent
+# --------------------------------------------------------------------------- #
+
+
+def test_without_data_keys_nothing_is_fetched_and_a_planted_edition_is_not_used(store, github):
+    github.publish(E1, SMALL)
+    assert ask(store, github, trust=None).status == "no-keys"
+    assert ask(store, github, trust=None, manual=False).status == "no-keys"
+    assert github.requests == [] and not store.root.exists()
+    assert ask(store, github).status == "taken"
+    assert start(store, github, trust=None) == SHIPPED_COPY
+    assert store.running() is None
+    assert start(store, github).edition == edition_id(E1), "the control: with keys it is used"
+
+
+def test_with_update_checks_off_nothing_is_fetched_and_the_edition_in_use_stays(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+    github.requests.clear()
+    for manual in (True, False):
+        assert ask(store, github, allowed=False, manual=manual, now=NOW + 10 * AUTOMATIC_INTERVAL).status == "not-allowed"
+    assert github.requests == []
+    assert start(store, github).edition == edition_id(E1)
+
+
+def test_it_checks_by_itself_once_a_day_and_whenever_asked(store, github):
+    assert ask(store, github, manual=False).status == "up-to-date"
+    assert ask(store, github, manual=False, now=NOW + AUTOMATIC_INTERVAL - 1).status == "throttled"
+    assert len(github.requests) == 1
+    assert ask(store, github, manual=True, now=NOW + 60).status == "up-to-date"
+    assert ask(store, github, manual=False, now=NOW + 60 + AUTOMATIC_INTERVAL).status == "up-to-date"
+    assert len(github.requests) == 3
+
+
+def test_a_rate_limit_is_waited_out_even_when_asked(store, github):
+    github.answer = lambda url: httpx.Response(429, headers={"Retry-After": "7200"})
+    assert ask(store, github) == Result("rate-limited", until=NOW + 7200)
+    github.answer = lambda url: None
+    github.requests.clear()
+    assert ask(store, github, now=NOW + 7199).status == "rate-limited"
+    assert github.requests == []
+    assert ask(store, github, now=NOW + 7201).status == "up-to-date"
+
+
+def test_a_second_check_does_not_start_beside_a_running_one(store, github):
+    github.publish(E1, SMALL)
+    seen = []
+
+    def meanwhile(_folder, _current):
+        seen.append(ask(store, github).status)
+        return examine.Report()
+
+    assert ask(store, github, examine=meanwhile).status == "taken"
+    assert seen == ["busy"]
+
+
+# --------------------------------------------------------------------------- #
+# What is taken
+# --------------------------------------------------------------------------- #
+
+
+def test_a_newer_edition_is_taken_and_the_next_start_reads_it(store, github):
+    github.publish(E1, SMALL)
+    assert ask(store, github) == Result("taken", edition_id(E1))
+    assert store.running() is None, "a run already started keeps what it reads"
+    used = start(store, github)
+    assert used == InUse(edition_id(E1), store.folder(edition_id(E1)))
+    assert contents(used.folder) == SMALL
+    assert store.running() == edition_id(E1)
+    github.requests.clear()
+    assert ask(store, github).status == "up-to-date"
+    assert len(github.requests) == 1, "only the listing: nothing is downloaded again"
+
+
+def test_the_newest_is_taken_whatever_the_order_and_whatever_else_is_listed(store, github):
+    github.publish("2026.12.02.9", small("nine"))
+    github.publish("2026.12.02.10", small("ten"))
+    github.publish(E1, SMALL)
+    github.releases["v9.9.9"] = {"edition.json": b"", "edition.sig": b""}
+    github.releases["edition-2027.01.01.1"] = {"edition.json": b"no signature is listed"}
+    assert ask(store, github) == Result("taken", edition_id("2026.12.02.10"))
+
+
+@pytest.mark.parametrize("fields", [{"draft": True}, {"prerelease": True}, {"html_url": "https://example.test/"}])
+def test_a_release_that_is_not_out_is_not_an_edition(store, github, fields):
+    github.publish(E1, SMALL)
+    github.listing_fields = fields
+    assert ask(store, github).status == "up-to-date"
+
+
+def test_the_shipped_edition_is_not_downloaded_nor_an_older_one(store, github):
+    github.publish(E1, SMALL)
+    github.publish(E2, small("two"))
+    assert ask(store, github, bundled=edition_id(E2)).status == "up-to-date"
+    assert ask(store, github, bundled=edition_id(E1)) == Result("taken", edition_id(E2))
+
+
+def test_a_stale_listing_never_brings_back_an_older_edition(store, github):
+    for edition in (E1, E3):
+        github.publish(edition, small(edition))
+    ask(store, github, examine=lambda *_: examine.Report(problems=("unreadable",)))
+    del github.releases[f"edition-{E3}"]
+    assert ask(store, github).status == "up-to-date", "it has seen a newer one signed"
+    assert start(store, github) == SHIPPED_COPY
+
+
+def _cut_short(url: str) -> httpx.Response | None:
+    return httpx.Response(200, content=b"company,code\n") if url.endswith("atlas.rungs.csv") else None
+
+
+def _swapped(url: str) -> httpx.Response | None:
+    same_size = SMALL["atlas/rungs.csv"].replace(b"L3", b"L9")
+    return httpx.Response(200, content=same_size) if url.endswith("atlas.rungs.csv") and "assets" in url else None
+
+
+def _elsewhere(url: str) -> httpx.Response | None:
+    return httpx.Response(302, headers={"Location": "https://example.test/x"}) if url.endswith("atlas.rungs.csv") else None
+
+
+@pytest.mark.parametrize("answer", [
+    _cut_short, _swapped, _elsewhere,
+    lambda url: httpx.Response(404) if url.endswith("atlas.rungs.csv") else None,
+    lambda url: httpx.Response(200, content=b"\0" * 64) if url.endswith("edition.sig") else None,
+    lambda url: httpx.Response(200, content=b"\0" * 65) if url.endswith("edition.sig") else None,
+    lambda url: httpx.Response(200, content=b" " * (manifest.MANIFEST_LIMIT + 1)) if url.endswith("edition.json") else None,
+    lambda url: httpx.Response(200, json={"message": "hello"}) if "api.github.com" in url else None,
+], ids=["cut short", "swapped", "elsewhere", "missing", "signature", "long signature", "huge manifest", "listing"])
+def test_a_download_that_is_not_what_was_signed_changes_nothing_and_is_tried_again(store, github, answer):
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+    github.answer = answer
+    assert ask(store, github).status == "failed"
+    assert start(store, github).edition == edition_id(E1)
+    assert not (store.root / "staging").exists() and not store.folder(edition_id(E2)).exists()
+    github.answer = lambda url: None
+    assert ask(store, github) == Result("taken", edition_id(E2)), "the edition itself is not blamed"
+
+
+def test_an_edition_signed_by_another_key_is_never_taken(store, github):
+    github.publish(E1, SMALL, key=ed25519.Ed25519PrivateKey.generate())
+    assert ask(store, github).status == "failed"
+    assert store.state().seen is None, "a stranger's id is not remembered as seen"
+    assert start(store, github) == SHIPPED_COPY
+
+
+def test_an_expired_edition_is_not_taken_but_one_in_use_stays(store, github):
+    expires = datetime.fromtimestamp(NOW + 100, UTC).isoformat()
+    github.publish(E1, SMALL, expires=expires)
+    late = NOW + 100
+    assert ask(store, github, now=late) == Result("refused", edition_id(E1), "it has expired")
+    assert start(store, github) == SHIPPED_COPY
+    assert ask(store, github, now=late - 1).status == "taken"
+    assert ask(store, github, now=late + 1).status == "up-to-date"
+    assert start(store, github).edition == edition_id(E1)
+
+
+# --------------------------------------------------------------------------- #
+# What this version cannot read, and what moved too far
+# --------------------------------------------------------------------------- #
+
+
+def test_another_major_schema_is_refused_before_its_files_are_fetched_until_the_code_changes(store, github):
+    github.publish(E1, SMALL, schema={**SCHEMAS, "atlas": "5.0.0"})
+    result = ask(store, github)
+    assert (result.status, result.detail) == ("refused", "this version does not read atlas 5.0.0")
+    assert not any("rungs.csv" in url for url in github.requests)
+    github.requests.clear()
+    assert ask(store, github).status == "up-to-date"
+    assert len(github.requests) == 1, "this version does not ask for it again"
+    assert ask(store, github, code="newer", schemas={**SCHEMAS, "atlas": "5.1.0"}).status == "taken"
+
+
+def test_a_check_that_does_not_finish_blames_nobody(store, github):
+    github.publish(E1, SMALL)
+
+    def hangs(_folder, _current):
+        raise NotExamined("no answer in 300 seconds")
+
+    assert ask(store, github, examine=hangs) == Result("failed", detail="no answer in 300 seconds")
+    assert store.state().refused == {}
+    assert ask(store, github).status == "taken"
+
+
+def large(_folder, _current):
+    return examine.Report(over=("atlas/rungs.csv: 100 removed",))
+
+
+def test_a_large_change_waits_for_a_yes_and_is_downloaded_once(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+    assert ask(store, github, examine=large) == Result("held", edition_id(E2), "atlas/rungs.csv: 100 removed")
+    assert start(store, github).edition == edition_id(E1)
+    github.requests.clear()
+    assert ask(store, github, examine=large).status == "held"
+    assert len(github.requests) == 1
+    with pytest.raises(ReleaseError, match="not waiting"):
+        store.take_held(edition_id(E3))
+    store.take_held(edition_id(E2))
+    assert start(store, github).edition == edition_id(E2)
+    assert store.state().held is None and not store.held_folder(edition_id(E2)).exists()
+
+
+def test_a_change_is_measured_against_the_edition_it_replaces_even_when_that_changes_meanwhile(store, github):
+    """E2 waits, and gets its yes while E3 is being compared with E1. E3 is small beside E1 and large beside E2."""
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+    ask(store, github, examine=large)
+    github.publish(E3, small("three"))
+    compared = []
+
+    def examined(folder, current):
+        compared.append(current.name)
+        if len(compared) == 1:
+            store.take_held(edition_id(E2))
+            return examine.Report()
+        return large(folder, current)
+
+    assert ask(store, github, examine=examined).status == "held"
+    assert compared == [E1, E2]
+    assert start(store, github).edition == edition_id(E2)
+    assert store.state().held.edition == edition_id(E3)
+
+
+def test_a_waiting_edition_can_still_get_its_yes_when_a_newer_one_cannot_be_read(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github, examine=large)
+    github.publish(E2, small("two"), schema={**SCHEMAS, "atlas": "5.0.0"})
+    assert ask(store, github).status == "refused"
+    store.take_held(edition_id(E1))
+    assert start(store, github).edition == edition_id(E1)
+
+
+def test_a_newer_edition_replaces_the_one_that_waits(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github, examine=large)
+    github.publish(E2, small("two"))
+    assert ask(store, github).status == "taken"
+    assert store.state().held is None and not store.held_folder(edition_id(E1)).exists()
+
+
+def test_a_large_change_accepted_when_it_was_cut_is_taken_also_by_an_install_that_skipped_it(store, github):
+    """The accepted edition is E2. An install on E1 meets E3 first, whose own change was small."""
+    accepted = {"edition": E2, "reason": "Levels reread from a new source"}
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E3, small("three"), reviewed=accepted)
+    assert ask(store, github, examine=large) == Result("taken", edition_id(E3))
+    github.publish(E4, small("four"), reviewed=accepted)
+    assert ask(store, github, examine=large).status == "held", "what was accepted is behind this install now"
+
+
+# --------------------------------------------------------------------------- #
+# Falling back
+# --------------------------------------------------------------------------- #
+
+
+def two_editions(store: Store, github: Publisher) -> None:
+    for edition in (E1, E2):
+        github.publish(edition, small(edition))
+        assert ask(store, github).status == "taken"
+        assert start(store, github).edition == edition_id(edition)
+
+
+def test_a_withdrawn_edition_is_replaced_by_the_one_that_withdraws_it(store, github):
+    two_editions(store, github)
+    github.publish(E3, small(E1), withdraws=[E2])
+    assert ask(store, github) == Result("taken", edition_id(E3))
+    assert store.state().previous == edition_id(E1), "the way back skips the withdrawn one"
+    assert start(store, github).edition == edition_id(E3)
+    assert not store.folder(edition_id(E2)).exists()
+
+
+def test_a_withdrawal_counts_even_when_its_own_edition_cannot_be_used(store, github):
+    two_editions(store, github)
+    github.publish(E3, small(E1), withdraws=[E2], schema={**SCHEMAS, "atlas": "5.0.0"})
+    assert ask(store, github).status == "refused"
+    assert start(store, github).edition == edition_id(E1)
+    del github.releases[f"edition-{E3}"]
+    assert ask(store, github, code="newer").status == "up-to-date", "a withdrawal is final for every version"
+
+
+def test_a_withdrawn_edition_that_waits_for_a_yes_can_no_longer_be_taken(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github, examine=large)
+    github.publish(E2, small("two"), withdraws=[E1], schema={**SCHEMAS, "atlas": "5.0.0"})
+    ask(store, github)
+    with pytest.raises(ReleaseError, match="not waiting"):
+        store.take_held(edition_id(E1))
+
+
+def _changed(folder: Path) -> None:
+    path = folder / "atlas" / "rungs.csv"
+    path.write_bytes(path.read_bytes().replace(b"L3", b"L9"))
+
+
+def _planted(folder: Path) -> None:
+    (folder / "benefits" / "extra.csv").write_bytes(b"x")
+
+
+def _gone(folder: Path) -> None:
+    (folder / "atlas" / "rungs.csv").unlink()
+
+
+def _unsigned(folder: Path) -> None:
+    path = folder / "edition.json"
+    path.write_bytes(path.read_bytes().replace(b"\n}\n", b" \n}\n"))
+
+
+@pytest.mark.parametrize("damage", [_changed, _planted, _gone, _unsigned])
+def test_a_damaged_edition_falls_back_once_and_is_never_taken_again(store, github, damage):
+    two_editions(store, github)
+    damage(store.folder(edition_id(E2)))
+    assert start(store, github).edition == edition_id(E1)
+    assert store.running() == edition_id(E1)
+    assert store.state().refused[edition_id(E2)].why == stores.DAMAGED
+    assert ask(store, github).status == "up-to-date"
+    assert start(store, github).edition == edition_id(E1), "the data does not flip back and forth"
+    damage(store.folder(edition_id(E1)))
+    assert start(store, github) == SHIPPED_COPY
+    assert store.running() is None
+
+
+def test_new_code_that_cannot_read_the_edition_goes_back_and_is_asked_once(store, github):
+    two_editions(store, github)
+    asked = []
+
+    def cannot_read_two(folder: Path) -> tuple[str, ...]:
+        asked.append(folder.name)
+        return ("atlas/rungs.csv: gone",) if folder.name == E2 else ()
+
+    assert start(store, github, contract=cannot_read_two).edition == edition_id(E2)
+    assert asked == [], "this code read it before it was taken"
+    for _ in range(2):
+        assert start(store, github, code="newer", contract=cannot_read_two).edition == edition_id(E1)
+    assert asked == [E2, E1]
+    assert ask(store, github, code="newest").status == "taken", "a version that may read it takes it again"
+
+
+def test_an_edition_that_could_not_be_examined_at_a_start_is_not_given_up(store, github):
+    two_editions(store, github)
+
+    def hangs(folder: Path) -> tuple[str, ...]:
+        raise NotExamined("no answer")
+
+    assert start(store, github, code="newer", contract=hangs) == SHIPPED_COPY, "nothing unread is used"
+    assert start(store, github, code="newer").edition == edition_id(E2)
+
+
+def test_an_app_update_with_newer_data_wins_and_an_older_app_goes_on(store, github):
+    two_editions(store, github)
+    assert start(store, github, bundled=edition_id(E1)).edition == edition_id(E2)
+    assert start(store, github, bundled=edition_id(E3)) == SHIPPED_COPY
+    assert not store.folder(edition_id(E2)).exists()
+    assert start(store, github, bundled=edition_id(E1)) == SHIPPED_COPY
+    assert ask(store, github, bundled=edition_id(E1)) == Result("taken", edition_id(E2)), "it was never refused"
+
+
+def test_only_what_can_still_be_used_is_kept(store, github):
+    two_editions(store, github)
+    github.publish(E3, small("three"))
+    ask(store, github)
+    kept = {path.name for path in (store.root / "editions").iterdir()}
+    assert kept == {E2, E3}, "the one a running engine reads is also the way back"
+    github.publish(E4, small("four"))
+    ask(store, github)
+    assert {path.name for path in (store.root / "editions").iterdir()} == {E2, E3, E4}, "E2 is still being read"
+    start(store, github)
+    assert {path.name for path in (store.root / "editions").iterdir()} == {E3, E4}
+
+
+# --------------------------------------------------------------------------- #
+# Stops and broken records
+# --------------------------------------------------------------------------- #
+
+
+class Stopped(BaseException):
+    """The process ends here."""
+
+
+@pytest.mark.parametrize("at", ["_place", "save", "_change"])
+def test_a_stop_while_taking_leaves_the_old_edition_whole_and_the_next_check_finishes(store, github, monkeypatch, at):
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+
+    def examined(_folder, _current):
+        """The download is done: the next step of taking it does not return."""
+        if at == "_change":
+            monkeypatch.setattr(Store, "_change", stop)
+        else:
+            monkeypatch.setattr(stores, at, stop)
+        return examine.Report()
+
+    def stop(*_args):
+        raise Stopped
+
+    with pytest.raises(Stopped):
+        ask(store, github, examine=examined)
+    monkeypatch.undo()
+    used = start(store, github)
+    assert used.edition == edition_id(E1) and contents(used.folder) == SMALL
+    assert ask(store, github) == Result("taken", edition_id(E2))
+    assert contents(start(store, github).folder) == small("two")
+
+
+def test_what_an_interrupted_download_left_is_cleared(store, github, monkeypatch):
+    """A killed process clears nothing behind it."""
+    github.publish(E1, SMALL)
+    github.answer = lambda url: httpx.Response(404) if url.endswith("observations.jsonl") else None
+    with monkeypatch.context() as killed:
+        killed.setattr(stores, "_remove", lambda folder: None)
+        assert ask(store, github).status == "failed"
+    assert (store.root / "staging" / "atlas" / "rungs.csv").exists()
+    github.answer = lambda url: None
+    assert ask(store, github).status == "taken"
+    assert contents(start(store, github).folder) == SMALL
+
+
+@pytest.mark.parametrize("content", [b"", b"{", b"[]", b'{"format": 2, "active": "2026.12.02.1"}',
+                                     b'{"format": 1, "active": "../../elsewhere"}'])
+def test_a_state_record_it_cannot_read_means_the_shipped_copy(store, github, content):
+    two_editions(store, github)
+    (store.root / "state.json").write_bytes(content)
+    assert start(store, github) == SHIPPED_COPY
+    assert ask(store, github).status == "taken", "and the next check starts over"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows folders carry no POSIX mode")
+def test_the_store_is_this_accounts_only(store, github):
+    github.publish(E1, SMALL)
+    ask(store, github)
+    assert store.root.stat().st_mode & 0o077 == 0
+
+
+def test_a_link_in_place_of_a_file_is_damage(store, github, tmp_path):
+    two_editions(store, github)
+    path = store.folder(edition_id(E2)) / "atlas" / "rungs.csv"
+    (tmp_path / "same.csv").write_bytes(path.read_bytes())
+    path.unlink()
+    os.symlink(tmp_path / "same.csv", path)
+    assert start(store, github).edition == edition_id(E1)
+
+
+# --------------------------------------------------------------------------- #
+# With the real data and the real check
+# --------------------------------------------------------------------------- #
+
+
+def test_a_real_edition_is_read_by_a_process_of_its_own_and_taken(store, github):
+    files = noted(shipped_files(), "read again")
+    github.publish(E1, files)
+    assert ask(store, github, examine=examine.against) == Result("taken", edition_id(E1))
+    assert contents(start(store, github, code="newer", contract=examine.contract).folder) == files
+
+
+def test_a_real_edition_that_lost_half_a_table_waits(store, github):
+    github.publish(E1, without_rows(shipped_files(), "atlas/posted_pay.csv", 0.5))
+    result = ask(store, github, examine=examine.against)
+    assert result.status == "held" and result.detail.startswith("atlas/posted_pay.csv: ")
+    assert "over the limit" in result.detail
+
+
+def test_a_real_edition_this_version_cannot_read_is_refused_by_line(store, github):
+    files = shipped_files()
+    broken = files["atlas/rungs.csv"].replace(b"google,company,L3,entry", b"google,company,L3,galactic")
+    github.publish(E1, {**files, "atlas/rungs.csv": broken})
+    result = ask(store, github, examine=examine.against)
+    assert result.status == "refused" and "atlas/rungs.csv:2 band: 'galactic'" in result.detail
+
+
+def test_the_comparison_is_with_the_edition_in_use_not_the_shipped_copy(store, github):
+    half = without_rows(shipped_files(), "atlas/posted_pay.csv", 0.5)
+    github.publish(E1, half)
+    ask(store, github)  # taken without the limit, as a person may
+    github.publish(E2, noted(half, "read again"))
+    assert ask(store, github, examine=examine.against) == Result("taken", edition_id(E2))
+
+
+def test_the_examiner_answers_for_the_app_whatever_data_the_caller_reads(tmp_path, github, monkeypatch):
+    monkeypatch.setenv("ROLEBAND_DATASET_DIR", str(tmp_path / "nowhere"))
+    folder = github.write(tmp_path / "edition", E1, shipped_files())
+    assert examine.against(folder, None) == examine.Report()
+
+
+def test_an_examiner_that_dies_is_not_an_answer(tmp_path, monkeypatch):
+    monkeypatch.setattr(examine, "SECONDS", 0.01)
+    with pytest.raises(NotExamined, match="no answer"):
+        examine.contract(tmp_path)
+    monkeypatch.undo()
+    monkeypatch.setattr(sys, "executable", sys.executable)
+    monkeypatch.setattr(examine, "__name__", "tracker.no_such_module")
+    with pytest.raises(NotExamined, match="no_such_module"):
+        examine.contract(tmp_path)
+
+
+def test_the_state_survives_being_written_and_read(store, github):
+    """Every field, or a restart would forget a refusal or a wait."""
+    two_editions(store, github)
+    kept = State(
+        active=edition_id(E2), previous=edition_id(E1), seen=edition_id(E4), attempted_at=NOW + 2, checked_at=NOW + 1,
+        rate_limited_until=NOW + 3, held=Held(edition_id(E4), ("atlas/rungs.csv: 9 removed",)),
+        refused={edition_id(E3): Refusal(stores.WITHDRAWN, "by edition " + E4),
+                 edition_id("2026.11.01.1"): Refusal(stores.CONTRACT, "a column is gone", CODE)})
+    assert all(getattr(kept, field.name) for field in fields(State)), "a new field joins this test"
+    store.change(lambda state: kept)
+    assert Store(store.root).state() == kept
