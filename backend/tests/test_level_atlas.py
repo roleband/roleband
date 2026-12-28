@@ -15,6 +15,7 @@ descriptor. Four contracts:
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 
@@ -26,6 +27,7 @@ from tracker.levels import atlas
 from tracker.levels.atlas import TABLES, AtlasError
 from tracker.platform import datasets
 from tracker.platform.datasets import DataFile
+from tracker.platform.vendor_names import IN_DATA
 
 
 @pytest.fixture(scope="module")
@@ -40,12 +42,12 @@ def test_the_files_are_the_model_byte_for_byte(table, current_texts):
 
 
 def test_the_descriptor_is_generated_from_the_tables():
-    assert DataFile("atlas", atlas.DESCRIPTOR).path.read_text(encoding="utf-8") == atlas.descriptor_text()
+    stated = json.loads(DataFile("atlas", atlas.DESCRIPTOR).path.read_text(encoding="utf-8"))
+    stated.pop("edition", None)  # the data's own, never read
+    assert json.dumps(stated, indent=2, ensure_ascii=False) + "\n" == atlas.descriptor_text()
 
 
 def test_the_descriptor_states_the_licence_and_what_is_derived():
-    import json
-
     package = json.loads(DataFile("atlas", atlas.DESCRIPTOR).path.read_text(encoding="utf-8"))
     assert [entry["name"] for entry in package["licenses"]] == ["CC-BY-4.0"]
     resources = {r["name"]: r for r in package["resources"]}
@@ -161,10 +163,7 @@ def test_a_reordered_column_is_refused(scratch_atlas):
 
 #: Vendor names and URL shapes. Planted below, so a scanner that stopped
 #: seeing would fail.
-_VENDOR = re.compile(
-    "|".join((vendor_names.CONTENT.pattern, vendor_names.IDENTIFIER.pattern, *vendor_names.OTHERS, r"https?://", r"www\.")),
-    re.I,
-)
+_VENDOR = re.compile(IN_DATA.pattern + r"|https?://|www\.", re.I)
 
 
 def test_no_atlas_file_names_a_vendor_or_a_url():
@@ -199,7 +198,7 @@ def test_a_hand_written_estimated_pay_row_is_read_and_priced(scratch_atlas):
     """The file is filled by hand in its current header: a row at a rung the
     atlas places prices that band, base and equity; a row at a rung it does not
     place is read and then dropped."""
-    from scripts.build_level_base import row as level_base_row
+    from tracker.dataset_contract.on_data import level_base_row
     from tracker.enrich.estimated_pay import estimated_bases
     from tracker.enrich.level_pay import level_bases
     from tracker.schema import LevelBand

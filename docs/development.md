@@ -446,7 +446,8 @@ pinned, read-only copy of one data commit at `backend/tracker/levels/atlas/` and
 size in `backend/tracker/datasets.lock.json`, so a clone sets up offline and every
 install of one version reads the same data. The rules the files keep stay here:
 the table statements, the loaders, the companies they name, and
-`scripts.check_datasets`, which the data repository's CI runs against this
+`tracker/dataset_contract/`, which holds every rule across files.
+`scripts.check_datasets` runs them all; the data repository's CI runs it against this
 repository's `main`.
 
 From `backend/`, with the data checkout at `../../roleband-data`:
@@ -458,7 +459,10 @@ From `backend/`, with the data checkout at `../../roleband-data`:
    files here, so the backend checks run against the change; change code and tests
    as it needs.
 3. Commit and push the data. `scripts.check_datasets --root ../../roleband-data`
-   runs the same check its CI does.
+   runs the same check its CI does. Add `--against` to see what changed since the
+   app's copy, or `--against <commit or tag>` since an earlier state of the checkout:
+   added, removed, changed and reordered rows per table, and which table moved past
+   its limit (`dataset_contract/changes.py`). The report fails nothing.
 4. `.venv/bin/python -m scripts.data pin ../../roleband-data` pins the pushed commit;
    commit the pin with the code and test changes in one commit. `pin` refuses a
    checkout with uncommitted changes, a commit on no remote branch, or data that
@@ -478,5 +482,14 @@ gives the same fingerprint wherever it is read from.
 
 `tests/test_dataset_lock.py` fails on a copy that differs from its lock and on a
 trial pin, so a trial never lands. Never edit the pinned copy by hand.
-`tests/test_datasets.py` holds each rule `scripts.check_datasets` claims: the data
-passes and a broken copy fails.
+`tests/test_datasets.py` and `tests/test_dataset_contract.py` hold each rule
+`scripts.check_datasets` claims: the data passes and a broken copy fails.
+
+Publishing and reading are held to different rules, because published data is read by
+every released version of the app. A published copy keeps every rule. A version
+reading data newer than itself passes over a column, table, field or company it does
+not know, and refuses only what it cannot read correctly, such as another major
+`schema_version` or a value outside a column's list. `--reader` asks that question.
+So adding a column or a table raises the minor `SCHEMA_VERSION`; removing or renaming
+one, or a new value in a listed column, raises the major one, and older versions keep
+the data they have.

@@ -68,13 +68,15 @@ Upgrade = Callable[[dict[str, Any]], None]
 
 def read(
     table: Table, path: Path, accept: tuple[tuple[str, ...], ...] = (), upgrade: Upgrade | None = None,
+    extra: bool = False,
 ) -> list[dict[str, Any]]:
     """The file's rows, checked against `table`; raises on the first break.
 
     `accept` lists older CSV headers still read, each holding every current
     column; rows are cut down to the current columns. `upgrade` brings an older
-    row's values to the current form before its cells are checked."""
-    rows, found = _check(table, path, accept, upgrade, first=True)
+    row's values to the current form before its cells are checked. `extra` reads a
+    file a later version wrote: columns this statement does not know are passed over."""
+    rows, found = _check(table, path, accept, upgrade, first=True, extra=extra)
     if found:
         raise TableError(found[0])
     return rows
@@ -82,30 +84,32 @@ def read(
 
 def problems(
     table: Table, path: Path, accept: tuple[tuple[str, ...], ...] = (), upgrade: Upgrade | None = None,
+    extra: bool = False,
 ) -> list[str]:
     """Every break in the file, in file order: `file:line column: problem`."""
-    return _check(table, path, accept, upgrade, first=False)[1]
+    return _check(table, path, accept, upgrade, first=False, extra=extra)[1]
 
 
 def _check(
-    table: Table, path: Path, accept: tuple[tuple[str, ...], ...], upgrade: Upgrade | None, first: bool,
+    table: Table, path: Path, accept: tuple[tuple[str, ...], ...], upgrade: Upgrade | None, first: bool, extra: bool,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     if table.format == "csv":
-        return _check_csv(table, path, accept, upgrade, first)
+        return _check_csv(table, path, accept, upgrade, first, extra)
     if table.format == "jsonl":
-        return _check_jsonl(table, path, upgrade, first)
+        return _check_jsonl(table, path, upgrade, first, extra)
     raise ValueError(f"{table.name}: format {table.format!r} not in {list(FORMATS)}")
 
 
 def _check_csv(
-    table: Table, path: Path, accept: tuple[tuple[str, ...], ...], upgrade: Upgrade | None, first: bool,
+    table: Table, path: Path, accept: tuple[tuple[str, ...], ...], upgrade: Upgrade | None, first: bool, extra: bool,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     # utf-8-sig: a spreadsheet's "CSV UTF-8" save starts with a byte order
     # mark, which plain utf-8 keeps as part of the first column's name.
     with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         columns = reader.fieldnames
-        if columns != table.columns and tuple(columns or ()) not in accept:
+        known = [c for c in columns or () if c in table.columns] if extra else columns
+        if known != table.columns and tuple(columns or ()) not in accept:
             return [], [f"{table.file}: columns {columns} != {table.columns}"]
         raw = list(reader)
     rows: list[dict[str, Any]] = []
@@ -131,7 +135,9 @@ def _check_csv(
     return rows, out
 
 
-def _check_jsonl(table: Table, path: Path, upgrade: Upgrade | None, first: bool) -> tuple[list[dict[str, Any]], list[str]]:
+def _check_jsonl(
+    table: Table, path: Path, upgrade: Upgrade | None, first: bool, extra: bool,
+) -> tuple[list[dict[str, Any]], list[str]]:
     rows: list[dict[str, Any]] = []
     out: list[str] = []
     keys: set[tuple[Any, ...]] = set()
@@ -145,8 +151,10 @@ def _check_jsonl(table: Table, path: Path, upgrade: Upgrade | None, first: bool)
             if not isinstance(row, dict):
                 out.append(f"{table.file}:{line}: not a JSON object")
             else:
-                if extra := sorted(set(row) - known):
-                    out.append(f"{table.file}:{line}: unknown fields {extra}")
+                if extra:
+                    row = {name: value for name, value in row.items() if name in known}
+                elif unknown := sorted(set(row) - known):
+                    out.append(f"{table.file}:{line}: unknown fields {unknown}")
                 if upgrade:
                     upgrade(row)
                 rows.append(row)

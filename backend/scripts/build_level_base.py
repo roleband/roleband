@@ -9,8 +9,9 @@ an estimated point; never mixed), and annualised stock where we hold it
 (or 0 where the policy grants none). The computation stays in
 code; this file is its published result, the dataset's per-level pay, so the
 company profile reads a file instead of rebuilding from every filing. Rebuild
-after any atlas pay file or the title reader changes; `tests/test_level_base.py`
-fails on a stale file and names this command.
+after any atlas pay file or the title reader changes; `scripts.check_datasets`
+fails on a stale file and names this command. It reads the pay files this process
+reads, so set `ROLEBAND_DATASET_DIR` to a data checkout to rebuild from its own.
 """
 
 from __future__ import annotations
@@ -20,31 +21,8 @@ import sys
 from pathlib import Path
 
 from scripts.data import OUT_HELP, build_target
-from tracker.enrich.level_pay import LevelBase, level_bases
-from tracker.levels.atlas import LEVEL_BASE, level_base_text
-from tracker.levels.model import EQUITY_NONE
-from tracker.levels.pay import policy_for
-from tracker.schema import LevelBand
-
-_ORDER = [band.value for band in LevelBand]
-
-
-def row(lb: LevelBase) -> dict[str, object]:
-    return {"company": lb.company, "family": lb.family, "band": lb.band.value,
-            "base_usd": lb.base, "stock_usd": stock(lb)}
-
-
-def stock(lb: LevelBase) -> int | None:
-    """Annualised equity, zero where the company grants none, otherwise unknown."""
-    if policy_for(lb.company).equity_rule == EQUITY_NONE:
-        return 0
-    return lb.estimated.equity if lb.estimated is not None else None
-
-
-def build_text() -> str:
-    rows = sorted((row(lb) for lb in level_bases().values()),
-                  key=lambda r: (r["company"], r["family"], _ORDER.index(str(r["band"]))))
-    return level_base_text(rows)
+from tracker.dataset_contract.on_data import evidence_level_base
+from tracker.levels.atlas import LEVEL_BASE
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help=OUT_HELP)
     args = parser.parse_args(argv)
     target = build_target("atlas", LEVEL_BASE.file, args.out, args.check)
-    text = build_text()
+    text = evidence_level_base()
     current = target.read_text(encoding="utf-8") if target.exists() else ""
     if args.check:
         stale = current != text

@@ -115,7 +115,7 @@ def test_estimated_base_fills_a_gap_but_never_displaces_employer_evidence():
     only = LevelBase(*key, filed=None, posted=None, estimated=point)
     assert only.base == 200_000 and figure(only) == (200_000, 0)  # submission count unknown
     posted = LevelBase(*key, filed=None, posted=PostedBase(2026, 1, 150_000, 170_000), estimated=point)
-    from scripts.build_level_base import row
+    from tracker.dataset_contract.on_data import level_base_row as row
 
     assert row(only)["base_usd"] == 200_000
     assert set(row(only)) == {"company", "family", "band", "base_usd", "stock_usd"}

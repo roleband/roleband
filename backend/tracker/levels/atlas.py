@@ -33,10 +33,11 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from tracker.levels.model import (
     BONUS_RULES,
@@ -62,8 +63,6 @@ DATASET = "atlas"
 DESCRIPTOR = "datapackage.json"
 #: Semver of the table shapes: a breaking change ships a converter.
 SCHEMA_VERSION = "4.0.0"
-#: The data's edition. Raised when the data changes, by the person changing it.
-EDITION = "2026.11.02"
 #: The data's licence, as a Frictionless `licenses` entry. A name without a `path`:
 #: no atlas file carries a URL (`tests/test_level_atlas.py`).
 LICENSES = ({"name": "CC-BY-4.0", "title": "Creative Commons Attribution 4.0"},)
@@ -357,7 +356,6 @@ def descriptor() -> dict:
         "title": "RoleBand level atlas",
         "description": "How each company levels its people and structures pay.",
         "licenses": [dict(entry) for entry in LICENSES],
-        "edition": EDITION,
         "schema_version": SCHEMA_VERSION,
         "profile": "tabular-data-package",
         "resources": [resource(t) for t in TABLES],
@@ -365,7 +363,11 @@ def descriptor() -> dict:
 
 
 def descriptor_text() -> str:
-    return json.dumps(descriptor(), indent=2, ensure_ascii=False) + "\n"
+    return _descriptor_json(descriptor())
+
+
+def _descriptor_json(stated: dict) -> str:
+    return json.dumps(stated, indent=2, ensure_ascii=False) + "\n"
 
 
 # --------------------------------------------------------------------------- #
@@ -379,7 +381,8 @@ AtlasError = TableError
 
 
 def _read(table: Table) -> list[dict[str, str]]:
-    return tables.read(table, table.path)
+    # Data outlives the version that reads it: a column a later one added is passed over.
+    return tables.read(table, table.path, extra=True)
 
 
 def _list(value: str) -> tuple[str, ...]:
@@ -483,6 +486,22 @@ _ENTRY_FACTS = frozenset({"verified"})
 _SEARCHABLE_FACTS = frozenset({"bonus_rule", "equity_rule", "equity_vehicle", "vesting", "annual_refresh"})
 
 
+def _true_or_false(value: str) -> bool:
+    if value not in ("true", "false"):
+        raise ValueError(value)
+    return value == "true"
+
+
+#: Facts that are not text, and how each value is read. The file keeps every
+#: fact in one text column, so its table statement cannot check these.
+_TYPED_FACTS: dict[str, Callable[[str], Any]] = {
+    "sign_on_bridges_vesting": _true_or_false,
+    "base_cap_usd": int,
+    "annual_refresh": _true_or_false,
+    "verified": date.fromisoformat,
+}
+
+
 def load_pay_policies() -> dict[str, PayPolicy]:
     """Every company's offer policy, as `levels.pay.PAY_POLICIES` holds them."""
     facts: dict[str, dict[str, str]] = {}
@@ -522,14 +541,12 @@ def load_pay_policies() -> dict[str, PayPolicy]:
             if f["grant_term"] not in GRANT_TERMS:
                 raise AtlasError(f"{FACTS.path.name}: {company} grant_term {f['grant_term']!r} not in {list(GRANT_TERMS)}")
             kwargs["grant_term"] = f["grant_term"]
-        if "sign_on_bridges_vesting" in f:
-            kwargs["sign_on_bridges_vesting"] = _bool(f["sign_on_bridges_vesting"])
-        if "base_cap_usd" in f:
-            kwargs["base_cap_usd"] = int(f["base_cap_usd"])
-        if "annual_refresh" in f:
-            kwargs["annual_refresh"] = _bool(f["annual_refresh"])
-        if "verified" in f:
-            kwargs["verified"] = date.fromisoformat(f["verified"])
+        for name, typed in _TYPED_FACTS.items():
+            if name in f:
+                try:
+                    kwargs[name] = typed(f[name])
+                except ValueError:
+                    raise AtlasError(f"{FACTS.path.name}: {company} {name} {f[name]!r} cannot be read") from None
         if company in estimated:
             kwargs["estimated"] = tuple(n for n in _POLICY_FACTS if n in estimated[company])
         if company in unknown:
@@ -573,7 +590,7 @@ def load_level_base() -> LevelBaseRows:
 def _level_base(directory: Path) -> LevelBaseRows:
     """Kept per folder, so a check of another copy never answers for the app's."""
     out: dict[tuple[str, str], list[dict[str, str]]] = {}
-    for row in tables.read(LEVEL_BASE, directory / LEVEL_BASE.file):
+    for row in tables.read(LEVEL_BASE, directory / LEVEL_BASE.file, extra=True):
         out.setdefault((row["company"], row["family"]), []).append(row)
     return {key: tuple(sorted(rows, key=lambda r: _BANDS.index(r["band"]))) for key, rows in out.items()}
 
@@ -751,6 +768,53 @@ def current_texts() -> dict[str, str]:
 OTHER_FILES = ("README.md", DESCRIPTOR)
 
 
+def _is_our_descriptor(text: str) -> bool:
+    """Whether a descriptor is what `descriptor_text` writes. It may also carry the
+    data's `edition`, which nothing here reads."""
+    try:
+        stated = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(stated, dict) or text != _descriptor_json(stated):
+        return False
+    stated.pop("edition", None)
+    return _descriptor_json(stated) == descriptor_text()
+
+
+def _descriptor_problem(directory: Path) -> str | None:
+    """Why a copy's shapes are not ones this version reads, by its descriptor."""
+    try:
+        version = json.loads((directory / DESCRIPTOR).read_text(encoding="utf-8"))["schema_version"]
+        major = str(version).split(".")[0]
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"{DESCRIPTOR}: states no schema_version"
+    ours = SCHEMA_VERSION.split(".")[0]
+    return None if major == ours else f"{DESCRIPTOR}: schema {version}, this version reads {ours}.x"
+
+
+def read_problems(directory: Path) -> list[str]:
+    """Every reason this version cannot read the atlas copy at `directory`.
+
+    Narrower than `problems`: a file, table or column a later version added is
+    passed over, and the form the files are written in is not looked at."""
+    if problem := _descriptor_problem(directory):
+        return [problem]
+    if missing := [f"{t.file}: missing" for t in TABLES if not (directory / t.file).is_file()]:
+        return missing
+    with datasets.reading(DATASET, directory):
+        out = [p for table in TABLES for p in tables.problems(table, table.path, extra=True)]
+        if out:
+            return out
+        try:
+            load_companies()
+            load_pay_policies()
+            load_rung_titles()
+            load_identity()
+        except TableError as error:
+            return [str(error)]
+    return []
+
+
 def problems(directory: Path) -> list[str]:
     """Every break in the atlas copy at `directory`, one line each: a file
     the atlas does not state, each table's cells, the rules across rows the
@@ -772,7 +836,7 @@ def problems(directory: Path) -> list[str]:
             load_identity()
         except TableError as error:
             return [str(error)]
-        if (directory / DESCRIPTOR).read_text(encoding="utf-8") != descriptor_text():
+        if not _is_our_descriptor((directory / DESCRIPTOR).read_text(encoding="utf-8")):
             out.append(f"{DESCRIPTOR}: differs from the tables' statement (written by the app's descriptor_text)")
         for name, text in texts.items():
             if (directory / f"{name}.csv").read_text(encoding="utf-8") != text:

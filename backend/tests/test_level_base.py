@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.build_level_base import build_text
 from tests.plugin_seed import cover
+from tracker.dataset_contract.on_data import evidence_level_base
 from tracker.db.models import CompanyProfile, PluginInstall
 from tracker.enrich.level_pay import level_bases
 from tracker.levels.atlas import LEVEL_BASE, load_level_base
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.usefixtures("no_escape")
 
 
 def test_the_file_is_what_our_evidence_computes():
-    assert LEVEL_BASE.path.read_text(encoding="utf-8") == build_text(), (
+    assert LEVEL_BASE.path.read_text(encoding="utf-8") == evidence_level_base(), (
         "atlas/level_base.csv is stale: run `.venv/bin/python -m scripts.build_level_base`")
 
 

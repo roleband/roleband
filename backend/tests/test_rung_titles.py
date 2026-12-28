@@ -16,6 +16,7 @@ from datetime import date
 
 import pytest
 
+from tracker.dataset_contract.rules import REVIEWED
 from tracker.enrich.classify import classify_family
 from tracker.enrich.level_mapper import full_read_can_state, read_level
 from tracker.levels import atlas, titles
@@ -111,16 +112,7 @@ def test_the_three_match_modes(words, match, meets):
     assert titles.phrase_meets(words, _row("apple", "engineering_management", "M2", "senior manager", match)) is meets
 
 
-#: Companies whose phrase rows were reviewed, with the decision. A row for
-#: any other company fails: rows land only after review, and only on evidence
-#: that names the rung.
-REVIEWED = {
-    "amazon": "2026-10-03: Sr. Manager is L7, Applied Science Manager is L6, by Amazon's own posted ranges",
-    "cadence": "2026-10-09: Lead is senior (owner), filed at wage level II and paid beside Engineer II",
-}
-
-
-def test_every_committed_row_is_for_a_company_the_owner_reviewed():
+def test_every_committed_row_is_for_a_reviewed_company():
     rows = atlas.load_rung_titles()
     assert rows, "the committed table holds the reviewed rows"
     assert sorted({row.company for row in rows} - set(REVIEWED)) == []
