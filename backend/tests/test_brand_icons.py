@@ -286,9 +286,13 @@ def test_in_the_menu_bar_he_keeps_his_shape_and_place_and_signs_stand_to_his_rig
         assert shape == shapes["asleep" if name.startswith("asleep") else "calm"], f"{name} moves him"
     assert min(y for _, y in shapes["asleep"]) > min(y for _, y in shapes["calm"]), "asleep he settles down"
     assert max(y for _, y in shapes["asleep"]) == max(y for _, y in shapes["calm"]), "he sleeps off the ground"
-    middle = max(x for x, _ in shapes["calm"]) / 2
     signs = {name: sign for name, (_, _, sign) in marks.items()}
-    assert all(x > middle for sign in signs.values() for x, _ in sign)
+    middle = max(x for x, _ in shapes["calm"]) / 2
+    for name, sign in signs.items():
+        for x, y in sign:
+            # His tip is narrower than he is, so a sign may stand over his side, never over or left of him.
+            beside = max((column for column, row in shapes[name] if row == y), default=middle)
+            assert x > beside, f"the sign of {name} at {x}, {y} is not to his right"
     # He carries nothing there: on the way into a state he is alone, and at rest he has only his sparks.
     assert not any(signs[f"{state}-from-1"] for state in STATES)
     assert len(signs["calm"]) <= 0.05 * len(shapes["calm"]), "at rest there is more than sparks beside him"
