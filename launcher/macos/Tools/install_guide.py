@@ -6,6 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Resources/InstallGuide"
+ICONS = ROOT.parents[1] / "brand/icons"
+#: The product's icon in the guide: the whole drawing, and the one set by hand for a browser's tab.
+ICON_FILES = {"logo.svg": ICONS / "logo.svg", "tab.png": ICONS / "mac/RoleBandLauncher.iconset/icon_32x32.png"}
 LANGUAGES = {"en": "English", "es": "Español", "zh-Hans": "简体中文"}
 GUIDE_NAME = "Start here.html"
 SECURITY_URL = "x-apple.systempreferences:com.apple.preference.security"
@@ -48,16 +51,16 @@ def guide(copy, locale, *, main=False, assets=""):
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{html.escape(copy['guide-title'])} · RoleBand</title>
-<link rel="icon" type="image/svg+xml" href="{assets}radar.svg"><link rel="stylesheet" href="{assets}guide.css"><script defer src="{assets}guide.js"></script></head>
+<link rel="icon" type="image/png" href="{assets}tab.png"><link rel="stylesheet" href="{assets}guide.css"><script defer src="{assets}guide.js"></script></head>
 <body><div class="shell">
-<header><a class="brand" href="#copy" data-go="copy"><img src="{assets}radar.svg" alt="">RoleBand</a>
+<header><a class="brand" href="#copy" data-go="copy"><img src="{assets}logo.svg" alt="">RoleBand</a>
 <label class="language"><span aria-hidden="true">🌐</span>{text("installer-language")}<select id="language">{options}</select></label></header>
 <noscript><p>{html.escape(copy['guide-static'])}</p><nav>{links}</nav></noscript>
 <nav class="steps" data-label="guide-progress" aria-label="{html.escape(copy['guide-progress'], quote=True)}"><ol>{navigation}</ol></nav>
 <main>
 <section id="copy" data-step="copy" aria-labelledby="copy-title">
 {text('guide-title', 'h1', 'id="copy-title" tabindex="-1"')}{text('guide-copy-body', 'p', 'class="lead"')}{text('guide-requirements', 'p', 'class="requirements"')}
-<div class="copy-visual" aria-hidden="true"><div><img class="app-icon" src="{assets}radar.svg">{text('guide-app')}</div><span class="arrow">→</span><div><svg class="folder" viewBox="0 0 100 80"><path d="M4 14Q4 6 12 6H40L49 17H88Q96 17 96 25V68Q96 76 88 76H12Q4 76 4 68Z"/></svg><span>Applications</span></div></div>
+<div class="copy-visual" aria-hidden="true"><div><img class="app-icon" src="{assets}logo.svg">{text('guide-app')}</div><span class="arrow">→</span><div><svg class="folder" viewBox="0 0 100 80"><path d="M4 14Q4 6 12 6H40L49 17H88Q96 17 96 25V68Q96 76 88 76H12Q4 76 4 68Z"/></svg><span>Applications</span></div></div>
 <div class="actions">{button('guide-copied','open', True)}</div>
 </section>
 <section id="open" data-step="open" aria-labelledby="open-title">
@@ -90,6 +93,8 @@ def write_guide(directory, locale="en", *, for_image=False):
     name = ".guide" if for_image else "assets"
     assets = directory / name
     shutil.copytree(ASSETS, assets)
+    for file, source in ICON_FILES.items():
+        shutil.copyfile(source, assets / file)
     copy, _ = messages(locale)
     entry = directory / (GUIDE_NAME if for_image else "index.html")
     entry.write_text(guide(copy, locale, main=True, assets=name + "/"))

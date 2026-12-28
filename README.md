@@ -1,5 +1,5 @@
 <div align="center">
-  <img alt="" src="docs/images/logo.svg" width="96" height="96">
+  <img alt="" src="brand/icons/logo.svg" width="90" height="90">
   <h1>RoleBand</h1>
   <h3>Find the right job the day it opens.</h3>
   <p>RoleBand watches the companies you care about and ranks every opening<br>
@@ -121,9 +121,11 @@ For Macs with Apple silicon and macOS 14 or later.
    **Open Anyway** for RoleBand, and confirm. You do this once; updates do not
    ask again.
 
-RoleBand lives in the menu bar and scans while it runs; choose **Open at login**
-during setup to keep it scanning after a restart. Your data stays on your Mac,
-in the `.roleband` folder in your home folder.
+RoleBand lives in the menu bar and scans while it runs. Look for the small light
+with a lantern: the lantern shines during a scan, and an exclamation mark beside
+it means something needs you. Choose **Open at login** during setup to keep it
+scanning after a restart. Your data stays on your Mac, in the `.roleband` folder
+in your home folder.
 
 ### Install on Windows
 

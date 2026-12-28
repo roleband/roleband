@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import package_image
-from install_guide import LANGUAGES, SECURITY_URL, guide, messages, write_guide
+from install_guide import ICONS, LANGUAGES, SECURITY_URL, guide, messages, write_guide
 from package_image import same_quarantine
 
 
@@ -152,7 +152,7 @@ class InstallerGuideTests(unittest.TestCase):
                 self.assertEqual(parser.language, locale)
                 self.assertEqual(parser.scripts, 2)
                 self.assertIn(SECURITY_URL, parser.links)
-                self.assertEqual([Path(icon).name for icon in parser.icons], ["radar.svg"])
+                self.assertEqual([Path(icon).name for icon in parser.icons], ["tab.png"])
                 for link in parser.links + parser.images + parser.icons:
                     if ":" not in link and not link.startswith("#"):
                         self.assertTrue((page.parent / link).is_file(), link)
@@ -171,10 +171,19 @@ class InstallerGuideTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             entry, assets = write_guide(directory, "zh-Hans")
             self.assertEqual(entry.name, "index.html")
-            for name in ["guide.js", "guide.css", "warning.png", "security.png", "radar.svg"]:
+            for name in ["guide.js", "guide.css", "warning.png", "security.png", "logo.svg", "tab.png"]:
                 self.assertTrue((assets / name).is_file())
             with self.assertRaises(FileExistsError):
                 write_guide(directory)
+
+    def test_the_guide_shows_the_products_own_icon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            entry, assets = write_guide(directory)
+            parser = GuidePage()
+            parser.feed(entry.read_text())
+            logos = [image for image in parser.images if image.endswith(".svg")]
+            self.assertEqual(logos, ["assets/logo.svg"] * 2)
+            self.assertEqual((assets / "logo.svg").read_bytes(), (ICONS / "logo.svg").read_bytes())
 
     def test_the_image_wears_the_app_icon(self):
         app = Path("/staging/RoleBand.app")

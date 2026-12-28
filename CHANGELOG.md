@@ -6,6 +6,32 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+The light with the lantern comes to Windows, and in the dashboard it shows the
+work as it happens.
+
+- **On Windows.** Start, the taskbar and the title bars show the light. By the
+  clock its shape says the state, as in the Mac menu bar: calm when ready,
+  lantern lit during a scan, asleep while scans are paused or waiting. A sign
+  beside it says more: an exclamation mark when something needs you, a cross
+  when scanning has stopped, and an arrow when the light is calm and an update
+  is offered.
+- **In the top bar.** Now and then the light leaves its corner, walks and plays
+  in the free part of the top bar, and goes home. News of a scan comes first.
+  Right-click it to have it stand still or go back to being the icon; Settings
+  › Preferences has the same choice. With reduced motion on, it stays an icon.
+- **Empty pages and the first scan.** The light stands on every empty page and
+  lifts its lantern when you point at the way out. During the first scan it
+  walks on as more companies are read, and sleeps while the scan is held.
+- **Setup with your assistant.** On the first setup and Top picks screens, the
+  light moves through the field of dots as your answers land and roles are
+  read. When a role becomes a top pick, a sealed letter flies to the card.
+- **Large employers on Workday.** Workday shows at most 2,000 results for a
+  search. When a place has more, the scan now looks further through the site's
+  own filters, so more of those roles reach you.
+- **Smaller things.** Top picks counts its queue quickly on a long list of
+  roles. A page opened by its link no longer loads twice now and then, which
+  could lose your place in it.
+
 ## [0.5.2]
 
 A small light with a lantern is the new icon, and on the Mac it shows what the
