@@ -13,7 +13,8 @@ work as it happens.
   clock its shape says the state, as in the Mac menu bar: calm when ready,
   lantern lit during a scan, asleep while scans are paused or waiting. A sign
   beside it says more: an exclamation mark when something needs you, a cross
-  when the app has stopped, an arrow when an update is offered.
+  when scanning has stopped, and an arrow when the light is calm and an update
+  is offered.
 - **In the top bar.** Now and then the light leaves its corner, walks and plays
   in the free part of the top bar, and goes home. News of a scan comes first.
   Right-click it to have it stand still or go back to being the icon; Settings
