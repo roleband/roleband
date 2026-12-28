@@ -1376,7 +1376,9 @@ the dataset (one evidence record per line, never built; a benefit with no record
 is unknown) and `taxonomy.json` names the types. Both datasets are pinned copies
 of `roleband/roleband-data`, named in `backend/tracker/datasets.lock.json`
 ([development.md](development.md#7-change-a-dataset)); `scripts.check_datasets`
-holds every file to the app's rules.
+holds every file to the app's rules. The pinned copy is the only one the app reads.
+[Decision 0050](decisions/0050-datasets-ship-in-signed-editions-under-local-changes.md)
+settles how signed editions and local changes will add to it; neither is built.
 
 ## Enrichment
 
