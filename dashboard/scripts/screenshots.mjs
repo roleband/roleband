@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-/* The README's role page screenshots, made from the synthetic dataset on a
-   throwaway database. The Radar picture is a capture of a real install, so this
-   script never writes it.
+/* The README's screenshots of the app, taken on made-up data in throwaway databases:
+   the Radar from the scenario workspace, whose employers are all invented, and the role
+   page from the synthetic dataset.
 
-   npm run screenshots                 # build, seed, shoot, write docs/images/job-detail*.webp
-   npm run screenshots -- --no-build   # reuse the current dashboard/dist
-   npm run screenshots -- --keep       # leave the scratch database for a look afterwards
+   npm run screenshots                 # both: docs/images/board-*.webp and job-detail*.webp
+   npm run screenshots -- --radar      # the Radar alone
+   npm run screenshots -- --role       # the role page alone
+   npm run screenshots -- --no-build   # reuse the current dashboard/dist for the role page
+   npm run screenshots -- --keep       # leave the scratch databases for a look afterwards
 
    Nothing here reads or writes the live database: the API runs with
    ROLEBAND_PGDATA pointed at a fresh temporary cluster and ROLEBAND_DATABASE_URL
    empty, the synthetic seed refuses any database holding rows it did not write,
-   and usage sharing is switched off. Plugins stay off, as a first install has them.
-   The seed records no company as read, on purpose (fabricated rows are never
-   evidence), so the header would say "Not scanned yet"; the browser alone gets a
-   status answer patched to a check two hours ago. The data is synthetic either
-   way, and the README says so.
+   and usage sharing is switched off. The scenario workspace gets a temporary folder
+   and keeps itself apart. Plugins stay off, as a first install has them.
+   No scanner runs beside either dataset, so the header would say "Not scanned yet" or
+   "Needs attention". The browser alone gets a status answer patched to what a running
+   app says. The data is made up either way, and the README says so.
    Chromium encodes WebP from its own screenshot, so no image library is needed.
    Each file must stay under the cap that backend/tests/test_docs_closed_set.py
    enforces; quality steps down until it does. */
@@ -34,6 +36,9 @@ const OUT = join(ROOT, "docs", "images");
 const MAX_BYTES = 300 * 1024;
 const PORT = Number(process.env.SCREENSHOT_PORT ?? 8031);
 const BASE = `http://127.0.0.1:${PORT}`;
+/* The scenario workspace's dashboard; its checklist takes the port after it, its API the one after that. */
+const RADAR_PORT = PORT + 1;
+const RADAR_BASE = `http://localhost:${RADAR_PORT}`;
 const VIEWPORT = { width: 1440, height: 900 };
 
 const args = new Set(process.argv.slice(2));
@@ -53,11 +58,11 @@ function run(cmd, argv, cwd) {
   if (result.status !== 0) throw new Error(`${cmd} ${argv.join(" ")} exited ${result.status}`);
 }
 
-async function waitForApi(api) {
+async function waitForApi(api, base) {
   for (let i = 0; i < 180; i += 1) {
     if (api.exitCode !== null) throw new Error(`the API exited ${api.exitCode} before answering`);
     try {
-      const res = await fetch(`${BASE}/api/status`);
+      const res = await fetch(`${base}/api/status`);
       if (res.ok) return;
     } catch {
       /* not listening yet */
@@ -96,7 +101,7 @@ async function toWebp(encoder, png) {
   throw new Error(`cannot fit a screenshot under ${MAX_BYTES} bytes`);
 }
 
-async function shoot(browser, encoder, { name, path, theme }) {
+async function shoot(browser, encoder, { name, base, path, theme, status: patch, prepare }) {
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: 2,
@@ -106,15 +111,14 @@ async function shoot(browser, encoder, { name, path, theme }) {
   });
   await context.addInitScript((t) => window.localStorage.setItem("theme", t), theme);
   const page = await context.newPage();
-  await page.route(`${BASE}/api/status`, async (route) => {
+  await page.route(`${base}/api/status`, async (route) => {
     const response = await route.fetch();
     const status = await response.json();
-    status.last_success_age_hours = 2;
-    status.last_success_at = new Date(Date.now() - 2 * 3600_000).toISOString();
-    status.stale = false;
+    patch(status);
     await route.fulfill({ response, json: status });
   });
-  await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+  await prepare?.(page);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
   const png = await page.screenshot({ type: "png" });
@@ -124,37 +128,93 @@ async function shoot(browser, encoder, { name, path, theme }) {
   console.log(`  ${name}.webp  ${Math.round(webp.length / 1024)} KiB  (quality ${quality})`);
 }
 
-let api;
+/** Stop a child and wait for it, so what it was using is free. */
+async function stopped(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const gone = new Promise((done) => child.once("exit", done));
+  child.kill("SIGTERM");
+  await gone;
+}
+
+async function shootRole(browser, encoder) {
+  let api;
+  try {
+    if (!args.has("--no-build")) run("npm", ["run", "build"], DASHBOARD);
+    run(join(BACKEND, ".venv", "bin", "alembic"), ["upgrade", "head"], BACKEND);
+    run(PYTHON, ["-m", "scripts.seed_synthetic", "--count", "120"], BACKEND);
+    api = spawn(PYTHON, ["-m", "uvicorn", "tracker.api.app:app", "--host", "127.0.0.1", "--port", String(PORT), "--no-proxy-headers"], {
+      cwd: BACKEND,
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    await waitForApi(api, BASE);
+    const job = await firstJob();
+    /* The seed records no company as read, on purpose: fabricated rows are never evidence. */
+    const status = (said) => {
+      said.last_success_age_hours = 2;
+      said.last_success_at = new Date(Date.now() - 2 * 3600_000).toISOString();
+      said.stale = false;
+    };
+    const role = { base: BASE, path: `/company/${job.company}/job/${job.id}`, status };
+    await shoot(browser, encoder, { ...role, name: "job-detail", theme: "light" });
+    await shoot(browser, encoder, { ...role, name: "job-detail-dark", theme: "dark" });
+  } finally {
+    await stopped(api);
+    spawnSync(PYTHON, ["-c", "import sys; from pathlib import Path; from tracker.platform.embedded_db import stop_server; stop_server(Path(sys.argv[1]))", pgdata], {
+      cwd: BACKEND,
+      env,
+      stdio: "ignore",
+    });
+  }
+}
+
+async function shootRadar(browser, encoder) {
+  const workspace = ["-m", "scripts.scenario_workspace", "--home", join(scratch, "radar")];
+  let served;
+  try {
+    run(PYTHON, [...workspace, "build"], BACKEND);
+    served = spawn(PYTHON, [...workspace, "serve", "--port", String(RADAR_PORT), "--api-port", String(RADAR_PORT + 2)], {
+      cwd: BACKEND,
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    await waitForApi(served, RADAR_BASE);
+    /* The person in the workspace is comparing two roles, and the tray would lie over the list. */
+    const cleared = await fetch(`${RADAR_BASE}/api/compare-selection?scope=radar`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: RADAR_BASE },
+      body: JSON.stringify({ job_ids: [] }),
+    });
+    if (!cleared.ok) throw new Error(`clearing the comparison answered ${cleared.status}`);
+    const radar = {
+      base: RADAR_BASE,
+      path: "/",
+      status: (said) => {
+        said.launcher.status.hold = null;
+      },
+      prepare: async (page) => {
+        await page.getByRole("combobox", { name: "Sort by" }).selectOption({ label: "Newest" });
+        await page.waitForLoadState("networkidle");
+      },
+    };
+    await shoot(browser, encoder, { ...radar, name: "board-light", theme: "light" });
+    await shoot(browser, encoder, { ...radar, name: "board-dark", theme: "dark" });
+  } finally {
+    await stopped(served);
+    spawnSync(PYTHON, [...workspace, "stop"], { cwd: BACKEND, env, stdio: "ignore" });
+  }
+}
+
+let browser;
 try {
   if (!existsSync(PYTHON)) throw new Error(`no backend virtualenv at ${PYTHON}; run ./setup.sh first`);
-  if (!args.has("--no-build")) run("npm", ["run", "build"], DASHBOARD);
-  run(join(BACKEND, ".venv", "bin", "alembic"), ["upgrade", "head"], BACKEND);
-  run(PYTHON, ["-m", "scripts.seed_synthetic", "--count", "120"], BACKEND);
-
-  api = spawn(PYTHON, ["-m", "uvicorn", "tracker.api.app:app", "--host", "127.0.0.1", "--port", String(PORT), "--no-proxy-headers"], {
-    cwd: BACKEND,
-    env,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  await waitForApi(api);
-  const job = await firstJob();
-
-  const browser = await chromium.launch();
+  browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? undefined : "chrome" });
   const encoder = await browser.newPage();
-  const shots = [
-    { name: "job-detail", path: `/company/${job.company}/job/${job.id}`, theme: "light" },
-    { name: "job-detail-dark", path: `/company/${job.company}/job/${job.id}`, theme: "dark" },
-  ];
-  console.log(`writing ${shots.length} screenshots to ${OUT}`);
-  for (const shot of shots) await shoot(browser, encoder, shot);
-  await browser.close();
+  console.log(`writing screenshots to ${OUT}`);
+  if (args.has("--radar") || !args.has("--role")) await shootRadar(browser, encoder);
+  if (args.has("--role") || !args.has("--radar")) await shootRole(browser, encoder);
 } finally {
-  if (api && api.exitCode === null) api.kill("SIGTERM");
-  spawnSync(PYTHON, ["-c", "import sys; from pathlib import Path; from tracker.platform.embedded_db import stop_server; stop_server(Path(sys.argv[1]))", pgdata], {
-    cwd: BACKEND,
-    env,
-    stdio: "ignore",
-  });
-  if (args.has("--keep")) console.log(`scratch database kept at ${pgdata}`);
+  await browser?.close();
+  if (args.has("--keep")) console.log(`scratch databases kept in ${scratch}`);
   else rmSync(scratch, { recursive: true, force: true });
 }

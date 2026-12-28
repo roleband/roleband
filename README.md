@@ -24,7 +24,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp">
-  <img alt="The Radar: open roles across followed companies, with seniority, place, estimated pay and how long each has been listed" src="docs/images/board-light.webp">
+  <img alt="The Radar: open roles across followed companies, newest first, with seniority, place, base pay and how long each has been listed" src="docs/images/board-light.webp">
 </picture>
 
 ## What you get
@@ -63,8 +63,8 @@
   <img alt="A role's page: estimated total package split into base and equity, what the role asks for, your progress, Radar's read of where the role fits, and how long it has been listed" src="docs/images/job-detail.webp">
 </picture>
 
-<sub>The role page and the scan use generated demo data, not real openings.
-The Radar and the ranking pictures come from a real install.</sub>
+<sub>The Radar, the role page and the scan use generated demo data, not real openings.
+The ranking picture comes from a real install.</sub>
 
 ## Why RoleBand
 
@@ -77,7 +77,7 @@ The Radar and the ranking pictures come from a real install.</sub>
 
 ## More features
 
-- **Pipeline (coming soon).** Track your job applications: where each one
+- **Pipeline.** Track your job applications: where each one
   stands, your next step and your upcoming interviews.
 - **Levels across companies.** Compare titles side by side, and see what
   "Senior" really means at each employer.
@@ -200,9 +200,9 @@ real sync, and what to run for each kind of change.
 
 RoleBand is a Python/FastAPI backend with an embedded Postgres (`backend/`) and a
 React/Vite dashboard (`dashboard/`). How it works inside, and the rules a change
-must keep: [docs/architecture.md](docs/architecture.md). The role page pictures
-above are made from the synthetic dataset with `npm run screenshots` in
-`dashboard/`.
+must keep: [docs/architecture.md](docs/architecture.md).
+`npm run screenshots` in `dashboard/` takes the Radar and role page pictures
+above, on made-up data.
 
 ## Quickstart
 
