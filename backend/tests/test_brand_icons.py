@@ -329,20 +329,43 @@ def test_nothing_of_him_leaves_the_circle_a_maskable_icon_keeps():
             assert (x + 0.5 - 256) ** 2 + (y + 0.5 - 256) ** 2 <= 204.8**2, (x, y)
 
 
-def test_the_logo_is_the_app_icon_square_for_square():
-    root = ElementTree.parse(ICONS / "logo.svg").getroot()
-    svg = "{http://www.w3.org/2000/svg}"
-    left, top, side, _ = (int(value) for value in root.attrib["viewBox"].split())
-    painted: dict[tuple[int, int], str] = {}
-    for rect in root.find(f"{svg}g"):
+def vector_squares(name: str) -> tuple[list[int], dict[tuple[int, int], tuple[str, float]]]:
+    """A vector file's view, and the colour and opacity of each square it paints."""
+    root = ElementTree.parse(ICONS / name).getroot()
+    painted: dict[tuple[int, int], tuple[str, float]] = {}
+    for rect in root.find("{http://www.w3.org/2000/svg}g"):
         x, y, width, height = (int(rect.attrib[key]) for key in ("x", "y", "width", "height"))
-        painted |= {(column, row): rect.attrib["fill"] for row in range(y, y + height) for column in range(x, x + width)}
+        seen = rect.attrib["fill"], float(rect.attrib.get("fill-opacity", 1))
+        painted |= {(column, row): seen for row in range(y, y + height) for column in range(x, x + width)}
+    return [int(value) for value in root.attrib["viewBox"].split()], painted
+
+
+def test_the_logo_is_the_app_icon_square_for_square():
+    (left, top, side, _), painted = vector_squares("logo.svg")
     assert len(painted) == side * side
     # The touch icon draws the same view at four pixels a square, with no corners cut.
     touch = pixels(DASHBOARD / "apple-touch-icon.png")
-    for (column, row), fill in painted.items():
+    for (column, row), seen in painted.items():
         *rgb, _ = touch[(column - left) * 4 + 1, (row - top) * 4 + 1]
-        assert fill == "#{:02X}{:02X}{:02X}".format(*rgb), (column, row)
+        assert seen == ("#{:02X}{:02X}{:02X}".format(*rgb), 1), (column, row)
+
+
+def test_the_picture_in_the_readme_is_him_with_no_tile():
+    """A tile would be a box on every page theme but its own."""
+    (left, top, width, height), painted = vector_squares("light.svg")
+    _, tile = vector_squares("logo.svg")
+    solid = {square: colour for square, (colour, opacity) in painted.items() if opacity == 1}
+    glow = {opacity for _, opacity in painted.values() if opacity < 1}
+    # Every solid square is his, as in the app icon, but for the amber sides of the glass.
+    assert {colour for square, colour in solid.items() if tile[square][0] != colour} == {"#E3C06A"}
+    assert {EDGE, EYE, CORAL, CHEEK, GLASS, POLE} <= {tuple(bytes.fromhex(colour[1:])) for colour in solid.values()}
+    assert glow and max(glow) < 0.5
+    corners = {(x, y) for x in (left, left + width - 1) for y in (top, top + height - 1)}
+    assert not corners & painted.keys()
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    shown = re.search(r'<img alt="" src="brand/icons/light\.svg" width="(\d+)" height="(\d+)">', readme)
+    assert shown and (int(shown[1]), int(shown[2])) == (2 * width, 2 * height)
 
 
 # --- the Windows notification area ---

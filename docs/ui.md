@@ -1436,9 +1436,11 @@ There are two icon sets, split by job, and the product's own mark.
   strip belongs to the browser. A strip that goes against that setting, such as
   a dark private window on a light system, can still hide the mark. The touch
   icon and the installed app's icons show him in colour on night blue.
-  The README and the Mac install guide show the same tile, `brand/icons/logo.svg`.
-  It is 45 squares a side: at 45, 67.5 or 90 px each square fills whole pixels on a
-  sharp screen.
+  The README shows him with no tile, `brand/icons/light.svg`, because GitHub's page
+  is white, black or grey by the reader's theme and his glow lets each through. The
+  Mac install guide shows the app icon's tile, `brand/icons/logo.svg`, the icon a
+  person is about to drag. A square fills whole pixels on a sharp screen when the
+  tile is 45, 67.5 or 90 px a side, and the other picture 52 by 47 or 104 by 94.
 
 Never inline an `<svg>` glyph, a Unicode character or a CSS `content:` glyph
 as an icon. Chart and map SVG is data, not an icon. A company's brand colour

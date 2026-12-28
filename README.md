@@ -1,5 +1,5 @@
 <div align="center">
-  <img alt="" src="brand/icons/logo.svg" width="90" height="90">
+  <img alt="" src="brand/icons/light.svg" width="104" height="94">
   <h1>RoleBand</h1>
   <h3>Find the right job the day it opens.</h3>
   <p>RoleBand watches the companies you care about and ranks every opening<br>
