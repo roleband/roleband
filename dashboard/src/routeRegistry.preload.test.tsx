@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { Suspense } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { Suspense, startTransition, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { CompareRoute, PositionRoute, ROUTE_COMPONENTS, preloadRoute, preloadScreens, preloadable } from "./routeRegistry";
 
@@ -56,6 +57,42 @@ it("a screen that cannot be fetched ahead fails when its route renders", async (
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("chunk gone");
   vi.restoreAllMocks();
+});
+
+/* Drawn outside `act`: `act` renders without yielding, so a screen's code can
+   never arrive in the middle of a first render under it. */
+describe("a screen whose code arrives during its first render", () => {
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const act = scope.IS_REACT_ACT_ENVIRONMENT;
+  beforeEach(() => { scope.IS_REACT_ACT_ENVIRONMENT = false; });
+  afterEach(() => { scope.IS_REACT_ACT_ENVIRONMENT = act; });
+
+  it.each([1, 3, 8])("stays the same screen when it is drawn again (code %i microtasks away)", async (ticks) => {
+    let mounts = 0;
+    const Posting = ({ label }: { label: string }) => {
+      useEffect(() => { mounts += 1; }, []);
+      return <h1>{label}</h1>;
+    };
+    const Screen = preloadable(async () => {
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      return { default: Posting };
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const draw = (label: string) => startTransition(() =>
+      root.render(<Suspense fallback={<p>loading</p>}><Screen label={label} /></Suspense>));
+    try {
+      draw("first");
+      await vi.waitFor(() => expect(host.querySelector("h1")).toHaveTextContent("first"));
+      const drawn = host.querySelector("h1");
+      draw("second");
+      await vi.waitFor(() => expect(host.querySelector("h1")).toHaveTextContent("second"));
+      expect(host.querySelector("h1")).toBe(drawn);
+      expect(mounts).toBe(1);
+    } finally {
+      root.unmount();
+    }
+  });
 });
 
 describe("which screen a launch fetches first", () => {

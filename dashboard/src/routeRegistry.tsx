@@ -1,4 +1,4 @@
-import { createElement, lazy } from "react";
+import { createElement, lazy, useState } from "react";
 import type { ComponentProps, ComponentType } from "react";
 import { COMPARE_ROUTE, PASSED_OVER_ROUTE, positionKey } from "./routing/paths";
 
@@ -34,7 +34,13 @@ export function preloadable<T extends AnyComponent>(factory: () => Promise<{ def
     return module;
   }));
   const Lazy = lazy(load);
-  const Shown = (props: ComponentProps<T>) => createElement(loaded ?? Lazy, props);
+  // Chosen once per mount: the code can arrive while the first render is still
+  // under way, and a render after it that chose again would be another element
+  // type, which React unmounts the whole screen for.
+  const Shown = (props: ComponentProps<T>) => {
+    const [Chosen] = useState(() => loaded ?? Lazy);
+    return createElement(Chosen, props);
+  };
   // A fetch that fails ahead of its route is reported when the route renders:
   // the lazy rethrows it to the route's error boundary.
   return Object.assign(Shown, { load, preload: () => { load().catch(() => undefined); } });
