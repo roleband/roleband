@@ -75,12 +75,38 @@ async function requireFree(...ports) {
   }
 }
 
+/** Start a server and wait for the line it writes once it holds its port. An answer on the
+    port is no proof: another program can take it first. */
+async function start(argv, line) {
+  const child = spawn(PYTHON, argv, { cwd: BACKEND, env, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  const ready = new Promise((done, fail) => {
+    const late = setTimeout(() => fail(new Error("the server did not start within 3 minutes")), 180_000);
+    child.once("exit", (code) => fail(new Error(`the server exited ${code} before it was ready`)));
+    child.stderr.pipe(process.stderr, { end: false });
+    for (const output of [child.stdout, child.stderr]) {
+      output.on("data", (text) => {
+        said = `${said}${text}`.slice(-4000);
+        if (line.test(said)) { clearTimeout(late); done(); }
+      });
+    }
+    child.once("exit", () => clearTimeout(late));
+  });
+  try {
+    await ready;
+  } catch (error) {
+    await stopped(child);
+    throw error;
+  }
+  return child;
+}
+
 async function waitForApi(api, base) {
   for (let i = 0; i < 180; i += 1) {
     if (api.exitCode !== null) throw new Error(`the API exited ${api.exitCode} before answering`);
     try {
       const res = await fetch(`${base}/api/status`);
-      if (res.ok) return;
+      if (res.ok) return await res.json();
     } catch {
       /* not listening yet */
     }
@@ -162,11 +188,10 @@ async function shootRole(browser, encoder) {
     run(join(BACKEND, ".venv", "bin", "alembic"), ["upgrade", "head"], BACKEND);
     run(PYTHON, ["-m", "scripts.seed_synthetic", "--count", "120"], BACKEND);
     await requireFree(PORT);
-    api = spawn(PYTHON, ["-m", "uvicorn", "tracker.api.app:app", "--host", "127.0.0.1", "--port", String(PORT), "--no-proxy-headers"], {
-      cwd: BACKEND,
-      env,
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    api = await start(
+      ["-m", "uvicorn", "tracker.api.app:app", "--host", "127.0.0.1", "--port", String(PORT), "--no-proxy-headers"],
+      /Uvicorn running on/,
+    );
     await waitForApi(api, BASE);
     const job = await firstJob();
     /* The seed records no company as read, on purpose: fabricated rows are never evidence. */
@@ -196,12 +221,13 @@ async function shootRadar(browser, encoder) {
   try {
     run(PYTHON, [...workspace, "build"], BACKEND);
     await requireFree(...RADAR_PORTS);
-    served = spawn(PYTHON, [...workspace, "serve", "--port", String(RADAR_PORT), "--api-port", String(RADAR_PORTS[2])], {
-      cwd: BACKEND,
-      env,
-      stdio: ["ignore", "ignore", "inherit"],
-    });
-    await waitForApi(served, RADAR_BASE);
+    served = await start(
+      [...workspace, "serve", "--port", String(RADAR_PORT), "--api-port", String(RADAR_PORTS[2])],
+      new RegExp(`Local:.*:${RADAR_PORT}/`),
+    );
+    const { launcher } = await waitForApi(served, RADAR_BASE);
+    const api = `http://127.0.0.1:${RADAR_PORTS[2]}`;
+    if (launcher?.api_origin !== api) throw new Error(`port ${RADAR_PORT} answers for ${launcher?.api_origin}, not for ${api}`);
     const radar = {
       base: RADAR_BASE,
       path: "/",
