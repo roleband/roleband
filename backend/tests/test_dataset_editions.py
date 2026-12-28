@@ -318,7 +318,7 @@ def _elsewhere(url: str) -> httpx.Response | None:
     lambda url: httpx.Response(200, content=b"\0" * 64) if url.endswith("edition.sig") else None,
     lambda url: httpx.Response(200, content=b"\0" * 65) if url.endswith("edition.sig") else None,
     lambda url: httpx.Response(200, content=b" " * (manifest.MANIFEST_LIMIT + 1)) if url.endswith("edition.json") else None,
-    lambda url: httpx.Response(200, json={"message": "hello"}) if "api.github.com" in url else None,
+    lambda url: httpx.Response(200, json={"message": "hello"}) if url.startswith("https://api.github.com/") else None,
 ], ids=["cut short", "swapped", "elsewhere", "missing", "signature", "long signature", "huge manifest", "listing"])
 def test_a_download_that_is_not_what_was_signed_changes_nothing_and_is_tried_again(store, github, answer):
     github.publish(E1, SMALL)
