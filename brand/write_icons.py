@@ -1,7 +1,8 @@
 """Write every icon file, and the sheet of his movements, from the drawing.
 
-A file goes where the app that shows it reads it. The rest wait in `brand/icons/`, with the
-icon set the Mac app's build turns into its icon.
+A file goes where the app that shows it reads it. `brand/icons/` holds the rest: the logo, which
+the README shows and the Mac install guide copies, and the icon set the Mac app's build turns into
+its icon.
 
 Usage (from anywhere):
     python brand/write_icons.py

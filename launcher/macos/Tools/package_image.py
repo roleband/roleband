@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from install_guide import GUIDE_NAME, LANGUAGES, messages, write_guide
+from install_guide import GUIDE_NAME, ICON_FILES, LANGUAGES, messages, write_guide
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,7 +104,8 @@ def verify_image(image, source):
                 raise ValueError("Applications shortcut has an unexpected target")
             verify_quarantine(source, app)
             for filename in [GUIDE_NAME, *[f".guide/{locale}.html" for locale in LANGUAGES],
-                             ".guide/guide.js", ".guide/guide.css", ".guide/warning.png", ".guide/security.png", ".guide/radar.svg"]:
+                             ".guide/guide.js", ".guide/guide.css", ".guide/warning.png", ".guide/security.png",
+                             *[f".guide/{name}" for name in ICON_FILES]]:
                 if not (volume / filename).is_file():
                     raise ValueError(f"Missing installer guide: {filename}")
             volume_icon = volume / ".VolumeIcon.icns"
