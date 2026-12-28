@@ -709,7 +709,6 @@ struct AboutTab: View {
 
     private func identity(_ p: LaunchPalette) -> some View {
         HStack(spacing: 11) {
-            Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable().frame(width: 38, height: 38).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "RoleBand").font(PanelType.title).foregroundStyle(p.ink)
                 if let version = model.launcherVersion {

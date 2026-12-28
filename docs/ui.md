@@ -81,9 +81,10 @@ The panel header is the light alone, in colour, without the product name, and sh
 state (`LightView`): it looks about while a scan runs, sleeps while scans wait, wakes and lies
 down in between, and stands still when it needs the person. It plays nothing while its window
 is closed, and holds one frame under Reduce Motion. It stands on the window itself, with
-nothing around it but its glow; a light window adds a soft shadow under it. When the menu-bar item cannot be seen (off screen, or behind the
-camera housing of a notched display), the panel opens as a window instead of a
-popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
+nothing around it but its glow; a light window adds a soft shadow under it. It is on every tab,
+so no tab shows the app's icon as well: About's first card is the name and the version.
+When the menu-bar item cannot be seen (off screen, or behind the camera housing of a notched
+display), the panel opens as a window instead of a popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
 closes on a click anywhere outside it, the menu bar included, as the system's own menu-bar
 panels do.
 

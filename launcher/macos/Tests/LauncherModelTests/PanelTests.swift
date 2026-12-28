@@ -427,6 +427,40 @@ private final class PanelClock: @unchecked Sendable {
     #expect(OfferButton.of(nil) == .install)
 }
 
+/// The header shows him on every tab, so the app's icon in one of them would be him twice.
+@MainActor @Test func noTabOfThePanelShowsTheAppIconUnderTheLight() throws {
+    let app = NSApplication.shared, icon = app.applicationIconImage
+    defer { app.applicationIconImage = icon }
+    app.applicationIconImage = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+        NSColor(deviceRed: 1, green: 0, blue: 1, alpha: 1).setFill()
+        rect.fill()
+        return true
+    }
+    func showsTheIcon(_ view: some View, _ size: NSSize) throws -> Bool {
+        let host = NSHostingView(rootView: view.environment(\.colorScheme, .light).frame(width: size.width, height: size.height, alignment: .top))
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 6) {
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 6) {
+                if let seen = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), seen.alphaComponent > 0.9,
+                   seen.redComponent > 0.8, seen.blueComponent > 0.8, seen.greenComponent < 0.35 { return true }
+            }
+        }
+        return false
+    }
+    #expect(try showsTheIcon(Image(nsImage: app.applicationIconImage).resizable(), NSSize(width: 38, height: 38)), "the probe finds the icon")
+    let updates = LauncherUpdates(preferences: preferences(), fetch: { release("0.1.0") }, authenticate: { _ in nil })
+    let model = LauncherModel(registration: FileManager.default.temporaryDirectory.appendingPathComponent("none-\(UUID().uuidString)"),
+                              launcherVersion: "0.1.0", updates: updates)
+    defer { model.stop(); updates.stop() }
+    for tab in PanelTab.allCases {
+        model.panelTab = tab
+        #expect(try !showsTheIcon(MainPanel(model: model, notes: {}, offered: {}), NSSize(width: PanelMetrics.width, height: 700)), "\(tab)")
+    }
+}
+
 @MainActor @Test func anOfferedUpdateMarksTheMenuBarIconAtRestAndItsLabelNamesTheVersion() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("panel-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
