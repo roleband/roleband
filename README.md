@@ -201,8 +201,7 @@ real sync, and what to run for each kind of change.
 RoleBand is a Python/FastAPI backend with an embedded Postgres (`backend/`) and a
 React/Vite dashboard (`dashboard/`). How it works inside, and the rules a change
 must keep: [docs/architecture.md](docs/architecture.md).
-`npm run screenshots` in `dashboard/` takes the Radar and role page pictures
-above, on made-up data.
+How the pictures above are taken: [docs/development.md](docs/development.md#5-what-to-run).
 
 ## Quickstart
 

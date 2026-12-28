@@ -23,6 +23,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 /* The scenario workspace's dashboard; its checklist takes the port after it, its API the one after that. */
 const RADAR_PORT = PORT + 1;
 const RADAR_BASE = `http://localhost:${RADAR_PORT}`;
+const RADAR_PORTS = [RADAR_PORT, RADAR_PORT + 1, RADAR_PORT + 2];
 const VIEWPORT = { width: 1440, height: 900 };
 
 const args = new Set(process.argv.slice(2));
@@ -56,6 +58,21 @@ function run(cmd, argv, cwd) {
   console.log(`$ ${cmd} ${argv.join(" ")}`);
   const result = spawnSync(cmd, argv, { cwd, env, stdio: "inherit" });
   if (result.status !== 0) throw new Error(`${cmd} ${argv.join(" ")} exited ${result.status}`);
+}
+
+/** Refuse a port something already listens on: its answer would pass for that of the server
+    started here, and the pictures would show whatever data it has. */
+async function requireFree(...ports) {
+  for (const port of ports) {
+    for (const host of ["127.0.0.1", "::1"]) {
+      const taken = await new Promise((answer) => {
+        const probe = connect({ port, host });
+        probe.once("connect", () => { probe.destroy(); answer(true); });
+        probe.once("error", () => answer(false));
+      });
+      if (taken) throw new Error(`port ${port} is in use; SCREENSHOT_PORT names another (it takes four in a row)`);
+    }
+  }
 }
 
 async function waitForApi(api, base) {
@@ -101,7 +118,7 @@ async function toWebp(encoder, png) {
   throw new Error(`cannot fit a screenshot under ${MAX_BYTES} bytes`);
 }
 
-async function shoot(browser, encoder, { name, base, path, theme, status: patch, prepare }) {
+async function shoot(browser, encoder, { name, base, path, theme, answers, prepare }) {
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: 2,
@@ -111,12 +128,14 @@ async function shoot(browser, encoder, { name, base, path, theme, status: patch,
   });
   await context.addInitScript((t) => window.localStorage.setItem("theme", t), theme);
   const page = await context.newPage();
-  await page.route(`${base}/api/status`, async (route) => {
-    const response = await route.fetch();
-    const status = await response.json();
-    patch(status);
-    await route.fulfill({ response, json: status });
-  });
+  for (const [endpoint, change] of Object.entries(answers)) {
+    await page.route((url) => url.pathname === endpoint, async (route) => {
+      const response = await route.fetch();
+      const said = await response.json();
+      change(said);
+      await route.fulfill({ response, json: said });
+    });
+  }
   await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
   await prepare?.(page);
   await page.evaluate(() => document.fonts.ready);
@@ -142,6 +161,7 @@ async function shootRole(browser, encoder) {
     if (!args.has("--no-build")) run("npm", ["run", "build"], DASHBOARD);
     run(join(BACKEND, ".venv", "bin", "alembic"), ["upgrade", "head"], BACKEND);
     run(PYTHON, ["-m", "scripts.seed_synthetic", "--count", "120"], BACKEND);
+    await requireFree(PORT);
     api = spawn(PYTHON, ["-m", "uvicorn", "tracker.api.app:app", "--host", "127.0.0.1", "--port", String(PORT), "--no-proxy-headers"], {
       cwd: BACKEND,
       env,
@@ -150,12 +170,14 @@ async function shootRole(browser, encoder) {
     await waitForApi(api, BASE);
     const job = await firstJob();
     /* The seed records no company as read, on purpose: fabricated rows are never evidence. */
-    const status = (said) => {
-      said.last_success_age_hours = 2;
-      said.last_success_at = new Date(Date.now() - 2 * 3600_000).toISOString();
-      said.stale = false;
+    const answers = {
+      "/api/status": (said) => {
+        said.last_success_age_hours = 2;
+        said.last_success_at = new Date(Date.now() - 2 * 3600_000).toISOString();
+        said.stale = false;
+      },
     };
-    const role = { base: BASE, path: `/company/${job.company}/job/${job.id}`, status };
+    const role = { base: BASE, path: `/company/${job.company}/job/${job.id}`, answers };
     await shoot(browser, encoder, { ...role, name: "job-detail", theme: "light" });
     await shoot(browser, encoder, { ...role, name: "job-detail-dark", theme: "dark" });
   } finally {
@@ -173,24 +195,24 @@ async function shootRadar(browser, encoder) {
   let served;
   try {
     run(PYTHON, [...workspace, "build"], BACKEND);
-    served = spawn(PYTHON, [...workspace, "serve", "--port", String(RADAR_PORT), "--api-port", String(RADAR_PORT + 2)], {
+    await requireFree(...RADAR_PORTS);
+    served = spawn(PYTHON, [...workspace, "serve", "--port", String(RADAR_PORT), "--api-port", String(RADAR_PORTS[2])], {
       cwd: BACKEND,
       env,
       stdio: ["ignore", "ignore", "inherit"],
     });
     await waitForApi(served, RADAR_BASE);
-    /* The person in the workspace is comparing two roles, and the tray would lie over the list. */
-    const cleared = await fetch(`${RADAR_BASE}/api/compare-selection?scope=radar`, {
-      method: "PUT",
-      headers: { "content-type": "application/json", origin: RADAR_BASE },
-      body: JSON.stringify({ job_ids: [] }),
-    });
-    if (!cleared.ok) throw new Error(`clearing the comparison answered ${cleared.status}`);
     const radar = {
       base: RADAR_BASE,
       path: "/",
-      status: (said) => {
-        said.launcher.status.hold = null;
+      answers: {
+        "/api/status": (said) => {
+          said.launcher.status.hold = null;
+        },
+        /* The person in the workspace is comparing two roles, and the tray would lie over the list. */
+        "/api/compare-selection": (said) => {
+          said.job_ids = [];
+        },
       },
       prepare: async (page) => {
         await page.getByRole("combobox", { name: "Sort by" }).selectOption({ label: "Newest" });
@@ -211,8 +233,12 @@ try {
   browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? undefined : "chrome" });
   const encoder = await browser.newPage();
   console.log(`writing screenshots to ${OUT}`);
-  if (args.has("--radar") || !args.has("--role")) await shootRadar(browser, encoder);
-  if (args.has("--role") || !args.has("--radar")) await shootRole(browser, encoder);
+  const radar = args.has("--radar") || !args.has("--role");
+  const role = args.has("--role") || !args.has("--radar");
+  /* Asked again before each server starts; here it saves building the data for nothing. */
+  await requireFree(...(role ? [PORT] : []), ...(radar ? RADAR_PORTS : []));
+  if (radar) await shootRadar(browser, encoder);
+  if (role) await shootRole(browser, encoder);
 } finally {
   await browser?.close();
   if (args.has("--keep")) console.log(`scratch databases kept in ${scratch}`);
