@@ -22,12 +22,17 @@ the others.
 - **His look is fixed.** Two large dark eyes, coral cheeks, a coral tip, three sparks that
   rise from it, each smaller than the last. In the app icon night blue is behind him. He has
   no mouth.
-  A size too small for the sparks leaves them out; the lantern stays in every size.
-- **The menu bar mark says the state with its shape.** Calm at rest; looking, with the
-  lantern lit, while a scan runs; asleep, with the lantern on the ground, while scans are
+  A size too small for the sparks leaves them out; the lantern stays in every size, and only the
+  Mac menu bar shows him without it.
+- **In the Mac menu bar he is one solid shape, alone,** with his eyes cut out as holes, and as tall
+  as the square. Beside a lantern there he is a third of the square and an outline, fainter than
+  the icons around him, and the lantern is too small to read.
+- **The menu bar mark says the state with its shape.** Calm at rest; looking, with short rays
+  by his tip, while a scan runs; asleep, lower and with closed eyes, while scans are
   paused or waiting; and an exclamation mark beside him when something needs the person.
   New roles light nothing: they arrive most days, and a mark lit most days says nothing.
-- **The Windows notification area shows the same marks.** Two more signs take the exclamation
+- **The Windows notification area says the same states** with marks of its own, in outline and with the
+  lantern: lit during a scan, on the ground while he sleeps. Two more signs take the exclamation
   mark's place there: a cross while the engine is stopped, and an arrow down while an update is
   offered. Windows does not tint an icon, so each taskbar theme has files in its own ink.
 - **Marks have one ink**, so the system can tint them for a light or a dark bar.
@@ -63,15 +68,19 @@ the others.
   in `brand/icons/`.
 - A person who asked for less motion sees the frame each clip names for that.
 - `backend/tests/test_brand_icons.py` draws every file again and fails when a committed one
-  differs. It also holds the sizes, the single ink, the lantern in every mark, the
-  difference between states, and that he keeps his place from frame to frame.
+  differs. It also holds the sizes, the single ink, the lantern in every mark but the menu bar's,
+  that he is solid there, the difference between states, and that he keeps his place from frame to
+  frame.
 
 ## Alternatives considered
 
 - **Keep the radar mark.** Nothing to change, but it says little about the state and nothing
   about the product that another dial does not.
-- **The light without his lantern.** Simpler at small sizes, but a glowing drop with a face
-  is a common figure, and the lantern is what makes him this one.
+- **The light without his lantern, everywhere.** Simpler at small sizes, but a glowing drop with a
+  face is a common figure, and the lantern is what makes him this one. The Mac menu bar is the
+  exception: there being seen comes first.
+- **The lantern kept in the menu bar, with him filled in or held close.** Filled in, he stays small.
+  Held close, the mark is wider than the square and the lantern still does not read.
 - **Shrink one drawing to every size.** No small drawings to keep, but at 16 or 18 pixels
   his eyes and the lantern blur into a smudge.
 - **A window of night around him on a light page.** His glow is stronger in it, but it is the

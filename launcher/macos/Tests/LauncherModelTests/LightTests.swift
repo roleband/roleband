@@ -279,8 +279,9 @@ private func pixels(_ image: NSImage) throws -> [CGFloat] {
 }
 
 @MainActor
-@Test func anOfferedUpdateSitsInTheFreeCornerAndLeavesTheLightWhole() throws {
+@Test func anOfferedUpdateSitsBesideTheLightAndLeavesItWhole() throws {
     #expect(BrandGlyph.offered.isTemplate && BrandGlyph.offered.size == NSSize(width: 18, height: 18))
+    #expect(Set(BrandGlyph.offered.representations.map(\.pixelsWide)) == [18, 36])
     let plain = try pixels(BrandGlyph.menuBar(.calm)), offered = try pixels(BrandGlyph.offered)
     var arrow = 0
     for index in plain.indices where plain[index] != offered[index] {
@@ -301,7 +302,7 @@ private func pixels(_ image: NSImage) throws -> [CGFloat] {
     // The words never wait for the picture.
     #expect(button.accessibilityLabel() == "RoleBand: Scanning…")
     await Task.yield()
-    // The scan's next reading arrives while the lantern lights, and does not cut it short.
+    // The scan's next reading arrives while the light starts, and does not cut it short.
     icon.show(.looking, updateOffered: false, label: "RoleBand: Scanning…", on: button)
     #expect(button.image !== BrandGlyph.menuBar(.looking))
     await icon.settled()

@@ -246,7 +246,7 @@ private func scanCases() throws -> [[String: Any]] {
 /// Every kebab-case literal in the app's sources is a message, apart from the names below. A new
 /// literal that is not copy (a file, an asset, a render argument) belongs in `notCopy`.
 @Test func everyMessageTheAppNamesIsInEveryLanguage() throws {
-    let notCopy: Set = ["failed-check", "failed-db", "failed-download", "failed-restart", "failed-space", "hand-off", "light-shadow", "login-state",
+    let notCopy: Set = ["failed-check", "failed-db", "failed-download", "failed-restart", "failed-space", "hand-off", "light-shadow", "login-state", "menu-bar-update-18",
                         "needs-you", "owned-engine", "read-first", "recovery-failed", "restore-db", "rolled-back", "self-signed"]
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources").standardized
     let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))

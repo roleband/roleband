@@ -23,6 +23,8 @@ public enum BrandAsset {
         let leadIn = (1...).lazy.map { "menu-bar-\(state.rawValue)-from-\($0)-18" }.prefix { url($0, "png") != nil }
         return Array(leadIn) + ["menu-bar-\(state.rawValue)-18"]
     }
+    /// The calm mark with a download arrow beside it, as the name of its files.
+    public static let updateMark = "menu-bar-update-18"
 }
 
 /// The light's movements: one picture with every frame side by side, and the clips that play from it.

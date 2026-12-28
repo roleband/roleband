@@ -25,23 +25,8 @@ enum BrandGlyph {
         return image
     }
 
-    /// The mark at rest with the download arrow of an update the person can install, in the free
-    /// corner under the lantern.
-    static let offered: NSImage = {
-        let mark = menuBar(.calm)
-        let symbol = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 6, weight: .bold))
-        let image = NSImage(size: mark.size, flipped: false) { rect in
-            mark.draw(in: rect)
-            if let symbol {
-                // Of a fixed size, because a symbol's own differs between versions of macOS.
-                symbol.draw(in: NSRect(x: rect.maxX - 7.5, y: rect.minY + 1, width: 7.5, height: 7.5))
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }()
+    /// The mark at rest with the download arrow of an update the person can install.
+    static var offered: NSImage { image(BrandAsset.updateMark) }
 }
 
 /// Shows the state on the menu-bar button as its picture and its spoken label, never as a
