@@ -9,12 +9,15 @@ Notable changes to RoleBand, newest first. The format follows
 The light with the lantern comes to Windows, and in the dashboard it shows the
 work as it happens.
 
+- **The Mac menu bar.** The light is now one solid shape, as tall as the bar
+  allows and without its lantern, so you can find it among the other icons. Short
+  rays show a scan, a Z shows that scans are paused or waiting, and an exclamation
+  mark shows that something needs you. An offered update shows an arrow beside it.
 - **On Windows.** Start, the taskbar and the title bars show the light. By the
-  clock its shape says the state, as in the Mac menu bar: calm when ready,
-  lantern lit during a scan, asleep while scans are paused or waiting. A sign
-  beside it says more: an exclamation mark when something needs you, a cross
-  when scanning has stopped, and an arrow when the light is calm and an update
-  is offered.
+  clock its shape says the state: calm when ready, lantern lit during a scan,
+  asleep while scans are paused or waiting. A sign beside it says more: an
+  exclamation mark when something needs you, a cross when scanning has stopped,
+  and an arrow when the light is calm and an update is offered.
 - **In the top bar.** Now and then the light leaves its corner, walks and plays
   in the free part of the top bar, and goes home. News of a scan comes first.
   Right-click it to have it stand still or go back to being the icon; Settings

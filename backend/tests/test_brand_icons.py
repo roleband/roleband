@@ -186,7 +186,7 @@ def test_a_damaged_png_is_reported_though_its_pixels_are_right(drawn, copied):
 
 def test_every_icon_has_the_pixel_size_its_name_promises():
     marks = [f"{state}{lead}" for state in STATES
-             for lead in ("", *(f"-from-{number}" for number in range(1, LEAD_IN[state] + 1)))]
+             for lead in ("", *(f"-from-{number}" for number in range(1, LEAD_IN[state] + 1)))] + ["update"]
     expected = {MAC / f"menu-bar-{mark}-18{suffix}.png": size
                 for mark in marks for suffix, size in (("", 18), ("@2x", 36))}
     expected |= {ICONSET / f"icon_{base}x{base}{suffix}.png": base * scale
@@ -237,23 +237,67 @@ def test_no_two_states_can_be_mistaken_for_each_other(suffix):
         assert different >= 0.1, f"{one} and {other} differ in {different:.0%} of their ink"
 
 
-@pytest.mark.parametrize("suffix", ["", "@2x"])
-def test_only_the_needs_you_mark_has_ink_beside_his_tip_on_the_left(suffix):
-    """That corner is where the exclamation mark stands, so no other state may light it."""
-    size = 36 if suffix else 18
-    for state in STATES:
-        corner = {(x, y) for x, y in ink(MAC / f"menu-bar-{state}-18{suffix}.png") if x < size * 0.22 and y < size / 3}
-        assert bool(corner) == (state == "needs-you"), state
+def pieces(squares: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
+    """The squares in groups that touch, a corner included, largest first."""
+    left, out = set(squares), []
+    while left:
+        reached = [left.pop()]
+        group = set(reached)
+        while reached:
+            x, y = reached.pop()
+            near = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)} & left
+            left -= near
+            group |= near
+            reached.extend(near)
+        out.append(group)
+    return sorted(out, key=len, reverse=True)
+
+
+def menu_bar(suffix: str) -> dict[str, tuple[set[tuple[int, int]], set[tuple[int, int]], set[tuple[int, int]]]]:
+    """Each menu bar mark, the ones on the way in too: him, the holes in him, and the signs beside him."""
+    size, out = 36 if suffix else 18, {}
+    for path in MAC.glob(f"menu-bar-*-18{suffix}.png"):
+        whole = ink(path)
+        him = pieces(whole)[0]
+        out[path.stem.removeprefix("menu-bar-").removesuffix(f"-18{suffix}")] = him, enclosed(him, size), whole - him
+    return out
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
-def test_every_mark_keeps_his_lantern_raised_and_on_the_ground_only_asleep(suffix):
+def test_in_the_menu_bar_he_is_solid_with_two_eyes_cut_out(suffix):
+    """As an outline he is too faint to find among the icons around him."""
     size = 36 if suffix else 18
-    for state in STATES:
-        right = {(x, y) for x, y in ink(MAC / f"menu-bar-{state}-18{suffix}.png") if x >= size * 0.7}
-        raised, down = {y for _, y in right if y < size * 0.4}, {y for _, y in right if y >= size * 0.7}
-        lantern, elsewhere = (down, raised) if state == "asleep" else (raised, down)
-        assert len(lantern) >= size * 0.25 and not elsewhere, state
+    for name, (him, holes, _) in menu_bar(suffix).items():
+        asleep = name.startswith("asleep")
+        wide = max(x for x, _ in him) + 1 - min(x for x, _ in him)
+        tall = max(y for _, y in him) + 1 - min(y for _, y in him)
+        assert len(holes) <= 0.25 * len(him), f"{name} is not solid"
+        assert wide >= 0.7 * size and tall >= (0.6 if asleep else 0.9) * size, f"{name} is small"
+        eyes = pieces(holes)
+        assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1]), f"{name} has {len(eyes)} holes"
+        assert len(holes) >= (0.02 if asleep else 0.09) * len(him), f"the eyes of {name} are too small to see"
+
+
+@pytest.mark.parametrize("suffix", ["", "@2x"])
+def test_in_the_menu_bar_he_keeps_his_shape_and_place_and_signs_stand_to_his_right(suffix):
+    marks = menu_bar(suffix)
+    shapes = {name: him | holes for name, (him, holes, _) in marks.items()}
+    for name, shape in shapes.items():
+        assert shape == shapes["asleep" if name.startswith("asleep") else "calm"], f"{name} moves him"
+    assert min(y for _, y in shapes["asleep"]) > min(y for _, y in shapes["calm"]), "asleep he settles down"
+    assert max(y for _, y in shapes["asleep"]) == max(y for _, y in shapes["calm"]), "he sleeps off the ground"
+    signs = {name: sign for name, (_, _, sign) in marks.items()}
+    middle = max(x for x, _ in shapes["calm"]) / 2
+    for name, sign in signs.items():
+        for x, y in sign:
+            # His tip is narrower than he is, so a sign may stand over his side, never over or left of him.
+            beside = max((column for column, row in shapes[name] if row == y), default=middle)
+            assert x > beside, f"the sign of {name} at {x}, {y} is not to his right"
+    # He carries nothing there: on the way into a state he is alone, and at rest he has only his sparks.
+    assert not any(signs[f"{state}-from-1"] for state in STATES)
+    assert len(signs["calm"]) <= 0.05 * len(shapes["calm"]), "at rest there is more than sparks beside him"
+    assert signs["calm"] < signs["update"], "the arrow is added to the calm mark"
+    assert marks["calm"][1] == marks["needs-you"][1] == marks["update"][1] != marks["looking"][1], "only looking turns his eyes"
 
 
 @pytest.mark.parametrize("size", [16, 32, 48])

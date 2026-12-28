@@ -58,13 +58,15 @@ download by hand can install it.
 
 The menu bar shows the product's light as a template image, with a mark of its own for
 each state (`LauncherModel.light`,
-[0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)):
+[0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)). He is one solid shape
+with his eyes cut out, as tall as the square and without his lantern, so he is as easy to see
+as the icons beside him. He keeps his size and his place at the left edge; signs stand to his right:
 
 | The app knows | Mark |
 |---|---|
 | Ready | Calm |
-| Starting, recovering, scanning, updating, before the first answer | Looking: the lantern is lit |
-| Paused, waiting or queued | Asleep: the lantern stands on the ground |
+| Starting, recovering, scanning, updating, before the first answer | Looking: his eyes turn to three short rays by his tip |
+| Paused, waiting or queued | Asleep: lower, eyes closed, a Z over him |
 | A hold that needs the person, an engine that stopped, failed or does not answer | Needs you: an exclamation mark beside it |
 
 What needs the person outranks a scan that runs, and a scan outranks what waits behind it.
@@ -73,16 +75,16 @@ second each, and then rests; it never keeps moving, and under Reduce Motion it c
 The accessibility label says the state in words. The icon has no tooltip: macOS can leave a
 status item's tooltip on the desktop when the item sits in a collapsed menu bar, and a scan
 changes the state all through. At rest, an update the person can install adds a download arrow
-in the free corner under the lantern, and the label adds its version; the other marks carry no
-arrow.
+beside him, and the label adds its version; the other marks carry no arrow.
 
 The panel header is the light alone, in colour, without the product name, and shows the same
 state (`LightView`): it looks about while a scan runs, sleeps while scans wait, wakes and lies
 down in between, and stands still when it needs the person. It plays nothing while its window
 is closed, and holds one frame under Reduce Motion. It stands on the window itself, with
-nothing around it but its glow; a light window adds a soft shadow under it. When the menu-bar item cannot be seen (off screen, or behind the
-camera housing of a notched display), the panel opens as a window instead of a
-popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
+nothing around it but its glow; a light window adds a soft shadow under it. It is on every tab,
+so no tab shows the app's icon as well: About's first card is the name and the version.
+When the menu-bar item cannot be seen (off screen, or behind the camera housing of a notched
+display), the panel opens as a window instead of a popover. The window keeps the panel's width and a fixed height, and scrolls. The popover
 closes on a click anywhere outside it, the menu bar included, as the system's own menu-bar
 panels do.
 
