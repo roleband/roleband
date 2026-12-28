@@ -24,7 +24,8 @@ from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import PREFIX
 from tracker.api.routers.settings import _board_count
 from tracker.db.models import Favorite, Job, JobLifecycleEvent, TrackedCompany
-from tracker.notifications.digest import collect_digest_matches
+from tracker.notifications import digest
+from tracker.notifications.digest import collect_digest_matches, digest_days
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
@@ -124,21 +125,55 @@ async def test_the_company_card_and_profile_count_what_the_board_shows(api_clien
     assert (shadow["open_roles"], shadow["unfollowed"]) == (0, False)
 
 
-async def test_the_digest_announces_only_what_the_board_shows(db_session, board):
+@pytest.mark.parametrize(
+    ("zone", "opened", "day"),
+    [
+        pytest.param(
+            "Europe/Stockholm", datetime(2026, 12, 28, 23, 24, tzinfo=UTC), date(2026, 12, 29),
+            id="past-local-midnight-while-utc-is-on-the-day-before",
+        ),
+        pytest.param(
+            "America/Los_Angeles", datetime(2026, 12, 29, 1, 0, tzinfo=UTC), date(2026, 12, 28),
+            id="local-evening-while-utc-is-on-the-day-after",
+        ),
+        pytest.param(
+            "Europe/Stockholm", datetime(2026, 12, 29, 11, 0, tzinfo=UTC), date(2026, 12, 29),
+            id="midday-on-one-date",
+        ),
+    ],
+)
+async def test_the_digest_announces_only_what_the_board_shows(
+    db_session, board, monkeypatch, zone: str, opened: datetime, day: date,
+):
     """The digest's own rule ("never advertise a role the Board would not
     display") must read the hidden list, or a hidden company's new roles reach
-    it as an unfollowed one's would."""
-    today = datetime.now().astimezone()
+    it as an unfollowed one's would. The day is the person's own, at any hour.
+
+    The clock and the zone are pinned together: a day taken from the system
+    clock is another day than the digest's near midnight wherever the engine's
+    zone is not the C runtime's, as on Windows with no zone named."""
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return opened.astimezone(tz) if tz else opened.replace(tzinfo=None)
+
+    monkeypatch.setenv("TZ", zone)
+    monkeypatch.setattr(digest, "datetime", _Clock)
     db_session.add_all([
-        JobLifecycleEvent(job_id=job_id, event_type="opened", detail={}, created_at=today)
+        JobLifecycleEvent(job_id=job_id, event_type="opened", detail={}, created_at=opened)
         for job_id in board.values()
     ])
-    # Each opened today: its first sighting, as the writer stores it.
-    await db_session.execute(update(Job).where(Job.id.in_(list(board.values()))).values(first_seen=today))
+    # Each opened that day: its first sighting, as the writer stores it.
+    await db_session.execute(update(Job).where(Job.id.in_(list(board.values()))).values(first_seen=opened))
     await db_session.commit()
-    day: date = today.date()
-    announced = {match.job_id for match in await collect_digest_matches(db_session, day, set())}
-    assert announced == {board["followed"], board["rosterless"]}
+
+    async def announced(on: date) -> set[int]:
+        return {match.job_id for match in await collect_digest_matches(db_session, on, set())}
+
+    assert digest_days([opened]) == [day], "the one day a scan at that moment writes a digest for"
+    assert await announced(day) == {board["followed"], board["rosterless"]}
+    assert await announced(day - timedelta(days=1)) == await announced(day + timedelta(days=1)) == set()
 
 
 async def test_unfollowing_deletes_and_closes_nothing(api_client, db_session, board):
