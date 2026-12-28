@@ -16,15 +16,15 @@ import pytest
 
 from scripts import check_datasets
 from tracker.levels import atlas
-from tracker.profiles import benefits_builtin
+from tracker.platform import datasets
 
 
 @pytest.fixture
 def checkout(tmp_path) -> Path:
     """A data checkout holding today's data, in the data repository's layout."""
     root = tmp_path / "roleband-data"
-    shutil.copytree(atlas.ATLAS_DIR, root / "atlas")
-    shutil.copytree(benefits_builtin.DATASET, root / "benefits")
+    shutil.copytree(datasets.folder("atlas"), root / "atlas")
+    shutil.copytree(datasets.folder("benefits"), root / "benefits")
     return root
 
 
@@ -109,8 +109,8 @@ def test_a_missing_dataset_folder_is_named(checkout):
 def test_checking_a_checkout_leaves_the_app_reading_its_own_copy(checkout):
     """The check reads the checkout through the atlas's own loaders; after it,
     the app reads its copy again, with nothing cached from the checkout."""
-    before = atlas.ATLAS_DIR
+    before = datasets.folder("atlas")
     _edit(checkout / "atlas" / "level_base.csv", "1password,", "1passwordx,")
     check_datasets.check(checkout)
-    assert atlas.ATLAS_DIR == before
+    assert datasets.folder("atlas") == before
     assert not any(company == "1passwordx" for company, _ in atlas.load_level_base())

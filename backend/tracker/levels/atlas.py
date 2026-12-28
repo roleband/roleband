@@ -24,7 +24,7 @@ Rules the files keep:
 - Notes are documentation for the person reading the file. They are not part
   of the model and nothing reads them.
 
-Pure: reads files beside this module, no DB, no network, no other tracker tier.
+Pure: reads the dataset's files (`platform.datasets`), no DB, no network, no other tracker tier.
 `problems` checks a copy elsewhere (a data checkout) for `scripts.check_datasets`.
 """
 
@@ -33,8 +33,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterable
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -54,12 +53,13 @@ from tracker.levels.model import (
     Rung,
     RungTitle,
 )
-from tracker.platform import tables
+from tracker.platform import datasets, tables
 from tracker.platform.tables import Field, TableError
 from tracker.schema import LevelBand
 
-ATLAS_DIR = Path(__file__).with_name("atlas")
-DESCRIPTOR = ATLAS_DIR / "datapackage.json"
+#: This dataset's name, as `platform.datasets` knows it.
+DATASET = "atlas"
+DESCRIPTOR = "datapackage.json"
 #: Semver of the table shapes: a breaking change ships a converter.
 SCHEMA_VERSION = "4.0.0"
 #: The data's edition. Raised when the data changes, by the person changing it.
@@ -73,11 +73,11 @@ _LIST = "|"
 
 
 class Table(tables.Table):
-    """An atlas table: a CSV file in `ATLAS_DIR`, read where that points now."""
+    """An atlas table: a CSV file, read from wherever the atlas is read now."""
 
     @property
     def path(self) -> Path:
-        return ATLAS_DIR / self.file
+        return datasets.folder(DATASET) / self.file
 
 
 _NOTE = Field("note", description="For the reader of the file; not part of the model.")
@@ -561,11 +561,19 @@ def load_identity() -> dict[str, CompanyIdentity]:
     return out
 
 
-@cache
-def load_level_base() -> dict[tuple[str, str], tuple[dict[str, str], ...]]:
+LevelBaseRows = dict[tuple[str, str], tuple[dict[str, str], ...]]
+
+
+def load_level_base() -> LevelBaseRows:
     """(company, family) -> its `level_base` rows, lowest band first."""
+    return _level_base(datasets.folder(DATASET))
+
+
+@cache
+def _level_base(directory: Path) -> LevelBaseRows:
+    """Kept per folder, so a check of another copy never answers for the app's."""
     out: dict[tuple[str, str], list[dict[str, str]]] = {}
-    for row in _read(LEVEL_BASE):
+    for row in tables.read(LEVEL_BASE, directory / LEVEL_BASE.file):
         out.setdefault((row["company"], row["family"]), []).append(row)
     return {key: tuple(sorted(rows, key=lambda r: _BANDS.index(r["band"]))) for key, rows in out.items()}
 
@@ -740,36 +748,20 @@ def current_texts() -> dict[str, str]:
 # --------------------------------------------------------------------------- #
 
 #: Every file the atlas folder holds besides its tables.
-OTHER_FILES = ("README.md", DESCRIPTOR.name)
-
-
-@contextmanager
-def _reading(directory: Path) -> Iterator[None]:
-    global ATLAS_DIR
-    before = ATLAS_DIR
-    ATLAS_DIR = directory
-    load_level_base.cache_clear()
-    try:
-        yield
-    finally:
-        ATLAS_DIR = before
-        load_level_base.cache_clear()
+OTHER_FILES = ("README.md", DESCRIPTOR)
 
 
 def problems(directory: Path) -> list[str]:
     """Every break in the atlas copy at `directory`, one line each: a file
     the atlas does not state, each table's cells, the rules across rows the
-    loaders keep, the descriptor, and the canonical form the writers produce.
-
-    For a checker process (`scripts.check_datasets`): while it runs, the
-    atlas reads `directory`."""
+    loaders keep, the descriptor, and the canonical form the writers produce."""
     stated = {t.file for t in TABLES} | set(OTHER_FILES)
     out = [f"{p.name}: not an atlas file" for p in sorted(directory.iterdir())
            if p.is_file() and p.name not in stated]
     out += [f"{name}: missing" for name in sorted(stated - {p.name for p in directory.iterdir()})]
     if out:
         return out
-    with _reading(directory):
+    with datasets.reading(DATASET, directory):
         for table in TABLES:
             out += tables.problems(table, table.path)
         if out:
@@ -778,11 +770,10 @@ def problems(directory: Path) -> list[str]:
             texts = current_texts()
             load_rung_titles()
             load_identity()
-            load_level_base()
         except TableError as error:
             return [str(error)]
-        if (directory / DESCRIPTOR.name).read_text(encoding="utf-8") != descriptor_text():
-            out.append(f"{DESCRIPTOR.name}: differs from the tables' statement (written by the app's descriptor_text)")
+        if (directory / DESCRIPTOR).read_text(encoding="utf-8") != descriptor_text():
+            out.append(f"{DESCRIPTOR}: differs from the tables' statement (written by the app's descriptor_text)")
         for name, text in texts.items():
             if (directory / f"{name}.csv").read_text(encoding="utf-8") != text:
                 out.append(f"{name}.csv: not in canonical form (the app's writer would change it)")

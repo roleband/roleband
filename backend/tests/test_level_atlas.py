@@ -24,6 +24,8 @@ from tests import vendor_names
 from tracker.enrich.inventory import CLASSIFIER_SOURCES
 from tracker.levels import atlas
 from tracker.levels.atlas import TABLES, AtlasError
+from tracker.platform import datasets
+from tracker.platform.datasets import DataFile
 
 
 @pytest.fixture(scope="module")
@@ -38,13 +40,13 @@ def test_the_files_are_the_model_byte_for_byte(table, current_texts):
 
 
 def test_the_descriptor_is_generated_from_the_tables():
-    assert atlas.DESCRIPTOR.read_text(encoding="utf-8") == atlas.descriptor_text()
+    assert DataFile("atlas", atlas.DESCRIPTOR).path.read_text(encoding="utf-8") == atlas.descriptor_text()
 
 
 def test_the_descriptor_states_the_licence_and_what_is_derived():
     import json
 
-    package = json.loads(atlas.DESCRIPTOR.read_text(encoding="utf-8"))
+    package = json.loads(DataFile("atlas", atlas.DESCRIPTOR).path.read_text(encoding="utf-8"))
     assert [entry["name"] for entry in package["licenses"]] == ["CC-BY-4.0"]
     resources = {r["name"]: r for r in package["resources"]}
     assert "Department of Labor" in resources["title_pay"]["sources"][0]["title"]
@@ -52,19 +54,19 @@ def test_the_descriptor_states_the_licence_and_what_is_derived():
     assert "sources" not in resources["companies"]
     names = [r["name"] for r in atlas.descriptor()["resources"]]
     assert names == [t.name for t in TABLES]
-    assert sorted(p.stem for p in atlas.ATLAS_DIR.glob("*.csv")) == sorted(names)
+    assert sorted(p.stem for p in datasets.folder("atlas").glob("*.csv")) == sorted(names)
 
 
 # --- a broken file is refused, naming the file and row -------------------- #
 
 
 @pytest.fixture
-def scratch_atlas(tmp_path, monkeypatch):
+def scratch_atlas(tmp_path):
     """A copy of the atlas the test may break; the module reads the copy."""
     copy = tmp_path / "atlas"
-    shutil.copytree(atlas.ATLAS_DIR, copy)
-    monkeypatch.setattr(atlas, "ATLAS_DIR", copy)
-    return copy
+    shutil.copytree(datasets.folder("atlas"), copy)
+    with datasets.reading("atlas", copy):
+        yield copy
 
 
 def _edit(path, old: str, new: str) -> None:
@@ -168,7 +170,7 @@ _VENDOR = re.compile(
 def test_no_atlas_file_names_a_vendor_or_a_url():
     hits = [
         (path.name, m.group(0))
-        for path in sorted(atlas.ATLAS_DIR.iterdir())
+        for path in sorted(datasets.folder("atlas").iterdir())
         for m in _VENDOR.finditer(path.read_text(encoding="utf-8"))
     ]
     assert hits == []
@@ -188,9 +190,9 @@ def test_an_edit_to_a_ladder_file_re_levels_the_inventory():
     """The inventory re-annotates when `classifier_fingerprint` moves; the
     ladder files are part of it, the pay tables are not (no pay there)."""
     for name in ("companies", "ladders", "rungs", "printed", "rung_titles"):
-        assert f"levels/atlas/{name}.csv" in CLASSIFIER_SOURCES
+        assert DataFile("atlas", f"{name}.csv") in CLASSIFIER_SOURCES
     for name in ("company_facts", "pay_grades", "pay_bands", "title_pay", "posted_pay", "estimated_pay"):
-        assert f"levels/atlas/{name}.csv" not in CLASSIFIER_SOURCES
+        assert DataFile("atlas", f"{name}.csv") not in CLASSIFIER_SOURCES
 
 
 def test_a_hand_written_estimated_pay_row_is_read_and_priced(scratch_atlas):

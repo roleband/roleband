@@ -45,6 +45,8 @@ from tracker.db.models import (
 from tracker.db.queries.reference_pay import pay_level_rows
 from tracker.db.repo import upsert_job
 from tracker.enrich.enricher import Annotation, build_enriched
+from tracker.platform import datasets
+from tracker.platform.datasets import DataFile
 from tracker.plugins import reestimate as reestimate_module
 from tracker.plugins.reestimate import (
     ESTIMATE_SOURCES,
@@ -512,29 +514,30 @@ async def test_a_move_from_a_reference_switch_is_never_a_per_job_event():
 
 def test_every_estimate_source_exists():
     root = reestimate_module._TRACKER
-    missing = [entry for entry in ESTIMATE_SOURCES if not (root / entry).is_file()]
+    missing = [str(entry) for entry in ESTIMATE_SOURCES
+               if not (entry.path if isinstance(entry, DataFile) else root / entry).is_file()]
     assert missing == []
 
 
-def test_the_builtin_fingerprint_moves_with_an_atlas_rung_edit(tmp_path, monkeypatch):
-    root = reestimate_module._TRACKER
-    for entry in ESTIMATE_SOURCES:
-        (tmp_path / entry).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(root / entry, tmp_path / entry)
-    monkeypatch.setattr(reestimate_module, "_TRACKER", tmp_path)
+def test_the_builtin_fingerprint_moves_with_an_atlas_rung_edit(tmp_path):
+    copy = tmp_path / "atlas"
+    shutil.copytree(datasets.folder("atlas"), copy)
     builtin_fingerprint.cache_clear()
     try:
         before = builtin_fingerprint()
-        rungs = tmp_path / "levels/atlas/rungs.csv"
-        rungs.write_text(rungs.read_text() + "\n")
-        builtin_fingerprint.cache_clear()
-        assert builtin_fingerprint() != before
+        with datasets.reading("atlas", copy):
+            builtin_fingerprint.cache_clear()
+            assert builtin_fingerprint() == before, "the same data in another folder is the same data"
+            with (copy / "rungs.csv").open("a", encoding="utf-8", newline="") as rungs:
+                rungs.write("\n")
+            builtin_fingerprint.cache_clear()
+            assert builtin_fingerprint() != before
     finally:
         builtin_fingerprint.cache_clear()
 
 
 def test_the_benefits_dataset_never_enters_the_estimate_fingerprint():
-    assert not any("benefits" in entry for entry in ESTIMATE_SOURCES)
+    assert not any("benefits" in str(entry) for entry in ESTIMATE_SOURCES)
 
 
 @pytest.mark.asyncio
@@ -906,7 +909,7 @@ def test_every_module_and_atlas_file_the_estimate_reads_is_in_its_fingerprint():
     import ast
 
     root = reestimate_module._TRACKER
-    listed = set(ESTIMATE_SOURCES)
+    listed = {str(entry) for entry in ESTIMATE_SOURCES}
     seen: set[str] = set()
     todo = [e for e in listed if e.endswith(".py")] + ["db/queries/reference_pay.py"]
     while todo:
@@ -923,7 +926,7 @@ def test_every_module_and_atlas_file_the_estimate_reads_is_in_its_fingerprint():
     assert missing == []
     read = _atlas_files_read(root, seen)
     # The control: the walk does find the tables the seed rule reads.
-    assert {f"levels/atlas/{name}.csv" for name in ("companies", "ladders", "rungs", "printed", "company_facts")} <= read
+    assert {f"atlas/{name}.csv" for name in ("companies", "ladders", "rungs", "printed", "company_facts")} <= read
     assert sorted(read - listed) == [], "an atlas file the estimate reads is missing from ESTIMATE_SOURCES"
     # The negative control: a module the estimate does not import, which reads
     # an unlisted table, is one this check would catch.
@@ -948,7 +951,7 @@ def _atlas_files_read(root, modules: set[str]) -> set[str]:
             if isinstance(node, ast.ImportFrom) and node.module == "tracker.levels.atlas":
                 for alias in node.names:
                     for table in {alias.name} & set(tables) | loaders.get(alias.name, set()):
-                        read.add(tables[table].path.relative_to(root).as_posix())
+                        read.add(str(DataFile("atlas", tables[table].file)))
     return read
 
 

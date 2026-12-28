@@ -26,15 +26,13 @@ from pathlib import Path
 
 from tracker.company_discovery import named_companies
 from tracker.levels import atlas
+from tracker.platform import datasets
 from tracker.profiles import benefits_builtin
-
-#: The data repository's folder for each dataset.
-LAYOUT = {"atlas": atlas.ATLAS_DIR, "benefits": benefits_builtin.DATASET}
 
 
 def check(root: Path | None = None) -> list[str]:
     """Every problem, each prefixed with its dataset's folder."""
-    folders = {name: (root / name if root else path) for name, path in LAYOUT.items()}
+    folders = {name: root / name if root else datasets.folder(name) for name in datasets.SHIPPED}
     out = [f"{name}/: missing" for name, folder in folders.items() if not folder.is_dir()]
     if out:
         return out

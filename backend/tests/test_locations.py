@@ -14,6 +14,7 @@ import pytest
 
 from tracker.enrich import inventory
 from tracker.enrich.classify import location_groups_for, location_slugs_for
+from tracker.platform.datasets import DataFile
 from tracker.profiles.read import company_locations
 from tracker.taxonomy.cities import city_by_slug
 from tracker.taxonomy.countries import UNIONS
@@ -624,6 +625,8 @@ def test_an_edit_to_the_place_reader_moves_the_classifier_fingerprint(source, tm
     # leave stored postings on the old reading.
     tracker = inventory._TRACKER
     for entry in inventory.CLASSIFIER_SOURCES:
+        if isinstance(entry, DataFile):
+            continue  # read from the dataset's own folder
         src, dst = tracker / entry, tmp_path / entry
         if src.is_dir():
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))

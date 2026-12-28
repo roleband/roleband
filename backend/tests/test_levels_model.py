@@ -32,6 +32,7 @@ from tracker.levels.ladder import (
 from tracker.levels.model import Ladder, Rung
 from tracker.levels.pay import bonus_ratio_for, level_label, seed_range
 from tracker.levels.words import resolve_band
+from tracker.platform.datasets import DataFile
 from tracker.schema import LevelBand, RawJob
 from tracker.taxonomy.tracks import allowed_bands_for
 
@@ -311,9 +312,8 @@ def test_the_retired_table_scan_can_fail(tmp_path):
 
 
 def test_every_classifier_source_exists():
-    # A path that does not exist drops out of the fingerprint silently, and a
-    # leveling edit then stops re-annotating stored postings.
-    missing = [entry for entry in CLASSIFIER_SOURCES if not (TRACKER / entry).exists()]
+    missing = [str(entry) for entry in CLASSIFIER_SOURCES
+               if not (entry.path if isinstance(entry, DataFile) else TRACKER / entry).exists()]
     assert missing == []
 
 

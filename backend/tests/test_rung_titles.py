@@ -21,6 +21,7 @@ from tracker.enrich.level_mapper import full_read_can_state, read_level
 from tracker.levels import atlas, titles
 from tracker.levels.atlas import AtlasError
 from tracker.levels.model import RungTitle
+from tracker.platform import datasets
 from tracker.schema import LevelBand, LevelBasis, RawJob
 
 
@@ -164,11 +165,11 @@ def test_a_company_wide_ladder_is_the_row_its_phrases_read_every_family_by(plant
 
 
 @pytest.fixture
-def scratch_atlas(tmp_path, monkeypatch):
+def scratch_atlas(tmp_path):
     copy = tmp_path / "atlas"
-    shutil.copytree(atlas.ATLAS_DIR, copy)
-    monkeypatch.setattr(atlas, "ATLAS_DIR", copy)
-    return copy
+    shutil.copytree(datasets.folder("atlas"), copy)
+    with datasets.reading("atlas", copy):
+        yield copy
 
 
 def _append(path, line: str) -> None:

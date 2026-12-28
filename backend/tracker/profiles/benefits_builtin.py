@@ -30,10 +30,11 @@ from pathlib import Path
 from typing import Any
 
 from tracker.comp_providers.base import BUILTIN
-from tracker.platform import tables
+from tracker.platform import datasets, tables
 from tracker.platform.tables import Field, Table
 
-DATASET = Path(__file__).resolve().parent / "benefits_dataset"
+#: This dataset's name, as `platform.datasets` knows it.
+DATASET = "benefits"
 #: The group for a provider row no alias maps.
 OTHER = "other"
 
@@ -81,9 +82,15 @@ def _norm(label: str) -> str:
     return " ".join(label.split()).casefold()
 
 
-@cache
 def taxonomy() -> Taxonomy:
-    raw = json.loads((DATASET / "taxonomy.json").read_text(encoding="utf-8"))
+    return _taxonomy(datasets.folder(DATASET))
+
+
+# Kept per folder, here and in `_cells`, so a check of another copy never
+# answers for the app's.
+@cache
+def _taxonomy(directory: Path) -> Taxonomy:
+    raw = json.loads((directory / "taxonomy.json").read_text(encoding="utf-8"))
     alias: dict[str, str] = {}
     for t in raw["benefit_types"]:
         for name in (t["label"], *t.get("aliases", ())):
@@ -101,12 +108,12 @@ def classify(name: str) -> str | None:
 
 
 @cache
-def _cells() -> Mapping[str, tuple[Mapping[str, Any], ...]]:
+def _cells(directory: Path) -> Mapping[str, tuple[Mapping[str, Any], ...]]:
     """company -> its cells `{company, benefit_type, observations}`, one per
     benefit type with evidence. Cells and the observations in each keep the
     file's first-seen order: the profile's tie-breaks follow it."""
     cells: dict[tuple[str, str], dict[str, Any]] = {}
-    with (DATASET / "observations.jsonl").open(encoding="utf-8") as handle:
+    with (directory / OBSERVATIONS.file).open(encoding="utf-8") as handle:
         for line in handle:
             record = json.loads(line)
             key = (record.pop("company"), record.pop("benefit_type"))
@@ -119,7 +126,7 @@ def _cells() -> Mapping[str, tuple[Mapping[str, Any], ...]]:
 
 
 def builtin_cells(company: str) -> tuple[Mapping[str, Any], ...]:
-    return _cells().get(company, ())
+    return _cells(datasets.folder(DATASET)).get(company, ())
 
 
 def _said(text: str | None) -> str:

@@ -4,8 +4,8 @@ With the plugin off the app uses ONLY our
 dataset; with it on, each kind it serves switches to the plugin's data whole,
 never mixed with ours; identity and the pay policy never switch. Two contracts:
 
-1. **Every file is accounted for.** Each file in `levels/atlas/` and
-   `profiles/benefits_dataset/` is declared in `plugins/data_kinds.py` with the
+1. **Every file is accounted for.** Each file of the atlas and of the
+   benefits dataset is declared in `plugins/data_kinds.py` with the
    kind it serves (or as tooling, with a reason). A new file fails here by name.
 2. **The switch is whole and reversible.** One company, real dataset files, the
    plugin's own rows and claims, and rows under a name no plugin publishes
@@ -18,7 +18,6 @@ never mixed with ours; identity and the pay policy never switch. Two contracts:
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select, update
@@ -32,13 +31,14 @@ from tracker.db.models import (
     Job,
     PluginInstall,
 )
+from tracker.platform import datasets
+from tracker.platform.datasets import DataFile
 from tracker.plugins import data_kinds
 from tracker.plugins.reestimate import reestimate
 from tracker.plugins.registry import SLOTS
 
 pytestmark = pytest.mark.usefixtures("no_escape")
 
-TRACKER = Path(__file__).resolve().parents[1] / "tracker"
 AT = datetime(2026, 10, 1, tzinfo=UTC)
 PLUGIN = "acme-pay"
 #: A name no plugin publishes, with its own family spelling: its rows are read by
@@ -53,12 +53,8 @@ LEGACY_FAMILY = "software-engineer"
 
 
 def _dataset_files() -> set[str]:
-    out = set()
-    for folder in (data_kinds.ATLAS, data_kinds.BENEFITS):
-        for path in (TRACKER / folder).iterdir():
-            if path.is_file():
-                out.add(f"{folder}{path.name}")
-    return out
+    return {str(DataFile(name, path.name)) for name in datasets.SHIPPED
+            for path in datasets.folder(name).iterdir() if path.is_file()}
 
 
 def test_every_dataset_file_says_which_kind_it_serves():

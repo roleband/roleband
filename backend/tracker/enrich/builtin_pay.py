@@ -28,7 +28,6 @@ file or reader is a new fingerprint and a new build.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -48,6 +47,8 @@ from tracker.config import get_settings
 from tracker.enrich.inventory import classifier_fingerprint
 from tracker.enrich.level_pay import LevelBase, level_bases
 from tracker.levels.pay import bonus_ratio_for
+from tracker.platform.datasets import DataFile
+from tracker.platform.source_fingerprint import source_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -58,19 +59,19 @@ _SPREAD = 0.15
 _TRACKER = Path(__file__).resolve().parents[1]
 #: What a build reads besides the classifier (already in `classifier_fingerprint`):
 #: this module, the base computation and every pay file behind it.
-BUILD_SOURCES = (
+BUILD_SOURCES: tuple[str | DataFile, ...] = (
     "enrich/builtin_pay.py",
     "enrich/level_pay.py",
     "enrich/estimated_pay.py",
     "levels/pay.py",
     "levels/pay_grades.py",
-    "levels/atlas/title_pay.csv",
-    "levels/atlas/posted_pay.csv",
-    "levels/atlas/pay_grades.csv",
-    "levels/atlas/pay_bands.csv",
-    "levels/atlas/estimated_pay.csv",
-    "levels/atlas/company_facts.csv",
-    "levels/atlas/rungs.csv",
+    DataFile("atlas", "title_pay.csv"),
+    DataFile("atlas", "posted_pay.csv"),
+    DataFile("atlas", "pay_grades.csv"),
+    DataFile("atlas", "pay_bands.csv"),
+    DataFile("atlas", "estimated_pay.csv"),
+    DataFile("atlas", "company_facts.csv"),
+    DataFile("atlas", "rungs.csv"),
 )
 
 COMPONENTS = ("base", "bonus", "equity")
@@ -88,11 +89,7 @@ class BuiltinPayRow:
 
 @cache
 def build_fingerprint() -> str:
-    digest = hashlib.sha256(classifier_fingerprint().encode())
-    for entry in BUILD_SOURCES:
-        digest.update(entry.encode())
-        digest.update((_TRACKER / entry).read_bytes())
-    return digest.hexdigest()
+    return source_fingerprint(BUILD_SOURCES, _TRACKER, seed=classifier_fingerprint())
 
 
 def _base_row(lb: LevelBase) -> BuiltinPayRow:
