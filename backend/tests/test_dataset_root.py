@@ -30,6 +30,7 @@ from tracker.platform import datasets
 from tracker.platform.datasets import DATASET_DIR_ENV, DataFile
 from tracker.platform.source_fingerprint import source_fingerprint
 from tracker.plugins.reestimate import ESTIMATE_SOURCES, builtin_fingerprint
+from tracker.profiles import benefits_builtin
 
 BACKEND = Path(__file__).resolve().parents[1]
 TRACKER = BACKEND / "tracker"
@@ -145,6 +146,28 @@ def test_another_thread_keeps_the_process_s_own_folder(root):
         thread.join()
     assert seen == [shipped]
     assert datasets.folder("atlas") == shipped
+
+
+def test_what_a_check_reads_is_never_kept_for_the_app(root):
+    """The check reads each file first, before the app has: a result kept for
+    the process, not the folder, would answer from the copy after the block."""
+    observations = root / "benefits" / "observations.jsonl"
+    observations.write_text("", encoding="utf-8")
+    taxonomy = root / "benefits" / "taxonomy.json"
+    raw = json.loads(taxonomy.read_text(encoding="utf-8"))
+    raw["benefit_types"][0]["aliases"] = ["Moon base"]
+    taxonomy.write_text(json.dumps(raw), encoding="utf-8")
+    (root / "atlas" / "level_base.csv").write_text(",".join(atlas.LEVEL_BASE.columns) + "\n", encoding="utf-8")
+    for kept in (benefits_builtin._cells, benefits_builtin._taxonomy, atlas._level_base):
+        kept.cache_clear()
+
+    with datasets.reading("benefits", root / "benefits"), datasets.reading("atlas", root / "atlas"):
+        assert benefits_builtin.builtin_cells("lyft") == ()
+        assert benefits_builtin.classify("moon base") == raw["benefit_types"][0]["id"]
+        assert atlas.load_level_base() == {}
+    assert benefits_builtin.builtin_cells("lyft")
+    assert benefits_builtin.classify("moon base") is None
+    assert atlas.load_level_base()
 
 
 def test_a_failed_read_gives_the_folder_back(root):

@@ -65,7 +65,12 @@ def folder(dataset: str) -> Path:
 
 @contextmanager
 def reading(dataset: str, directory: Path) -> Iterator[None]:
-    """Read `dataset` from `directory` in this thread or task, until the block ends."""
+    """Read `dataset` from `directory` in this thread or task, until the block ends.
+
+    For a check of the files themselves. What a process keeps about its own data
+    (the levels built at import, `level_bases`, the fingerprints) is not keyed by
+    folder, so none of it is asked for inside the block; a process started on the
+    other data answers that."""
     if dataset not in SHIPPED:
         raise KeyError(dataset)
     token = _reading.set(MappingProxyType({**_reading.get(), dataset: directory}))

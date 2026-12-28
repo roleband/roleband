@@ -198,7 +198,7 @@ def test_every_company_shows_each_benefit_once_and_each_wording_once():
     and no list marker left in front of one."""
     from tracker.profiles.benefits_builtin import _cells, _said
 
-    for company in _cells():
+    for company in _cells(DATASET):
         items = _items(dataset_benefits(company))
         kinds = [i["benefit_type"] for i in items]
         assert len(kinds) == len(set(kinds)), company
