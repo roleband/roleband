@@ -490,7 +490,7 @@ launcher-windows-login-approval = 已在 Windows 设置的启动应用中关闭�
 launcher-windows-login-managed = 此设置由你的组织管理。
 launcher-windows-login-settings = 打开启动应用
 launcher-windows-settings-note = 你可以随时在设置中更改这些选项。
-launcher-windows-tray-hint = 通知区域中的雷达会显示正在进行的扫描，并可随时打开你的雷达。
+launcher-windows-tray-hint = 通知区域中的图标会显示正在进行的扫描，并可随时打开你的雷达。
 launcher-windows-later-help = 准备工作会继续。
     你可以从通知区域返回此处完成剩余设置。
 launcher-windows-on-pc = 此电脑
@@ -522,8 +522,8 @@ launcher-windows-step = 第 { $step } 步，共 { $total } 步
 launcher-windows-login-choice = 选择是否随 Windows 启动
 launcher-windows-login-body = 登录 Windows 时，扫描可在后台开始。
     不会打开浏览器窗口。
-launcher-windows-tray-title = 让雷达留在时钟旁
-launcher-windows-tray-body = Windows 会把新图标隐藏在 ^ 后面。在“其他系统托盘图标”中打开雷达，即可看到每次扫描的进度。
+launcher-windows-tray-title = 让图标留在时钟旁
+launcher-windows-tray-body = Windows 会把新图标隐藏在 ^ 后面。在“其他系统托盘图标”中打开它，即可看到每次扫描的进度。
 launcher-windows-taskbar-settings = 任务栏设置
 
 # kind=label

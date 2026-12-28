@@ -34,15 +34,15 @@ public sealed class TrayArtTests
     public void TheFrameDrawnForTheSizeIsTakenNeverAScaledOne()
     {
         var ico = File.ReadAllBytes(Path.Combine(TrayFolder(), TrayArt.File(TrayBadge.Scanning, lightTaskbar: false)));
-        foreach (var size in new[] { 16, 20, 24, 32 })
+        foreach (var size in new[] { 16, 20, 24, 28, 32, 40, 48 })
         {
             var (image, frame) = TrayArt.Frame(ico, size);
             Assert.AreEqual(size, frame);
             CollectionAssert.AreEqual(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, image[..4]);
             Assert.AreEqual(size, (image[16] << 24) | (image[17] << 16) | (image[18] << 8) | image[19], "the PNG is as wide as its entry says");
         }
-        Assert.AreEqual(32, TrayArt.Frame(ico, 28).Size, "175% takes the next larger drawing");
-        Assert.AreEqual(32, TrayArt.Frame(ico, 40).Size, "past the largest, the largest");
+        Assert.AreEqual(40, TrayArt.Frame(ico, 36).Size, "225% takes the next larger drawing");
+        Assert.AreEqual(48, TrayArt.Frame(ico, 56).Size, "past the largest, the largest");
         Assert.AreEqual(16, TrayArt.Frame(ico, 12).Size);
     }
 

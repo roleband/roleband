@@ -101,12 +101,21 @@ public sealed class CompanionTests
     }
 
     [TestMethod]
-    public void AHoldNeedsAttentionWithItsReasonAndAnUnfinishedSetupSaysSo()
+    public void AHoldNeedsAttentionWithItsReasonAWaitSleepsAndAnUnfinishedSetupSaysSo()
     {
         var held = View(Ready, Status(Reply(hold: new JsonObject { ["kind"] = "attention", ["reason"] = "model_missing" })));
         Assert.AreEqual(("Needs attention", English["reason-model"], TrayBadge.Attention), (held.Title, held.Lines[0].Text, held.Badge));
         var waiting = View(Ready, Status(Reply(hold: new JsonObject { ["kind"] = "waiting", ["reason"] = "preflight_running" })));
-        Assert.AreEqual((English["waiting"], TrayBadge.Attention), (waiting.Title, waiting.Badge));
+        Assert.AreEqual((English["waiting"], TrayBadge.Paused), (waiting.Title, waiting.Badge));
+        foreach (var (reason, badge) in new[]
+                 {
+                     ("provider_backoff", TrayBadge.Paused),
+                     ("provider_paused", TrayBadge.Attention), ("provider_policy_denied", TrayBadge.Attention),
+                 })
+        {
+            var sites = View(Ready, Status(Reply(hold: new JsonObject { ["kind"] = "waiting", ["reason"] = reason })));
+            Assert.AreEqual((English["waiting"], badge), (sites.Title, sites.Badge), reason);
+        }
 
         var unfinished = View(new EngineSnapshot(EngineState.Starting), setupComplete: false);
         Assert.AreEqual((TrayBadge.Attention, "RoleBand: Setup isn't finished"), (unfinished.Badge, unfinished.Tooltip));

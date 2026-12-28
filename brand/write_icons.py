@@ -27,6 +27,7 @@ ICONS = "brand/icons"
 MAC_RESOURCES = "launcher/macos/Sources/LauncherCore/Resources"
 DASHBOARD_PUBLIC = "dashboard/public"
 DASHBOARD_UI = "dashboard/src/ui"
+WINDOWS = "launcher/windows"
 
 RGBA = tuple[int, int, int, int]
 #: The colour of one pixel, by column and row.
@@ -54,6 +55,33 @@ ICONSET = {f"icon_{base}x{base}{suffix}": base * scale
 #: square; the maskable one draws him smaller, inside the circle every system keeps.
 DASHBOARD = (("icon-192", 192, 4, True), ("icon-512", 512, 11, True),
              ("apple-touch-icon", 180, 4, False), ("icon-maskable-512", 512, 7, False))
+
+#: A Windows tile's corner radius as a share of its side: 2 on 40 in Windows' own icon grid.
+WINDOWS_CORNER = 2 / 40
+#: The Windows app icon by pixel size: the empty margin around the tile, the drawing on it (a tile
+#: of `small_sizes.TILE` by its side, "small" for `small_light` and "full" for `drawing`), the pixels
+#: each of its squares takes, and the rows of ground under his feet. The margin is near the 4 on 48
+#: of Windows' grid where he fits at that, and less where he would not.
+WINDOWS_APP: dict[int, tuple[int, int | str, int, int]] = {
+    16: (1, 14, 1, 1), 20: (1, 18, 1, 1), 24: (1, 22, 1, 2), 30: (2, 26, 1, 2), 32: (3, 26, 1, 2), 36: (2, 26, 1, 4),
+    40: (1, "small", 1, 3), 44: (2, "small", 1, 4), 48: (4, "small", 1, 3), 55: (4, "full", 1, 3), 60: (5, "full", 1, 4),
+    64: (5, "full", 1, 6), 66: (6, "full", 1, 6), 72: (4, 26, 2, 8), 80: (2, "small", 2, 6), 88: (4, "small", 2, 8),
+    96: (8, "small", 2, 6), 150: (7, "full", 3, 6), 176: (14, "full", 3, 12), 188: (15, "full", 3, 16),
+    225: (18, "full", 4, 14), 256: (21, "full", 4, 24), 300: (20, "full", 5, 20), 600: (30, "full", 12, 40),
+}
+#: The sizes Windows asks for in the taskbar, Start, Alt+Tab and Settings, and the logos it asks
+#: for by display scale. The forms without a plate show the same drawing: the icon brings its own.
+WINDOWS_TARGETS = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
+WINDOWS_FORMS = ("", "_altform-unplated", "_altform-lightunplated")
+WINDOWS_LOGOS = {"Square44x44Logo": {100: 44, 125: 55, 150: 66, 200: 88, 400: 176},
+                 "Square150x150Logo": {100: 150, 125: 188, 150: 225, 200: 300, 400: 600}}
+#: What the app's windows show in the title bar and the taskbar.
+WINDOWS_ICO = (16, 20, 24, 32, 40, 48, 64, 256)
+#: A notification area mark's ink by taskbar, which names its file.
+TRAY_INK = {"light": (0x1A, 0x1A, 0x1A, 255), "dark": (255, 255, 255, 255)}
+#: Larger scales of that mark: pixel size, then the size it is drawn at and the pixels a square
+#: takes. Windows would stretch the nearest file instead, which blurs squares.
+TRAY_SCALED = {28: (24, 1), 40: (20, 2), 48: (24, 2)}
 
 
 def rgba(colour: str) -> RGBA:
@@ -110,19 +138,66 @@ def _small_tile(side: int) -> Paint:
 def app_icon(size: int, scale: int, margin: int = 0, round_corners: bool = True) -> bytes:
     side = size - 2 * margin
     tile = _small_tile(side) if side in small_sizes.TILE else _drawn_tile(side, scale)
+    return _cut(size, margin, tile, CORNER if round_corners else 0)
+
+
+def _cut(size: int, margin: int, tile: Paint, corner: float) -> bytes:
+    """A tile inside its empty margin, with its corners cut round."""
+    side = size - 2 * margin
 
     def paint(x: int, y: int) -> RGBA:
         x, y = x - margin, y - margin
         if not (0 <= x < side and 0 <= y < side):
             return CLEAR
-        alpha = _corner_alpha(x, y, side, side * CORNER) if round_corners else 255
+        alpha = _corner_alpha(x, y, side, side * corner)
         return (*tile(x, y)[:3], alpha) if alpha else CLEAR
 
     return png(size, size, paint)
 
 
-def mark(size: int, ink: set[drawing.Square], colour: RGBA) -> bytes:
-    return png(size, size, lambda x, y: colour if (x, y) in ink else CLEAR)
+def _windows_art(art: int | str) -> tuple[drawing.Picture, float, int]:
+    """A drawing for a tile, the column that goes to the tile's middle, and its first row of ground."""
+    if art == "full":
+        left, _, view = drawing.VIEW
+        return drawing.picture(), left + view / 2, drawing.GROUND_ROW
+    if art == "small":
+        picture = small_light.icon()
+        # Halfway from his far hand to the lantern's far side.
+        him = [x for (x, _), colour in picture.items() if colour in (drawing.EDGE, drawing.METAL_DARK)]
+        return picture, (min(him) + max(him) + 1) / 2, small_light.GROUND
+    assert isinstance(art, int)
+    lines = small_sizes.rows(small_sizes.TILE[art])
+    picture = {(x, y): small_sizes.COLOURS[letter] for y, line in enumerate(lines) for x, letter in enumerate(line) if letter != "."}
+    return picture, art / 2, next(y for y, line in enumerate(lines) if set(line) <= {"G", "P"})
+
+
+def windows_icon(size: int, margin: int, art: int | str, scale: int, ground: int, corner: float = WINDOWS_CORNER) -> bytes:
+    """The app icon on a tile of any size: the night and the ground go on past the drawing."""
+    picture, middle, ground_row = _windows_art(art)
+    side = size - 2 * margin
+    left, top = round(side / 2 - middle * scale), side - ground - ground_row * scale
+
+    def tile(x: int, y: int) -> RGBA:
+        square = (x - left) // scale, (y - top) // scale
+        return rgba(picture.get(square) or (drawing.GROUND if square[1] >= ground_row else drawing.NIGHT))
+
+    return _cut(size, margin, tile, corner)
+
+
+def mark(size: int, ink: set[drawing.Square], colour: RGBA, scale: int = 1, margin: int = 0) -> bytes:
+    return png(size, size, lambda x, y: colour if ((x - margin) // scale, (y - margin) // scale) in ink else CLEAR)
+
+
+def ico(pictures: dict[int, bytes]) -> bytes:
+    """A Windows icon file of PNG pictures by pixel size, smallest first."""
+    sizes = sorted(pictures)
+    entries, images = b"", b""
+    start = 6 + 16 * len(sizes)
+    for size in sizes:
+        # An entry's width and height are single bytes, and 0 stands for 256.
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(pictures[size]), start + len(images))
+        images += pictures[size]
+    return struct.pack("<HHH", 0, 1, len(sizes)) + entries + images
 
 
 def tab_ink(size: int) -> set[drawing.Square]:
@@ -192,6 +267,27 @@ def moving_files() -> dict[str, bytes]:
     return out
 
 
+def windows_files() -> dict[str, bytes]:
+    """The package's logos, the icon of the app's windows, and the notification area's marks."""
+    app = {size: windows_icon(size, *how) for size, how in WINDOWS_APP.items()}
+    out = {f"{WINDOWS}/RoleBand.App/RoleBand.ico": ico({size: app[size] for size in WINDOWS_ICO})}
+    for size in WINDOWS_TARGETS:
+        out |= {f"{WINDOWS}/Assets/Square44x44Logo.targetsize-{size}{form}.png": app[size] for form in WINDOWS_FORMS}
+    for name, scales in WINDOWS_LOGOS.items():
+        out[f"{WINDOWS}/Assets/{name}.png"] = app[scales[100]]
+        out |= {f"{WINDOWS}/Assets/{name}.scale-{scale}.png": app[size] for scale, size in scales.items()}
+    # App Installer shows this one on the accent colour, which would show through a margin or a corner.
+    out[f"{WINDOWS}/Assets/StoreLogo.png"] = windows_icon(200, 0, "full", 4, 14, corner=0)
+    for state, sizes in small_sizes.TRAY.items():
+        drawn = {size: small_sizes.stamp(parts, size) for size, parts in sizes.items()}
+        for taskbar, colour in TRAY_INK.items():
+            frames = {size: mark(size, ink, colour) for size, ink in drawn.items()}
+            for size, (base, scale) in TRAY_SCALED.items():
+                frames[size] = mark(size, drawn[base], colour, scale, (size - base * scale) // 2)
+            out[f"{WINDOWS}/RoleBand.App/Tray/tray-{taskbar}-{state}.ico"] = ico(frames)
+    return out
+
+
 def files() -> dict[str, bytes]:
     """Every file: its path from the repository's root, and its bytes."""
     app = {size: app_icon(size, scale, margin) for size, (margin, scale) in MAC_APP.items()}
@@ -209,7 +305,7 @@ def files() -> dict[str, bytes]:
     for name, size, scale, round_corners in DASHBOARD:
         out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
     out[f"{ICONS}/logo.svg"] = logo()
-    return out | moving_files()
+    return out | windows_files() | moving_files()
 
 
 def main() -> None:

@@ -1,6 +1,7 @@
 namespace RoleBand.EngineHost;
 
-/// <summary>The badge drawn into the notification-area icon. Its glyph, not its colour, carries the state.</summary>
+/// <summary>What the notification-area icon says. Its shape carries the state, in one ink: calm, looking with the
+/// lantern lit, asleep, or calm beside an exclamation mark, a cross or an arrow.</summary>
 public enum TrayBadge { None, Scanning, Paused, Attention, Stopped, Update }
 
 /// <summary>What the menu's bold command does, and with it a double-click on the icon and a second start.</summary>
@@ -130,7 +131,10 @@ public static class Companion
             var lines = new List<FlyoutLine>();
             if (reason is not null) lines.Add(new FlyoutLine(copy[reason]));
             if (lastLine is not null) lines.Add(lastLine);
-            return Ready(copy[hold.Kind == "attention" ? "needs-attention" : "waiting"], lines, TrayBadge.Attention);
+            if (hold.Kind == "attention") return Ready(copy["needs-attention"], lines, TrayBadge.Attention);
+            // A wait that ends by itself sleeps, as a pause does. Sites switched off stay off until somebody
+            // switches them on, so that wait asks for the person.
+            return Ready(copy["waiting"], lines, reason == "reason-provider-off" ? TrayBadge.Attention : TrayBadge.Paused);
         }
 
         var picture = status.Picture;

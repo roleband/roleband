@@ -182,13 +182,18 @@ main window and no taskbar button. Closing a window never quits; Quit does, stop
 leaves the app running if the engine did not stop, with the reason in Settings. One copy runs per
 data folder: starting it again, from Start or anywhere else, hands the start to the running copy.
 
-**The icon.** One icon for the app's life: the radar mark, with a badge for any state but ready
-(scanning or starting, paused, needs attention, stopped, an update waiting). An update's download
-arrow shows only on an idle icon with an offer waiting for Update; every other badge outranks it. The glyph, not the colour, carries the
-state. Each state ships as an .ico per taskbar theme with frames drawn for 16, 20, 24 and 32
-pixels, and the frame drawn for the notification area's size is taken, never a scaled one; the
+**The icon.** One icon for the app's life: the light with his lantern
+([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)), in one ink. His shape, never a
+colour, carries the state: calm when ready; looking, with the lantern lit, while scanning or
+starting; asleep, with the lantern on the ground, while paused or waiting; and calm with a sign
+beside him when something needs the person (an exclamation mark), the engine has stopped (a cross)
+or an update is offered (an arrow down). The arrow shows only while nothing else does. A wait that
+ends by itself sleeps rather than asks; careers sites that are switched off stay off until somebody
+switches them on, so that wait shows the exclamation mark. Each state ships as an .ico per taskbar
+theme with frames for 16, 20, 24, 28, 32, 40 and 48 pixels: he is drawn at four of them, and the
+other three repeat a drawing on whole pixels. The frame for the notification area's size is taken, never a scaled one; the
 icon follows the taskbar's theme and scale as they change, and a contrast theme takes the set
-whose ink stands out on its window colour. Badges are cut out of the mark, not painted over it. The
+whose ink stands out on its window colour. The
 icon's name, which screen readers read, gives the product and the state on one line within the
 shell's 127 characters, with a scan's percent; the shell is never asked to draw it as a tooltip,
 so no box stays over the desktop while a scan runs. A click or Enter opens the flyout, a second click closes it; a double-click runs the
@@ -322,8 +327,9 @@ builds a page's rows once and updates them in place, so focus survives the engin
 `Companion` holds the flyout's, the icon's and the menu's rules, `SettingsPanel` and `AboutPanel`
 the Settings window's, `SetupFlow` setup's, and `FlyoutPlacement` and `TrayArt` where the flyout
 opens and which icon frame shows. The windows only draw them, and the one-second clock never
-rebuilds a link, so it keeps keyboard focus. The icon files come from
-`launcher/windows/Tools/make_icons.py`, which draws the brand geometry for each size.
+rebuilds a link, so it keeps keyboard focus. The app's own
+icon, in Start, the taskbar and title bars, is him in colour on a tile of night blue.
+`brand/write_icons.py` writes both, never edited by hand.
 
 ## Launcher installation guide
 

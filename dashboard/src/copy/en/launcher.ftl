@@ -607,7 +607,7 @@ launcher-windows-login-settings = Open startup apps
 # kind=sentence
 launcher-windows-settings-note = You can change these any time in Settings.
 # kind=sentence
-launcher-windows-tray-hint = The radar in the notification area shows each scan as it runs and opens your Radar any time.
+launcher-windows-tray-hint = The icon in the notification area shows each scan as it runs and opens your Radar any time.
 # kind=tooltip
 launcher-windows-later-help = Getting ready carries on.
     The rest picks up here from the notification area.
@@ -669,9 +669,9 @@ launcher-windows-login-choice = Choose whether it starts with Windows
 launcher-windows-login-body = Scanning can start quietly when you sign in to Windows.
     No browser window opens.
 # kind=heading
-launcher-windows-tray-title = Keep the radar by the clock
+launcher-windows-tray-title = Keep the icon by the clock
 # kind=sentence
-launcher-windows-tray-body = Windows hides new icons behind ^. Turn the radar on under Other system tray icons to see each scan as it runs.
+launcher-windows-tray-body = Windows hides new icons behind ^. Turn this one on under Other system tray icons to see each scan as it runs.
 # kind=button
 launcher-windows-taskbar-settings = Open taskbar settings
 

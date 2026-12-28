@@ -32,6 +32,11 @@ PLAY_LIST = ROOT / "dashboard/src/ui/light.json"
 #: The same for the smaller sheet, whose first frame is the mark in the rail.
 SMALL_PLAY_LIST = ROOT / "dashboard/src/ui/light-small.json"
 MOVING = ICONS / "moving"
+#: The Windows app's package logos, the icon of its windows, and its notification area marks.
+WINDOWS = ROOT / "launcher/windows"
+ASSETS, APP_ICO, TRAY = WINDOWS / "Assets", WINDOWS / "RoleBand.App/RoleBand.ico", WINDOWS / "RoleBand.App/Tray"
+TRAY_STATES = ("ready", "scanning", "paused", "attention", "stopped", "update")
+TRAY_SIZES = (16, 20, 24, 28, 32, 40, 48)
 STATES = ("calm", "looking", "needs-you", "asleep")
 #: How many marks lead into each state before its own rests.
 LEAD_IN = {"calm": 1, "looking": 2, "needs-you": 1, "asleep": 1}
@@ -68,6 +73,24 @@ def read_png(data: bytes) -> tuple[int, int, Pixels]:
     }
 
 
+def read_ico(data: bytes) -> dict[int, tuple[int, int, Pixels]]:
+    """The pictures of a Windows icon file by the width its directory gives, which must be in order
+    and point at PNGs that fill the rest of the file."""
+    reserved, kind, count = struct.unpack("<HHH", data[:6])
+    if (reserved, kind) != (0, 1) or not count:
+        raise ValueError("not an icon file")
+    out, end = {}, 6 + 16 * count
+    for at in range(6, end, 16):
+        width, height, _, _, planes, depth, length, start = struct.unpack("<BBBBHHII", data[at:at + 16])
+        if (width, planes, depth) != (height, 1, 32) or start != end:
+            raise ValueError("a bad entry")
+        end = start + length
+        out[width or 256] = read_png(data[start:end])
+    if end != len(data) or list(out) != sorted(out):
+        raise ValueError("entries out of order, or data after the last picture")
+    return out
+
+
 def pixels(path: Path) -> Pixels:
     return read_png(path.read_bytes())[2]
 
@@ -89,10 +112,11 @@ def drawn() -> dict[str, bytes]:
 
 def committed_files(root: Path) -> dict[str, bytes]:
     """The files the script owns: all of `brand/icons/`, the dashboard's pictures and what it plays
-    from them, and the Mac app's resources but for its words."""
+    from them, the Mac app's resources but for its words, and the Windows app's icons."""
     places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / DASHBOARD.relative_to(ROOT)).glob("*.png"),
               root / PLAY_LIST.relative_to(ROOT), root / SMALL_PLAY_LIST.relative_to(ROOT),
-              *(root / MAC.relative_to(ROOT)).glob("*")]
+              *(root / MAC.relative_to(ROOT)).glob("*"), *(root / ASSETS.relative_to(ROOT)).glob("*"),
+              *(root / TRAY.relative_to(ROOT)).glob("*"), root / APP_ICO.relative_to(ROOT)]
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
             if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
 
@@ -103,7 +127,7 @@ def drift(drawn: dict[str, bytes], root: Path) -> list[str]:
     problems = [f"{name}: not committed" for name in drawn.keys() - committed.keys()]
     problems += [f"{name}: no longer drawn" for name in committed.keys() - drawn.keys()]
     for name in drawn.keys() & committed.keys():
-        read = read_png if name.endswith(".png") else bytes
+        read = {"png": read_png, "ico": read_ico}.get(name.rpartition(".")[2], bytes)
         try:
             if drawn[name] != committed[name] and read(drawn[name]) != read(committed[name]):
                 problems.append(f"{name}: differs from the drawing")
@@ -132,9 +156,15 @@ def test_an_edited_a_missing_and_a_stray_icon_are_each_reported(drawn, copied):
     (copied / mac / "roleband-mark.pdf").write_bytes(b"")
     (copied / "brand/icons/logo.svg").unlink()
     (copied / "dashboard/public/old.png").write_bytes(b"")
+    tray = TRAY.relative_to(ROOT).as_posix()
+    shutil.copy(copied / tray / "tray-dark-ready.ico", copied / tray / "tray-light-ready.ico")
+    whole = (copied / tray / "tray-dark-paused.ico").read_bytes()
+    (copied / tray / "tray-dark-paused.ico").write_bytes(whole + b"\0")
     assert drift(drawn, copied) == [
         "brand/icons/logo.svg: not committed", "dashboard/public/old.png: no longer drawn",
         f"{mac}/menu-bar-asleep-18.png: differs from the drawing", f"{mac}/roleband-mark.pdf: no longer drawn",
+        f"{tray}/tray-dark-paused.ico: entries out of order, or data after the last picture",
+        f"{tray}/tray-light-ready.ico: differs from the drawing",
     ]
 
 
@@ -164,6 +194,14 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
     expected |= {DASHBOARD / f"{name}-{size}.png": size for name in ("favicon", "favicon-light") for size in (16, 32, 48)}
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
+    expected |= {ASSETS / f"Square44x44Logo.targetsize-{size}{form}.png": size
+                 for size in (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
+                 for form in ("", "_altform-unplated", "_altform-lightunplated")}
+    for name, sizes in (("Square44x44Logo", (44, 55, 66, 88, 176)), ("Square150x150Logo", (150, 188, 225, 300, 600))):
+        expected |= {ASSETS / f"{name}.scale-{scale}.png": size for scale, size in zip((100, 125, 150, 200, 400), sizes, strict=True)}
+        expected[ASSETS / f"{name}.png"] = sizes[0]
+    # One unqualified file: App Installer draws a logo qualified by scale as a small picture in an accent tile.
+    expected[ASSETS / "StoreLogo.png"] = 200
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
     assert drawn - set(MOVING.iterdir()) - {path for folder in (MAC, DASHBOARD) for path in folder.glob("l*.png")} == set(expected)
     for path, size in expected.items():
@@ -226,7 +264,9 @@ def test_the_tab_marks_are_one_shape_in_dark_ink_and_in_white(size):
     assert set(pixels(white).values()) == {(0, 0, 0, 0), (255, 255, 255, 255)}
 
 
-COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png"])
+#: The forms of a Windows target size are one picture; `test_the_windows_forms_...` holds them to it.
+COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png",
+                       *(path for path in ASSETS.glob("*.png") if "_altform" not in path.stem)])
 CORAL, EDGE, FACE, EYE = (0xEC, 0x5A, 0x48), (0xFF, 0x9A, 0x3C), (0xFF, 0xEC, 0x9A), (0x15, 0x12, 0x1B)
 CHEEK, GLASS, POLE, NIGHT = (0xFF, 0x7A, 0x5C), (0xFF, 0xF3, 0xC4), (0x7C, 0x8E, 0xA6), (0x0C, 0x1B, 0x2A)
 GLASS_SIDE, METAL, EDGE_SHADE = (0xE3, 0xC0, 0x6A), (0x4B, 0x5B, 0x70), (0xF4, 0x85, 0x2B)
@@ -251,10 +291,34 @@ def test_a_tile_has_round_corners_and_a_system_cut_icon_fills_its_square():
     for path in COLOUR_ICONS:
         size, _, value = read_png(path.read_bytes())
         corners = {value[x, y][3] for x in (0, size - 1) for y in (0, size - 1)}
-        cut_by_the_system = path.stem in ("apple-touch-icon", "icon-maskable-512")
+        cut_by_the_system = path.stem in ("apple-touch-icon", "icon-maskable-512", "StoreLogo")
         assert corners == ({255} if cut_by_the_system else {0}), path.name
         if cut_by_the_system:
             assert all(alpha == 255 for *_, alpha in value.values()), path.name
+
+
+def test_no_edge_of_a_tile_cuts_him():
+    """Only his light may run off a tile. A drawing set too large, or a margin too wide, loses the
+    pole's top or a hand first."""
+    his = {CORAL, EDGE, CHEEK, METAL}
+    for path in COLOUR_ICONS:
+        size, _, value = read_png(path.read_bytes())
+        solid = {place for place, colour in value.items() if colour[3]}
+        first, last = min(x for x, _ in solid), max(x for x, _ in solid)
+        edge = {value[x, y][:3] for x, y in solid if x in (first, last)}
+        assert not edge & his or size <= 32, path.name
+        # The hook of the pole is over the lantern, so its top row is thin: never the lantern's cap.
+        top = [value[x, first][:3] for x in range(first, last + 1)]
+        assert METAL not in top and top.count(POLE) <= (last - first + 1) * 0.3, path.name
+
+
+def test_the_windows_forms_and_the_icon_of_its_windows_are_the_same_pictures():
+    for path in ASSETS.glob("*_altform-*.png"):
+        assert path.read_bytes() == (ASSETS / f"{path.stem.partition('_')[0]}.png").read_bytes(), path.name
+    icon = read_ico(APP_ICO.read_bytes())
+    assert list(icon) == [16, 20, 24, 32, 40, 48, 64, 256]
+    for size, picture in icon.items():
+        assert picture == read_png((ASSETS / f"Square44x44Logo.targetsize-{size}.png").read_bytes()), size
 
 
 def test_nothing_of_him_leaves_the_circle_a_maskable_icon_keeps():
@@ -279,6 +343,80 @@ def test_the_logo_is_the_app_icon_square_for_square():
     for (column, row), fill in painted.items():
         *rgb, _ = touch[(column - left) * 4 + 1, (row - top) * 4 + 1]
         assert fill == "#{:02X}{:02X}{:02X}".format(*rgb), (column, row)
+
+
+# --- the Windows notification area ---
+
+
+def tray(taskbar: str, state: str) -> dict[int, set[tuple[int, int]]]:
+    """The ink of each picture in a notification area file, which must have the taskbar's one ink."""
+    colour = {"light": (0x1A, 0x1A, 0x1A, 255), "dark": (255, 255, 255, 255)}[taskbar]
+    out = {}
+    for size, (width, height, value) in read_ico((TRAY / f"tray-{taskbar}-{state}.ico").read_bytes()).items():
+        assert (width, height) == (size, size)
+        assert set(value.values()) == {(0, 0, 0, 0), colour}, f"{taskbar} {state} {size}"
+        out[size] = {place for place, seen in value.items() if seen[3]}
+    return out
+
+
+def test_a_tray_mark_is_one_shape_in_dark_ink_and_in_white_at_every_scale():
+    assert {path.name for path in TRAY.iterdir()} == {f"tray-{taskbar}-{state}.ico" for taskbar in ("dark", "light") for state in TRAY_STATES}
+    for state in TRAY_STATES:
+        dark, light = tray("dark", state), tray("light", state)
+        assert dark == light and tuple(dark) == TRAY_SIZES, state
+
+
+@pytest.mark.parametrize("size", TRAY_SIZES)
+def test_no_two_tray_states_can_be_mistaken_for_each_other(size):
+    marks = {state: tray("dark", state)[size] for state in TRAY_STATES}
+    for one, other in combinations(TRAY_STATES, 2):
+        different = len(marks[one] ^ marks[other]) / len(marks[one] | marks[other])
+        assert different >= 0.1, f"{one} and {other} differ in {different:.0%} of their ink"
+
+
+@pytest.mark.parametrize("size", TRAY_SIZES)
+def test_a_tray_sign_stands_clear_of_him_and_says_what_it_should(size):
+    """A sign that touched him would read as a part of him."""
+    ready = tray("dark", "ready")[size]
+    square = {40: 2, 48: 2}.get(size, 1)
+    for state in ("attention", "stopped", "update"):
+        sign = {(x, y) for x, y in tray("dark", state)[size] - ready if x < size * 0.4 and y < size * 0.4}
+        him = tray("dark", state)[size] - sign
+        assert him <= ready, state
+        near = {(x + dx * square, y + dy * square) for x, y in sign for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        assert not near & him, f"the {state} sign touches him"
+        rows = sorted({y for _, y in sign})
+        gap = rows != list(range(rows[0], rows[-1] + 1))
+        assert gap == (state == "attention"), f"{state}: only the exclamation mark has a dot apart"
+        turned = {(x, rows[0] + rows[-1] - y) for x, y in sign}
+        assert (turned == sign) == (state == "stopped"), f"{state}: only the cross is the same upside down"
+        if state == "update":
+            assert sum(2 * y - rows[0] - rows[-1] for _, y in sign) > 0, "the arrow points down"
+
+
+def enclosed(mark: set[tuple[int, int]], size: int) -> set[tuple[int, int]]:
+    """The empty pixels that ink closes off from the edge of the picture."""
+    empty = {(x, y) for x in range(-1, size + 1) for y in range(-1, size + 1)} - mark
+    outside, reached = {(-1, -1)}, [(-1, -1)]
+    while reached:
+        x, y = reached.pop()
+        found = {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} & empty - outside
+        outside |= found
+        reached.extend(found)
+    return empty - outside
+
+
+@pytest.mark.parametrize("size", TRAY_SIZES)
+def test_a_tray_lantern_is_lit_only_while_he_looks_and_stands_only_while_he_sleeps(size):
+    for state in TRAY_STATES:
+        mark = tray("dark", state)[size]
+        lantern = {(x, y) for x, y in mark if x >= size * 0.75}
+        raised = {place for place in lantern if place[1] < size * 0.45}
+        assert (len(raised) == 0) == (state == "paused"), state
+        # Unlit, its glass is a hole its frame closes all round; lit, the glass is ink. The hook
+        # that holds it up can close a hole too, above it.
+        glass = {(x, y) for x, y in enclosed(mark, size) if x >= size * 0.75 and y >= size * 0.2}
+        assert (len(glass) == 0) == (state == "scanning"), state
 
 
 # --- his movements: one sheet of frames, and the clips an app plays from it ---

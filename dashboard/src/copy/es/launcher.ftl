@@ -490,7 +490,7 @@ launcher-windows-login-approval = Desactivado en Aplicaciones de inicio, en Conf
 launcher-windows-login-managed = Tu organización administra este ajuste.
 launcher-windows-login-settings = Aplicaciones de inicio
 launcher-windows-settings-note = Puedes cambiarlas cuando quieras en Ajustes.
-launcher-windows-tray-hint = El radar del área de notificación muestra cada escaneo en curso y te permite abrir tu Radar cuando quieras.
+launcher-windows-tray-hint = El icono del área de notificación muestra cada escaneo en curso y te permite abrir tu Radar cuando quieras.
 launcher-windows-later-help = La preparación continúa.
     Puedes retomar el resto aquí desde el área de notificación.
 launcher-windows-on-pc = En este PC
@@ -522,8 +522,8 @@ launcher-windows-step = Paso { $step } de { $total }
 launcher-windows-login-choice = Elegir si se inicia con Windows
 launcher-windows-login-body = Los escaneos pueden empezar en segundo plano al iniciar sesión en Windows.
     No se abre ninguna ventana del navegador.
-launcher-windows-tray-title = Mantén el radar junto al reloj
-launcher-windows-tray-body = Windows oculta los iconos nuevos tras ^. Activa el radar en Otros iconos de la bandeja del sistema para ver cada escaneo en curso.
+launcher-windows-tray-title = Mantén el icono junto al reloj
+launcher-windows-tray-body = Windows oculta los iconos nuevos tras ^. Activa este en Otros iconos de la bandeja del sistema para ver cada escaneo en curso.
 launcher-windows-taskbar-settings = Barra de tareas
 
 # kind=label
