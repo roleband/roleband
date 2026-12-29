@@ -1,4 +1,4 @@
-import type { ApplicationDetail, ApplicationDocuments, ApplicationStep } from "../../api";
+import type { ApplicationDetail, ApplicationDocument, ApplicationDocuments, ApplicationStep } from "../../api";
 import { withoutStep, withStep } from "./board";
 
 /* A role's one CV step follows its CVs. The engine moves it in the write that
@@ -49,13 +49,31 @@ export function documentDiscarded(detail: ApplicationDetail, documents: Applicat
   };
 }
 
-/** The person ticks a step. Review your CV chooses the CV it names, where no
- *  other stands in its place: only the reader puts one CV in place of another. */
+/** A done step is open again. The CV step says what there is to do now: the
+ *  role's CVs may have changed while it was done. */
+export function stepReopened(detail: ApplicationDetail, step: ApplicationStep): ApplicationDetail {
+  const waits = detail.documents.for_review.some((doc) => doc.kind === "cv");
+  const kind = step.kind && (waits ? "review_cv" : "tailor_cv");
+  return {
+    ...detail,
+    application: { ...detail.application, ...withStep(detail.application, { ...step, kind, done_at: null }) },
+    done_steps: detail.done_steps.filter((one) => one.id !== step.id),
+  };
+}
+
+/** The CV that ticking `step` chooses: the one that waits, where no other
+ *  stands in its place. Only the reader puts one CV in place of another. */
+export function chosenByTick(documents: ApplicationDocuments, step: ApplicationStep): ApplicationDocument | null {
+  if (step.kind !== "review_cv" || documents.drafts.some((doc) => doc.kind === "cv")) return null;
+  return documents.for_review.find((doc) => doc.kind === "cv") ?? null;
+}
+
+/** The person ticks a step. Review your CV chooses the CV it names. */
 export function stepTicked(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
   const done = stepDone(detail, step, at);
   const { drafts, for_review } = detail.documents;
-  const waiting = for_review.find((doc) => doc.kind === "cv");
-  if (step.kind !== "review_cv" || !waiting || drafts.some((doc) => doc.kind === "cv")) return done;
+  const waiting = chosenByTick(detail.documents, step);
+  if (!waiting) return done;
   return {
     ...done,
     documents: {

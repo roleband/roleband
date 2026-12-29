@@ -2,7 +2,9 @@
 
 [Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) lets an assistant
 read a role's documents, and the reading of the person's background each was
-made from; writing them stays the person's.
+made from. [Decision 0072](0072-an-assistants-cv-waits-for-the-person.md) lets it
+put a CV on a role to wait for the person, which is no draft in the sense below
+until they choose it: it is never sent. Every other write stays the person's.
 
 ## Context
 

@@ -118,7 +118,7 @@ role-job-detail-tailor-sentence = Use the roleband command to tailor my CV for r
 # kind=status note="At the foot of the Tailor CV popover, for a role not past Considering: starting the CV moves it. $ways is either when a button that opens the assistant stands over the sentence to copy, copy when there is only the sentence. $stage is taxonomy-stage-researching"
 role-job-detail-tailor-moves = { $ways ->
         [copy] Copying it moves the role to { $stage }.
-       *[either] Either one moves the role to { $stage }.
+       *[either] The role moves to { $stage } once you open your assistant or copy this.
     }
 # kind=link note="Step 1 at the end of a posting while a CV the person's assistant made waits for them: opens it to read"
 role-job-detail-next-review-title = Review your CV

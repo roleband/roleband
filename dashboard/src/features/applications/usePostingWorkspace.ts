@@ -19,7 +19,7 @@ import {
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
 import { withStep, withoutStep, type StepFields } from "./board";
-import { cvChosen, cvUnchosen, documentDiscarded, reviewStep, stepTicked } from "./cvStep";
+import { chosenByTick, cvChosen, cvUnchosen, documentDiscarded, reviewStep, stepReopened, stepTicked } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
@@ -109,7 +109,7 @@ export function usePostingWorkspace(
 ): PostingWorkspaceActions {
   const { toast } = useToast();
   const { favVersion } = useJobWorkspace();
-  const { card, paintDetail, rereadRole, writeRole } = application;
+  const { card, detail, paintDetail, rereadRole, writeRole } = application;
   const jobId = card?.job_id ?? null;
   const openJob = useRef(jobId);
   openJob.current = jobId;
@@ -215,28 +215,32 @@ export function usePostingWorkspace(
       if (jobId == null) return Promise.resolve(false);
       return stepWrite(
         () => api.updateStep(jobId, step.id, { done: false }),
-        () => paintSteps(
-          (current) => withStep(current, { ...step, done_at: null }),
-          (done) => done.filter((one) => one.id !== step.id),
-        ),
+        () => paintDetail((current) => stepReopened(current, step)),
       );
     },
-    [jobId, stepWrite, paintSteps],
+    [jobId, stepWrite, paintDetail],
   );
 
   /** A step is done: it moves to the done steps, latest first, and its toast
-   *  opens it again. */
+   *  opens it again. Review your CV is done by choosing the CV this page
+   *  shows, by its id: the engine refuses one another draft has replaced,
+   *  where a tick alone would choose the draft the person has not seen. */
   const finishStep = useCallback((step: ApplicationStep) => {
     if (!card) return;
+    const cv = detail && chosenByTick(detail.documents, step);
     void change({
       jobId: card.job_id,
       title: card.title,
       paint: () => paintDetail((current) => stepTicked(current, step, new Date().toISOString())),
-      send: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: true })),
-      undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
+      send: () => writeRole(card, () => (cv
+        ? api.chooseDraft(card.job_id, cv.id, { replaces: null })
+        : api.updateStep(card.job_id, step.id, { done: true }))),
+      undo: () => writeRole(card, () => (cv
+        ? api.unchooseDraft(card.job_id, cv.id)
+        : api.updateStep(card.job_id, step.id, { done: false }))),
       text: applicationsUpnextDone({ step: stepWords(step) }),
     });
-  }, [card, change, writeRole, paintDetail]);
+  }, [card, detail, change, writeRole, paintDetail]);
 
   /** How a round went, in one click; its toast takes it back. */
   const setOutcome = useCallback(

@@ -9,6 +9,7 @@ do: make a CV, or review one.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import importlib.util
 import json
@@ -22,12 +23,15 @@ from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from tests.barriers import until_waiting
 from tracker.agents import role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.db.models import AgentActivity, CommandReceipt, Job, PursuitDocument
+from tracker.picks.lock import lock_picks
 from tracker.settings_store import TAILOR_CV_STEP_CHOICE
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
@@ -427,6 +431,39 @@ async def test_an_assistants_tick_never_chooses_its_own_draft(api_client, role):
     assert await _held(api_client, role) == {"drafts": [], "for_review": [draft], "sent": []}
 
 
+async def test_a_cv_step_opened_again_says_what_there_is_to_do_now(api_client, role):
+    """The role's CVs may have changed while the step was done."""
+    await _move(api_client, role, "researching")
+    step = await _step_id(api_client, role)
+    await _tick(api_client, role, step, done=True)
+    draft = (await _drafted(api_client, role))["document_id"]
+    await _tick(api_client, role, step, done=False)
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
+
+    await _choice(api_client, "PUT", role, draft)
+    await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{draft}")
+    await _tick(api_client, role, step, done=False)
+    detail = await _detail(api_client, role)
+    assert await _steps(api_client, role) == [("tailor_cv", "Tailor your CV")]
+    assert detail["application"]["next_action"] == "Tailor your CV"
+
+
+async def test_choosing_waits_for_a_background_being_removed(api_client, db_session, role):
+    """Remove clears the reading of every draft, so a choice that deletes one and
+    changes another would each hold what the other waits for."""
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    own = await _keep_own(api_client, role)
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as holder:
+        await lock_picks(holder)
+        choice = asyncio.create_task(_choice(api_client, "PUT", role, draft, replaces=own))
+        await until_waiting(db_session.bind, choice)
+        assert not choice.done(), "the choice touches no draft while Remove holds the picks lock"
+        await holder.rollback()
+    assert (await choice).status_code == 200
+    assert await _held(api_client, role) == {"drafts": [draft], "for_review": [], "sent": []}
+
+
 # --- what an assistant is told, and what is kept of it --------------------------------------
 
 
@@ -460,6 +497,13 @@ async def test_a_file_a_role_does_not_keep_is_refused_and_leaves_nothing(api_cli
         assert body["error"]["details"]["reason"] == reason
     assert (await _held(api_client, role))["for_review"] == []
     assert not folder.exists() or list(folder.iterdir()) == []
+
+
+async def test_a_file_name_keeps_no_control_character(api_client, role):
+    await _move(api_client, role, "researching")
+    await _drafted(api_client, role, name="CV\x00 for\n Acme.pdf")
+    documents = (await _detail(api_client, role))["documents"]
+    assert [d["filename"] for d in documents["for_review"]] == ["CV for Acme.pdf"]
 
 
 async def test_a_role_with_no_pursuit_is_not_found(api_client, role):
@@ -539,3 +583,14 @@ async def test_the_upgrade_leaves_a_kept_cv_chosen_and_going_back_refuses_to_los
         await _run(db_session, "downgrade")
     await db_session.rollback()
     assert (await _held(api_client, role))["for_review"] == [draft]
+
+
+async def test_going_back_words_a_finished_review_step_as_the_older_code_knows_it(api_client, db_session, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    await _choice(api_client, "PUT", role, draft)
+    await _run(db_session, "downgrade")
+    steps = (await db_session.execute(text("SELECT kind, text, done_at IS NOT NULL FROM pursuit_steps"))).all()
+    await _run(db_session, "upgrade")
+    assert [tuple(step) for step in steps] == [("tailor_cv", "Tailor your CV", True)]
+    assert (await _held(api_client, role))["drafts"] == [draft]

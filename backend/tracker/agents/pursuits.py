@@ -648,17 +648,19 @@ async def turn_cv_step(
 async def reopen_review_step(
     session: AsyncSession, job_id: int, *, chosen_at: datetime, documents: list[DocumentChange],
 ) -> Pursuit:
-    """Open the review step again that the choice made at `chosen_at` ticked,
+    """Open the CV step again that the choice made at `chosen_at` ticked,
     where it ticked one: the person put the draft back to review."""
     async def reopen(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
         step = await session.scalar(
             select(PursuitStep)
             .join(Pursuit, Pursuit.id == PursuitStep.pursuit_id)
-            .where(Pursuit.job_id == job_id, PursuitStep.kind == REVIEW_CV, PursuitStep.done_at == chosen_at)
+            .where(Pursuit.job_id == job_id, PursuitStep.kind.in_(STEP_WORDS), PursuitStep.done_at == chosen_at)
             .order_by(PursuitStep.id.desc())
             .limit(1)
         )
-        return None if step is None or plan.open_cv_step() is not None else plan.change(step, {"done": False})
+        if step is None or plan.open_cv_step() is not None:
+            return None
+        return plan.turn(plan.change(step, {"done": False}), REVIEW_CV)
 
     pursuit, _ = await _write_pursuit(
         session, job_id, {}, actor="user", expected_revision=None, via=None, step_write=reopen, documents=documents
@@ -1291,8 +1293,9 @@ async def update_step(
 ) -> tuple[Pursuit, PursuitStep]:
     """Change a step's words or day, tick it done or open it again. The
     person's tick of Review your CV chooses the draft it names; their
-    assistant's tick never does. A step of another role, or none, is a
-    `LookupError`."""
+    assistant's tick never does. A CV step opened again says what there is to do
+    now, whatever the role's CVs did while it was done. A step of another role,
+    or none, is a `LookupError`."""
     # Before the write starts: a wrong id must not leave a pursuit row pending in the session.
     await _step_on(session, job_id, step_id)
     chosen: list[DocumentChange] = []
@@ -1303,6 +1306,9 @@ async def update_step(
         plan.change(step, payload.model_dump(exclude_unset=True))
         if actor == "user" and reviews and was_done != step.done_at:
             chosen.extend(await _choose_by_tick(session, job_id, step, was_done=was_done))
+        if was_done is not None and step.done_at is None and step.kind in STEP_WORDS:
+            held = await _cvs_held(session, step.pursuit_id)
+            plan.turn(step, REVIEW_CV if "waiting" in held else TAILOR_CV)
         return step
 
     pursuit, step = await _write_pursuit(

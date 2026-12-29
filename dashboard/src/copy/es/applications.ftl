@@ -679,10 +679,16 @@ applications-cv-draft = Borrador del CV
 applications-cv-draft-waits = Pendiente de que lo revises
 applications-cv-draft-open = Abrir el borrador del CV
 applications-cv-use = Usar este CV
-applications-cv-use-confirm = ¿Usar este en lugar del CV que elegiste? Ese se elimina para siempre.
+applications-cv-use-confirm = { $since ->
+        [yes] Tu CV para este puesto ahora es { $file }. ¿Usar este en su lugar? Ese se elimina para siempre.
+       *[no] ¿Usar este en lugar de { $file }? Ese se elimina para siempre.
+    }
 applications-cv-use-failed = No se pudo usar este CV. Inténtalo de nuevo.
 applications-cv-ask-changes = Pedir cambios
-applications-cv-changes-say = Dile a tu asistente qué cambiar. El nuevo borrador sustituye a este.
+applications-cv-changes-say = { $adds ->
+        [no] Dile a tu asistente qué cambiar. No puede añadir archivos aquí, así que te da el CV para que lo añadas tú.
+       *[yes] Dile a tu asistente qué cambiar. El nuevo borrador sustituye a este.
+    }
 applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: { $title } en { $company }.
 applications-cv-download = Descargar
 applications-cv-download-label = Descargar el CV

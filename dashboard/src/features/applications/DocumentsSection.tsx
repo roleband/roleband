@@ -226,6 +226,11 @@ function useDocumentFile(jobId: number, doc: ApplicationDocument) {
 /** The role a document is for, as the sentence to the assistant names it. */
 export type DocumentRole = Pick<ApplicationCard, "title" | "company">;
 
+/** The question before a choice deletes the CV chosen earlier, by its name.
+ *  `since`: it was chosen after the person was last asked. */
+const displaceWords = ({ about, since }: { about: ApplicationDocument; since: boolean }) =>
+  applicationsCvUseConfirm({ file: about.filename, since: since ? "yes" : "no" });
+
 /** A CV or letter open to read, in the app's dialog: its state in the head;
  *  for a draft to send, Mark as sent once the role is applied to, Replace and
  *  the bin; Download and Close for every one; the file below. A CV the
@@ -238,9 +243,10 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   doc: ApplicationDocument;
   /** The person has not chosen it yet: their assistant put it here. */
   waiting: boolean;
-  /** Choosing it takes the place of a CV the person chose before. */
-  displaces: boolean;
-  onChoose: () => Promise<Chosen>;
+  /** The CV the person chose before, whose place choosing this one takes. */
+  displaces: ApplicationDocument | null;
+  /** `replaces` is the CV the person was asked about, null when none was. */
+  onChoose: (replaces: number | null) => Promise<Chosen>;
   onUnchoose: () => Promise<boolean>;
   /** The day the application it went with was sent; null for a draft. */
   sentAt: string | null;
@@ -289,17 +295,32 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   const [takesBack, setTakesBack] = useState(waiting);
   // Sent, the copy is no longer a choice to take back: the send is.
   const chosen = takesBack && !waiting && sentAt === null;
-  const [below, setBelow] = useState<"displace" | "changes" | null>(null);
+  // The question keeps the CV it was asked about: what the role holds may
+  // change under it, and the answer is for the file it names.
+  const [below, setBelow] = useState<"changes" | { about: ApplicationDocument; since: boolean } | null>(null);
+  const question = below === "changes" ? null : below;
+  const asker = useRef<HTMLButtonElement>(null);
+  // The CV a refused choice named, until the role's read shows the one it
+  // holds: the question is then asked about that one.
+  const [refused, setRefused] = useState<{ named: number | null } | null>(null);
+  if (refused && waiting && displaces && displaces.id !== refused.named) {
+    setRefused(null);
+    setBelow({ about: displaces, since: true });
+  }
   const choosing = useRef(false);
-  const choose = async (on: boolean) => {
+  const choose = async (on: boolean, over: ApplicationDocument | null = null) => {
     if (choosing.current) return;
     choosing.current = true;
-    const deletes = on && displaces;
+    const deletes = on && over !== null;
     if (on) setTakesBack(!deletes);
     try {
-      const landed = await (on ? onChoose() : onUnchoose());
-      // Another CV was chosen since this page was read: the question says so.
-      if (landed === "held") setBelow("displace");
+      const landed = await (on ? onChoose(over?.id ?? null) : onUnchoose());
+      // Another CV was chosen since the question was asked, or the page read.
+      if (landed === "held") {
+        setBelow(null);
+        setRefused({ named: over?.id ?? null });
+        use.current?.focus();
+      }
       if (landed !== true) return;
       setBelow(null);
       if (deletes) saver.current?.focus();
@@ -309,7 +330,7 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   };
   const leaveBelow = () => {
     setBelow(null);
-    use.current?.focus();
+    (below === "changes" ? asker : use).current?.focus();
   };
   const assistants = useAssistants(below === "changes");
   const keep = () => {
@@ -335,10 +356,13 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
             ref={use}
             variant={chosen ? "ghost" : "primary"}
             size="sm"
-            onClick={() => {
+            onClick={(event) => {
+              // Undo takes this button's place as the choice lands, and the
+              // second press of a double click is not for it.
+              if (event.detail > 1) return;
               setConfirming(false);
               if (chosen) void choose(false);
-              else if (displaces) setBelow("displace");
+              else if (displaces) setBelow({ about: displaces, since: false });
               else void choose(true);
             }}
           >
@@ -348,6 +372,7 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
         )}
         {waiting && (
           <Button
+            ref={asker}
             variant="ghost"
             size="sm"
             aria-expanded={below === "changes"}
@@ -415,20 +440,20 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
           <Button variant="danger" size="sm" onClick={onDiscard}>{applicationsCvDiscard()}</Button>
         </div>
       )}
-      {waiting && below === "displace" && (
-        <div className="app-comment-confirm app-cv-reader-confirm" role="group" aria-label={applicationsCvUseConfirm()}>
-          <span>{applicationsCvUseConfirm()}</span>
+      {waiting && question && (
+        <div className="app-comment-confirm app-cv-reader-confirm" role="group" aria-label={displaceWords(question)}>
+          <span role={question.since ? "alert" : undefined}>{displaceWords(question)}</span>
           <Button variant="ghost" size="sm" onClick={leaveBelow}>{applicationsInterviewCancel()}</Button>
-          <Button variant="danger" size="sm" onClick={() => void choose(true)}>{applicationsCvUse()}</Button>
+          <Button variant="danger" size="sm" onClick={() => void choose(true, question.about)}>{applicationsCvUse()}</Button>
         </div>
       )}
-      {waiting && below === "changes" && (
+      {waiting && below === "changes" && assistants && (
         <div className="app-cv-reader-changes" role="group" aria-label={applicationsCvAskChanges()}>
-          <p>{applicationsCvChangesSay()}</p>
+          <p>{applicationsCvChangesSay({ adds: assistants.adds && assistants.ready !== "none" ? "yes" : "no" })}</p>
           <HandOff
             aside
             sentence={applicationsCvChangesSentence({ id: jobId, title: role.title, company: companyName(role.company) })}
-            hosts={assistants?.hosts ?? []}
+            hosts={assistants.hosts}
           />
         </div>
       )}
@@ -496,7 +521,7 @@ function useReading(documents: ApplicationDocuments, reading: Reading | null, fo
 
 /** The chosen CV or letter that choosing `doc` would put aside. */
 const putAside = (documents: ApplicationDocuments, doc: ApplicationDocument) =>
-  documents.drafts.find((d) => d.kind === doc.kind && d.id !== doc.id)?.id ?? null;
+  documents.drafts.find((d) => d.kind === doc.kind && d.id !== doc.id) ?? null;
 
 /** The CV the role's step and its posting speak of: the one that waits for the
  *  person, or else the one they chose and have not sent. */
@@ -537,6 +562,11 @@ export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep
     if (next) setReading(next);
     else onClose();
   });
+  // Opened on a role with no CV there is nothing to follow, and the control
+  // that opened it would open nothing again.
+  useEffect(() => {
+    if (!reading) onClose();
+  }, [reading, onClose]);
   if (!opened) return null;
   return (
     <DocumentReader
@@ -545,14 +575,14 @@ export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep
       doc={opened.doc}
       sentAt={opened.submission?.sent_at ?? null}
       waiting={opened.waiting}
-      displaces={putAside(documents, opened.doc) !== null}
+      displaces={putAside(documents, opened.doc)}
       applied={applied}
       pending={busy}
       settling={busy}
       held={heldOf(documents.drafts)}
       now={now}
       onClose={onClose}
-      onChoose={() => onChoose(opened.doc, putAside(documents, opened.doc))}
+      onChoose={(replaces) => onChoose(opened.doc, replaces)}
       onUnchoose={() => onUnchoose(opened.doc)}
       onMarkSent={onSend}
       onUndoSent={async () => {
@@ -637,12 +667,10 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
       focusPage(kind);
     }
   });
-  // The document a reader was opened on, and the kind whose page takes the
-  // keyboard back when a reader that followed a replacement closes.
-  const opening = useRef<number | null>(null);
+  // The kind whose page takes the keyboard back as a reader closes: the page
+  // that opened it may be gone, its document replaced, chosen or put back.
   const returnTo = useRef<DocumentKind | null>(null);
   const open = (doc: ApplicationDocument) => {
-    opening.current = doc.id;
     setReading({ id: doc.id, kind: doc.kind, waiting: waiting.some((one) => one.id === doc.id) });
   };
   useEffect(() => {
@@ -786,8 +814,8 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
           doc={opened.doc}
           sentAt={opened.submission?.sent_at ?? null}
           waiting={opened.waiting}
-          displaces={putAside(documents, opened.doc) !== null}
-          onChoose={() => onChoose(opened.doc, putAside(documents, opened.doc))}
+          displaces={putAside(documents, opened.doc)}
+          onChoose={(replaces) => onChoose(opened.doc, replaces)}
           onUnchoose={() => onUnchoose(opened.doc)}
           applied={applied}
           pending={busy.has(opened.doc.kind)}
@@ -795,9 +823,7 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
           held={heldOf(documents.drafts)}
           now={now}
           onClose={() => {
-            // A reader that followed a replacement was opened from a page
-            // that is gone: the keyboard goes back to the page in its place.
-            if (opened.doc.id !== opening.current) returnTo.current = opened.doc.kind;
+            returnTo.current = opened.doc.kind;
             setReading(null);
           }}
           onMarkSent={onSend}

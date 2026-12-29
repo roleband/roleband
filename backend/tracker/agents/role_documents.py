@@ -75,6 +75,8 @@ CV = "cv"
 _STORED_NAME = re.compile(
     r"[0-9a-f]{16}-[0-9a-f]{8}(?:" + "|".join(re.escape(suffix) for suffix in DOCUMENT_TYPES) + ")"
 )
+#: What no file name shows: Postgres keeps no NUL, and a line break would break a row.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 #: A file is written before the row that names it commits, so a younger one may
 #: still be waiting for its row.
 SWEEP_GRACE = timedelta(hours=1)
@@ -333,8 +335,9 @@ def _change(row: PursuitDocument, action: str) -> DocumentChange:
 
 
 def _checked(filename: str, content: bytes) -> tuple[str, str, str]:
-    """The file's own name, its suffix and its type, or `DocumentRefused`."""
-    name = Path(filename.replace("\\", "/")).name.strip()
+    """The file's own name with no control character, its suffix and its type,
+    or `DocumentRefused`."""
+    name = Path(_CONTROL.sub("", filename).replace("\\", "/")).name.strip()
     suffix = Path(name).suffix.lower()
     media_type = DOCUMENT_TYPES.get(suffix)
     if not name or media_type is None:
@@ -459,7 +462,7 @@ async def choose_draft(
     `DocumentHeld`: the person has not seen that it would go. A draft already
     chosen stays so, and nothing is told; a copy that was sent is
     `DocumentSent`."""
-    await lock_role_writes(session, job_id)
+    await _lock_writes(session, job_id)
     row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
         raise DocumentSent("the document went with an application")

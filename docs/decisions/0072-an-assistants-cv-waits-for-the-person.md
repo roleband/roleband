@@ -26,6 +26,8 @@ file of theirs.
   of their background that stood.
 - A CV that waits is never sent: not by a move to Applied, and not by Mark as
   sent. It never takes the place of a CV the person chose, and it moves no stage.
+  A role the person took out of the pipeline comes back in Considering with it, as
+  with any write to its pursuit.
 - Only the person chooses it (`PUT .../documents/{id}/choice`), takes the choice
   back (`DELETE` on the same path) or discards it. Chosen, it is the draft to
   send, and a CV chosen before it is deleted, which the reader asks about first.
@@ -37,9 +39,12 @@ file of theirs.
   discarded; the step ends when the person has a CV. The person's tick of Review
   your CV chooses the draft it names, since that is what they say by it, where
   that draft is the role's one unsent CV. Beside a CV they chose, the tick is a
-  tick alone: only the reader, which asks, puts one in place of the other.
+  tick alone: only the reader, which asks, puts one in place of the other. In the
+  Workspace, which shows the draft, the tick is that choice and names it, so a
+  draft that took its place since is refused.
   Opening the step again takes back the choice it made and no other
-  (`pursuit_documents.chosen_at`). An assistant's tick chooses nothing.
+  (`pursuit_documents.chosen_at`), and its kind is again what there is to do. An
+  assistant's tick chooses nothing.
 - Opening the hand-off writes nothing. The CV is started when the person takes the
   sentence to their assistant, by the button that opens it or by copying, and
   that moves a role still in Considering, or outside the pipeline, to

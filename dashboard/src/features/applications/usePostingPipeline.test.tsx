@@ -792,6 +792,9 @@ describe("starting the CV", () => {
     let settle = () => undefined as void;
     vi.mocked(api.application).mockImplementation(() => new Promise((_, refuse) => { settle = () => refuse(new ApiError("none", 404)); }));
     renderPosting(posting({ is_favorite: false, pursuit: null }));
+    // The start's own read answers; the page's reads of the role stay out.
+    const startReads = () => vi.mocked(api.application).mockRejectedValueOnce(new ApiError("none", 404));
+    startReads();
     await start();
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(1));
     await undo();
@@ -803,6 +806,7 @@ describe("starting the CV", () => {
     await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(101, false));
     // Taken back, the CV can be started again.
     settle();
+    startReads();
     await start();
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(2));
   });
@@ -815,6 +819,18 @@ describe("starting the CV", () => {
     expect(await screen.findByText(msg("applications-move-failed", { title: TITLE }))).toBeInTheDocument();
     await start();
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(2));
+  });
+
+  it("leaves a role that another window moved on where it is, and shows its stage", async () => {
+    detail = at("saved");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }));
+    await waitFor(() => expect(api.application).toHaveBeenCalled());
+    expect(cv()).toBe("none, starting moves the role");
+    detail = at("applied");
+    await start();
+    await waitFor(() => expect(cv()).toBe("none"));
+    expect(api.setPursuit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: msg("applications-move-undo") })).toBeNull();
   });
 
   it.each(["researching", "networking"] as const)("leaves a role in %s where it is", async (stage) => {
@@ -851,6 +867,23 @@ describe("the CV the posting speaks of", () => {
     withDocuments({ drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), documents: [doc(5)] }] });
     await waitFor(() => expect(api.application).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(cv()).toBe("none"));
+  });
+
+  it("is the draft that landed while the person was with their assistant, once they come back", async () => {
+    withDocuments({ drafts: [], for_review: [], submissions: [] });
+    await waitFor(() => expect(cv()).toBe("none"));
+    const see = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    };
+    try {
+      see("hidden");
+      detail = { ...detail!, documents: { drafts: [], for_review: [doc(6)], submissions: [] } };
+      see("visible");
+      await waitFor(() => expect(cv()).toBe("review"));
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
   });
 
   it("opens over the posting, with the posting still under it, and its choice is the role's", async () => {
@@ -926,12 +959,31 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     expect(steps().queryByText(REVIEW)).toBeNull();
   });
 
-  it("chooses the CV as the person ticks the step", async () => {
-    vi.mocked(api.updateStep).mockResolvedValue({ step: { ...step, done_at: daysAgo(0) } });
+  const tick = () => userEvent.click(steps().getByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }) }));
+
+  it("chooses the CV on the page, by its id, as the person ticks the step", async () => {
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
     await open();
-    await userEvent.click(steps().getByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }) }));
+    await tick();
     await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("ready"));
     expect(steps().queryByRole("button", { name: REVIEW })).toBeNull();
+    expect(api.chooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6, { replaces: null });
+    expect(api.updateStep, "a tick alone would choose whichever draft waits").not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(api.unchooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6));
+  });
+
+  it("chooses nothing when another draft took the place of the one on the page", async () => {
+    vi.mocked(api.chooseDraft).mockRejectedValue(new ApiError("document not found", 404, "document-not-found"));
+    await open();
+    detail = { ...detail!, documents: { drafts: [], for_review: [doc(7)], submissions: [] } };
+    vi.mocked(api.application).mockImplementation(async () => detail!);
+    await tick();
+    expect(await screen.findByText(msg("applications-change-failed", { title: TITLE }))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
+    expect(steps().getByRole("button", { name: REVIEW })).toBeInTheDocument();
+    expect(api.updateStep).not.toHaveBeenCalled();
   });
 });
 

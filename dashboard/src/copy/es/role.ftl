@@ -57,7 +57,7 @@ role-job-detail-tailor-back = { $adds ->
     }
 role-job-detail-tailor-moves = { $ways ->
         [copy] Al copiarlo, el puesto pasa a { $stage }.
-       *[either] Con cualquiera de las dos opciones, el puesto pasa a { $stage }.
+       *[either] Al abrir tu asistente o copiar esto, el puesto pasa a { $stage }.
     }
 role-job-detail-tailor-sentence = Usa el comando roleband para adaptar mi CV al puesto { $id }: { $title } en { $company }.
 role-job-detail-tailor-connect = Conecta primero Claude Code o Codex. Lee la oferta y tu trayectoria, y redacta el CV.

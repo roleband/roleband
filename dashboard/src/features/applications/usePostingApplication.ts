@@ -5,6 +5,7 @@ import { useSaveCommand } from "../../context/useSaveCommand";
 import type { StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
 import { holdRead } from "../../hooks/useRoleSaves";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useToast } from "../../ui";
 import {
   applicationsMoveUndo,
@@ -12,7 +13,7 @@ import {
   applicationsRemoved,
   applicationsUndoFailed,
 } from "../../copy/gen/applications";
-import { movedCard } from "./board";
+import { boardStage, movedCard } from "./board";
 import { useRoleWrite, type RoleWrite } from "./useRoleWrite";
 import { useStageMove, type PursuitWrite } from "./useStageMove";
 
@@ -62,6 +63,9 @@ function provisionalCard(job: Job): ApplicationCard {
     ended_at_stage: null,
   };
 }
+
+/** How often the open role is read again for what the person's assistant put on it. */
+const ROLE_POLL_MS = 15_000;
 
 export interface PostingApplication {
   /** The board shows the role. */
@@ -154,6 +158,10 @@ export function usePostingApplication(
   );
   // A star or a stage set on any other surface changes the application.
   useRefetchOn(favVersion, reread);
+  // Nothing here announces what the person's assistant writes, such as the CV
+  // it was asked for: the role reads again while it is on screen, and at once
+  // when the person comes back to it.
+  useVisibleInterval(reread, ROLE_POLL_MS, { enabled: wanted, leading: false });
 
   const loaded = detail.data && detail.data.application.job_id === jobId ? detail.data : null;
   const card = useMemo(() => {
@@ -253,21 +261,33 @@ export function usePostingApplication(
       if (starting.current === job.id) starting.current = null;
     };
     starting.current = job.id;
-    if (card && onBoard) {
-      void move(card, "researching").then((moved) => { if (!moved) over(); });
-      return;
-    }
-    // Outside the pipeline the move saves the role too, so Undo takes it out
-    // again: moved back alone, it would stay as a role the person never saved.
-    void move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () => {
-      over();
-      return saveRole({
-        jobId: job.id, was: true, next: false,
-        show: (on) => place(job.id, on, "researching"),
-        send: () => api.setFavorite(job.id, false),
+    const start = async (): Promise<boolean> => {
+      // The person took the sentence, they did not pick a stage: a role moved
+      // on from another window since this page read it stays where it is. A
+      // role that cannot be read starts from what the page shows.
+      const now = await api.application(job.id).then(
+        (read) => read.application,
+        (error: unknown) => (isNotFound(error) ? null : undefined),
+      );
+      if (now && boardStage(now.stage) !== "saved") {
+        failed(job.id);
+        return false;
+      }
+      const listed = now === undefined ? (onBoard ? card : null) : now;
+      if (listed && (listed.starred || listed.stage !== "saved")) return move(listed, "researching");
+      // Outside the pipeline the move saves the role too, so Undo takes it out
+      // again: moved back alone, it would stay as a role the person never saved.
+      return move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () => {
+        over();
+        return saveRole({
+          jobId: job.id, was: true, next: false,
+          show: (on) => place(job.id, on, "researching"),
+          send: () => api.setFavorite(job.id, false),
+        });
       });
-    }).then((moved) => { if (!moved) over(); });
-  }, [card, job, move, onBoard, place, saveRole, unprepared]);
+    };
+    void start().then((moved) => { if (!moved) over(); });
+  }, [card, failed, job, move, onBoard, place, saveRole, unprepared]);
 
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),

@@ -646,10 +646,16 @@ applications-cv-draft = 简历草稿
 applications-cv-draft-waits = 等你查看
 applications-cv-draft-open = 打开简历草稿
 applications-cv-use = 使用这份简历
-applications-cv-use-confirm = 用这份替换你之前选定的简历？那一份会被永久删除。
+applications-cv-use-confirm = { $since ->
+        [yes] 这个职位的简历现在是 { $file }。用这份替换它？那一份会被永久删除。
+       *[no] 用这份替换 { $file }？那一份会被永久删除。
+    }
 applications-cv-use-failed = 无法使用这份简历，请重试。
 applications-cv-ask-changes = 要求修改
-applications-cv-changes-say = 告诉你的助手要改什么。新草稿会取代这一份。
+applications-cv-changes-say = { $adds ->
+        [no] 告诉你的助手要改什么。它无法在这里添加文件，因此会把简历交给你自行添加。
+       *[yes] 告诉你的助手要改什么。新草稿会取代这一份。
+    }
 applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的 { $title }。
 applications-cv-download = 下载
 applications-cv-download-label = 下载简历

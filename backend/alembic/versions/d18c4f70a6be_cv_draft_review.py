@@ -8,8 +8,9 @@ the person chose such a draft.
 
 A next step may carry the kind `review_cv`: the CV step while a draft waits.
 
-Going back is refused while a draft waits or a step carries that kind: the
-older code would send a file the person never chose.
+Going back is refused while a draft waits or an open step asks for its review:
+the older code would send a file the person never chose. A finished review step
+goes back to the one kind the older code knows.
 """
 
 import sqlalchemy as sa
@@ -48,12 +49,13 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     waiting = bind.scalar(sa.text("SELECT count(*) FROM pursuit_documents WHERE awaiting_review"))
-    steps = bind.scalar(sa.text("SELECT count(*) FROM pursuit_steps WHERE kind = 'review_cv'"))
+    steps = bind.scalar(sa.text("SELECT count(*) FROM pursuit_steps WHERE kind = 'review_cv' AND done_at IS NULL"))
     if waiting or steps:
         raise RuntimeError(
-            f"{waiting} drafts wait for the person and {steps} steps say so; choose or discard the drafts, "
-            "and remove the steps, before going back"
+            f"{waiting} drafts wait for the person and {steps} open steps say so; choose or discard the drafts, "
+            "and finish the steps, before going back"
         )
+    op.execute("UPDATE pursuit_steps SET kind = 'tailor_cv', text = 'Tailor your CV' WHERE kind = 'review_cv'")
     op.drop_constraint("ck_pursuit_step_kind", "pursuit_steps", type_="check")
     op.create_check_constraint("ck_pursuit_step_kind", "pursuit_steps", "kind IN ('tailor_cv')")
     op.drop_index("uq_pursuit_document_review", table_name="pursuit_documents")

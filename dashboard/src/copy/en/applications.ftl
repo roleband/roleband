@@ -782,14 +782,20 @@ applications-cv-draft-waits = Waiting for your review
 applications-cv-draft-open = Open the CV draft
 # kind=button note="In a CV draft's reader head: the person chooses this CV as the one to send"
 applications-cv-use = Use this CV
-# kind=sentence note="Asked in the reader before a drafted CV takes the place of one the person chose earlier, whose file is then deleted"
-applications-cv-use-confirm = Use this in place of the CV you chose? That one is deleted for good.
+# kind=sentence note="Asked in the reader before a drafted CV takes the place of one the person chose earlier, whose file is then deleted; $file is that file's name. $since is yes when it was chosen in another window after the person was last asked, so the question is asked again about another file"
+applications-cv-use-confirm = { $since ->
+        [yes] Your CV for this role is now { $file }. Use this in its place? That one is deleted for good.
+       *[no] Use this in place of { $file }? That one is deleted for good.
+    }
 # kind=error note="A toast when choosing a drafted CV failed and the API said nothing more"
 applications-cv-use-failed = Couldn't use this CV. Try again.
 # kind=button note="In a CV draft's reader head: shows what to say to the assistant to have it changed"
 applications-cv-ask-changes = Ask for changes
-# kind=sentence note="Under the reader's head after Ask for changes: how a changed draft arrives"
-applications-cv-changes-say = Tell your assistant what to change. The new draft takes this one's place.
+# kind=sentence note="Under the reader's head after Ask for changes: how a changed draft arrives. $adds is no when no assistant app can put the file on the role: the person's settings let none make changes, or none is connected"
+applications-cv-changes-say = { $adds ->
+        [no] Tell your assistant what to change. It can't add files here, so it gives you the CV to add yourself.
+       *[yes] Tell your assistant what to change. The new draft takes this one's place.
+    }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it find the draft through the roleband command, and the person adds what to change"
 applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: { $title } at { $company }.
 # kind=button note="In the CV reader's head: saves the file to the computer"

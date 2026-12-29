@@ -286,7 +286,7 @@ test("a CV chosen in another window is never deleted unasked", async ({ page, is
 
   role.documents = { ...role.documents, drafts: [cv(7, "Robin CV, my own.pdf")] };
   await reader.getByRole("button", use).click();
-  const asked = reader.getByRole("group", { name: msg("applications-cv-use-confirm") });
+  const asked = reader.getByRole("group", { name: msg("applications-cv-use-confirm", { file: "Robin CV, my own.pdf", since: "yes" }) });
   await expect(asked, "the person is asked, as if this page had shown it").toBeVisible();
   expect(role.writes).toEqual([]);
   await expect(detail(page).locator('[data-kind="cv"] .ui-file-mark'), "the page shows the other CV by now").toHaveCount(1);
