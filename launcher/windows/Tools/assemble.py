@@ -162,7 +162,7 @@ def assemble(destination, cache, trial_id=None, channel="trial", rehearsal=False
     run("dotnet", "publish", ROOT / "launcher/windows/RoleBand.Command", "--no-restore", "-c", "Release",
         "--self-contained", "true", "-o", destination / "Command")
     for required in ("RoleBand.App.exe", "RoleBand.App.pri", "App.xbf", "FlyoutWindow.xbf", "SettingsWindow.xbf",
-                     "SetupWindow.xbf", "RoleBand.ico", "Images/AppMark.png", "Command/roleband.exe"):
+                     "SetupWindow.xbf", "RoleBand.ico", "TitleBar.ico", "Images/AppMark.png", "Command/roleband.exe"):
         if not (destination / required).is_file():
             raise ValueError(f"Published host is missing {required}")
     resources = destination / "Resources"
