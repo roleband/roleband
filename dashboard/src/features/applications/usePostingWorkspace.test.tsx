@@ -36,7 +36,7 @@ function openRole() {
     writeRole: async (_target: unknown, send: () => Promise<unknown>) => { await send(); },
   } as unknown as PostingApplication;
   const wrapper = ({ children }: { children: ReactNode }) => <ToastProvider>{children}</ToastProvider>;
-  const hook = renderHook(() => usePostingWorkspace(application, { showing: false, paintNotes: vi.fn() }), { wrapper });
+  const hook = renderHook(() => usePostingWorkspace(application, { showing: false, paintNotes: vi.fn(), startPursuit: vi.fn() }), { wrapper });
   return { hook, application, shown: () => detail };
 }
 

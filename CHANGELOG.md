@@ -6,6 +6,11 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **On-target pay is no longer shown as base salary.** Many sales postings put base
+  plus commission in the job board's salary field. RoleBand now reads the
+  employer's label there and shows such a range as total pay. A posting
+  corrects itself the next time its company is scanned.
+
 ## [0.5.3]
 
 The light with the lantern comes to Windows, and in the dashboard it shows the
