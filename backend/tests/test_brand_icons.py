@@ -35,6 +35,8 @@ MOVING = ICONS / "moving"
 #: The Windows app's package logos, the icon of its windows, and its notification area marks.
 WINDOWS = ROOT / "launcher/windows"
 ASSETS, APP_ICO, TRAY = WINDOWS / "Assets", WINDOWS / "RoleBand.App/RoleBand.ico", WINDOWS / "RoleBand.App/Tray"
+#: Him with no tile: the icon of a title bar, and the mark inside the app's windows.
+TITLE_BAR_ICO, APP_MARK = WINDOWS / "RoleBand.App/TitleBar.ico", WINDOWS / "RoleBand.App/AppMark.png"
 TRAY_STATES = ("ready", "scanning", "paused", "attention", "stopped", "update")
 TRAY_SIZES = (16, 20, 24, 28, 32, 40, 48)
 STATES = ("calm", "looking", "needs-you", "asleep")
@@ -116,7 +118,7 @@ def committed_files(root: Path) -> dict[str, bytes]:
     places = [*(root / ICONS.relative_to(ROOT)).rglob("*"), *(root / DASHBOARD.relative_to(ROOT)).glob("*.png"),
               root / PLAY_LIST.relative_to(ROOT), root / SMALL_PLAY_LIST.relative_to(ROOT),
               *(root / MAC.relative_to(ROOT)).glob("*"), *(root / ASSETS.relative_to(ROOT)).glob("*"),
-              *(root / TRAY.relative_to(ROOT)).glob("*"), root / APP_ICO.relative_to(ROOT)]
+              *(root / TRAY.relative_to(ROOT)).glob("*"), *(root / path.relative_to(ROOT) for path in (APP_ICO, TITLE_BAR_ICO, APP_MARK))]
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in places
             if path.is_file() and path.name != ".DS_Store" and not re.fullmatch(r"copy\.[\w-]+\.json", path.name)}
 
@@ -191,7 +193,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
                 for mark in marks for suffix, size in (("", 18), ("@2x", 36))}
     expected |= {ICONSET / f"icon_{base}x{base}{suffix}.png": base * scale
                  for base in (16, 32, 128, 256, 512) for suffix, scale in (("", 1), ("@2x", 2))}
-    expected |= {DASHBOARD / f"{name}-{size}.png": size for name in ("favicon", "favicon-light") for size in (16, 32, 48)}
+    expected |= {DASHBOARD / f"tab-{size}.png": size for size in (16, 32, 48)}
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     expected |= {ASSETS / f"Square44x44Logo.targetsize-{size}{form}.png": size
@@ -202,6 +204,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
         expected[ASSETS / f"{name}.png"] = sizes[0]
     # One unqualified file: App Installer draws a logo qualified by scale as a small picture in an accent tile.
     expected[ASSETS / "StoreLogo.png"] = 200
+    expected[APP_MARK] = 80
     drawn = {ROOT / name for name in committed_files(ROOT) if name.endswith(".png")}
     assert drawn - set(MOVING.iterdir()) - {path for folder in (MAC, DASHBOARD) for path in folder.glob("l*.png")} == set(expected)
     for path, size in expected.items():
@@ -312,14 +315,6 @@ def test_in_the_menu_bar_he_keeps_his_shape_and_place_and_signs_stand_to_his_rig
     assert marks["calm"][1] == marks["needs-you"][1] == marks["update"][1] != marks["looking"][1], "only looking turns his eyes"
 
 
-@pytest.mark.parametrize("size", [16, 32, 48])
-def test_the_tab_marks_are_one_shape_in_dark_ink_and_in_white(size):
-    dark, white = DASHBOARD / f"favicon-light-{size}.png", DASHBOARD / f"favicon-{size}.png"
-    assert ink(dark) == ink(white)
-    assert set(pixels(dark).values()) == {(0, 0, 0, 0), (0x1B, 0x1A, 0x16, 255)}
-    assert set(pixels(white).values()) == {(0, 0, 0, 0), (255, 255, 255, 255)}
-
-
 #: The forms of a Windows target size are one picture; `test_the_windows_forms_...` holds them to it.
 COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png",
                        *(path for path in ASSETS.glob("*.png") if "_altform" not in path.stem)])
@@ -329,7 +324,7 @@ GLASS_SIDE, METAL, EDGE_SHADE = (0xE3, 0xC0, 0x6A), (0x4B, 0x5B, 0x70), (0xF4, 0
 
 
 @pytest.mark.parametrize("path", COLOUR_ICONS, ids=lambda path: path.stem)
-def test_every_colour_icon_shows_him_whole_with_his_lantern_lit(path):
+def test_every_icon_on_a_tile_shows_him_whole_with_his_lantern_lit(path):
     places: dict[tuple[int, ...], list[tuple[int, int]]] = {}
     for place, (*rgb, alpha) in pixels(path).items():
         if alpha == 255:
@@ -341,6 +336,57 @@ def test_every_colour_icon_shows_him_whole_with_his_lantern_lit(path):
     assert len(places) <= 24, "the drawing is blurred"
     assert min(x for x, _ in places[GLASS]) > min(x for x, _ in places[EYE]), "the lantern is on his other side"
     assert max(y for _, y in places[GLASS]) < min(y for _, y in places[EYE]), "the lantern hangs below his eyes"
+
+
+@pytest.mark.parametrize("size", [16, 32, 48])
+def test_in_a_browser_tab_he_is_in_his_colours_and_as_tall_as_the_square_with_two_sparks(size):
+    shown = {place: tuple(rgb) for place, (*rgb, alpha) in pixels(DASHBOARD / f"tab-{size}.png").items() if alpha}
+    assert {alpha for *_, alpha in pixels(DASHBOARD / f"tab-{size}.png").values()} == {0, 255}, "a tile, a glow or a blurred edge"
+    colours = set(shown.values())
+    assert {CORAL, EDGE, EDGE_SHADE, FACE, EYE, CHEEK, (255, 255, 255)} <= colours, "a part or the light in his eyes is missing"
+    assert not {GLASS, POLE, METAL, NIGHT} & colours, "there is no room for the lantern or a tile"
+    him, *sparks = pieces(set(shown))
+    assert {y for _, y in him} == set(range(size)), "he is shorter than the square"
+    assert max(x for x, _ in him) + 1 - min(x for x, _ in him) >= 0.75 * size, "the sparks took his room"
+    assert not enclosed(him, size), "the strip shows through him"
+    near, far = sparks
+    assert len(near) > len(far), "each spark is smaller than the last"
+    for spark in (near, far):
+        wide, tall = (max(line) + 1 - min(line) for line in zip(*spark, strict=True))
+        assert wide * tall == len(spark) and wide == tall, "a spark is cut off"
+    assert min(x for x, _ in far) > max(x for x, _ in near) and max(y for _, y in far) < min(y for _, y in near), "they rise to his right"
+    # A yellow spark is all but lost on a white strip.
+    assert {shown[place] for place in near | far} == {EDGE}
+    for x, y in near | far:
+        assert x > max(column for column, row in him if row == y), "a spark lies over him"
+    columns = {x for x, _ in shown}
+    assert abs(min(columns) - (size - 1 - max(columns))) <= 1, "the picture is off the middle"
+    eyes = pieces({place for place, colour in shown.items() if colour == EYE})
+    assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1])
+
+
+#: Tab strips a browser draws: dark, light, the tab in front on each, and strips in a theme's colour.
+TAB_STRIPS = [(0x20, 0x21, 0x24), (0x35, 0x36, 0x3A), (0xDE, 0xE1, 0xE6), (0xFF, 0xFF, 0xFF), (0x2C, 0x1C, 0x10), (0x6E, 0x38, 0x12)]
+
+
+def seen_on(mark: Pixels, strip: tuple[int, int, int]) -> float:
+    """The share of a picture's square that stands apart from the strip behind it."""
+    return sum(alpha == 255 and contrast(tuple(rgb), strip) >= 3 for *rgb, alpha in mark.values()) / len(mark)
+
+
+@pytest.mark.parametrize("strip", TAB_STRIPS, ids=lambda strip: "{:02X}{:02X}{:02X}".format(*strip))
+@pytest.mark.parametrize("size", [16, 32, 48])
+def test_one_tab_icon_can_be_seen_on_a_strip_of_any_colour(size, strip):
+    """On a dark strip his body stands out. On a light one his orange differs in colour more than in
+    brightness, so his eyes have to be large enough to find him by."""
+    needed = 0.08 if luminance(strip) > 0.5 else 0.35
+    assert seen_on(pixels(DASHBOARD / f"tab-{size}.png"), strip) >= needed
+
+
+def test_a_mark_in_one_ink_would_be_lost_on_a_strip_of_its_own_shade():
+    """Why the tab shows his colours: the solid marks by the Windows clock need a file for each shade."""
+    for taskbar, strip in (("dark", (0xFF, 0xFF, 0xFF)), ("light", (0x20, 0x21, 0x24))):
+        assert seen_on(read_ico((TRAY / f"tray-{taskbar}-ready.ico").read_bytes())[32][2], strip) == 0
 
 
 def test_a_tile_has_round_corners_and_a_system_cut_icon_fills_its_square():
@@ -375,6 +421,40 @@ def test_the_windows_forms_and_the_icon_of_its_windows_are_the_same_pictures():
     assert list(icon) == [16, 20, 24, 32, 40, 48, 64, 256]
     for size, picture in icon.items():
         assert picture == read_png((ASSETS / f"Square44x44Logo.targetsize-{size}.png").read_bytes()), size
+
+
+def not_him_alone(size: int, value: Pixels) -> list[str]:
+    """What keeps a picture from being him whole, in the middle of a clear square, with nothing behind him."""
+    solid = {place: colour[:3] for place, colour in value.items() if colour[3]}
+    problems = [] if {colour[3] for colour in value.values()} == {0, 255} else ["see-through"]
+    problems += [f"no {name}" for name, colour in (("tip", CORAL), ("edge", EDGE), ("face", FACE), ("eyes", EYE), ("cheeks", CHEEK),
+                                                   ("pole", POLE), ("glass sides", GLASS_SIDE)) if colour not in solid.values()]
+    # Everything of him is bright, or one of these three darks. Night, ground and the light on them are none.
+    if any(max(colour) < 0x70 and colour not in (EYE, METAL, (0x2B, 0x34, 0x42)) for colour in solid.values()):
+        problems.append("night behind him")
+    for axis in (0, 1):
+        before, after = min(place[axis] for place in solid), size - 1 - max(place[axis] for place in solid)
+        if before < 1 or after < 1:
+            problems.append("cut at the edge")
+        if abs(before - after) > 2:
+            problems.append("out of the middle")
+    return problems
+
+
+def test_in_the_windows_of_the_windows_app_he_has_no_tile():
+    icon = read_ico(TITLE_BAR_ICO.read_bytes())
+    assert list(icon) == [16, 20, 24, 28, 32, 40, 48, 56, 64]
+    for size, (width, height, value) in icon.items():
+        assert (width, height) == (size, size)
+        assert not_him_alone(size, value) == [], size
+    # Windows draws a title bar's icon from the picture of twice its size.
+    for size in (16, 20, 24, 28):
+        half, double = icon[size][2], icon[2 * size][2]
+        assert all(double[x, y] == half[x // 2, y // 2] for x, y in double), size
+    assert not_him_alone(80, pixels(APP_MARK)) == []
+    # The same check refuses the app icon, whose tile is what a grey window must not show.
+    for size, (_, _, value) in read_ico(APP_ICO.read_bytes()).items():
+        assert "night behind him" in not_him_alone(size, value), size
 
 
 def test_nothing_of_him_leaves_the_circle_a_maskable_icon_keeps():

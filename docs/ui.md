@@ -330,8 +330,10 @@ builds a page's rows once and updates them in place, so focus survives the engin
 the Settings window's, `SetupFlow` setup's, and `FlyoutPlacement` and `TrayArt` where the flyout
 opens and which icon frame shows. The windows only draw them, and the one-second clock never
 rebuilds a link, so it keeps keyboard focus. The app's own
-icon, in Start, the taskbar and title bars, is him in colour on a tile of night blue.
-`brand/write_icons.py` writes both, never edited by hand.
+icon, in Start, the taskbar and Alt+Tab, is him in colour on a tile of night blue. Inside the
+app's own windows, in the title bar (`TitleBar.ico`) and beside a heading (`AppMark.png`), he
+stands on the window's grey with no tile and no glow, in both themes.
+`brand/write_icons.py` writes them all, never edited by hand.
 
 ## Launcher installation guide
 
@@ -1436,12 +1438,9 @@ There are two icon sets, split by job, and the product's own mark.
   rail for the top bar ([The light in the top bar](#the-light-in-the-top-bar)).
   `brand/write_icons.py` draws every PNG in `public/`, never edited
   by hand; the Mac app shows the same light ([Native launcher](#native-launcher-updates)).
-  A tab is too small for his colours, so the favicons are one ink, as a pair:
-  dark (`favicon-light-*.png`) for a light tab strip and white
-  (`favicon-*.png`) for a dark one. `index.html`
-  lets the browser choose by its light or dark setting, not the app's theme: the
-  strip belongs to the browser. A strip that goes against that setting, such as
-  a dark private window on a light system, can still hide the mark. The touch
+  A browser's tab shows him in his colours with two sparks, as tall as the square and
+  with no lantern and no tile (`tab-*.png`). One picture serves every tab strip, dark, light or in a
+  theme's colour, so `index.html` offers no light and dark pair. The touch
   icon and the installed app's icons show him in colour on night blue.
   The README shows him with no tile, `brand/icons/light.svg`, because GitHub's page
   is white, black or grey by the reader's theme and his glow lets each through. The

@@ -36,10 +36,10 @@ def main(argv: list[str] | None = None) -> int:
           f"cash bonus {sum(r['cash_bonus_usd'] is not None for r in built.rows):,}")
     print("left out:", dict(sorted(built.dropped.items())))
     if args.check:
-        unchanged = target.exists() and target.read_text(encoding="utf-8") == text
+        unchanged = target.exists() and target.read_bytes() == text.encode()
         print("unchanged" if unchanged else f"{target.name} would change")
         return 0 if unchanged else 1
-    target.write_text(text, encoding="utf-8")
+    target.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {target}")
     return 0
 

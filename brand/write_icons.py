@@ -37,8 +37,6 @@ Paint = Callable[[int, int], RGBA]
 CLEAR = (0, 0, 0, 0)
 #: A menu bar mark is black with alpha, which macOS tints.
 TEMPLATE_INK = (0, 0, 0, 255)
-#: A tab mark's ink on a light and on a dark tab strip.
-TAB_INK = {"favicon-light": (0x1B, 0x1A, 0x16, 255), "favicon": (255, 255, 255, 255)}
 
 #: A tile's corner radius as a share of its side: Apple's icon grid has 185 on 824.
 CORNER = 185 / 824
@@ -76,8 +74,19 @@ WINDOWS_TARGETS = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
 WINDOWS_FORMS = ("", "_altform-unplated", "_altform-lightunplated")
 WINDOWS_LOGOS = {"Square44x44Logo": {100: 44, 125: 55, 150: 66, 200: 88, 400: 176},
                  "Square150x150Logo": {100: 150, 125: 188, 150: 225, 200: 300, 400: 600}}
-#: What the app's windows show in the title bar and the taskbar.
+#: What the app's windows show in the taskbar and Alt+Tab.
 WINDOWS_ICO = (16, 20, 24, 32, 40, 48, 64, 256)
+#: The light that lies on a tile of night around him: opaque, so off the tile it would be a dark patch.
+NIGHT_LIGHT = {drawing.HALO, drawing.HALO_NEAR, drawing.LANTERN_HALO, drawing.LANTERN_HALO_NEAR, drawing.GROUND, drawing.POOL}
+#: Him with no tile, in a title bar, by pixel size: the drawing, named as in `WINDOWS_APP`, and the
+#: pixels each of its squares takes. Windows loads the size of a large icon for a title bar and draws
+#: it at half that, so 32 to 56 are 16 to 28 doubled, square for square, and halving blurs nothing.
+WINDOWS_TITLE_BAR: dict[int, tuple[int | str, int]] = {
+    16: (14, 1), 20: (18, 1), 24: (22, 1), 28: (26, 1), 32: (14, 2), 40: (18, 2), 48: (22, 2), 56: (26, 2), 64: (26, 2),
+}
+#: The same inside the app's windows, which show it at 28 to 52: at 40 a square of the drawing is one
+#: whole pixel, and at 200% two.
+WINDOWS_MARK: tuple[int, int | str, int] = (80, "small", 2)
 #: A notification area mark's ink by taskbar, which names its file.
 TRAY_INK = {"light": (0x1A, 0x1A, 0x1A, 255), "dark": (255, 255, 255, 255)}
 #: Larger scales of that mark: pixel size, then the size it is drawn at and the pixels a square
@@ -185,6 +194,24 @@ def windows_icon(size: int, margin: int, art: int | str, scale: int, ground: int
     return _cut(size, margin, tile, corner)
 
 
+def windows_mark(size: int, art: int | str, scale: int) -> bytes:
+    """Him alone in the middle of a clear square, for a window's own grey. He has no glow either: these
+    squares are too small to hold it, and a glow cut off at the edge reads as a plate."""
+    picture = {place: colour for place, colour in _windows_art(art)[0].items() if colour not in NIGHT_LIGHT}
+    if art in small_sizes.TILE:
+        # Pale glass has only the night to stand out from in these, and a title bar can be light.
+        picture = {place: drawing.GLASS_EDGE if colour == drawing.GLASS else colour for place, colour in picture.items()}
+    columns, rows = {x for x, _ in picture}, {y for _, y in picture}
+    left = (size // scale - (max(columns) + 1 - min(columns))) // 2 - min(columns)
+    top = (size // scale - (max(rows) + 1 - min(rows))) // 2 - min(rows)
+
+    def paint(x: int, y: int) -> RGBA:
+        colour = picture.get((x // scale - left, y // scale - top))
+        return rgba(colour) if colour else CLEAR
+
+    return png(size, size, paint)
+
+
 def mark(size: int, ink: set[drawing.Square], colour: RGBA, scale: int = 1, margin: int = 0) -> bytes:
     return png(size, size, lambda x, y: colour if ((x - margin) // scale, (y - margin) // scale) in ink else CLEAR)
 
@@ -201,13 +228,14 @@ def ico(pictures: dict[int, bytes]) -> bytes:
     return struct.pack("<HHH", 0, 1, len(sizes)) + entries + images
 
 
-def tab_ink(size: int) -> set[drawing.Square]:
-    """The calm mark for a browser tab. At 48 px the drawing itself fits, one pixel a square."""
+def tab_icon(size: int) -> bytes:
+    """Him for a browser's tab. At 48 px the small light is as tall as the square, two pixels a square."""
     if size in small_sizes.TAB:
-        return small_sizes.stamp(small_sizes.TAB[size], size)
-    left, top, view = drawing.VIEW
-    margin = (size - view) // 2
-    return {(x - left + margin, y - top + margin) for x, y in drawing.mark()}
+        lines = small_sizes.rows(small_sizes.TAB[size])
+        return png(size, size, lambda x, y: CLEAR if lines[y][x] == "." else rgba(small_sizes.COLOURS[lines[y][x]]))
+    scale, him = 2, small_light.tab()
+    left, top = min(x for x, _ in him), min(y for _, y in him)
+    return png(size, size, lambda x, y: rgba(him[square]) if (square := (x // scale + left, y // scale + top)) in him else CLEAR)
 
 
 def _fill(colour: str) -> str:
@@ -296,9 +324,11 @@ def moving_files() -> dict[str, bytes]:
 
 
 def windows_files() -> dict[str, bytes]:
-    """The package's logos, the icon of the app's windows, and the notification area's marks."""
+    """The package's logos, the icons and the mark of the app's windows, and the notification area's marks."""
     app = {size: windows_icon(size, *how) for size, how in WINDOWS_APP.items()}
-    out = {f"{WINDOWS}/RoleBand.App/RoleBand.ico": ico({size: app[size] for size in WINDOWS_ICO})}
+    out = {f"{WINDOWS}/RoleBand.App/RoleBand.ico": ico({size: app[size] for size in WINDOWS_ICO}),
+           f"{WINDOWS}/RoleBand.App/TitleBar.ico": ico({size: windows_mark(size, *how) for size, how in WINDOWS_TITLE_BAR.items()}),
+           f"{WINDOWS}/RoleBand.App/AppMark.png": windows_mark(*WINDOWS_MARK)}
     for size in WINDOWS_TARGETS:
         out |= {f"{WINDOWS}/Assets/Square44x44Logo.targetsize-{size}{form}.png": app[size] for form in WINDOWS_FORMS}
     for name, scales in WINDOWS_LOGOS.items():
@@ -327,9 +357,8 @@ def files() -> dict[str, bytes]:
         for size, parts in sizes.items():
             suffix = "" if size == 18 else "@2x"
             out[f"{MAC_RESOURCES}/{name}-18{suffix}.png"] = mark(size, small_sizes.stamp(parts, size), TEMPLATE_INK)
-    for name, colour in TAB_INK.items():
-        for size in (16, 32, 48):
-            out[f"{DASHBOARD_PUBLIC}/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
+    for size in (16, 32, 48):
+        out[f"{DASHBOARD_PUBLIC}/tab-{size}.png"] = tab_icon(size)
     for name, size, scale, round_corners in DASHBOARD:
         out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
     out[f"{ICONS}/logo.svg"] = logo()

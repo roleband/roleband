@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Resources/InstallGuide"
 ICONS = ROOT.parents[1] / "brand/icons"
 #: The product's icon in the guide: the whole drawing, and the one set by hand for a browser's tab.
-ICON_FILES = {"logo.svg": ICONS / "logo.svg", "tab.png": ICONS / "mac/RoleBandLauncher.iconset/icon_32x32.png"}
+ICON_FILES = {"logo.svg": ICONS / "logo.svg", "tab.png": ROOT.parents[1] / "dashboard/public/tab-32.png"}
 LANGUAGES = {"en": "English", "es": "Español", "zh-Hans": "简体中文"}
 GUIDE_NAME = "Start here.html"
 SECURITY_URL = "x-apple.systempreferences:com.apple.preference.security"
