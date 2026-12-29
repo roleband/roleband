@@ -47,6 +47,7 @@ def test_a_copied_localtime_is_read_for_its_rules(monkeypatch, tmp_path):
     copied = tmp_path / "localtime"
     shutil.copyfile(_zone_file("Europe/Stockholm"), copied)
     monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.delenv(zone_module.WINDOWS_ZONE, raising=False)
     monkeypatch.setattr(zone_module, "_LOCALTIME", copied)
     zone = local_zone()
     assert datetime(2026, 7, 1, 12, tzinfo=zone).utcoffset().total_seconds() == 7200
