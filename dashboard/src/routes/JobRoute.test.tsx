@@ -97,7 +97,7 @@ beforeEach(() => {
     } as NonNullable<JobDetail["pursuit"]>;
     job = { ...job, pursuit };
     detail = { ...detail, application: { ...detail.application, pursuit_id: 10, stage: pursuit.stage } };
-    return { pursuit, submission_id: null };
+    return { pursuit, submission_id: null, ticked_step_id: null };
   });
 });
 afterEach(() => {

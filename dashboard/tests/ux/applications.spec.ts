@@ -122,7 +122,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     await route.fulfill({ json: { pursuit: {
       id: jobId, stage: card.stage, priority: card.priority, notes: null, next_action: card.next_action,
       next_action_due: card.next_action_due, updated_at: "2026-11-04T12:00:00Z",
-    }, submission_id: null } });
+    }, submission_id: null, ticked_step_id: null } });
   });
   await mockApi(page, "POST", "/api/jobs/*/pursuit/interviews", async (route, request) => {
     const interview = request.postDataJSON() as InterviewWrite;

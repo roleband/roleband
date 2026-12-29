@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { api, type ApplicationCard, type InterviewWrite } from "../../api";
+import { api, isNotFound, type ApplicationCard, type InterviewWrite } from "../../api";
 import { errorText } from "../../api/errorText";
 import { STAGE_LABEL, type StageSlug } from "../../copy/vocabulary";
 import { useToast } from "../../ui";
@@ -25,13 +25,21 @@ export type PursuitWrite = (
   first?: () => Promise<unknown>,
 ) => ReturnType<typeof api.setPursuit>;
 
+/** Opens a step again. One that is gone has nothing to open. */
+const reopen = async (jobId: number, stepId: number) => {
+  await api.updateStep(jobId, stepId, { done: false }).catch((error: unknown) => {
+    if (!isNotFound(error)) throw error;
+  });
+};
+
 const moved = (title: string, stage: StageSlug) => applicationsMoved({ title, stage: STAGE_LABEL[stage] });
 
 /**
  * A stage move, the same from a board card and from the application page.
  * It paints at once and the server catches up. Undo is one move back, and
- * takes back what the move did with it: the interview it added, and the send
- * of the role's drafts (decision 0047). A failed move re-reads rather
+ * takes back what the move did with it: the interview it added, the send of
+ * the role's drafts and the tick of its Tailor your CV step (decision 0047). A
+ * failed move re-reads rather
  * than restoring a remembered copy: another tab may have changed it.
  *
  * An interview the move asks for is saved first, while its form is still
@@ -67,9 +75,9 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
         }
       }
       paint(card.job_id, stage);
-      let sent: number | null = null;
+      let did: Awaited<ReturnType<PursuitWrite>>;
       try {
-        sent = (await write(card, { stage })).submission_id;
+        did = await write(card, { stage });
       } catch {
         // The form that asked for the interview says the failure itself,
         // unless the interview it saved could not be taken back: then the
@@ -91,17 +99,25 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
           label: applicationsMoveUndo(),
           onClick: () => {
             paint(card.job_id, from);
-            // The send is taken back ahead of the move back: a refusal (a
-            // newer draft is held) then leaves the role applied to with what
-            // it sent, never back before applying with its drafts gone.
-            const submission = sent;
-            const unsend = submission == null ? undefined : () => api.takeBack(card.job_id, submission);
+            // What the move did is taken back ahead of the move back: a
+            // refusal (a newer draft is held) then leaves the role applied to
+            // with what it sent, never back before applying with its drafts
+            // gone or its step still ticked.
+            const { submission_id: sent, ticked_step_id: ticked } = did;
+            const takeBack = async () => {
+              if (sent != null) await api.takeBack(card.job_id, sent);
+              if (ticked != null) await reopen(card.job_id, ticked);
+            };
             // The interview goes only once the move back has landed; a move
             // back that failed rejects, and the interview stays.
-            void write(card, { stage: from }, unsend)
-              .then(async () => {
-                if (added == null) return;
-                await api.deleteInterview(card.job_id, added);
+            void write(card, { stage: from }, takeBack)
+              .then(async (back) => {
+                // A move back to a stage after applying ticks the step, as
+                // any move into one does.
+                const again = back.ticked_step_id;
+                if (added == null && again == null) return;
+                if (again != null) await reopen(card.job_id, again);
+                if (added != null) await api.deleteInterview(card.job_id, added);
                 await refresh();
               })
               .catch((error: unknown) => {

@@ -198,7 +198,7 @@ beforeEach(() => {
   });
   vi.mocked(api.setPursuit).mockImplementation(async (_jobId, update) => {
     if (detail) detail = { ...detail, application: { ...detail.application, ...update } as ApplicationDetail["application"] };
-    return { pursuit: { ...pursuit("saved"), ...update }, submission_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
+    return { pursuit: { ...pursuit("saved"), ...update }, submission_id: null, ticked_step_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
   });
   vi.mocked(api.activity).mockResolvedValue({ items: [] } as Awaited<ReturnType<typeof api.activity>>);
   vi.mocked(api.setFavorite).mockImplementation(async (_jobId, on) => {
@@ -796,7 +796,7 @@ describe("the role's CV and cover letter", () => {
         ...detail!, documents: applies ? sent : detail!.documents,
         application: { ...detail!.application, ...update } as ApplicationDetail["application"],
       };
-      return { pursuit: { ...pursuit("saved"), ...update }, submission_id: applies ? 9 : null } as Awaited<ReturnType<typeof api.setPursuit>>;
+      return { pursuit: { ...pursuit("saved"), ...update }, submission_id: applies ? 9 : null, ticked_step_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
     });
   };
   const applyFromBar = async () => {
@@ -833,6 +833,48 @@ describe("the role's CV and cover letter", () => {
     expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "the role is still applied to").toBeInTheDocument();
     expect(sentLine()).toBeInTheDocument();
     expect(api.setPursuit, "no move back behind a refused take-back").toHaveBeenCalledTimes(1);
+  });
+
+  it("Undo opens the step the move ticked, and one it cannot open keeps the role at Applied and says so", async () => {
+    const step = { id: 12, text: "Tailor your CV", kind: "tailor_cv" as const, due: null, created_at: daysAgo(3), done_at: null };
+    const withStepAt = (stage: PursuitStage, done: boolean) => {
+      const role = at(stage);
+      return {
+        ...role, application: { ...role.application, steps: done ? [] : [step] },
+        done_steps: done ? [{ ...step, done_at: daysAgo(0) }] : [],
+      };
+    };
+    vi.mocked(api.setPursuit).mockImplementation(async (_jobId, { stage }) => {
+      const applies = stage === "applied";
+      detail = withStepAt(stage!, applies || detail!.done_steps.length > 0);
+      return { pursuit: pursuit(stage!), submission_id: null, ticked_step_id: applies ? 12 : null };
+    });
+    detail = withStepAt("researching", false);
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    const tick = () => within(main()).queryByRole("button", { name: msg("applications-upnext-done-label", { step: msg("applications-step-tailor-cv") }) });
+    const apply = async () => {
+      await userEvent.click(within(bar()).getByRole("button", { name: stageNamed("Researching") }));
+      await userEvent.click(within(await menuOf()).getByRole("button", { name: /Applied/ }));
+      await waitFor(() => expect(tick(), "the move ticks the step").toBeNull());
+    };
+    const undo = async () => userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(tick()).toBeInTheDocument());
+
+    await apply();
+    vi.mocked(api.updateStep).mockImplementationOnce(async () => {
+      detail = withStepAt("applied", false);
+      return { step };
+    });
+    await undo();
+    await waitFor(() => expect(tick(), "open, as it was").toBeInTheDocument());
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
+
+    await apply();
+    vi.mocked(api.updateStep).mockRejectedValueOnce(new ApiError("down", 500));
+    await undo();
+    expect(await screen.findByText(msg("applications-undo-failed", { title: TITLE }))).toBeInTheDocument();
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "never back with its step still ticked").toBeInTheDocument();
+    expect(tick()).toBeNull();
   });
 
   it("still offers the empty pages once the role has been applied to", async () => {

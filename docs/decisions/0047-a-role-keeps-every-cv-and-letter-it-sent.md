@@ -35,10 +35,11 @@ letter goes with an application as the CV does.
   applies sends the drafts on that move, and Mark as sent in the reader sends
   them once the role is applied to (`POST .../submissions`, `nothing-to-send`
   with no draft). The write that moves the role answers the submission it made
-  (`submission_id`), and Undo of that move, wherever the dashboard offers it,
-  takes that send back and then moves the role back: the person says the
-  application did not happen. A take-back that is refused leaves the role where
-  the move put it. Only a CV ticks the Tailor your CV step; a role that holds a
+  (`submission_id`) and the Tailor your CV step it ticked (`ticked_step_id`),
+  and Undo of that move, wherever the dashboard offers it, takes that send
+  back, opens that step again and then moves the role back: the person says
+  the application did not happen. A step ticked before the move stays ticked.
+  A take-back that is refused leaves the role where the move put it. Only a CV ticks the Tailor your CV step; a role that holds a
   CV, draft or sent, gets no step.
 - The routes are the person's dashboard's, and the bytes go back only to it:
   `POST /api/jobs/{job_id}/pursuit/documents`, `GET` and `DELETE` on

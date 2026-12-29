@@ -93,7 +93,7 @@ beforeEach(() => {
       id: jobId * 10, stage: update.stage ?? "saved", priority: 3, notes: null,
       next_action: null, next_action_due: null, updated_at: "2026-11-04T12:00:00Z",
     },
-    submission_id: null,
+    submission_id: null, ticked_step_id: null,
     } as Awaited<ReturnType<typeof api.setPursuit>>;
   });
   vi.mocked(api.setFavorite).mockImplementation(async (id, on) => ({ job_id: id, is_favorite: on }));
@@ -202,6 +202,59 @@ describe("the board", () => {
     await waitFor(() => expect(taken).toEqual(["role 1, send 41"]));
     await waitFor(() => expect(within(column("Considering")).getByText("Staff Product Manager, API")).toBeInTheDocument());
     expect(api.setPursuit).toHaveBeenLastCalledWith(1, { stage: "saved" });
+  });
+
+  it("Undo of a move that ticked the Tailor your CV step opens it, before the role moves back", async () => {
+    const step = stepFixture({ id: 61, text: "Tailor your CV", kind: "tailor_cv" });
+    const role = applicationCardFixture({ job_id: 6, pursuit_id: 60, stage: "researching", title: "Clinic Platform Lead", steps: [step] });
+    stored = [role];
+    const writes: string[] = [];
+    vi.mocked(api.setPursuit).mockImplementation(async (jobId, { stage }) => {
+      writes.push(`move to ${stage}`);
+      const ticks = stage === "applied" && stored[0].steps.length > 0;
+      stored = [{ ...stored[0], stage: stage!, steps: ticks ? [] : stored[0].steps }];
+      return { pursuit: { id: 60, job_id: jobId, stage }, submission_id: null, ticked_step_id: ticks ? 61 : null } as Awaited<ReturnType<typeof api.setPursuit>>;
+    });
+    vi.mocked(api.updateStep).mockImplementation(async (_jobId, id, { done }) => {
+      writes.push(`step ${id} ${done ? "done" : "open"}`);
+      stored = [{ ...stored[0], steps: done ? [] : [step] }];
+      return { step };
+    });
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(role.title);
+    const undo = async () => userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+
+    await userEvent.click(within(await openMenu(role)).getByRole("button", { name: "Applied" }));
+    await undo();
+    await waitFor(() => expect(writes).toEqual(["move to applied", "step 61 open", "move to researching"]));
+    await waitFor(() => expect(within(column("Researching")).getByText(role.title)).toBeInTheDocument());
+    await waitFor(() => expect(tileOf(role)).toHaveTextContent(msg("applications-step-tailor-cv")));
+
+    // Ticked by the person before the move, the step is not the move's to open.
+    stored = [{ ...stored[0], steps: [] }];
+    writes.length = 0;
+    await userEvent.click(within(await openMenu(role)).getByRole("button", { name: "Applied" }));
+    await undo();
+    await waitFor(() => expect(writes).toEqual(["move to applied", "move to researching"]));
+  });
+
+  it("opens the step again when the move back ticks it too", async () => {
+    // A step the person opened again on a role applied to: Undo goes back to
+    // Applied, and every move into Applied ticks the step.
+    vi.mocked(api.setPursuit).mockImplementation(async (jobId, { stage }) => {
+      stored = stored.map((card) => (card.job_id === jobId ? { ...card, stage: stage! } : card));
+      return { pursuit: { id: 20, job_id: jobId, stage }, submission_id: null, ticked_step_id: 71 } as Awaited<ReturnType<typeof api.setPursuit>>;
+    });
+    vi.mocked(api.updateStep).mockResolvedValue({ step: stepFixture({ id: 71 }) });
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(applied.title);
+    await userEvent.click(within(await openMenu(applied)).getByRole("button", { name: "Offer" }));
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(api.setPursuit).toHaveBeenLastCalledWith(2, { stage: "applied" }));
+    await waitFor(() => expect(api.updateStep).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateStep).mock.invocationCallOrder[1], "the last write leaves it open")
+      .toBeGreaterThan(Math.max(...vi.mocked(api.setPursuit).mock.invocationCallOrder));
+    expect(api.updateStep).toHaveBeenLastCalledWith(2, 71, { done: false });
   });
 
   it("writes nothing when a Networking card is moved to Researching, the column it already shows in", async () => {

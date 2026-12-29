@@ -327,11 +327,13 @@ async def upsert_pursuit(
 
 class WrittenPursuit(NamedTuple):
     """What a write to a pursuit left: the pursuit, the step the write
-    touched, and the submission its move sent the role's drafts with."""
+    touched, the submission its move sent the role's drafts with, and the
+    Tailor your CV step its move ticked."""
 
     pursuit: Pursuit
     step: PursuitStep | None
     submission_id: int | None
+    ticked_step_id: int | None
 
 
 async def write_pursuit(
@@ -345,8 +347,9 @@ async def write_pursuit(
     notes_was: str | None = None,
     new_notes_session: bool = False,
 ) -> WrittenPursuit:
-    """`upsert_pursuit`, for the caller that also needs what the move sent:
-    an Undo of the move takes back that submission and no other."""
+    """`upsert_pursuit`, for the caller that also needs what the move did: an
+    Undo of the move takes back that submission and opens that step, and no
+    other."""
     return await _write_pursuit(
         session, job_id, payload.model_dump(exclude_unset=True),
         actor=actor, expected_revision=expected_revision, via=via, notes_was=notes_was,
@@ -442,6 +445,7 @@ async def _write_pursuit(
 
     touched: PursuitStep | None = None
     submission_id: int | None = None
+    ticked_step_id: int | None = None
     before = pursuit.stage
     changed: dict[str, object] = {}
     replaced: dict[str, object] = {}
@@ -470,11 +474,13 @@ async def _write_pursuit(
         if step_write is not None:
             touched = await step_write(session, plan)
         if "stage" in changed:
-            submitted = await _follow_stage(
+            submitted, ticked = await _follow_stage(
                 session, pursuit, plan, created=created, before=before, actor=actor,
             )
             if submitted is not None:
                 submission_id, documents = submitted[0].id, submitted[1]
+            if ticked is not None:
+                ticked_step_id = ticked.id
         if plan.told is not None:
             first = plan.first()
             soonest = {
@@ -539,13 +545,13 @@ async def _write_pursuit(
         )
     await session.flush()
     await generate_pursuit_due_notifications(session)
-    return WrittenPursuit(pursuit, touched, submission_id)
+    return WrittenPursuit(pursuit, touched, submission_id, ticked_step_id)
 
 
 async def _follow_stage(
     session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool, before: str,
     actor: Literal["user", "agent"],
-) -> tuple[PursuitSubmission, list[DocumentChange]] | None:
+) -> tuple[tuple[PursuitSubmission, list[DocumentChange]] | None, PursuitStep | None]:
     """What a role's new stage does to its CV step and its drafts. The first
     move into a preparing stage adds the step, unless the person switched it
     off or the role has a CV already, a draft or one it sent; a move into an
@@ -555,10 +561,11 @@ async def _follow_stage(
     from an ending, or a draft kept after applying leaves the drafts as they
     were. A step change the write itself asked for stays the one its event
     tells: the step this adds or ticks follows from the stage. Answers the
-    submission the move made and its document changes, which the move's own
-    event tells."""
+    submission the move made with its document changes, which the move's own
+    event tells, and the step it ticked."""
     asked = plan.told
     sent: tuple[PursuitSubmission, list[DocumentChange]] | None = None
+    ticked: PursuitStep | None = None
     if pursuit.stage in PREPARING_STAGES:
         if (
             pursuit.cv_step_added_at is None
@@ -571,14 +578,14 @@ async def _follow_stage(
         # A role applied to before it was prepared is past the step.
         if pursuit.cv_step_added_at is None:
             pursuit.cv_step_added_at = datetime.now(UTC)
-        step = plan.open_of_kind(TAILOR_CV)
-        if step is not None:
-            plan.change(step, {"done": True})
+        ticked = plan.open_of_kind(TAILOR_CV)
+        if ticked is not None:
+            plan.change(ticked, {"done": True})
         if not created and before in BEFORE_APPLYING_STAGES and actor == "user":
             sent = await submit_drafts(session, pursuit.id, now=datetime.now(UTC))
     if asked is not None:
         plan.told = asked
-    return sent
+    return sent, ticked
 
 
 async def _holds_a_cv(session: AsyncSession, pursuit_id: int) -> bool:
@@ -1201,7 +1208,7 @@ async def add_step(
     async def add(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
         return plan.add(payload.text, payload.due)
 
-    pursuit, step, _ = await _write_pursuit(
+    pursuit, step, *_ = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=add
     )
     assert step is not None
@@ -1226,7 +1233,7 @@ async def update_step(
     async def change(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
         return plan.change(await _step_on(session, job_id, step_id), payload.model_dump(exclude_unset=True))
 
-    pursuit, step, _ = await _write_pursuit(
+    pursuit, step, *_ = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=change
     )
     assert step is not None

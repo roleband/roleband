@@ -299,4 +299,8 @@ async def set_pursuit_ep(
     if "notes" in fields and not (written.pursuit.notes or "").strip():
         await forgetting.forget_notes(session, job_id)
     await session.commit()
-    return {"pursuit": public_pursuit(written.pursuit), "submission_id": written.submission_id}
+    return {
+        "pursuit": public_pursuit(written.pursuit),
+        "submission_id": written.submission_id,
+        "ticked_step_id": written.ticked_step_id,
+    }

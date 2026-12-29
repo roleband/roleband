@@ -158,3 +158,6 @@ class PursuitWriteResponse(Built):
     #: The submission this move sent the role's drafts with, which an Undo of
     #: the move takes back; null for a write that sent nothing.
     submission_id: int | None
+    #: The Tailor your CV step this move ticked done, which an Undo of the
+    #: move opens again; null for a write whose move ticked none.
+    ticked_step_id: int | None

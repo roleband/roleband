@@ -38793,11 +38793,23 @@
        }
       ],
       "title": "Submission Id"
+     },
+     "ticked_step_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticked Step Id"
      }
     },
     "required": [
      "pursuit",
-     "submission_id"
+     "submission_id",
+     "ticked_step_id"
     ],
     "title": "PursuitWriteResponse",
     "type": "object"
