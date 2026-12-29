@@ -191,7 +191,7 @@ def test_every_icon_has_the_pixel_size_its_name_promises():
                 for mark in marks for suffix, size in (("", 18), ("@2x", 36))}
     expected |= {ICONSET / f"icon_{base}x{base}{suffix}.png": base * scale
                  for base in (16, 32, 128, 256, 512) for suffix, scale in (("", 1), ("@2x", 2))}
-    expected |= {DASHBOARD / f"{name}-{size}.png": size for name in ("favicon", "favicon-light") for size in (16, 32, 48)}
+    expected |= {DASHBOARD / f"tab-{size}.png": size for size in (16, 32, 48)}
     expected |= {DASHBOARD / "apple-touch-icon.png": 180, DASHBOARD / "icon-192.png": 192,
                  DASHBOARD / "icon-512.png": 512, DASHBOARD / "icon-maskable-512.png": 512}
     expected |= {ASSETS / f"Square44x44Logo.targetsize-{size}{form}.png": size
@@ -312,14 +312,6 @@ def test_in_the_menu_bar_he_keeps_his_shape_and_place_and_signs_stand_to_his_rig
     assert marks["calm"][1] == marks["needs-you"][1] == marks["update"][1] != marks["looking"][1], "only looking turns his eyes"
 
 
-@pytest.mark.parametrize("size", [16, 32, 48])
-def test_the_tab_marks_are_one_shape_in_dark_ink_and_in_white(size):
-    dark, white = DASHBOARD / f"favicon-light-{size}.png", DASHBOARD / f"favicon-{size}.png"
-    assert ink(dark) == ink(white)
-    assert set(pixels(dark).values()) == {(0, 0, 0, 0), (0x1B, 0x1A, 0x16, 255)}
-    assert set(pixels(white).values()) == {(0, 0, 0, 0), (255, 255, 255, 255)}
-
-
 #: The forms of a Windows target size are one picture; `test_the_windows_forms_...` holds them to it.
 COLOUR_ICONS = sorted([*ICONSET.glob("*.png"), *DASHBOARD.glob("icon-*.png"), DASHBOARD / "apple-touch-icon.png",
                        *(path for path in ASSETS.glob("*.png") if "_altform" not in path.stem)])
@@ -341,6 +333,53 @@ def test_every_colour_icon_shows_him_whole_with_his_lantern_lit(path):
     assert len(places) <= 24, "the drawing is blurred"
     assert min(x for x, _ in places[GLASS]) > min(x for x, _ in places[EYE]), "the lantern is on his other side"
     assert max(y for _, y in places[GLASS]) < min(y for _, y in places[EYE]), "the lantern hangs below his eyes"
+
+
+@pytest.mark.parametrize("size", [16, 32, 48])
+def test_in_a_browser_tab_he_is_in_his_colours_and_as_tall_as_the_square_with_two_sparks(size):
+    shown = {place: tuple(rgb) for place, (*rgb, alpha) in pixels(DASHBOARD / f"tab-{size}.png").items() if alpha}
+    assert {alpha for *_, alpha in pixels(DASHBOARD / f"tab-{size}.png").values()} == {0, 255}, "a tile, a glow or a blurred edge"
+    colours = set(shown.values())
+    assert {CORAL, EDGE, EDGE_SHADE, FACE, EYE, CHEEK} <= colours
+    assert not {GLASS, POLE, METAL, NIGHT} & colours, "there is no room for the lantern or a tile"
+    him, *sparks = pieces(set(shown))
+    assert {y for _, y in him} == set(range(size)), "he is shorter than the square"
+    assert max(x for x, _ in him) + 1 - min(x for x, _ in him) >= 0.75 * size, "the sparks took his room"
+    near, far = sparks
+    assert len(near) > len(far), "each spark is smaller than the last"
+    assert min(x for x, _ in far) > max(x for x, _ in near) and max(y for _, y in far) < min(y for _, y in near), "they rise to his right"
+    # A paler spark is lost on a white strip.
+    assert {shown[place] for place in near | far} == {EDGE}
+    for x, y in near | far:
+        assert x > max(column for column, row in him if row == y), "a spark lies over him"
+    columns = {x for x, _ in shown}
+    assert abs(min(columns) - (size - 1 - max(columns))) <= size / 16, "the picture is off the middle"
+    eyes = pieces({place for place, colour in shown.items() if colour == EYE})
+    assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1])
+
+
+#: Tab strips a browser draws: dark, light, the tab in front on each, and strips in a theme's colour.
+TAB_STRIPS = [(0x20, 0x21, 0x24), (0x35, 0x36, 0x3A), (0xDE, 0xE1, 0xE6), (0xFF, 0xFF, 0xFF), (0x2C, 0x1C, 0x10), (0x6E, 0x38, 0x12)]
+
+
+def seen_on(mark: Pixels, strip: tuple[int, int, int]) -> float:
+    """The share of a picture's square that stands apart from the strip behind it."""
+    return sum(alpha == 255 and contrast(tuple(rgb), strip) >= 3 for *rgb, alpha in mark.values()) / len(mark)
+
+
+@pytest.mark.parametrize("strip", TAB_STRIPS, ids=lambda strip: "{:02X}{:02X}{:02X}".format(*strip))
+@pytest.mark.parametrize("size", [16, 32, 48])
+def test_one_tab_icon_can_be_seen_on_a_strip_of_any_colour(size, strip):
+    """On a dark strip all of him is brighter than it. On a light one his orange differs in colour more
+    than in brightness, so his eyes and his coral tip have to stand out there."""
+    needed = 0.08 if luminance(strip) > 0.5 else 0.35
+    assert seen_on(pixels(DASHBOARD / f"tab-{size}.png"), strip) >= needed
+
+
+def test_a_mark_in_one_ink_would_be_lost_on_a_strip_of_its_own_shade():
+    """Why the tab shows his colours: the solid marks by the Windows clock need a file for each shade."""
+    for taskbar, strip in (("dark", (0xFF, 0xFF, 0xFF)), ("light", (0x20, 0x21, 0x24))):
+        assert seen_on(read_ico((TRAY / f"tray-{taskbar}-ready.ico").read_bytes())[32][2], strip) == 0
 
 
 def test_a_tile_has_round_corners_and_a_system_cut_icon_fills_its_square():

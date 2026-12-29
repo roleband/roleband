@@ -171,6 +171,16 @@ def icon() -> Picture:
     return out
 
 
+def tab() -> Picture:
+    """Him for a browser's tab: no lantern and no light around him, and two sparks beside his tip."""
+    out: Picture = {}
+    _draw_body(out, CALM)
+    left, top = min(x for x, _ in out), min(y for _, y in out)
+    drawing.rect(out, left + 19, top + 4, 3, 3, drawing.SPARK)
+    drawing.rect(out, left + 22, top + 1, 2, 2, drawing.SPARK)
+    return out
+
+
 def shadow() -> Picture:
     out: Picture = {}
     drawing.disc(out, MIDDLE, GROUND + 0.5, 10, 1.4, drawing.SHADOW)
