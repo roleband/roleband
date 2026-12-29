@@ -32,11 +32,11 @@ def load(path: Path) -> dict[str, Any] | None:
 
         try:
             return read_json(path)
-        except StorageCompatibilityError:
+        except (FileNotFoundError, StorageCompatibilityError):
             return None
     try:
         record = json.loads(path.read_bytes())
-    except (ValueError, RecursionError):
+    except (FileNotFoundError, ValueError, RecursionError):
         return None
     return record if isinstance(record, dict) else None
 

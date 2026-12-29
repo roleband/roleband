@@ -163,7 +163,7 @@ class Store:
                 filelock.unlock(handle)
 
     def state(self) -> State:
-        return _state(load(self.root / "state.json"))
+        return _state(load(self.root / "state.json")) or State()
 
     def change(self, update: Callable[[State], State]) -> State:
         """Read the state, update it and keep it, in one hold of the lock."""
@@ -206,19 +206,22 @@ class Store:
         Raises `Superseded` when it would replace another edition than `compared_with`."""
         save(source / CHECKED, {"format": FORMAT, "code": code})
         with self.locked():
-            state = self.state()
-            if state.active != compared_with:
+            if self.state().active != compared_with:
                 raise Superseded
-            if state.active is not None and edition <= state.active:
-                raise ReleaseError(f"Edition {edition} is not newer than the one in use")
-            if (refusal := state.refused.get(edition)) is not None and refusal.why == WITHDRAWN:
-                raise ReleaseError(f"Edition {edition} was withdrawn")
-            if source != self.folder(edition):
-                _place(source, self.folder(edition))
-            before = next((e for e in (state.active, state.previous) if e and not state.refuses(e, code)), None)
-            held = state.held if state.held is not None and state.held.edition > edition else None
-            self._change(lambda state: replace(state, active=edition, previous=before, held=held))
-            self._prune()
+            self._take(edition, source, code)
+
+    def _take(self, edition: EditionId, source: Path, code: str | None) -> None:
+        state = self.state()
+        if state.active is not None and edition <= state.active:
+            raise ReleaseError(f"Edition {edition} is not newer than the one in use")
+        if (refusal := state.refused.get(edition)) is not None and refusal.why == WITHDRAWN:
+            raise ReleaseError(f"Edition {edition} was withdrawn")
+        if source != self.folder(edition):
+            _place(source, self.folder(edition))
+        before = next((e for e in (state.active, state.previous) if e and not state.refuses(e, code)), None)
+        held = state.held if state.held is not None and state.held.edition > edition else None
+        self._change(lambda state: replace(state, active=edition, previous=before, held=held))
+        self._prune()
         logger.info("dataset edition %s is taken; the next engine start reads it", edition)
 
     def hold(self, edition: EditionId, source: Path, over: tuple[str, ...], code: str | None, *,
@@ -234,26 +237,37 @@ class Store:
         logger.info("dataset edition %s is held: %s", edition, "; ".join(over))
 
     def take_held(self, edition: EditionId, trust: Trust, *, now: float) -> None:
-        """Say yes to the edition that is held. One that expired or was damaged while it waited no longer waits."""
-        state = self.state()
-        if state.held is None or state.held.edition != edition:
-            raise ReleaseError(f"Edition {edition} is not waiting for an answer")
-        folder = self.held_folder(edition)
-        if not folder.exists():
-            # An earlier yes stopped between the move and the state that names it.
-            folder = self.folder(edition)
-        try:
-            if read_edition(folder, edition, trust).expires <= datetime.fromtimestamp(now, UTC):
-                raise ReleaseError("it has expired")
-        except (ReleaseError, FileNotFoundError, NotADirectoryError) as error:
-            self.change(lambda state: replace(state, held=None) if state.held and state.held.edition == edition else state)
-            raise ReleaseError(f"Edition {edition} can no longer be taken: {error}") from error
-        self.take(edition, folder, (load(folder / CHECKED) or {}).get("code"), compared_with=state.active)
+        """Say yes to the edition that is held. One that expired or was damaged while it waited no longer waits.
+
+        One hold of the lock covers it all: a newer edition held in between would clear this one's folder."""
+        with self.locked():
+            held = self.state().held
+            if held is None or held.edition != edition:
+                raise ReleaseError(f"Edition {edition} is not waiting for an answer")
+            folder = self.held_folder(edition)
+            if not folder.exists():
+                # An earlier yes stopped between the move and the state that names it.
+                folder = self.folder(edition)
+            try:
+                if read_edition(folder, edition, trust).expires <= datetime.fromtimestamp(now, UTC):
+                    raise ReleaseError("it has expired")
+            except (ReleaseError, FileNotFoundError, NotADirectoryError) as error:
+                self._change(lambda state: replace(state, held=None))
+                raise ReleaseError(f"Edition {edition} can no longer be taken: {error}") from error
+            self._take(edition, folder, (load(folder / CHECKED) or {}).get("code"))
 
     def _prune(self) -> None:
         """Remove the editions nothing points at. The one a running engine reads is kept, and one that is
-        held in either place: a yes that stopped halfway has moved it already."""
-        state = self.state()
+        held in either place: a yes that stopped halfway has moved it already.
+
+        A state record that is there and cannot be read may point at any of them, so nothing is removed:
+        a newer version of the app may have written it, and reads it again when it is back."""
+        record = self.root / "state.json"
+        state = _state(load(record))
+        if state is None:
+            if record.exists():
+                return
+            state = State()
         held = {str(state.held.edition)} if state.held is not None else set()
         keep = {str(e) for e in (state.active, state.previous, self.running()) if e is not None} | held
         for parent, kept in ((self.root / "editions", keep), (self.root / "held", held)):
@@ -371,7 +385,8 @@ def _bytes(path: Path, limit: int) -> bytes:
 
 
 def _place(source: Path, target: Path) -> None:
-    """Move a complete folder to its name. What is there was never in use: a stop came before it was."""
+    """Move a complete folder to its name. What is there is not in use: a stop came before it was, or the
+    state that named it can no longer be read."""
     _remove(target)
     private_folder(target.parent)
     if sys.platform == "win32":
@@ -427,14 +442,14 @@ def _moment(value: Any) -> float | None:
         return None
 
 
-def _state(record: dict[str, Any] | None) -> State:
-    """The kept state. A record this version cannot read is an empty one: the shipped copy is in use."""
+def _state(record: dict[str, Any] | None) -> State | None:
+    """The kept state, or None when there is none this version can read: then the shipped copy is in use."""
     if record is None or record.get("format") != FORMAT:
-        return State()
+        return None
     refusals, held = record.get("refused", {}), record.get("held")
     held = {} if held is None else held
     if not isinstance(refusals, dict) or not isinstance(held, dict) or not isinstance(held.get("over", []), list):
-        return State()
+        return None
     refused = {}
     for name, entry in refusals.items():
         if (edition := _edition(name)) is not None and isinstance(entry, dict):

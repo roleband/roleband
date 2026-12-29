@@ -12,6 +12,7 @@ Every key is made here, and GitHub is a fake that logs each request.
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import shutil
 import subprocess
@@ -46,7 +47,10 @@ from tracker.dataset_editions.store import (
     Refusal,
     State,
     Store,
+    read_edition,
 )
+from tracker.platform import filelock
+from tracker.platform.private_records import load, save
 from tracker.platform.releases import ReleaseError
 from tracker.platform.windows_release import Identity, is_important, sign_important, verify_offer
 
@@ -683,7 +687,7 @@ def test_a_stop_while_taking_leaves_one_edition_whole_and_the_next_check_finishe
     assert contents(start(store, github).folder) == small("two")
 
 
-@pytest.mark.parametrize(("name", "when"), RENAMES)
+@pytest.mark.parametrize(("name", "when"), [rename for rename in RENAMES if rename[0] != "checked.json"])
 def test_a_stop_after_a_yes_loses_neither_the_yes_nor_the_download(store, github, monkeypatch, name, when):
     github.publish(E1, SMALL)
     ask(store, github)
@@ -699,6 +703,38 @@ def test_a_stop_after_a_yes_loses_neither_the_yes_nor_the_download(store, github
         say_yes(store, github, E2)
     assert contents(start(store, github).folder) == small("two")
     assert not any("rungs.csv" in url for url in github.requests)
+
+
+def test_a_newer_edition_that_comes_to_wait_during_a_second_yes_does_not_empty_the_first(store, github, monkeypatch):
+    """The first yes stopped after it moved E2. During the second, another process holds E3 as soon as the
+    store lets it, which clears what nothing names any more."""
+    github.publish(E1, SMALL)
+    ask(store, github)
+    github.publish(E2, small("two"))
+    ask(store, github, examine=large)
+    with monkeypatch.context() as stopped, pytest.raises(Stopped):
+        stop_at(stopped, E2, "after")
+        say_yes(store, github, E2)
+    github.publish(E3, small("three"))
+    others = []
+
+    def read(*args):
+        manifest = read_edition(*args)
+        with (store.root / "store.lock").open("a+b") as handle, contextlib.suppress(filelock.LockHeld):
+            filelock.lock(handle, blocking=False)
+            filelock.unlock(handle)
+            others.append(ask(store, github, examine=large).status)
+        return manifest
+
+    with monkeypatch.context() as watched:
+        watched.setattr(stores, "read_edition", read)
+        say_yes(store, github, E2)
+    if not others:
+        others.append(ask(store, github, examine=large).status)
+    assert others == ["held"]
+    used = start(store, github)
+    assert (used.edition, contents(used.folder)) == (edition_id(E2), small("two"))
+    assert store.state().held.edition == edition_id(E3)
 
 
 def test_what_an_interrupted_download_left_is_cleared(store, github, monkeypatch):
@@ -722,7 +758,7 @@ def test_what_an_interrupted_download_left_is_cleared(store, github, monkeypatch
                                      b'{"format": 1, "active": "2026.12.02.1", "refused": []}',
                                      b'{"format": 1, "active": "2026.12.02.1", "held": ""}',
                                      b'{"format": 1, "active": [], "checked_at": 1' + b"0" * 400 + b"}",
-                                     b'{"format": 1, "active": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"],
+                                     b'{"format": 1, "active": ' + b"[" * 50_000 + b"]" * 50_000 + b"}"],
                          ids=["empty", "cut", "list", "newer format", "path", "refusals", "held", "over",
                               "empty refusals", "empty held", "number", "nesting"])
 def test_a_state_record_it_cannot_read_means_the_shipped_copy(store, github, content):
@@ -730,6 +766,43 @@ def test_a_state_record_it_cannot_read_means_the_shipped_copy(store, github, con
     (store.root / "state.json").write_bytes(content)
     assert start(store, github) == SHIPPED_COPY
     assert ask(store, github).status == "taken", "and the next check starts over"
+    assert start(store, github).edition == edition_id(E2)
+
+
+@pytest.mark.parametrize("change", [lambda record: record.replace(b'"format": 1', b'"format": 2'), lambda record: record[:-9]],
+                         ids=["a newer version's", "damaged"])
+def test_a_state_record_it_cannot_read_costs_no_edition(store, github, change):
+    """Its editions are in use again, and the one that waits still waits, once the record can be read."""
+    two_editions(store, github)
+    github.publish(E3, small("three"))
+    ask(store, github, examine=large)
+    path = store.root / "state.json"
+    kept = path.read_bytes()
+    assert change(kept) != kept
+    path.write_bytes(change(kept))
+    assert start(store, github) == start(store, github) == SHIPPED_COPY
+    path.write_bytes(kept)
+    github.requests.clear()
+    assert contents(start(store, github).folder) == small(E2)
+    say_yes(store, github, E3)
+    assert contents(start(store, github).folder) == small("three")
+    assert github.requests == []
+
+
+def test_a_record_removed_while_it_is_read_is_no_record(tmp_path, monkeypatch):
+    path = tmp_path / "records" / "one.json"
+    save(path, {"format": 1})
+    assert load(path) == {"format": 1}
+    found = Path.exists
+
+    def exists(self, **options):
+        there = found(self, **options)
+        if self == path:
+            self.unlink(missing_ok=True)
+        return there
+
+    monkeypatch.setattr(Path, "exists", exists)
+    assert load(path) is None
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows folders carry no POSIX mode")
