@@ -2,7 +2,9 @@
 
 .ui-toast-host {
   position: fixed;
-  right: var(--app-space-5);
+  /* A screen whose content stops short of the window says where it ends and
+     how much room it leaves (toastPlace.ts). */
+  right: var(--toast-end, var(--app-space-5));
   bottom: var(--app-space-5);
   /* The middle rank of the layer scale (ui/Overlay.css): above a cover, which
      is a screen and the one this reports on; below a dialog, which owns its
@@ -22,7 +24,7 @@
   align-items: center;
   gap: var(--app-space-3);
   /* A window unit is divided by the setup zoom, which magnifies it (setupZoom.css). */
-  max-width: min(420px, calc(100vw / var(--page-zoom, 1) - 2 * var(--app-space-5)));
+  max-width: min(420px, var(--toast-width, 420px), calc(100vw / var(--page-zoom, 1) - 2 * var(--app-space-5)));
   min-height: var(--app-control-md);
   padding: var(--app-space-2) var(--app-space-2) var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-border-strong);

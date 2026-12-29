@@ -4,6 +4,8 @@ import { Badge } from "../../ui/Badge";
 import { Button, buttonClasses } from "../../ui/Button";
 import { TabBar } from "../../ui/TabBar";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useScreenKey } from "../../routing/screen";
 import { useSyncEpoch } from "../../context/SyncState";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
 import { useSaveCommand } from "../../context/useSaveCommand";
@@ -474,11 +476,15 @@ export function JobDetail({
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
   const [foldEl, setFoldEl] = useState<HTMLElement | null>(null);
   useStuckTabs(tabsEl);
+  // Under a cover the nearest location is this posting's own, and the reader
+  // is somewhere else (routing/screen).
+  const inFront = useScreenKey() === useLocation().pathname;
   useReadingChrome(
     scrollRef,
     {
       title: titleEl, main: mainEl, dock: dockEl, role: roleEl, under: tabsEl,
       fold: foldEl, followFold: !similarFolded && openedWhileReading !== job?.id,
+      inFront,
     },
     setReading,
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "../../hooks/reducedMotion";
+import { placeToasts } from "../../ui/toastPlace";
 
 /* What answers the posting's scroll, beside the text itself.
  *
@@ -7,7 +8,8 @@ import { prefersReducedMotion } from "../../hooks/reducedMotion";
  *   the bar's middle carries the title, the company and the level, starting
  *   at the heading's own left edge so it reads as the heading risen into the
  *   bar. The bar's actions end on the text's right edge, so on a wide
- *   window they stay beside the text they act on.
+ *   window they stay beside the text they act on. A message ends there too,
+ *   inside the side column, while the posting is the screen in front.
  * - More like this. It stands open at the top of a posting and stays open
  *   while the side column travels to its stop line: the column rises into
  *   the room its last rows need, so every row is in view once it is held.
@@ -49,7 +51,7 @@ const share = (at: number, from: number, to: number) =>
 
 export function useReadingChrome(
   scrollRef: RefObject<HTMLElement | null>,
-  { title, main, dock, role, under = null, fold = null, followFold = true }: {
+  { title, main, dock, role, under = null, fold = null, followFold = true, inFront = true }: {
     title: HTMLElement | null;
     main: HTMLElement | null;
     dock: HTMLElement | null;
@@ -57,6 +59,9 @@ export function useReadingChrome(
     under?: HTMLElement | null;
     fold?: HTMLElement | null;
     followFold?: boolean;
+    /** The posting is the screen the reader is on, not one mounted under
+     *  another. */
+    inFront?: boolean;
   },
   onReading?: (reading: boolean) => void,
 ): void {
@@ -76,6 +81,9 @@ export function useReadingChrome(
     const calm = prefersReducedMotion();
     let reading = false;
     let shown = -1;
+    // Where the messages were last put, so a scroll, which never moves the
+    // text's edge, writes nothing on the root.
+    let placed = "";
 
     const read = () => {
       const box = scroller.getBoundingClientRect();
@@ -97,6 +105,16 @@ export function useReadingChrome(
           const textEnd = frame.getBoundingClientRect().right - parseFloat(getComputedStyle(frame).paddingRight);
           const end = bar.getBoundingClientRect().right - textEnd;
           bar.style.setProperty("--jd-bar-end", `${Math.max(0, end).toFixed(2)}px`);
+          const column = scroller.querySelector<HTMLElement>(".jd-aside");
+          if (inFront && column) {
+            const place = {
+              end: Math.max(0, document.documentElement.clientWidth - textEnd),
+              width: column.getBoundingClientRect().width,
+            };
+            const key = `${place.end} ${place.width}`;
+            if (key !== placed) placeToasts(place);
+            placed = key;
+          }
         }
       }
 
@@ -192,9 +210,10 @@ export function useReadingChrome(
       scroller.removeEventListener("scroll", read);
       window.removeEventListener("resize", read);
       seen?.disconnect();
+      if (placed) placeToasts(null);
       if (reading) told.current?.(false);
     };
-  }, [scrollRef, title, main, dock, role, under, fold]);
+  }, [scrollRef, title, main, dock, role, under, fold, inFront]);
 
   // The person's own choice takes the fold back from the scroll: its rules
   // draw it again, with their transition. Given back, the scroll sets it.
