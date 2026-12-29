@@ -192,6 +192,11 @@ little evidence to decide keeps what was measured when there was enough; evidenc
 that contradicts it does not, because a range its anchors disagree on names no band
 and the dissenting postings are never guessed into agreement.
 
+A build leaves out a range its postings call on-target or total pay, here and in
+`posted_pay`, and a salary field nobody names at a role that may be paid commission. A row
+kept from an earlier refresh was measured from postings that may since have closed, so its
+words cannot be read again.
+
 ### title_pay.csv
 
 | Column | Type | Req | Meaning |

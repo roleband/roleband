@@ -72,6 +72,24 @@ class RoleGroup:
     seed_examples: tuple[str, ...] = field(default_factory=tuple)
 
 
+#: Physical engineering disciplines whose engineers design or test hardware. Each names
+#: the role only as "engineer" itself (`_WHOLE_WORDS`): "Software Engineer, Thermal
+#: Engineering" works for the thermal team. Disciplines that run a plant or a site
+#: (process, manufacturing, civil) are left out: the word also names office work
+#: ("Process Engineer, Workforce Staffing"), so the title alone cannot file them.
+_PHYSICAL_ENGINEERS: tuple[str, ...] = (
+    "mechanical design engineer", "mechanical test engineer",
+    "thermal engineer", "thermal design engineer", "thermal analysis engineer", "thermal test engineer",
+    "materials engineer",
+    "structures engineer", "structures design engineer", "structures test engineer",
+    "structures analysis engineer",
+    "propulsion design engineer", "propulsion test engineer", "propulsion development engineer",
+    "propulsion integration engineer",
+    "antenna engineer", "antenna design engineer", "antenna test engineer",
+    "rf design engineer", "rf test engineer", "rf hardware engineer",
+)
+
+
 # Priority-ordered. Management/specialized groups precede the generic SWE bucket.
 ROLE_GROUPS: tuple[RoleGroup, ...] = (
     RoleGroup(
@@ -208,7 +226,10 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
          "mechanical engineer", "controls engineer", "calibration engineer", "wireless system",
          "emulation", "manufacturing test", "power modeling",
          "radar engineer", "propulsion engineer", " rf engineer", "rf communications engineer",
-         "pcb designer", "pcb layout"),
+         "pcb designer", "pcb layout", "rfic", "rf/analog", "rf compliance",
+         # They draw production tools, not screens.
+         "tooling designer", "tool designer",
+         *_PHYSICAL_ENGINEERS),
         department_keywords=("hardware engineering", "silicon", "asic", "fpga", "firmware",
                              "electrical engineering", "physical design", "hardware test"),
     ),
@@ -555,6 +576,10 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     "Assistant Controller", "Controller"): a memory, flight or battery
     controller is the device an engineer builds.
 
+    "Communications" and "compliance" are what an engineer works on when the same
+    part of the title goes on to "engineer" ("Communications Integration Engineer",
+    "Compliance Test Engineer"), so they name no marketing or legal role there.
+
     "SOC" is a security operations centre only in a title that names that
     work ("SOC Analyst", "Cyber Manager - AI SOC"); in any other it is the
     system on a chip hardware files ("SoC Design Engineer").
@@ -572,6 +597,8 @@ def _keyword_pattern(keyword: str, family: str) -> re.Pattern[str]:
         return re.compile(re.escape(keyword) + r"s?\b(?!\s+security\b)")
     if family == "finance_accounting" and keyword == "controller":
         return _FINANCE_CONTROLLER
+    if (family, keyword) in _ENGINEERED_SUBJECTS:
+        return re.compile(_word_start(keyword).pattern + _NOT_AN_ENGINEERS)
     return _word_start(keyword)
 
 
@@ -622,9 +649,17 @@ def _hay_mapped(text: str) -> tuple[str, list[int], list[int]]:
     return hay, [-1, *(starts[i] for i in kept), -1], [-1, *(ends[i] for i in kept), -1]
 
 
+#: Business keywords that are also a subject engineers work on (`_title_keyword`).
+_ENGINEERED_SUBJECTS = frozenset({
+    ("marketing_communications", "communications"), ("legal_policy", "compliance"),
+})
+#: Not followed by "engineer" within the same part of the title.
+_NOT_AN_ENGINEERS = r"(?!(?:\s+(?!-\s)[\w&/.+-]+){0,4}\s+engineers?\b)"
+
 #: Keywords that are a whole word, never the start of a longer one: "swe" starts
-#: "Sweden" and "Swedish", and "soc" starts "Social" and "Society".
-_WHOLE_WORDS = frozenset({"swe", "soc"})
+#: "Sweden" and "Swedish", "soc" starts "Social" and "Society", and "thermal
+#: engineer" starts the name of a team, "Thermal Engineering".
+_WHOLE_WORDS = frozenset({"swe", "soc", *_PHYSICAL_ENGINEERS})
 
 #: The words of security operations that make a "SOC" in the same title a
 #: security operations centre: its analysts, its tiers and the tools it runs.

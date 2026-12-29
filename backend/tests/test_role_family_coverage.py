@@ -57,6 +57,59 @@ def test_role_subject_and_physical_engineering_keep_their_family(title, departme
                                   department=department)) == family
 
 
+#: Physical engineering named by its discipline, with no department to say so. Without
+#: a keyword of its own each falls to software's bare "engineer", or to the business
+#: word it carries.
+PHYSICAL_ENGINEERING = (
+    "Principal Materials Engineer",
+    "Thermal Engineer",
+    "Structures Engineer",
+    "Vehicle Structures Design Engineer I",
+    "Senior Antenna Engineer",
+    "Principal RF Design Engineer",
+    "RFIC Engineer",
+    "Senior Mechanical Design Engineer",
+    "Propulsion Test Engineer",
+    "Sr. WiFi & RF Compliance Test Engineer",
+    "Sr. Tooling Designer",
+)
+#: The same words where they do not name the role: each keeps its family.
+PHYSICAL_ENGINEERING_CONTROLS = {
+    "Senior RF Software Engineer": "software_engineering",
+    "Senior Wireless Protocol Software Engineer": "software_engineering",
+    "Propulsion Software Engineer (Falcon Engineering)": "software_engineering",
+    "Software Dev Engineer, Antenna Calibration, Amazon Leo": "software_engineering",
+    "Software Engineer, Thermal Engineering": "software_engineering",
+    "Software Engineer, Materials Engineering": "software_engineering",
+    "Manufacturing Software Engineer": "software_engineering",
+    "Senior Product Designer, Internal Tools": "design_ux",
+    # A plant discipline is also office work, so a title alone does not file it as
+    # hardware, and the posting stays in view.
+    "Process Engineer, Workforce Staffing": "software_engineering",
+}
+#: What an engineer works on is no marketing or legal role; a role of that business is.
+ENGINEERED_SUBJECTS = {
+    "Senior Communications Integration Engineer": "software_engineering",
+    "Compliance Test Engineer": "software_engineering",
+    "Communications Lead, Engineering": "marketing_communications",
+    "Director of Communications - Engineer Recruiting": "marketing_communications",
+    "Communications Specialist": "marketing_communications",
+    "Compliance Manager": "legal_policy",
+    "Compliance Analyst, Engineering": "legal_policy",
+}
+
+
+@pytest.mark.parametrize("title", PHYSICAL_ENGINEERING)
+def test_a_physical_engineer_is_hardware_with_no_department(title):
+    assert _family(title) == "hardware_engineering"
+    assert _family(title.lower()) == "hardware_engineering"  # as filings write it
+
+
+@pytest.mark.parametrize(("title", "family"), {**PHYSICAL_ENGINEERING_CONTROLS, **ENGINEERED_SUBJECTS}.items())
+def test_a_discipline_word_that_is_not_the_role_moves_nothing(title, family):
+    assert _family(title) == family
+
+
 SORTED = {
     # A keyword at the very end of the title still matches ("engineer ").
     "Software Test Engineer": "software_engineering",

@@ -5,6 +5,8 @@ Contracts:
   no level ("Software Engineer") or one we cannot place ("Engineering Manager")
   answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions;
   a product title files under product management.
+- A filed engineer of another discipline prices that discipline's family where the
+  reader names one and no family where it does not, never software.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
@@ -34,7 +36,7 @@ from tracker.enrich.level_pay import (
 from tracker.levels.pay_grades import PayGrade
 from tracker.schema import UNPLACED_BASES, LevelBand, RawJob
 
-SWE, PM = "software_engineering", "product_management"
+SWE, PM, HW = "software_engineering", "product_management", "hardware_engineering"
 
 
 def _cell(title: str, year: int, n: int, p50: int, *, company: str = "google", state: str = "CA") -> dict[str, str]:
@@ -62,6 +64,68 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
         ("google", SWE, LevelBand.SENIOR), ("google", SWE, LevelBand.STAFF), ("google", PM, LevelBand.SENIOR),
     }
     assert found[("google", SWE, LevelBand.STAFF)] == FiledBase(year=2026, filings=4, titles=1, base=280_000)
+
+
+@pytest.mark.parametrize("title", [
+    "sr. process engineer",
+    "senior manufacturing equipment engineer",
+    "sr manufacturing controls dev engineer",
+    "senior semiconductor process engineer - wet process",
+    "senior process development engineer",
+    "senior ellipsometry rpa process engineer",  # a wafer measurement, not automation
+    "senior civil engineer",
+    "senior structural engineer",
+    "sr. chemical process engineer",
+    "senior industrial engineer",
+    "senior communications integration engineer",
+    "sr. compliance test engineer",
+])
+def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
+    assert filed_bases([_cell(title, 2026, 5, 120_000, company="spacex")]) == {}
+
+
+@pytest.mark.parametrize("title", [
+    "senior materials engineer",
+    "senior thermal engineer",
+    "senior structures engineer",
+    "senior antenna engineer",
+    "senior rfic engineer",
+    "sr. wifi & rf compliance test engineer",
+    "sr. tooling designer",
+])
+def test_a_filed_physical_engineer_prices_hardware(title):
+    assert set(filed_bases([_cell(title, 2026, 1, 160_000, company="spacex")])) == {
+        ("spacex", HW, LevelBand.SENIOR)}
+
+
+@pytest.mark.parametrize("title", [
+    "senior software engineer",
+    "senior rf software engineer",
+    "senior manufacturing software engineer",
+    "senior software development engineer, manufacturing",
+    "senior software engineer - process automation",
+    "senior robotic process automation engineer",
+    "senior ai engineer, manufacturing",  # the discipline is the team's
+    "senior backend engineer, compliance",
+    "senior engineer",
+    "senior database engineer",
+])
+def test_a_filed_software_title_still_prices_software(title):
+    assert set(filed_bases([_cell(title, 2026, 1, 190_000, company="spacex")])) == {
+        ("spacex", SWE, LevelBand.SENIOR)}
+
+
+def test_a_materials_filing_does_not_move_the_software_figure():
+    software = _cell("principal software engineer", 2025, 3, 242_500, company="spacex")
+    materials = _cell("principal materials engineer", 2026, 1, 180_000, company="spacex")
+    found = filed_bases([software, materials])
+    assert found[("spacex", SWE, LevelBand.PRINCIPAL)].base == 242_500
+
+
+def test_a_posting_of_a_discipline_we_cannot_place_keeps_its_family():
+    """Only a filing goes unpriced: a posting still needs a family to be found."""
+    job = RawJob(company="spacex", req_id="1", title="Sr. Process Engineer", url="")
+    assert level_pay.classify_family(job) == SWE
 
 
 def test_the_filed_figure_weights_filings_and_reads_only_the_latest_year():

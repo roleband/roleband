@@ -17,7 +17,9 @@ Three kinds of evidence, kept apart because they measure different things:
   filing-only rules: an exact code at the title head names a rung of the
   applicable family ladder, without changing posting readings; a cell whose filings
   are 90%+ at wage level I reads entry, and at a flat firm (an entry hire plus
-  one rung) a plain title reads that one rung. Postings never read these rules. The figure is
+  one rung) a plain title reads that one rung. An engineer of a discipline the
+  reader can only call software ("Process Engineer") has no family and prices
+  nothing. Postings never read these rules. The figure is
   the median of the cells' medians weighted by filings, over the latest filing
   year the key has; an older year is history. A filing states the offered base
   FROM, which sits at or below the posted range's middle.
@@ -48,6 +50,7 @@ Pure: reads the atlas files; cached per process.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -60,6 +63,7 @@ from tracker.levels.atlas import ESTIMATED_PAY, POSTED_PAY, TITLE_PAY, read_rows
 from tracker.levels.ladder import band_for, reading_ladder
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES, PayGrade
 from tracker.schema import UNPLACED_BASES, LevelBand, RawJob
+from tracker.taxonomy.title_parse import segments
 
 Key = tuple[str, str, LevelBand]  # company, taxonomy family, band
 
@@ -128,12 +132,37 @@ WAGE_LEVEL_I_SHARE = 0.9
 _WAGE_LEVELS = ("level_i", "level_ii", "level_iii", "level_iv")
 
 
+#: Engineering disciplines that are not software. The posting reader files an engineer
+#: it knows no better about under software, where the department can still correct it
+#: and the posting stays in view; a filing has no department, and its figure would
+#: price software.
+_OTHER_DISCIPLINE = re.compile(
+    r"\b(?:process|manufacturing|mfg|materials?|chemical|civil|structur(?:al|es)|mechanical|thermal"
+    r"|aerospace|propulsion|antenna|rf|tooling|industrial|communications|compliance)\b", re.I)
+#: Words that make it software whatever it is for ("Manufacturing Software Engineer").
+#: Robotic process automation is software too.
+_SOFTWARE_WORD = re.compile(
+    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|robotic process)\b", re.I)
+
+
+def _names_another_discipline(title: str) -> bool:
+    """The part of the title that says "engineer" names a discipline other than
+    software. A discipline in a later part is the team ("AI Engineer, Manufacturing")."""
+    return not _SOFTWARE_WORD.search(title) and any(
+        re.search(r"\bengineer\b", part, re.I) and _OTHER_DISCIPLINE.search(part) for part in segments(title)
+    )
+
+
 @cache
 def _filed_family(company: str, title: str) -> str | None:
-    """The family a filed title classifies into. A filing carries no department or
+    """The family a filed title classifies into, or None for an engineer of another
+    discipline the reader can only call software. A filing carries no department or
     team, so company and title are the whole input; the same pair recurs across
     states and years, and both the reader and the filing-only rules ask for it."""
-    return classify_family(RawJob(company=company, req_id="", title=title, url=""))
+    family = classify_family(RawJob(company=company, req_id="", title=title, url=""))
+    if family == "software_engineering" and _names_another_discipline(title):
+        return None
+    return family
 
 
 @cache

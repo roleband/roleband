@@ -174,7 +174,9 @@ one kind of evidence, never mixed:
 
 1. **filed**: government wage filings (`levels/atlas/title_pay.csv`). The
    filed title goes through the same `classify_family` and `read_level` a
-   posting does, at use time.
+   posting does, at use time. A filing has no department, so an engineer of
+   another discipline that `classify_family` can only call software ("Process
+   Engineer", "Manufacturing Engineer") prices nothing (`_filed_family`).
 2. **posted**: ranges the company posts at a known rung or band
    (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`). `posted_pay.csv`
    keeps the stated ranges of directory companies as well as named ones
