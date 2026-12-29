@@ -358,14 +358,17 @@ async def generate_due_digests(
     It covers today, each day the run's own events fall on, and each day of a
     role saved since the last pass. The last event read is stored in the
     transaction that writes the digests, so a pass that rolls back is made
-    again by the next run. A day with nothing saved since is not recomputed:
-    saving, hiding or unhiding its roles later neither rewrites its digest nor
-    writes one for a day that had nothing to say. A pass while Top picks is on
-    counts too, so turning the mode off brings no digest for the days it answered.
+    again by the next run. An earlier day with nothing saved since is not
+    recomputed: saving, hiding or unhiding its roles later neither rewrites its
+    digest nor writes one for a day that had nothing to say. A pass while Top
+    picks is on counts too, so turning the mode off brings no digest for the days
+    it answered.
 
     It looks back `NEW_LISTING_WINDOW`: a role saved before that is no longer
     new anywhere in RoleBand, and without the bound a scheduler that was off for
-    a month would ring once for every day of it.
+    a month would ring once for every day of it. The bound is elapsed time, not a
+    count of dates: across a spring clock change it reaches one date further, for
+    a role that is still new.
 
     A day's bounds are those of the zone the computer is in at the pass. After a
     move west, a role told on one day can belong to the day before. That day is

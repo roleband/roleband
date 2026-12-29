@@ -892,6 +892,17 @@ async def test_a_long_gap_brings_back_only_the_days_whose_roles_can_still_be_new
     assert await _told(db_session) == told, "a later scan does not go back for the days left out"
 
 
+async def test_a_role_still_new_four_dates_later_reaches_its_day(db_session, clock):
+    """The clocks went forward in between, so 23:40 on 28 March is under three days
+    before 00:30 on 1 April. A look-back counted in dates would leave the role out."""
+    await _opened(db_session, "Night Role", datetime(2026, 3, 28, 22, 40, tzinfo=UTC))
+    await db_session.commit()
+
+    await _finish(db_session, clock, datetime(2026, 3, 31, 22, 30, tzinfo=UTC))
+
+    assert await _told(db_session) == {"2026-03-28": ["Night Role"]}
+
+
 async def test_a_late_digest_is_dated_the_day_it_is_about(db_session, clock):
     """Its words say "today", which the date beside them has to make true."""
     await _opened(db_session, "Night Role", BEFORE_MIDNIGHT)
