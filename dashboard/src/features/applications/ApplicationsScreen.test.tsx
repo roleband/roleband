@@ -35,6 +35,7 @@ vi.mock("../../api", async (importOriginal) => ({
     setFavorite: vi.fn(),
     addInterview: vi.fn(),
     deleteInterview: vi.fn(),
+    takeBack: vi.fn(),
     jobs: vi.fn(),
     viewChoices: vi.fn(),
     saveViewChoice: vi.fn(async (name: string, value: unknown) => ({ name, value })),
@@ -92,6 +93,7 @@ beforeEach(() => {
       id: jobId * 10, stage: update.stage ?? "saved", priority: 3, notes: null,
       next_action: null, next_action_due: null, updated_at: "2026-11-04T12:00:00Z",
     },
+    submission_id: null,
     } as Awaited<ReturnType<typeof api.setPursuit>>;
   });
   vi.mocked(api.setFavorite).mockImplementation(async (id, on) => ({ job_id: id, is_favorite: on }));
@@ -175,6 +177,31 @@ describe("the board", () => {
       .getByRole("button", { name: msg("applications-move-undo") }));
     await waitFor(() => expect(api.setPursuit).toHaveBeenLastCalledWith(1, { stage: "saved" }));
     expect(api.setPursuit).toHaveBeenCalledTimes(2);
+  });
+
+  it("Undo of a move that sent the role's CV and letter takes that send back, and a move that sent nothing takes back none", async () => {
+    const taken: string[] = [];
+    vi.mocked(api.takeBack).mockImplementation(async (jobId, submission) => {
+      taken.push(`role ${jobId}, send ${submission}`);
+      return { documents: { drafts: [], submissions: [] } };
+    });
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText("Staff Product Manager, API");
+    const undo = async () => userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+
+    await userEvent.click(within(await openMenu(considering)).getByRole("button", { name: "Researching" }));
+    await undo();
+    await waitFor(() => expect(api.setPursuit).toHaveBeenLastCalledWith(1, { stage: "saved" }));
+    expect(taken).toEqual([]);
+
+    const write = vi.mocked(api.setPursuit).getMockImplementation()!;
+    vi.mocked(api.setPursuit).mockImplementationOnce(async (jobId, update) => ({ ...await write(jobId, update), submission_id: 41 }));
+    await waitFor(() => expect(within(column("Considering")).getByText("Staff Product Manager, API")).toBeInTheDocument());
+    await userEvent.click(within(await openMenu(considering)).getByRole("button", { name: "Applied" }));
+    await undo();
+    await waitFor(() => expect(taken).toEqual(["role 1, send 41"]));
+    await waitFor(() => expect(within(column("Considering")).getByText("Staff Product Manager, API")).toBeInTheDocument());
+    expect(api.setPursuit).toHaveBeenLastCalledWith(1, { stage: "saved" });
   });
 
   it("writes nothing when a Networking card is moved to Researching, the column it already shows in", async () => {
@@ -357,6 +384,66 @@ describe("moving into Interviewing", () => {
       format: "video",
       link: null,
     });
+  });
+});
+
+/** The page hidden or shown again, as a tab left and come back to. */
+const pageIs = (state: DocumentVisibilityState) => act(async () => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+});
+
+describe("a view left open past midnight", () => {
+  const EVENING = new Date(2026, 10, 4, 23, 58);
+  const due = applicationCardFixture({
+    job_id: 5, pursuit_id: 50, stage: "applied", title: "Director of Platform",
+    steps: [stepFixture({ id: 1, text: "Send the references", due: new Date(2026, 10, 4, 12).toISOString() })],
+    next_action: "Send the references", next_action_due: new Date(2026, 10, 4, 12).toISOString(),
+  });
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(EVENING);
+    stored = [due];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+  const headings = () => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  const overdue = msg("applications-upnext-overdue");
+
+  it("moves Up next's step from Today to Overdue by itself", async () => {
+    render(atRoute("/pipeline/up-next"));
+    await screen.findByText("Send the references");
+    expect(headings()).not.toContain(overdue);
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+    expect(headings()).toContain(overdue);
+  });
+
+  it("follows when the page is shown again after a night in the background", async () => {
+    render(atRoute("/pipeline/up-next"));
+    await screen.findByText("Send the references");
+    await pageIs("hidden");
+    await act(() => vi.advanceTimersByTimeAsync(10 * 3_600_000));
+    await pageIs("visible");
+    expect(headings()).toContain(overdue);
+  });
+
+  it("marks the board's card overdue and moves This week on to the new day", async () => {
+    const { unmount } = render(atRoute("/pipeline/board"));
+    await screen.findByText("Director of Platform");
+    const step = () => tileOf(due).textContent;
+    const today = step();
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+    expect(today).not.toMatch(/overdue/i);
+    expect(step()).toMatch(/overdue/i);
+    unmount();
+
+    vi.setSystemTime(EVENING);
+    render(atRoute("/pipeline/week"));
+    await waitFor(() => expect(vi.mocked(api.week).mock.lastCall?.[1]).toEqual(new Date(2026, 10, 5)));
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+    expect(vi.mocked(api.week).mock.lastCall?.slice(0, 2)).toEqual([new Date(2026, 9, 30), new Date(2026, 10, 6)]);
   });
 });
 

@@ -21,6 +21,7 @@ import { withStep, withoutStep, type StepFields } from "./board";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
+import type { PostingPursuit } from "./useRoleWrite";
 import { useQuickChange } from "./useQuickChange";
 import { stepWords } from "./stepWords";
 
@@ -89,11 +90,13 @@ function base64Of(file: File): Promise<string> {
  */
 export function usePostingWorkspace(
   application: PostingApplication,
-  { showing, paintNotes }: {
+  { showing, paintNotes, startPursuit }: {
     /** The Workspace is on screen, so its feed is read. */
     showing: boolean;
     /** Paints the posting's own copy of the notes. */
     paintNotes: (notes: string | null) => void;
+    /** Gives the posting the pursuit the role's first pursuit write made. */
+    startPursuit: (pursuit: PostingPursuit) => void;
   },
 ): PostingWorkspaceActions {
   const { toast } = useToast();
@@ -310,22 +313,29 @@ export function usePostingWorkspace(
       if (!card) return false;
       const value = notes.trim() ? notes : null;
       let moved: string | null = null;
+      // The page's last save can go out after another role opened, as the
+      // page closes: it paints only the role it was written on.
+      const paint = () => {
+        if (openJob.current === card.job_id) paintNotes(value);
+      };
       const send = async () => {
         try {
-          await api.setPursuit(card.job_id, { notes: value, notes_was: was, ...(putBack ? { notes_put_back: true } : {}) });
+          const answer = await api.setPursuit(card.job_id, { notes: value, notes_was: was, ...(putBack ? { notes_put_back: true } : {}) });
+          // A role starred alone has no pursuit to paint until this one: the
+          // posting takes it from the answer. One made by a write still in
+          // flight when these notes were painted holds none, so they are
+          // painted again.
+          startPursuit(answer.pursuit);
+          paint();
         } catch (error) {
           if (!(error instanceof ApiError && error.code === "notes-moved")) throw error;
           moved = String(error.params.current ?? "");
         }
       };
-      // The page's last save can go out after another role opened, as the
-      // page closes: it paints only the role it was written on.
-      const saved = await stepWrite(send, () => {
-        if (openJob.current === card.job_id) paintNotes(value);
-      });
+      const saved = await stepWrite(send, paint);
       return moved != null ? { current: moved } : saved;
     },
-    [card, stepWrite, paintNotes],
+    [card, stepWrite, paintNotes, startPursuit],
   );
 
   const notesVersions = useCallback(

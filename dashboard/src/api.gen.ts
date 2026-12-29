@@ -16967,6 +16967,8 @@ export interface components {
          */
         PursuitWriteResponse: {
             pursuit: components["schemas"]["JobPursuit"];
+            /** Submission Id */
+            submission_id: number | null;
         };
         /**
          * Quote

@@ -38782,10 +38782,22 @@
     "properties": {
      "pursuit": {
       "$ref": "#/components/schemas/JobPursuit"
+     },
+     "submission_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Submission Id"
      }
     },
     "required": [
-     "pursuit"
+     "pursuit",
+     "submission_id"
     ],
     "title": "PursuitWriteResponse",
     "type": "object"

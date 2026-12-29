@@ -155,3 +155,6 @@ class PursuitWriteResponse(Built):
     """`PUT /api/jobs/{job_id}/pursuit`: the pursuit as written, without its opportunity."""
 
     pursuit: JobPursuit
+    #: The submission this move sent the role's drafts with, which an Undo of
+    #: the move takes back; null for a write that sent nothing.
+    submission_id: int | None

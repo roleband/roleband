@@ -12,6 +12,7 @@ import { usePostingApplication } from "./usePostingApplication";
 import { loadNotesEditor } from "./notesEditorChunk";
 import { loadPostingWorkspace, postingWorkspaceNow } from "./postingWorkspaceChunk";
 import { usePostingWorkspace } from "./usePostingWorkspace";
+import type { PostingPursuit } from "./useRoleWrite";
 import { notesToStartFrom } from "./interviewWords";
 
 const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
@@ -110,13 +111,15 @@ function postingKey(event: KeyboardEvent): boolean {
  */
 export function usePostingPipeline(
   job: Job | null,
-  { showSaved, paintPosting, paintNotes, rereadPosting, onSave, now, column, beside, tab: asked, onTab, onTailor }: {
+  { showSaved, paintPosting, paintNotes, startPursuit, rereadPosting, onSave, now, column, beside, tab: asked, onTab, onTailor }: {
     /** Paints the posting's star. */
     showSaved: (on: boolean) => void;
     /** Paints the posting's own copy of its stage. */
     paintPosting: (stage: StageSlug) => void;
     /** Paints the posting's own copy of the notes. */
     paintNotes: (notes: string | null) => void;
+    /** Gives the posting the pursuit the role's first pursuit write made. */
+    startPursuit: (pursuit: PostingPursuit) => void;
     /** Reads the posting again, after a write that failed. */
     rereadPosting: () => void;
     /** Saves a role that is not on the board. */
@@ -133,10 +136,10 @@ export function usePostingPipeline(
     onTailor?: (at: HTMLElement) => void;
   },
 ): PostingPipeline {
-  const application = usePostingApplication(job, { showSaved, paintPosting, rereadPosting });
+  const application = usePostingApplication(job, { showSaved, paintPosting, startPursuit, rereadPosting });
   const { card, history, detail } = application;
   const tab: RoleTab | null = card ? asked ?? "posting" : null;
-  const actions = usePostingWorkspace(application, { showing: tab === "workspace", paintNotes });
+  const actions = usePostingWorkspace(application, { showing: tab === "workspace", paintNotes, startPursuit });
   // A role in the pipeline has a Workspace: its notes editor is asked for
   // while the posting is read, so it is there when the Workspace opens.
   const inPipeline = card != null;

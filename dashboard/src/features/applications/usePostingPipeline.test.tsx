@@ -135,8 +135,12 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
     (notes: string | null) => setJob((prev) => (prev?.pursuit ? { ...prev, pursuit: { ...prev.pursuit, notes } } : prev)),
     [],
   );
+  const startPursuit = useCallback(
+    (made: NonNullable<Job["pursuit"]>) => setJob((prev) => (prev && !prev.pursuit ? { ...prev, pursuit: made } : prev)),
+    [],
+  );
   const pipeline = usePostingPipeline(job, {
-    showSaved, paintPosting, paintNotes, rereadPosting, onSave, now: NOW, column, tab, onTab: setTab,
+    showSaved, paintPosting, paintNotes, startPursuit, rereadPosting, onSave, now: NOW, column, tab, onTab: setTab,
   });
   return (
     <>
@@ -194,7 +198,7 @@ beforeEach(() => {
   });
   vi.mocked(api.setPursuit).mockImplementation(async (_jobId, update) => {
     if (detail) detail = { ...detail, application: { ...detail.application, ...update } as ApplicationDetail["application"] };
-    return { pursuit: { ...pursuit("saved"), ...update } } as Awaited<ReturnType<typeof api.setPursuit>>;
+    return { pursuit: { ...pursuit("saved"), ...update }, submission_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
   });
   vi.mocked(api.activity).mockResolvedValue({ items: [] } as Awaited<ReturnType<typeof api.activity>>);
   vi.mocked(api.setFavorite).mockImplementation(async (_jobId, on) => {
@@ -781,6 +785,54 @@ describe("the role's CV and cover letter", () => {
     await findRow(msg("applications-posting-stage"));
     expect(emptyPage()).toBeNull();
     expect(within(column()).queryByText(msg("applications-documents-title"))).toBeNull();
+  });
+
+  /** The engine's side of a move that applies: it sends the drafts with
+   *  submission 9, which taking back makes drafts again. */
+  const sendsOnApplying = () => {
+    vi.mocked(api.setPursuit).mockImplementation(async (_jobId, update) => {
+      const applies = update.stage === "applied" && detail!.documents.drafts.length > 0;
+      detail = {
+        ...detail!, documents: applies ? sent : detail!.documents,
+        application: { ...detail!.application, ...update } as ApplicationDetail["application"],
+      };
+      return { pursuit: { ...pursuit("saved"), ...update }, submission_id: applies ? 9 : null } as Awaited<ReturnType<typeof api.setPursuit>>;
+    });
+  };
+  const applyFromBar = async () => {
+    detail = { ...at("researching"), documents: drafted };
+    sendsOnApplying();
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await within(column()).findByTitle(msg("applications-cv-ready"));
+    await userEvent.click(within(bar()).getByRole("button", { name: stageNamed("Researching") }));
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: /Applied/ }));
+    await waitFor(() => expect(sentLine()).toBeInTheDocument());
+  };
+
+  it("Undo of the move that sent the CV makes it ready to send again", async () => {
+    await applyFromBar();
+    vi.mocked(api.takeBack).mockImplementation(async () => {
+      detail = { ...detail!, documents: drafted };
+      return { documents: drafted };
+    });
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(within(column()).queryByTitle(msg("applications-documents-sent"))).toBeNull();
+    expect(api.takeBack).toHaveBeenCalledExactlyOnceWith(101, 9);
+    expect(within(bar()).getByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
+  });
+
+  it("says why Undo could not take the send back, and shows the role as it stands", async () => {
+    await applyFromBar();
+    // Another window kept a newer CV: the sent one has no room to come back.
+    vi.mocked(api.takeBack).mockRejectedValue(new ApiError("held", 409, "draft-held"));
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+
+    expect(await screen.findByText(msg("error-draft-held"))).toBeInTheDocument();
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "the role is still applied to").toBeInTheDocument();
+    expect(sentLine()).toBeInTheDocument();
+    expect(api.setPursuit, "no move back behind a refused take-back").toHaveBeenCalledTimes(1);
   });
 
   it("still offers the empty pages once the role has been applied to", async () => {

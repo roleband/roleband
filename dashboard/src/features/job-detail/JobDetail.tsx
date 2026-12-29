@@ -8,6 +8,7 @@ import { useLocation } from "react-router-dom";
 import { useScreenKey } from "../../routing/screen";
 import { useSyncEpoch } from "../../context/SyncState";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { useDayTurn } from "../../hooks/useDayTurn";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import { useToast } from "../../ui/Toast";
 import { Job, PostingTextResult, PursuitStage, SimilarJob, api, isNotFound } from "../../api";
@@ -99,6 +100,7 @@ export type UsePostingPipeline = (
     showSaved: (on: boolean) => void;
     paintPosting: (stage: PursuitStage) => void;
     paintNotes: (notes: string | null) => void;
+    startPursuit: (pursuit: NonNullable<Job["pursuit"]>) => void;
     rereadPosting: () => void;
     onSave: () => void;
     now: Date;
@@ -233,7 +235,9 @@ export function JobDetail({
   const within = useHeld(similarWithin.data, turning) ?? [];
   const cross = useHeld(similarCross.data, turning) ?? [];
 
-  // One clock per render, so the stage's days and every due date agree.
+  // One clock per render, so the stage's days and every due date agree. A
+  // role left open past midnight renders with the new day.
+  useDayTurn();
   const now = new Date();
   const showSaved = useCallback(
     (on: boolean) => setJobData((prev) => prev && { ...prev, is_favorite: on }),
@@ -245,6 +249,14 @@ export function JobDetail({
   );
   const paintNotes = useCallback(
     (notes: string | null) => setJobData((prev) => prev?.pursuit ? { ...prev, pursuit: { ...prev.pursuit, notes } } : prev),
+    [setJobData],
+  );
+  /** The pursuit the role's first pursuit write made: a role starred alone is
+   *  read without one, and the painters above have nothing to paint until it
+   *  is here. A role taken out of the pipeline meanwhile stays out. */
+  const startPursuit = useCallback(
+    (pursuit: NonNullable<Job["pursuit"]>) =>
+      setJobData((prev) => prev && prev.id === pursuit.job_id && prev.is_favorite && !prev.pursuit ? { ...prev, pursuit } : prev),
     [setJobData],
   );
   /** Reads the posting again: its star and stage as the server holds them. */
@@ -328,7 +340,7 @@ export function JobDetail({
   };
   // Where the person stands with the role, read as the pipeline reads it.
   const pipeline = usePipeline(job, {
-    showSaved, paintPosting, paintNotes, rereadPosting, onSave: saveFav, now, column: aside, beside, tab: askedTab, onTab: showTab,
+    showSaved, paintPosting, paintNotes, startPursuit, rereadPosting, onSave: saveFav, now, column: aside, beside, tab: askedTab, onTab: showTab,
     onTailor: (at) => startTailor(at.closest("li") ?? at),
   });
   const { applied, tab } = pipeline;
