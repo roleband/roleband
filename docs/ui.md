@@ -330,8 +330,10 @@ builds a page's rows once and updates them in place, so focus survives the engin
 the Settings window's, `SetupFlow` setup's, and `FlyoutPlacement` and `TrayArt` where the flyout
 opens and which icon frame shows. The windows only draw them, and the one-second clock never
 rebuilds a link, so it keeps keyboard focus. The app's own
-icon, in Start, the taskbar and title bars, is him in colour on a tile of night blue.
-`brand/write_icons.py` writes both, never edited by hand.
+icon, in Start, the taskbar and Alt+Tab, is him in colour on a tile of night blue. Inside the
+app's own windows, in the title bar (`TitleBar.ico`) and beside a heading (`AppMark.png`), he
+stands on the window's grey with no tile and no glow, in both themes.
+`brand/write_icons.py` writes them all, never edited by hand.
 
 ## Launcher installation guide
 

@@ -69,14 +69,16 @@ internal static class Native
             : null;
     }
 
-    /// <summary>The product's icon in the title bar and the taskbar, its mark beside the product's name, and the
-    /// window frame in the content's theme.</summary>
+    /// <summary>The product's icon in the taskbar, the light with no tile in the title bar and in the window, and
+    /// the window frame in the content's theme.</summary>
     /// <param name="ownEdge">Draw the edge in the palette's divider colour. A framed window keeps the edge Windows
     /// gives every app; the flyout, which has no title bar, needs its own.</param>
     public static void Dress(Window window, Image? mark = null, bool ownEdge = false)
     {
         var icon = Path.Combine(AppContext.BaseDirectory, "RoleBand.ico");
-        if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
+        if (File.Exists(icon)) window.AppWindow.SetTaskbarIcon(icon);
+        var titleIcon = Path.Combine(AppContext.BaseDirectory, "TitleBar.ico");
+        if (File.Exists(titleIcon)) window.AppWindow.SetTitleBarIcon(titleIcon);
         if (window.Content is FrameworkElement root)
         {
             // Windows draws the title bar and the border of a window as light unless the window says it is dark.
