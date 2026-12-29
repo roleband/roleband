@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -29,6 +29,10 @@ class TransportTally:
     retries: int = 0
     bytes_received: int = 0
     retry_after_until: datetime | None = None
+    throttled_or_refused: bool = False
+    service_error: bool = False
+    hosts: set[str] = field(default_factory=set)
+    last_status: int = 0
 
     def stats(self) -> dict[str, Any]:
         """The source's stats keys. A source whose reads never reached a shared
@@ -79,19 +83,41 @@ def _header(headers: Mapping[str, str] | Any, name: str) -> str | None:
     return headers.get(name) or headers.get(name.lower())
 
 
-def note_response(nbytes: int | None, headers: Mapping[str, str] | Any = None) -> None:
+def active_tally() -> TransportTally | None:
+    return _current.get()
+
+
+def note_response(
+    nbytes: int | None, headers: Mapping[str, str] | Any = None, *, status: int = 0, host: str = "",
+) -> None:
     """One completed request: its body size and any `Retry-After` it carried."""
     tally = _current.get()
     if tally is None:
         return
     tally.requests += 1
     tally.bytes_received += max(0, int(nbytes or 0))
+    tally.throttled_or_refused |= status in (401, 403, 429)
+    tally.service_error |= status >= 500
+    tally.last_status = status
+    if host:
+        tally.hosts.add(host)
     now = datetime.now(UTC)
     seconds = retry_after_seconds(_header(headers, "Retry-After"), now)
     if seconds is not None:
-        until = now + timedelta(seconds=seconds)
-        if tally.retry_after_until is None or until > tally.retry_after_until:
-            tally.retry_after_until = until
+        note_retry_after(seconds, now=now)
+
+
+def note_retry_after(seconds: float, *, now: datetime | None = None) -> None:
+    """Carry a provider pause into this source even if its circuit held the send."""
+    tally = _current.get()
+    if tally is None:
+        return
+    try:
+        until = (now or datetime.now(UTC)) + timedelta(seconds=seconds)
+    except OverflowError:
+        until = datetime.max.replace(tzinfo=UTC)
+    if tally.retry_after_until is None or until > tally.retry_after_until:
+        tally.retry_after_until = until
 
 
 def note_retry() -> None:

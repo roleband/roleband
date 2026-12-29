@@ -296,6 +296,9 @@ class RateLimiter:
                 await self._sleep(start - now)
             self._last = max(start, self._clock())
 
+    def tighten(self, min_delay: float) -> None:
+        self._min_delay = max(self._min_delay, min_delay)
+
 
 class RateLimiterPool:
     """Shares one pacer per backend scope for the lifetime of a run.
@@ -322,4 +325,6 @@ class RateLimiterPool:
             )
             limiter = RateLimiter(min_delay, shared=shared, watch=self._watch)
             self._limiters[scope] = limiter
+        else:
+            limiter.tighten(min_delay)
         return limiter

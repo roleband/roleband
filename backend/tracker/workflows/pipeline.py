@@ -87,6 +87,7 @@ from tracker.company_store import (
 )
 from tracker.config import Settings, get_settings
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
+from tracker.connectors.recipes.recovery import RecoveryRecipe
 from tracker.db.binding import get_active_binding
 from tracker.db.models import JobLifecycleEvent, ScrapeRun, SourceBinding, SyncScheduleState
 from tracker.db.recipe_store import attach_recipe_plans
@@ -125,6 +126,8 @@ from tracker.workflows.collection_types import (
 )
 from tracker.workflows.post_passes import PostPassContext, run_post_passes, run_refresh_passes
 from tracker.workflows.progress import RunProgress
+from tracker.workflows.recovery_catalog import installed_snapshot
+from tracker.workflows.recovery_history import load_recovery, load_service_holds
 from tracker.workflows.run_persistence import (
     finalize_source,
     persist_rows,
@@ -232,7 +235,8 @@ SourceRecordedHook = Callable[[AsyncSession, str, dict], Awaitable[None]]
 
 
 async def _load_lookups(
-    session, targets: dict[str, ScanTarget], *, scan_mode: ScanMode, settings: Settings
+    session, targets: dict[str, ScanTarget], *, scan_mode: ScanMode, settings: Settings,
+    recovery_catalog: tuple[RecoveryRecipe, ...] = (),
 ) -> RunLookups:
     """What a run reads before collecting `targets`, so the hot path never
     queries per job or per query; also read for a company that joins the run."""
@@ -261,6 +265,8 @@ async def _load_lookups(
         # What each company cost and found last time: the order lanes
         # start in, so most of a user's jobs land first.
         costs=await load_source_costs(session, targets),
+        recovery=await load_recovery(session, targets, recovery_catalog) if scan_mode is ScanMode.RECONCILE else {},
+        service_holds=await load_service_holds(session, targets),
         # The tracked roles a company left on its last board, so their new
         # postings are kept and can be linked, in scope or not.
         left_behind=await load_left_behind(session, await tracked_job_ids(session), targets),
@@ -307,12 +313,14 @@ class _RunWriter:
         asked: asyncio.Queue[AskedCompany] | None = None,
         retries: Collection[str] = (),
         last_event_id: int = 0,
+        recovery_catalog: tuple[RecoveryRecipe, ...] = (),
     ) -> None:
         # The newest lifecycle event whose notice is written.
         self._announced = last_event_id
         self._on_recorded = on_recorded
         self._retries = frozenset(retries)
         self._settings = settings
+        self._recovery_catalog = recovery_catalog
         self._asked = asked
         #: Companies asked for during the run that joined it, with their targets.
         self._joined: dict[str, ScanTarget] = {}
@@ -411,7 +419,10 @@ class _RunWriter:
         roster = await get_active_targets(self._session)
         joining = {company: roster[company] for company in sorted(asked) if company in roster}
         await attach_recipe_plans(self._session, joining)
-        lookups = await _load_lookups(self._session, joining, scan_mode=self._scan_mode, settings=self._settings)
+        lookups = await _load_lookups(
+            self._session, joining, scan_mode=self._scan_mode, settings=self._settings,
+            recovery_catalog=self._recovery_catalog,
+        )
         for company, cfg in joining.items():
             target = self._targets.get(company)
             if target is None:
@@ -789,7 +800,12 @@ async def run_pipeline(
 
             # Read once before collection, so the hot path never queries per job
             # or per query.
-            lookups = await _load_lookups(session, targets, scan_mode=scan_mode, settings=settings)
+            recovery_catalog = await asyncio.to_thread(installed_snapshot) if (
+                scan_mode is ScanMode.RECONCILE and max_list is None
+            ) else ()
+            lookups = await _load_lookups(
+                session, targets, scan_mode=scan_mode, settings=settings, recovery_catalog=recovery_catalog,
+            )
             # Filled by the writer between companies, read by the collection.
             asked: asyncio.Queue[AskedCompany] | None = (
                 asyncio.Queue() if join_requests and scan_mode is ScanMode.RECONCILE else None
@@ -807,6 +823,7 @@ async def run_pipeline(
                 drift_all=drift_all,
                 totals=totals,
                 settings=settings,
+                recovery_catalog=recovery_catalog,
                 on_recorded=on_source_recorded,
                 asked=asked,
                 retries=retries,

@@ -20,13 +20,20 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import httpx
 
 from tracker.platform.breaker import CircuitBreaker, CircuitOpenError
 from tracker.platform.clock import SourceClock, deadline_of
 from tracker.platform.ratelimit import RateLimiter
-from tracker.platform.transport_tally import note_bytes, note_response, note_retry
+from tracker.platform.transport_tally import (
+    note_bytes,
+    note_response,
+    note_retry,
+    note_retry_after,
+    retry_after_seconds,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,8 +84,9 @@ def make_client(
 class RetryPolicy:
     """Exponential backoff on retryable statuses/transport errors.
 
-    ``Retry-After`` (integer seconds) is honored on retryable statuses.
-    Backoff is ``min(2**attempt, max_backoff)`` seconds otherwise.
+    ``Retry-After`` in seconds or HTTP dates is honored on retryable statuses.
+    Delays beyond ``max_backoff`` end the inline retry. Without a header,
+    backoff is ``min(2**attempt, max_backoff)`` seconds.
     """
 
     max_retries: int = 3
@@ -109,20 +117,9 @@ def backoff_for_transport_error(attempt: int, retry: RetryPolicy) -> float:
 
 
 def backoff_for_status(headers: httpx.Headers, attempt: int, retry: RetryPolicy) -> float:
-    """Seconds to wait after a retryable status.
-
-    An integer ``Retry-After`` wins over exponential backoff. The HTTP-date form
-    falls back to exponential rather than guessing a clock.
-
-    ``Retry-After`` is capped at ``max_backoff``: an uncapped header is a remote
-    party choosing how long *our* process blocks, and a ``Retry-After: 3600``
-    is a literal one-hour sleep on any path without a deadline. Capping keeps
-    the signal (back off now) without ceding the bound.
-    """
-    retry_after = _retry_after(headers)
-    if retry_after.isdigit():
-        return min(float(retry_after), retry.max_backoff)
-    return backoff_for_transport_error(attempt, retry)
+    """The requested wait. The retry loop decides whether it fits inline."""
+    seconds = retry_after_seconds(_retry_after(headers), datetime.now(UTC))
+    return backoff_for_transport_error(attempt, retry) if seconds is None else seconds
 
 
 class RetryDeadlineExceeded(Exception):
@@ -243,18 +240,27 @@ class _Attempts:
         self._attempt += 1
         return backoff
 
+    def defer(self, resp: httpx.Response) -> None:
+        """Keep the provider's requested pause when this caller cannot wait."""
+        delay = retry_after_seconds(_retry_after(resp.headers), datetime.now(UTC))
+        if delay and self._breaker is not None:
+            self._breaker.defer(delay)
+
     def after_response(self, resp: httpx.Response) -> float | None:
         """The wait before retrying, or ``None`` when ``resp`` is the answer."""
-        if _retry_after(resp.headers):
+        header = _retry_after(resp.headers)
+        if header:
             # A backend that tells us WHEN to come back is pacing us, not
             # stonewalling. That disqualifies the whole request as block
             # evidence, however many identical statuses follow.
             self._signature_broken = True
         retryable = resp.status_code in self._retry.retry_statuses
-        if retryable and self._attempt < self._retry.max_retries:
+        if retryable:
             backoff = backoff_for_status(resp.headers, self._attempt, self._retry)
-            self._attempt += 1
-            return backoff
+            if self._attempt < self._retry.max_retries and backoff <= self._retry.max_backoff:
+                self._attempt += 1
+                return backoff
+            self.defer(resp)
         if self._breaker is not None:
             if retryable or resp.status_code in self._retry.refusal_statuses:
                 # Retryable-and-exhausted, or refused outright. Either way the
@@ -317,6 +323,8 @@ async def request_with_retry(
                 # retry has already sent one. The loop is the only party that
                 # knows which, so it says so on the way out.
                 exc.attempted = attempted
+                if exc.retry_after:
+                    note_retry_after(exc.retry_after)
                 raise
         if not deadline_allows(deadline, 0):
             raise RetryDeadlineExceeded(
@@ -331,7 +339,7 @@ async def request_with_retry(
             resp = await client.request(
                 method, url, **{**kwargs, "timeout": _clip_timeout(deadline, kwargs.get("timeout"))}
             )
-            note_response(_body_size(resp), resp.headers)
+            note_response(_body_size(resp), resp.headers, status=resp.status_code, host=resp.request.url.host)
         except _RETRYABLE_TRANSPORT_ERRORS as exc:
             backoff = attempts.after_transport_error()
             if backoff is None:
@@ -353,6 +361,7 @@ async def request_with_retry(
             _note_progress(deadline)
             return resp
         if not deadline_allows(deadline, backoff):
+            attempts.defer(resp)
             raise RetryDeadlineExceeded(
                 f"{log_name}: got {resp.status_code}, no time left to back off", attempted=True
             )
@@ -396,6 +405,8 @@ async def stream_with_retry(
                 # retry has already sent one. The loop is the only party that
                 # knows which, so it says so on the way out.
                 exc.attempted = attempted
+                if exc.retry_after:
+                    note_retry_after(exc.retry_after)
                 raise
         if not deadline_allows(deadline, 0):
             raise RetryDeadlineExceeded(
@@ -410,7 +421,7 @@ async def stream_with_retry(
         )
         try:
             resp = await stream_cm.__aenter__()
-            note_response(0, resp.headers)
+            note_response(0, resp.headers, status=resp.status_code, host=resp.request.url.host)
         except _RETRYABLE_TRANSPORT_ERRORS as exc:
             backoff = attempts.after_transport_error()
             if backoff is None:
@@ -436,6 +447,7 @@ async def stream_with_retry(
                 await stream_cm.__aexit__(None, None, None)
         await stream_cm.__aexit__(None, None, None)
         if not deadline_allows(deadline, backoff):
+            attempts.defer(resp)
             raise RetryDeadlineExceeded(
                 f"{log_name}: got {resp.status_code}, no time left to back off", attempted=True
             )

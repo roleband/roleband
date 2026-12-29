@@ -389,9 +389,16 @@ async def test_status_says_every_source_is_held_only_when_no_company_can_scan(ap
 async def test_a_moved_careers_page_still_counts_against_every_source_held(api_client, db_session, spawned):
     """A company whose careers page moved leaves freshness but is still read on
     its own cadence. Behind a site that lets it be read, it is proof that not
-    every source holds scans; once its own site holds it too, every one does."""
+    every source holds scans. Only cooldown on its own tenant host holds it."""
     seeded = await seed_ops_contract(db_session, roster="mixed")
     await _gone(db_session, seeded, "initrode")
+    moved = await db_session.get(TrackedCompany, "initrode")
+    assert moved is not None
+    moved.board_token = "initrode.fa.us2.oraclecloud.com|CX-1"
+    db_session.add(ProviderPressureState(
+        pressure_key="oracle", state="backoff", cooldown_until=NOW + timedelta(hours=2),
+        last_started_at=None, last_finished_at=None, consecutive_pressure_events=0, last_outcome=None, evidence={},
+    ))
     pressure = await db_session.get(ProviderPressureState, "greenhouse")
     if pressure is None:
         pressure = ProviderPressureState(
@@ -408,7 +415,7 @@ async def test_a_moved_careers_page_still_counts_against_every_source_held(api_c
     assert "oracle" not in {row["provider"] for row in scheduler["held"]}
 
     db_session.add(ProviderPressureState(
-        pressure_key="oracle", state="backoff", cooldown_until=NOW + timedelta(hours=1),
+        pressure_key="oracle:initrode.fa.us2.oraclecloud.com", state="backoff", cooldown_until=NOW + timedelta(hours=1),
         last_started_at=None, last_finished_at=None, consecutive_pressure_events=0, last_outcome=None, evidence={},
     ))
     await db_session.commit()
@@ -631,9 +638,9 @@ async def test_the_sync_picker_judges_each_company_from_the_last_full_run(api_cl
              "last_sync_at": _iso(NOW - timedelta(hours=30)), "age_hours": 30.0, "stale": True,
              "last_full_scan_at": _iso(NOW - timedelta(days=3)), "automatic": True,
              "last_outcome": "failed", "retryable": True,
-             # 3 days without a full scan, failing since. The bell rings, in these words.
+             # A quiet provider incident is still on the on-demand report.
              "coverage": {"cause": "unreachable", "held_open": 0, "days_since_full_scan": 3.0,
-                          "rings": True, "title": "Couldn't scan Globex · 3 days",
+                          "rings": False, "title": "Couldn't scan Globex · 3 days",
                           "body": "Its careers page isn't loading. It hasn't had a full scan since 17 Jul, "
                                   "so new roles from Globex may be missing. This clears on its next full scan.",
                           # The same words as keys the client says.
@@ -649,7 +656,7 @@ async def test_the_sync_picker_judges_each_company_from_the_last_full_run(api_cl
              "last_full_scan_at": _iso(NOW - timedelta(days=4)), "automatic": True,
              "last_outcome": None, "retryable": False,
              "coverage": {"cause": "partial", "held_open": 0, "days_since_full_scan": 4.0,
-                          "rings": True, "title": "Couldn't scan Initech · 4 days",
+                          "rings": False, "title": "Couldn't scan Initech · 4 days",
                           "body": "Scans reach only part of its careers page. It hasn't had a full scan since "
                                   "16 Jul, so new roles from Initech may be missing. This clears on its next full scan.",
                           "say": {"title": {"k": "notif-coverage-scan-title", "p": {"company": "Initech", "days": 4}},

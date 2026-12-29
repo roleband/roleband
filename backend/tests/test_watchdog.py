@@ -92,6 +92,15 @@ def test_only_newly_firing_conditions_notify(monkeypatch):
     assert logged == notified  # same message reaches the alerts log
 
 
+def test_stale_data_is_logged_without_a_desktop_notification(monkeypatch):
+    notified, logged = [], []
+    monkeypatch.setattr(watchdog, "notify", lambda _title, message: notified.append(message))
+    monkeypatch.setattr(watchdog, "_append_alert", logged.append)
+
+    assert watchdog.dispatch_alerts({}, {"stale_data": True}) == ["stale_data"]
+    assert len(logged) == 1 and not notified
+
+
 def test_persisting_condition_does_not_renotify(monkeypatch):
     calls: list[str] = []
     monkeypatch.setattr(watchdog, "notify", lambda *a, **k: calls.append("notify"))

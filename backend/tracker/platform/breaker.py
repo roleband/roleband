@@ -70,13 +70,16 @@ class CircuitOpenError(Exception):
     """
 
     def __init__(
-        self, scope: str, failures: int, *, blocked: bool = False, attempted: bool = False
+        self, scope: str, failures: int, *, blocked: bool = False, attempted: bool = False,
+        retry_after: float = 0.0,
     ) -> None:
         if blocked:
             message = (
                 f"source blocked: {scope!r} refused {failures} consecutive requests with an "
                 "identical status and no Retry-After — no further requests this run"
             )
+        elif retry_after:
+            message = f"{scope!r} asked us to wait before its next request"
         else:
             message = f"circuit open for {scope!r} after {failures} consecutive failed requests"
         super().__init__(message)
@@ -84,6 +87,7 @@ class CircuitOpenError(Exception):
         self.failures = failures
         self.blocked = blocked
         self.attempted = attempted
+        self.retry_after = retry_after
 
 
 class CircuitBreaker:
@@ -134,6 +138,7 @@ class CircuitBreaker:
         self._request_failures = 0
         self._opened_at: float | None = None
         self._blocked = False
+        self._deferred_until = 0.0
         # Uniform-refusal signature: (status, consecutive count).
         self._signature_status: int | None = None
         self._signature_count = 0
@@ -145,11 +150,15 @@ class CircuitBreaker:
 
     @property
     def is_open(self) -> bool:
-        return self._state != _CLOSED
+        return self._state != _CLOSED or self._clock() < self._deferred_until
 
     @property
     def blocked(self) -> bool:
         return self._blocked
+
+    def defer(self, seconds: float) -> None:
+        """Keep another request in this scope from starting during Retry-After."""
+        self._deferred_until = max(self._deferred_until, self._clock() + seconds)
 
     def record_request_failure(self, status: int | None = None) -> None:
         """One request that failed as a whole. The trip unit.
@@ -204,6 +213,11 @@ class CircuitBreaker:
         blocked: probing a WAF that has decided against us is pure cost, and
         the next run's fresh pool is the retry.
         """
+        if self._blocked:
+            raise CircuitOpenError(self.scope, self._signature_count, blocked=True)
+        remaining = self._deferred_until - self._clock()
+        if remaining > 0:
+            raise CircuitOpenError(self.scope, self._request_failures, retry_after=remaining)
         if self._state == _CLOSED:
             return
         if self._state == _HALF_OPEN:
@@ -221,8 +235,6 @@ class CircuitBreaker:
                 self._probe_started_at = None
                 raise CircuitOpenError(self.scope, self._request_failures)
             return
-        if self._blocked:
-            raise CircuitOpenError(self.scope, self._signature_count, blocked=True)
         if (
             self._opened_at is not None
             and self._clock() - self._opened_at >= self._cooldown

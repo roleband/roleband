@@ -746,8 +746,8 @@ def test_a_newer_edition_that_comes_to_wait_during_a_second_yes_does_not_empty_t
             holds.pop()
         store_is_free()
 
-    def read(*args):
-        manifest = read_edition(*args)
+    def read(*args, **kwargs):
+        manifest = read_edition(*args, **kwargs)
         if not holds:
             store_is_free()
         return manifest

@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 
+from tracker.notifications.run_result import has_source_incident
 from tracker.osnotify import banner, notify
 from tracker.platform.locks import AlreadyRunning, run_lock
 from tracker.platform.paths import DATA_DIR, PACING_DIR
@@ -65,13 +66,9 @@ async def _main() -> int:
 
     print(json.dumps(summary, indent=2, default=str))
 
-    # A partial run refreshed data; binding health and the sync_warning
-    # notification surface degraded sources without failing the whole run.
     if summary.get("status") == "error":
-        notify(
-            "RoleBand",
-            banner("banner-daily-failed"),
-        )
+        if not has_source_incident(summary.get("per_source") or {}):
+            notify("RoleBand", banner("banner-daily-failed"))
         return 1
     return 0
 

@@ -9,10 +9,13 @@ recent full scan; this rings for the ones a person loses something to:
   chose regular scans rings like any other. A walled company without consent is not scanned at all,
   and neither is one on a source operator policy denies
   (`source_policy.scanned_automatically`).
-- **Stale or gone.** No full scan for `coverage_stale_after_days`, or a
+- **Stale with no answer, or gone.** No recorded attempt since the last full
+  scan for `coverage_stale_after_days`, or a
   careers page gone from its address, which rings at once: the company moved
   it, and waiting until it is stale only delays the one thing that fixes it,
   which is the person pointing RoleBand at the new page or unfollowing.
+- **Provider incidents stay in Coverage.** A lost connection, unreadable page
+  or partial listing already has a record and can be investigated on demand.
 - **Never for an empty page.** A careers page whose newest scan read it in
   full and found nothing does not ring, however long ago that was. Far more
   often it means the company is not hiring than that it moved, the person has
@@ -21,8 +24,7 @@ recent full scan; this rings for the ones a person loses something to:
   once (`binding_attention.is_outage`), the cause is ours, not theirs: one
   notice names how many, instead of one per company. Most of one provider's
   boards gone at once are the provider's answer more likely than that many
-  companies moving
-  (`missing_burst`): they ring only once stale, with the outage notice.
+  companies moving (`missing_burst`), so the report keeps them together.
 
 Reconciled, not appended, exactly like `pursuit_due.py`: each pass rewrites the
 set of open `coverage` rows to match the report. A company scanned in full
@@ -195,9 +197,9 @@ def rings(item: dict, *, outage: bool = False, burst: bool = False) -> bool:
     """Whether one report item rings on its own. See the module docstring."""
     if not item["automatic"] or item["empty_since"] is not None:
         return False
-    if item["cause"] == CAUSE_BOARD_MISSING and not burst:
-        return True
-    return bool(item["stale"]) and not outage
+    if item["cause"] == CAUSE_BOARD_MISSING:
+        return not burst
+    return item["cause"] == CAUSE_UNKNOWN and bool(item["stale"]) and not outage
 
 
 async def coverage_report(session: AsyncSession, now: datetime) -> tuple[list[dict], bool]:
@@ -220,23 +222,23 @@ def _ids(items: list[dict]) -> list[int]:
 async def generate_coverage_notifications(session: AsyncSession, *, now: datetime | None = None) -> int:
     """Reconcile `coverage` rows against the followed companies that ring now."""
     now = now or datetime.now(UTC)
-    items, outage = await coverage_report(session, now)
+    items, coverage_outage = await coverage_report(session, now)
     burst = missing_burst(items)
+    silent_causes = {CAUSE_UNREACHABLE, CAUSE_UNREADABLE, CAUSE_PARTIAL}
+    stale = [item for item in items if item["automatic"] and item["stale"] and item["cause"] == CAUSE_UNKNOWN]
+    outage = is_outage(stale, sum(1 for item in items if item["automatic"]))
     ringing = [item for item in items if rings(item, outage=outage, burst=burst)]
-    # The outage notice names the stale companies that do not ring on their own,
-    # counted as `is_outage` counts them: an empty page is in neither.
-    alone = {item["binding_id"] for item in ringing}
-    stale = [
-        i for i in items
-        if i["automatic"] and i["stale"] and i["empty_since"] is None and i["binding_id"] not in alone
+    # Existing provider notices age out through normal coverage reconciliation.
+    retained = [
+        *ringing, *(item for item in items if item["automatic"] and item["stale"] and item["cause"] in silent_causes)
     ]
 
     # Retract first: a company scanned again since the last pass must lose its
     # row in the same transaction that would otherwise re-assert it.
     keep = [
-        and_(Notification.source_type == SOURCE_TYPE, Notification.source_id.in_(_ids(ringing)))
-    ] if ringing else []
-    if outage:
+        and_(Notification.source_type == SOURCE_TYPE, Notification.source_id.in_(_ids(retained)))
+    ] if retained else []
+    if coverage_outage:
         keep.append(Notification.source_type == OUTAGE_SOURCE_TYPE)
     stale_rows = delete(Notification).where(
         Notification.category == CATEGORY,

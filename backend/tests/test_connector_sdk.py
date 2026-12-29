@@ -217,11 +217,10 @@ def test_retry_after_header_is_case_insensitive():
     assert backoff_for_status(httpx.Headers({"retry-after": "2"}), attempt=0, retry=RetryPolicy()) == 2.0
 
 
-def test_non_digit_retry_after_falls_back_to_exponential():
-    """HTTP-date form is not guessed at -- it falls back rather than mis-parsing."""
+def test_invalid_retry_after_falls_back_to_exponential():
     retry = RetryPolicy()
     assert backoff_for_status(
-        httpx.Headers({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), attempt=2, retry=retry
+        httpx.Headers({"Retry-After": "invalid date"}), attempt=2, retry=retry
     ) == 4.0
 
 
@@ -234,7 +233,7 @@ def test_retry_after_is_read_stripped_and_an_empty_one_is_no_answer():
 def test_backoff_is_capped():
     retry = RetryPolicy(max_backoff=5.0)
     assert backoff_for_transport_error(attempt=10, retry=retry) == 5.0
-    assert backoff_for_status(httpx.Headers({"Retry-After": "3600"}), attempt=0, retry=retry) == 5.0
+    assert backoff_for_status(httpx.Headers({"Retry-After": "3600"}), attempt=0, retry=retry) == 3600.0
 
 
 # --------------------------------------------------------------------------- #
