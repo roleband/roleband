@@ -37,8 +37,6 @@ Paint = Callable[[int, int], RGBA]
 CLEAR = (0, 0, 0, 0)
 #: A menu bar mark is black with alpha, which macOS tints.
 TEMPLATE_INK = (0, 0, 0, 255)
-#: A tab mark's ink on a light and on a dark tab strip.
-TAB_INK = {"favicon-light": (0x1B, 0x1A, 0x16, 255), "favicon": (255, 255, 255, 255)}
 
 #: A tile's corner radius as a share of its side: Apple's icon grid has 185 on 824.
 CORNER = 185 / 824
@@ -230,13 +228,14 @@ def ico(pictures: dict[int, bytes]) -> bytes:
     return struct.pack("<HHH", 0, 1, len(sizes)) + entries + images
 
 
-def tab_ink(size: int) -> set[drawing.Square]:
-    """The calm mark for a browser tab. At 48 px the drawing itself fits, one pixel a square."""
+def tab_icon(size: int) -> bytes:
+    """Him for a browser's tab. At 48 px the small light is as tall as the square, two pixels a square."""
     if size in small_sizes.TAB:
-        return small_sizes.stamp(small_sizes.TAB[size], size)
-    left, top, view = drawing.VIEW
-    margin = (size - view) // 2
-    return {(x - left + margin, y - top + margin) for x, y in drawing.mark()}
+        lines = small_sizes.rows(small_sizes.TAB[size])
+        return png(size, size, lambda x, y: CLEAR if lines[y][x] == "." else rgba(small_sizes.COLOURS[lines[y][x]]))
+    scale, him = 2, small_light.tab()
+    left, top = min(x for x, _ in him), min(y for _, y in him)
+    return png(size, size, lambda x, y: rgba(him[square]) if (square := (x // scale + left, y // scale + top)) in him else CLEAR)
 
 
 def _fill(colour: str) -> str:
@@ -358,9 +357,8 @@ def files() -> dict[str, bytes]:
         for size, parts in sizes.items():
             suffix = "" if size == 18 else "@2x"
             out[f"{MAC_RESOURCES}/{name}-18{suffix}.png"] = mark(size, small_sizes.stamp(parts, size), TEMPLATE_INK)
-    for name, colour in TAB_INK.items():
-        for size in (16, 32, 48):
-            out[f"{DASHBOARD_PUBLIC}/{name}-{size}.png"] = mark(size, tab_ink(size), colour)
+    for size in (16, 32, 48):
+        out[f"{DASHBOARD_PUBLIC}/tab-{size}.png"] = tab_icon(size)
     for name, size, scale, round_corners in DASHBOARD:
         out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
     out[f"{ICONS}/logo.svg"] = logo()
