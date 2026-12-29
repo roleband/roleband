@@ -6,7 +6,7 @@ Contracts:
   answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions;
   a product title files under product management.
 - A filed engineer of another discipline prices that discipline's family where the
-  reader names one and no family where it does not, never software.
+  reader names one and no family where it does not, never software, marketing or legal.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
@@ -79,6 +79,19 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior industrial engineer",
     "senior communications integration engineer",
     "sr. compliance test engineer",
+    "senior mfg engineer",
+    "senior materials integration engineer",
+    "senior chemical engineer",
+    "senior mechanical integration engineer",
+    "senior thermal integration engineer",
+    "senior aerospace engineer",
+    "senior propulsion valves engineer",
+    "senior antenna integration engineer",
+    "senior rf integration engineer",
+    "senior rfic validation engineer",
+    "senior tooling engineer",
+    "sr engineer, process",  # a bare "engineer": the next part says of what
+    "senior engineer - wet process",
 ])
 def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert filed_bases([_cell(title, 2026, 5, 120_000, company="spacex")]) == {}
@@ -105,6 +118,15 @@ def test_a_filed_physical_engineer_prices_hardware(title):
     "senior software development engineer, manufacturing",
     "senior software engineer - process automation",
     "senior robotic process automation engineer",
+    "senior sw process engineer",
+    "senior swe manufacturing engineer",
+    "senior sde manufacturing engineer",
+    "senior developer tooling engineer",
+    "senior full stack manufacturing engineer",
+    "senior backend manufacturing engineer",
+    "senior cloud manufacturing engineer",
+    "senior ai tooling engineer",
+    "senior ml manufacturing engineer",
     "senior ai engineer, manufacturing",  # the discipline is the team's
     "senior backend engineer, compliance",
     "senior engineer",
@@ -113,6 +135,22 @@ def test_a_filed_physical_engineer_prices_hardware(title):
 def test_a_filed_software_title_still_prices_software(title):
     assert set(filed_bases([_cell(title, 2026, 1, 190_000, company="spacex")])) == {
         ("spacex", SWE, LevelBand.SENIOR)}
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    ("senior communications manager", "marketing_communications"),
+    ("senior compliance manager", "legal_policy"),
+    ("senior compliance analyst, engineering", "legal_policy"),
+])
+def test_a_filed_role_of_the_business_itself_keeps_its_family(title, family):
+    assert level_pay._filed_family("spacex", title) == family
+
+
+def test_a_posted_compliance_engineer_prices_no_software():
+    """A posting keeps the family its words name, so its range never joins software's."""
+    row = {"company": "sharkninja", "title": "Senior Safety & Compliance Engineer", "department": "15300 - Compliance",
+           "team": "", "raw_level": "Senior", "year": "2026", "base_min": "92000", "base_max": "140000", "n": "1"}
+    assert [g.family for g in level_pay.posted_title_grades([row])] == ["legal_policy"]
 
 
 def test_a_materials_filing_does_not_move_the_software_figure():

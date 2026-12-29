@@ -18,8 +18,8 @@ Three kinds of evidence, kept apart because they measure different things:
   applicable family ladder, without changing posting readings; a cell whose filings
   are 90%+ at wage level I reads entry, and at a flat firm (an entry hire plus
   one rung) a plain title reads that one rung. An engineer of a discipline the
-  reader can only call software ("Process Engineer") has no family and prices
-  nothing. Postings never read these rules. The figure is
+  reader can only call software, marketing or legal ("Process Engineer",
+  "Compliance Engineer") has no family and prices nothing. Postings never read these rules. The figure is
   the median of the cells' medians weighted by filings, over the latest filing
   year the key has; an older year is history. A filing states the offered base
   FROM, which sits at or below the posted range's middle.
@@ -133,36 +133,46 @@ _WAGE_LEVELS = ("level_i", "level_ii", "level_iii", "level_iv")
 
 
 #: Engineering disciplines that are not software. The posting reader files an engineer
-#: it knows no better about under software, where the department can still correct it
-#: and the posting stays in view; a filing has no department, and its figure would
-#: price software.
+#: it knows no better about under software, and one who works on communications or
+#: compliance under marketing or legal. There the department can still correct it and
+#: the posting stays in view; a filing has no department, and its figure would price
+#: that family.
 _OTHER_DISCIPLINE = re.compile(
     r"\b(?:process|manufacturing|mfg|materials?|chemical|civil|structur(?:al|es)|mechanical|thermal"
-    r"|aerospace|propulsion|antenna|rf|tooling|industrial|communications|compliance)\b", re.I)
+    r"|aerospace|propulsion|antenna|rf|rfic|tooling|industrial|communications|compliance)\b", re.I)
 #: Words that make it software whatever it is for ("Manufacturing Software Engineer").
 #: Robotic process automation is software too.
 _SOFTWARE_WORD = re.compile(
-    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|robotic process)\b", re.I)
+    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|back[- ]?end|cloud|ai|ml|robotic process)\b", re.I)
+#: "Engineer" and nothing but a level beside it, so the next part says of what
+#: ("Sr Engineer, Process").
+_BARE_ENGINEER = re.compile(
+    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
+#: The families whose own words an engineer's subject can say.
+_SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 
 
-def _names_another_discipline(title: str) -> bool:
+def _engineers_another_discipline(title: str) -> bool:
     """The part of the title that says "engineer" names a discipline other than
-    software. A discipline in a later part is the team ("AI Engineer, Manufacturing")."""
-    return not _SOFTWARE_WORD.search(title) and any(
-        re.search(r"\bengineer\b", part, re.I) and _OTHER_DISCIPLINE.search(part) for part in segments(title)
+    software. A discipline in a later part is the team ("AI Engineer, Manufacturing"),
+    unless "engineer" stands bare."""
+    return any(
+        re.search(r"\bengineer\b", part, re.I)
+        and _OTHER_DISCIPLINE.search(title if _BARE_ENGINEER.fullmatch(part) else part)
+        for part in segments(title)
     )
 
 
 @cache
 def _filed_family(company: str, title: str) -> str | None:
     """The family a filed title classifies into, or None for an engineer of another
-    discipline the reader can only call software. A filing carries no department or
-    team, so company and title are the whole input; the same pair recurs across
-    states and years, and both the reader and the filing-only rules ask for it."""
+    discipline the reader can only call software, marketing or legal. A filing carries
+    no department or team, so company and title are the whole input; the same pair recurs
+    across states and years, and both the reader and the filing-only rules ask for it."""
     family = classify_family(RawJob(company=company, req_id="", title=title, url=""))
-    if family == "software_engineering" and _names_another_discipline(title):
-        return None
-    return family
+    misread = family in _SUBJECT_FAMILIES or (
+        family == "software_engineering" and not _SOFTWARE_WORD.search(title))
+    return None if misread and _engineers_another_discipline(title) else family
 
 
 @cache

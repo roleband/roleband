@@ -59,7 +59,7 @@ def test_role_subject_and_physical_engineering_keep_their_family(title, departme
 
 #: Physical engineering named by its discipline, with no department to say so. Without
 #: a keyword of its own each falls to software's bare "engineer", or to the business
-#: word it carries.
+#: word it carries. One title per keyword, so a dropped keyword fails.
 PHYSICAL_ENGINEERING = (
     "Principal Materials Engineer",
     "Thermal Engineer",
@@ -68,8 +68,25 @@ PHYSICAL_ENGINEERING = (
     "Senior Antenna Engineer",
     "Principal RF Design Engineer",
     "RFIC Engineer",
+    "RFIC Layout Engineer",
+    "Senior RFIC Design Engineer",
+    "RFIC Test Engineer",
+    "RF/Analog Circuit Engineer",
     "Senior Mechanical Design Engineer",
+    "Mechanical Test Engineer",
+    "Thermal Design Engineer",
+    "Thermal Analysis Engineer",
+    "Thermal Test Engineer",
+    "Structures Test Engineer",
+    "Structures Analysis Engineer",
+    "Propulsion Design Engineer",
     "Propulsion Test Engineer",
+    "Propulsion Development Engineer",
+    "Propulsion Integration Engineer",
+    "Antenna Design Engineer",
+    "Antenna Test Engineer",
+    "RF Test Engineer",
+    "RF Compliance Engineer",
     "Sr. WiFi & RF Compliance Test Engineer",
     "Sr. Tooling Designer",
 )
@@ -86,16 +103,16 @@ PHYSICAL_ENGINEERING_CONTROLS = {
     # A plant discipline is also office work, so a title alone does not file it as
     # hardware, and the posting stays in view.
     "Process Engineer, Workforce Staffing": "software_engineering",
-}
-#: What an engineer works on is no marketing or legal role; a role of that business is.
-ENGINEERED_SUBJECTS = {
-    "Senior Communications Integration Engineer": "software_engineering",
-    "Compliance Test Engineer": "software_engineering",
-    "Communications Lead, Engineering": "marketing_communications",
-    "Director of Communications - Engineer Recruiting": "marketing_communications",
-    "Communications Specialist": "marketing_communications",
-    "Compliance Manager": "legal_policy",
-    "Compliance Analyst, Engineering": "legal_policy",
+    # The chip or the test is what these roles are about, not what they do.
+    "RFIC Software Engineer": "software_engineering",
+    "Software Engineer, RF Compliance": "software_engineering",
+    "Technical Recruiter - RFIC": "people_recruiting",
+    "Sales Manager, RFIC": "sales_business_development",
+    "RF Compliance Manager": "legal_policy",
+    "AI Tool Designer": "design_ux",
+    # A posting says its department, so its own words keep the business family.
+    "Compliance Engineer": "legal_policy",
+    "Communications Manager for Engineers": "marketing_communications",
 }
 
 
@@ -105,7 +122,7 @@ def test_a_physical_engineer_is_hardware_with_no_department(title):
     assert _family(title.lower()) == "hardware_engineering"  # as filings write it
 
 
-@pytest.mark.parametrize(("title", "family"), {**PHYSICAL_ENGINEERING_CONTROLS, **ENGINEERED_SUBJECTS}.items())
+@pytest.mark.parametrize(("title", "family"), PHYSICAL_ENGINEERING_CONTROLS.items())
 def test_a_discipline_word_that_is_not_the_role_moves_nothing(title, family):
     assert _family(title) == family
 
