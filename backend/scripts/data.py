@@ -62,10 +62,11 @@ class DataError(RuntimeError):
 
 
 def _files(folder: Path) -> dict[str, dict[str, Any]]:
-    """Each file's sha256 and size. A dotfile (a desktop's `.DS_Store`) is
-    no dataset file: git does not carry it and nothing reads it."""
+    """Each file's sha256 and size, in the order of their names (a `Path` sorts
+    by the platform's rules, and Windows ignores case). A dotfile (a desktop's
+    `.DS_Store`) is no dataset file: git does not carry it and nothing reads it."""
     out = {}
-    for path in sorted(folder.iterdir()):
+    for path in sorted(folder.iterdir(), key=lambda p: p.name):
         if path.name.startswith("."):
             continue
         if path.is_dir():
@@ -141,6 +142,11 @@ def pin(checkout: Path, trial: bool = False, backend: Path = BACKEND, lock_path:
             raise DataError(f"{checkout}: uncommitted changes; commit and push them, or use pin --try")
         if not _git(checkout, "branch", "--remotes", "--contains", commit):
             raise DataError(f"{checkout}: {commit[:12]} is on no remote branch; push it first, so others can fetch it")
+        # Git reads a CRLF copy of an LF file as unchanged, so the status above passes it.
+        if crlf := [f"{name}/{file}" for name in DATASETS for file in _files(checkout / name)
+                    if b"\r\n" in (checkout / name / file).read_bytes()]:
+            raise DataError(f"{checkout}: Windows line endings in {', '.join(crlf)}; "
+                            "delete the file and restore it with git checkout")
     found = check(checkout)
     if found and not trial:
         raise DataError(f"{checkout}: {len(found)} problem(s); run scripts.check_datasets --root {checkout}")

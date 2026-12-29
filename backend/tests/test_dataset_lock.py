@@ -75,6 +75,12 @@ def test_an_edited_an_added_and_a_removed_file_are_each_named(backend):
     ]
 
 
+def test_the_lock_lists_files_in_one_order_on_every_platform():
+    for entry in read_lock()["datasets"].values():
+        assert list(entry["files"]) == sorted(entry["files"])
+        assert list(data._files(data.BACKEND / entry["path"])) == list(entry["files"])
+
+
 def test_a_desktop_s_dotfile_is_not_a_dataset_file(backend):
     (backend / DATASETS["atlas"] / ".DS_Store").write_bytes(b"\0")
     assert lock_problems(_lock(backend), backend) == []
@@ -115,7 +121,7 @@ def _change_a_rung_note(checkout: Path) -> None:
     rungs = checkout / "atlas" / "rungs.csv"
     text = rungs.read_text(encoding="utf-8")
     line = next(line for line in text.splitlines() if line.startswith("google,company,L5,") and line.endswith(","))
-    rungs.write_text(text.replace(line, line + "edited in the data repository", 1), encoding="utf-8")
+    rungs.write_text(text.replace(line, line + "edited in the data repository", 1), encoding="utf-8", newline="\n")
 
 
 def test_a_pin_copies_a_pushed_commit_and_locks_it(backend, checkout):
@@ -144,11 +150,26 @@ def test_a_pin_refuses_uncommitted_and_unpushed_data(backend, checkout):
     assert (backend / "lock.json").read_text(encoding="utf-8") == before
 
 
+def test_a_pin_refuses_a_windows_copy_git_calls_unchanged(backend, checkout):
+    before = (backend / "lock.json").read_text(encoding="utf-8")
+    (checkout / ".gitattributes").write_text("* text=auto eol=lf\n", encoding="utf-8", newline="\n")
+    _git(checkout, "add", ".gitattributes")
+    _git(checkout, "commit", "-q", "-m", "attributes")
+    _git(checkout, "push", "-q", "origin", "main")
+    rungs = checkout / "atlas" / "rungs.csv"
+    rungs.write_bytes(rungs.read_bytes().replace(b"\n", b"\r\n"))
+    _git(checkout, "add", "atlas/rungs.csv")
+    assert _git(checkout, "status", "--porcelain") == ""
+    with pytest.raises(DataError, match=r"Windows line endings in atlas/rungs\.csv;"):
+        pin(checkout, backend=backend, lock_path=backend / "lock.json")
+    assert (backend / "lock.json").read_text(encoding="utf-8") == before
+
+
 def test_a_pin_refuses_data_the_check_finds_broken_and_a_trial_copies_it(backend, checkout):
     observations = checkout / "benefits" / "observations.jsonl"
     lines = observations.read_text(encoding="utf-8").splitlines()
     lines[0] = json.dumps({**json.loads(lines[0]), "benefit_type": "moon_base"})
-    observations.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    observations.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     _git(checkout, "commit", "-q", "-am", "broken")
     _git(checkout, "push", "-q", "origin", "main")
     with pytest.raises(DataError, match="1 problem"):
