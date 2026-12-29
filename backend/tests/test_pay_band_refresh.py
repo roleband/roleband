@@ -224,15 +224,21 @@ def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
 
 def test_a_range_its_board_names_two_ways_leaves_the_table(stored):
     """Base on one tier and on-target on another: the field is no longer base pay. A
-    range nobody names is unread, not contradicted, where only the text states it."""
-    def mixed(source):
+    range nobody names is unread, not contradicted, where only the text states it,
+    whether the connector read that text or the scanner did."""
+    amount = {"type": "salary", "min": 200_000, "max": 300_000}
+    tiers = {"compensation": {"tiers": [
+        {"title": "Base Salary", "components": [amount]}, {"title": "OTE", "components": [amount]}]}}
+
+    def mixed(source, facts=None):
         jobs = [stored("Staff Engineer", basis="unclear"), stored("Staff Engineer, Core", basis="unclear")]
         for job in jobs:
-            job.disclosed_source = source
+            job.disclosed_source, job.source_facts = source, facts
         measured, _, rejected = band_rows(jobs, 2026)
         return merge_rows([row()], measured, rejected)
 
-    assert mixed("connector") == []
+    assert mixed("connector", tiers) == []
+    assert mixed("connector") == [row()]
     assert mixed("text") == [row()]
 
 

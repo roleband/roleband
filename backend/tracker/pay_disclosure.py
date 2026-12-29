@@ -1023,6 +1023,15 @@ def quote_at(description_text: str, span: tuple[int, int]) -> str:
 _SENTENCE_RE = re.compile(r"(?<=[.!?;:\n])\s+")
 
 
+# The employer says what the amount is: "Range is total compensation", not "is one part
+# of total compensation".
+_IS_TOTAL = (
+    r"\b(?:range|salary|figure|amount)\s+(?:\w+\s+){0,2}?(?:is|represents|reflects)\s+(?:(?:the|your|our|a)\s+)?"
+    r"(?:(?:expected|estimated|annual)\s+)*total\s+(?:(?:annual|target|cash)\s+)*compensation\b(?!\s+(?:package|philosophy))"
+)
+_IS_TOTAL_RE = re.compile(_IS_TOTAL, re.I)
+
+
 # The band bundles bonus/commission/equity => "total".
 # "range includes" and "inclusive of" are only about pay when they NAME a pay component.
 # Bare, they fire on any range at all: "our product range includes Pixel phones", "may
@@ -1036,7 +1045,8 @@ _BUNDLED_RE = re.compile(
     # Not after "not": Lyft's "base pay range ... not inclusive of potential equity
     # offering, bonus or benefits" says the opposite (`_ADDITIVE_RE` reads it).
     r"|(?<!\bnot\s)\binclusive\s+of\b[^.]{0,60}\b(?:bonus|equity|stock|commission|incentive|variable)\b"
-    r"|\btotal\s+(?:target\s+)?(?:cash\s+)?compensation\s+range\b",
+    r"|\btotal\s+(?:target\s+)?(?:cash\s+)?compensation\s+range\b"
+    r"|" + _IS_TOTAL,
     re.I,
 )
 
@@ -1363,8 +1373,13 @@ class FieldWords(NamedTuple):
 def says_on_target(words: str, own: list[Amount]) -> bool:
     """Do an employer's words beside the amount `own` call it a seller's pay at
     target, by name or by its mix? "Total compensation" is total pay and says neither,
-    and a name beside another figure is that figure's."""
-    return any(_names_own(one, own, _is_within) for one in _STATEMENT_RE.split(words))
+    and a name beside another figure is that figure's. A name beside no figure gives way
+    to a sum that states the amount."""
+    statements = _STATEMENT_RE.split(words)
+    if any(_figures(one) and _names_own(one, own, _is_within) for one in statements):
+        return True
+    return (not any(_bundles_own(one, own) for one in statements)
+            and any(_names_own(one, own, _is_within) for one in statements))
 
 
 def says_total(words: str) -> bool:
@@ -1398,7 +1413,7 @@ def _states_mix(words: str) -> bool:
             before = words[breaks[-2][1] if len(breaks) > 1 else 0 : breaks[-1][0]]
             if not _figures(before) and not _ABOUT_THE_AMOUNT_RE.search(before):
                 subject = before + " " + clause
-        if _OTHER_SPLIT_RE.search(subject) is None or _PART_OF_PAY_RE.search(clause):
+        if _OTHER_SPLIT_RE.search(subject) is None or _PART_OF_PAY_RE.search(subject):
             return True
     return False
 
@@ -1481,17 +1496,18 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
 
 def _statements_about(text: str, span: tuple[int, int]) -> list[str]:
     """The unconditional statements around the amount at `span` that give a figure, or
-    say the amount is pay at target: "This range is OTE.", not "Our sellers beat OTE."."""
+    say what the amount is: "This range is OTE.", not "Our sellers beat OTE."."""
     said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
     return [one for one in said
-            if _figures(one) or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))]
+            if _figures(one) or _IS_TOTAL_RE.search(one)
+            or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))]
 
 
 def _bundles_own(statement: str, own: list[Amount]) -> bool:
     """Does `statement` give the amount `own`, and no other, as a sum: "Total
-    compensation range: $250,000 - $300,000"?"""
+    compensation range: $250,000 - $300,000", "This range is the total compensation"?"""
     figures = _figures(statement)
-    return (bool(figures) and all(_is_all(figure, own) for figure in figures)
+    return (bool(figures or _IS_TOTAL_RE.search(statement)) and all(_is_all(figure, own) for figure in figures)
             and _fires_unconditionally(_BUNDLED_RE, statement))
 
 

@@ -63,6 +63,7 @@ def _band(payload, connector=AshbyDetailConnector):
     _tier(title="OTE"),
     _tier(title="Ranges are in OTE"),
     _tier(note="(50/50 split)"),
+    _tier(note="Base + bonus (50/50 split)"),
     _tier(note="OTE 80/20"),
     _tier(note="$250K - $300K OTE"),
     _tier(note="60:40 base to variable split"),
@@ -129,6 +130,10 @@ def test_an_amount_beside_other_pay_stays_base(tier):
     _payload(_tier("Total compensation range", note="OTE: $500K - $600K")),
     _payload(_tier(note="Total compensation range: $250,000 - $300,000")),
     _payload(_tier(note="Total compensation range: $250,000 - $300,000. OTE: $500K - $600K")),
+    _payload(_tier(note="Total compensation range: $250,000 - $300,000. OTE depends on performance.")),
+    _payload(_tier(note="Range is total compensation: $250,000 - $300,000.")),
+    _payload(_tier(), text="Range is total compensation: $250,000 - $300,000."),
+    _payload(_tier(), text="Pay: $250,000 - $300,000. This range represents the total cash compensation."),
     _payload(_tier(), text="Total compensation range: $250,000 - $300,000."),
     _payload(_tier(), text="Total compensation range: $250,000 - $300,000. OTE: $500K - $600K."),
     _payload(_tier(), text="Total compensation range: $250,000 - $300,000. Our sellers beat OTE every quarter."),
@@ -228,6 +233,8 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
     ("Pay: $250,000 - $300,000 plus equity (70/30 split).", "total"),
     ("The base salary range for this role is: $250,000-$300,000 USD with a 50/50 split for OTE.", "base"),
     ("Pay: $250,000 - $300,000. Total compensation range: $500,000 - $600,000.", "base"),
+    ("Pay: $250,000 - $300,000. This range is not the total compensation.", "base"),
+    ("Pay: $250,000 - $300,000. This range is one part of total compensation.", "base"),
     ("Compensation: $250K–$300K+ OTE (uncapped)", "total"),
 ])
 def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
@@ -318,6 +325,23 @@ def test_the_dataset_asks_every_tier_a_board_s_summary_was_drawn_from():
     assert build([_stored(wide, within)], {"omni"}, "2026-12-29").rows == []
     from_text = {**_stored(wide, within), "disclosed_source": "text"}
     assert len(build([from_text], {"omni"}, "2026-12-29").rows) == 1
+
+
+def test_the_dataset_leaves_out_an_amount_its_text_calls_total_pay():
+    """Text alone, at a role that does not sell, whose unmarked range is base pay."""
+    engineer = {"source_facts": None, "disclosed_source": "text", "family": "software_engineering", "title": "Senior Engineer"}
+    said = "The amount listed below is the total target cash compensation (TTCC) and includes base compensation"
+    assert _built(_tier(), **engineer, description_text=f"Compensation\n{said}. $250,000 - $300,000 USD").rows == []
+    assert len(_built(_tier(), **engineer, description_text="Compensation\n$250,000 - $300,000 USD").rows) == 1
+
+
+def test_the_dataset_asks_a_tier_that_ends_in_cents():
+    """The dataset keeps whole units; the tier is found by the range as stored."""
+    parts = _tier("OTE", 250_000.5, 300_000.5), _tier("Base Salary", 260_000, 280_000)
+    stored = _stored(*parts) | {"disclosed_base_min": 250_000.5, "disclosed_base_max": 300_000.5}
+    assert build([stored], {"omni"}, "2026-12-29").rows == []
+    [kept] = _built(_tier("Base Salary", 250_000.5, 300_000.5), disclosed_base_min=250_000.5, disclosed_base_max=300_000.5).rows
+    assert (kept["base_min"], kept["base_max"]) == (250_000, 300_000)
 
 
 @pytest.mark.parametrize("near", [(249_999, 300_001), (240_000, 275_000)])

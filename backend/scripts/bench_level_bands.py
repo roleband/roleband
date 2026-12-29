@@ -55,7 +55,7 @@ from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
 from tracker.levels.titles import PROFILES, match_title
-from tracker.pay_store.posted_pay import said_base
+from tracker.pay_store.posted_pay import said_base, states_salary_tiers
 from tracker.schema import LEVEL_BAND_ORDER, LevelBasis, RawJob, SourceDisclosedComp, parse_band
 from tracker.taxonomy.stated_level import PRINTING_COMPANIES, stated_level
 from tracker.taxonomy.title_parse import head_with_seniority
@@ -424,7 +424,8 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
             # A range a later scan has read as total pay is no silence either, nor one
             # whose board names it two ways: an unmarked range in its field is base.
             corrected = r.disclosed_pay_basis == "total" or (
-                r.disclosed_pay_basis == "unclear" and r.disclosed_source == "connector")
+                r.disclosed_pay_basis == "unclear" and r.disclosed_source == "connector"
+                and states_salary_tiers(r.source_facts))
             if (corrected and r.disclosed_base_min and r.disclosed_base_max
                     and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year"
                     and (family := classify_family(raw)) is not None):

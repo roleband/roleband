@@ -47,6 +47,11 @@ def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
     ]
 
 
+def states_salary_tiers(source_facts: Mapping | None) -> bool:
+    """Did the board state its pay in fields of its own, rather than in the text?"""
+    return bool(_salary_words(source_facts))
+
+
 def _tiers_stating(
     words: list[FieldWords], bounds: tuple[Amount | None, Amount | None], *, summary: bool,
 ) -> list[FieldWords]:
@@ -120,11 +125,12 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
         if not isinstance(low, (int, float)) or not isinstance(high, (int, float)) or not 0 < low <= high:
             dropped["no valid complete range"] += 1
             continue
+        stated = low, high
         low, high = int(low), int(high)  # the dataset keeps whole units
         if effective_period("year", low, high, "USD") != "year":
             dropped["not annual USD base"] += 1
             continue
-        if not said_base(row, (low, high)):
+        if not said_base(row, stated):
             dropped["not said to be base pay"] += 1
             continue
         dates = [row.get(k) for k in ("first_posted_at", "posted_at", "first_seen")]
