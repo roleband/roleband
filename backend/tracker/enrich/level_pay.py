@@ -141,13 +141,16 @@ _OTHER_DISCIPLINE = re.compile(
     r"\b(?:process|manufacturing|mfg|materials?|chemical|civil|structur(?:al|es)|mechanical|thermal"
     r"|aerospace|propulsion|antenna|rf|rfic|tooling|industrial|communications|compliance)\b", re.I)
 #: Words that make it software whatever it is for ("Manufacturing Software Engineer").
-#: Robotic process automation is software too.
+#: Robotic process automation is software too. "Front end" and "back end" in two words
+#: are also the halves of a chip line, and a "web" is also a roll of film, so those say
+#: software only right before "engineer".
 _SOFTWARE_WORD = re.compile(
-    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|back[- ]?end|cloud|ai|ml|robotic process)\b", re.I)
+    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
+    r"|robotic process|(?:front[- ]end|back[- ]end|web) engineer)\b", re.I)
 #: "Engineer" and nothing but a level beside it, so the next part says of what
 #: ("Sr Engineer, Process").
 _BARE_ENGINEER = re.compile(
-    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
+    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|distinguished|fellow|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
 #: The families whose own words an engineer's subject can say.
 _SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 

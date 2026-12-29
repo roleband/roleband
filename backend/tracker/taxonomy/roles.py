@@ -88,7 +88,11 @@ _PHYSICAL_ENGINEERS: tuple[str, ...] = (
     "antenna engineer", "antenna design engineer", "antenna test engineer",
     "rf design engineer", "rf test engineer",
     "rf compliance engineer", "rf compliance test engineer",
-    "rfic engineer",
+    "rfic engineer", "rfic design engineer", "rfic layout engineer", "rfic layout designer",
+    "rfic test engineer",
+    "rf/analog circuit engineer", "rf/analog/mixed signal engineer", "rf/analog/mixed sig engineer",
+    "rf/analog/mixed signal design engineer", "rf/analog mixed signal design engineer",
+    "rf/analog/mixed-signal circuit design engineer",
 )
 
 
@@ -228,7 +232,7 @@ ROLE_GROUPS: tuple[RoleGroup, ...] = (
          "mechanical engineer", "controls engineer", "calibration engineer", "wireless system",
          "emulation", "manufacturing test", "power modeling",
          "radar engineer", "propulsion engineer", " rf engineer", "rf communications engineer",
-         "pcb designer", "pcb layout", "rfic design", "rfic layout", "rfic test", "rf/analog",
+         "pcb designer", "pcb layout",
          # They draw production tools, not screens.
          "tooling designer",
          *_PHYSICAL_ENGINEERS),

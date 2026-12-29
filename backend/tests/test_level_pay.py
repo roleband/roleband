@@ -92,6 +92,11 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior tooling engineer",
     "sr engineer, process",  # a bare "engineer": the next part says of what
     "senior engineer - wet process",
+    "distinguished engineer, process",
+    "fellow engineer, process",
+    "senior front end process engineer",  # half of a chip line, not a web page
+    "senior back-end manufacturing engineer",
+    "senior web handling process engineer",  # a roll of film
 ])
 def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert filed_bases([_cell(title, 2026, 5, 120_000, company="spacex")]) == {}
@@ -124,6 +129,13 @@ def test_a_filed_physical_engineer_prices_hardware(title):
     "senior developer tooling engineer",
     "senior full stack manufacturing engineer",
     "senior backend manufacturing engineer",
+    "senior frontend manufacturing engineer",
+    "senior manufacturing frontend engineer",
+    "senior manufacturing front-end engineer",
+    "senior manufacturing back end engineer",
+    "senior manufacturing web engineer",
+    "senior manufacturing ios engineer",
+    "senior manufacturing android engineer",
     "senior cloud manufacturing engineer",
     "senior ai tooling engineer",
     "senior ml manufacturing engineer",
@@ -135,6 +147,12 @@ def test_a_filed_physical_engineer_prices_hardware(title):
 def test_a_filed_software_title_still_prices_software(title):
     assert set(filed_bases([_cell(title, 2026, 1, 190_000, company="spacex")])) == {
         ("spacex", SWE, LevelBand.SENIOR)}
+
+
+@pytest.mark.parametrize("title", ["distinguished engineer, software", "fellow engineer, software"])
+def test_a_filed_software_engineer_above_staff_still_prices_software(title):
+    assert {family for _, family, _ in filed_bases(
+        [_cell(title, 2026, 1, 300_000, company="spacex")])} == {SWE}
 
 
 @pytest.mark.parametrize(("title", "family"), [
