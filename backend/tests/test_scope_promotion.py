@@ -53,6 +53,7 @@ from tracker.db.repo import ADDED_FROM_INVENTORY
 from tracker.enrich.enricher import ScopeFilter, annotate, passes_filters, rule_excluded
 from tracker.enrich.inventory import inventory_row
 from tracker.notifications.digest import _candidate_stmt
+from tracker.platform.local_zone import local_zone
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.schema import RawJob
 from tracker.scope import promotion
@@ -275,7 +276,7 @@ async def test_a_promoted_job_is_a_listing_read_earlier_not_a_new_opening(api_cl
     assert first_run != last_run
 
     # I11: not new today, not in the day's digest.
-    day = events[0].created_at.date()
+    day = events[0].created_at.astimezone(local_zone()).date()
     assert job.arrival == "first_read"
     assert job.id not in set((await db_session.scalars(select(Job.id).where(new_listing_clause()))).all())
     assert job.id not in {j.id for j in (await db_session.scalars(_candidate_stmt(day, set()))).all()}
