@@ -1,9 +1,11 @@
 """A board's salary field holds base pay unless the employer's words say more."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
+from scripts.bench_level_bands import base_pay_postings
 from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.detail.ashby import AshbyDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
@@ -143,19 +145,24 @@ def test_openai_never_quotes_on_target_pay_as_a_base_range():
 # --------------------------------------------------------------------------- #
 
 
-def _built(tier: dict, family="sales_business_development", **changes):
-    """What the dataset keeps of a posting stored while its band still read as base."""
+def _stored(tier: dict) -> dict:
+    """A posting stored while its band still read as base."""
     tiers = _tiers(_payload(tier)["compensation"])
     facts = {"compensation": {"tiers": [
         {"title": t.title, "additional_information": t.additional_information,
          "components": [{"type": c.type, "source_text": c.source_text} for c in t.components]} for t in tiers
     ]}}
-    return build([{
-        "id": 1, "company": "omni", "title": "Regional Sales Director", "family": family,
+    return {
+        "id": 1, "company": "omni", "title": "Regional Sales Director",
+        "family": "sales_business_development",
         "location_groups": ["united_states"], "disclosed_currency": "USD", "disclosed_pay_basis": "base",
         "disclosed_pay_period": "year", "disclosed_base_min": 250_000, "disclosed_base_max": 300_000,
-        "first_seen": datetime(2026, 2, 1, tzinfo=UTC), "source_facts": facts, **changes,
-    }], {"omni"}, "2026-12-29")
+        "first_seen": datetime(2026, 2, 1, tzinfo=UTC), "source_facts": facts,
+    }
+
+
+def _built(tier: dict, **changes):
+    return build([{**_stored(tier), **changes}], {"omni"}, "2026-12-29")
 
 
 def test_the_dataset_leaves_out_on_target_pay_stored_as_base():
@@ -180,9 +187,21 @@ def test_the_dataset_keeps_an_unlabelled_amount_of_a_role_that_does_not_sell():
     ("The base salary range is $250,000 - $300,000.", 1),
     ("Pay range: $250,000 - $300,000.", 1),
     ("Total On-Target Compensation: $250,000 - $300,000 annually.", 0),
+    ("The annual base salary range is $250,000 - $300,000. For sales roles, the range provided is the "
+     "role's On Target Earnings (OTE) range.", 0),
 ])
 def test_a_posting_without_a_salary_field_is_kept_unless_its_text_calls_the_range_total(text, kept):
     assert len(_built(_tier(), source_facts=None, description_text=text).rows) == kept
+
+
+def test_a_measured_pay_band_reads_only_ranges_said_to_be_base_pay():
+    def posting(tier, **changes):
+        row = {**_stored(tier), **changes}
+        return SimpleNamespace(_mapping=row, **row)
+
+    target, base = posting(_tier("OTE")), posting(_tier("Base Salary"))
+    silent = posting(_tier(), disclosed_pay_basis=None, disclosed_base_min=None, disclosed_base_max=None)
+    assert base_pay_postings([target, base, silent]) == [base, silent]
 
 
 @pytest.mark.parametrize("text,basis", [

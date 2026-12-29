@@ -88,9 +88,11 @@ and only reports what the posting literally says.
   say more, because sellers' on-target earnings are entered there too:
   `basis_of_field` reads the amount's label and its tier's title, then the tier's
   note (a "50/50 split" is one), then the posting's text. A label that says
-  base wins, and tiers that disagree are `unclear`. `scripts.build_posted_pay`
-  asks the same of the stored tiers, and leaves out an unmarked amount unless the
-  role does not sell ([0005](decisions/0005-unmarked-range-is-base-pay.md)).
+  base wins, and tiers that disagree are `unclear`. The dataset
+  builds (`scripts.build_posted_pay`, `scripts.bench_level_bands pay-bands`) ask the
+  same of the stored words (`posted_pay.said_base`), and leave out an unmarked
+  amount unless the role does not sell
+  ([0005](decisions/0005-unmarked-range-is-base-pay.md)).
 - **One amount**: a figure the posting states once ("The base salary for this
   role is $150,000 per year", "Base Salary: $200,000", "$75,000 Annual
   Salary") bounds the band at that figure both ends, and every reader shows

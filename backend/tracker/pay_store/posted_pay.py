@@ -12,7 +12,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field, derive_pay_basis
+from tracker.pay_disclosure import (
+    FieldWords,
+    PayBasis,
+    basis_of_field,
+    defines_band_by_role,
+    derive_pay_basis,
+)
 from tracker.pay_period import effective_period
 from tracker.taxonomy.locations import pay_country
 from tracker.taxonomy.roles import sells
@@ -35,15 +41,18 @@ def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
     ]
 
 
-def _said_base(row: Mapping, bounds: tuple[int, int]) -> bool:
+def said_base(row: Mapping, bounds: tuple[int, int]) -> bool:
     """Whether the employer's words still leave a band stored as base pay so: the
     stored basis is as old as the posting's last read, and its words are kept."""
     text = row.get("description_text") or ""
+    may_sell = sells(row.get("family"), row.get("title")) is not False
     if words := _salary_words(row.get("source_facts")):
         # Where they say nothing, a role that may sell may be stating on-target
         # earnings, as for any unmarked range.
-        unmarked = PayBasis.base if sells(row.get("family"), row.get("title")) is False else PayBasis.unclear
+        unmarked = PayBasis.unclear if may_sell else PayBasis.base
         return basis_of_field(words, bounds, text, unmarked=unmarked) is PayBasis.base
+    if may_sell and defines_band_by_role(text):
+        return False
     return derive_pay_basis(text, list(bounds)) is not PayBasis.total
 
 
@@ -80,7 +89,7 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
         if effective_period("year", low, high, "USD") != "year":
             dropped["not annual USD base"] += 1
             continue
-        if not _said_base(row, (low, high)):
+        if not said_base(row, (low, high)):
             dropped["not said to be base pay"] += 1
             continue
         dates = [row.get(k) for k in ("first_posted_at", "posted_at", "first_seen")]

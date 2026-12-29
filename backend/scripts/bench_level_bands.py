@@ -55,6 +55,7 @@ from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
 from tracker.levels.titles import PROFILES, match_title
+from tracker.pay_store.posted_pay import said_base
 from tracker.schema import LEVEL_BAND_ORDER, LevelBasis, RawJob, SourceDisclosedComp, parse_band
 from tracker.taxonomy.stated_level import PRINTING_COMPANIES, stated_level
 from tracker.taxonomy.title_parse import head_with_seniority
@@ -170,11 +171,12 @@ def decided_share(company: str, entries: list[list]) -> float:
 
 # The description only where the pass reads it: an employer that prints a rung,
 # on a row with no stored `raw_level` (`workflows.relevel`).
-_JOBS = """select id, company, title, department, team, raw_level,
+_JOBS = """select id, company, title, department, team, raw_level, family, source_facts,
  trunc(disclosed_base_min)::bigint as disclosed_base_min, trunc(disclosed_base_max)::bigint as disclosed_base_max,
  disclosed_currency, disclosed_pay_basis, disclosed_pay_period,
  first_posted_at, posted_at, first_seen, status,
- case when raw_level is null and company = any(:printing) then description_text end as description
+ case when raw_level is null and company = any(:printing) then description_text end as description,
+ case when disclosed_pay_basis = 'base' then description_text end as description_text
  from jobs"""
 _INVENTORY = """select id, company, title, department, team, raw_level,
  (gone_at is null) as live from posting_inventory"""
@@ -485,6 +487,13 @@ def held_rows(target: Path | None) -> list[dict]:
     ]
 
 
+def base_pay_postings(jobs: Iterable) -> list:
+    """The postings but those stored as base pay whose own words call the range
+    something else (`said_base`): on-target earnings are no band's base."""
+    return [r for r in jobs if r.disclosed_pay_basis != "base"
+            or said_base(r._mapping, (r.disclosed_base_min or 0, r.disclosed_base_max or 0))]
+
+
 def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     from scripts.data import build_target
     from tracker.levels.atlas import PAY_BANDS as PAY_BANDS_TABLE
@@ -492,7 +501,7 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
 
     target = build_target("atlas", PAY_BANDS_TABLE.file, out) if write else None
     jobs, _ = asyncio.run(_corpus())
-    measured, report, rejected = band_rows(jobs, year)
+    measured, report, rejected = band_rows(base_pay_postings(jobs), year)
     for line in report:
         print(line)
     held = held_rows(target)
