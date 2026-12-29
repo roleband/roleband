@@ -22,6 +22,7 @@ from tracker.db.models import Job
 from tracker.enrich import level_pay
 from tracker.enrich.builtin_pay import BuiltinPayProvider, build_rows, index_rows
 from tracker.levels import atlas
+from tracker.levels.pay import bonus_ratio_for
 from tracker.pay_store.posted_pay import build
 from tracker.platform import datasets
 from tracker.schema import LevelBand
@@ -126,10 +127,12 @@ def _add_posted(copy, rows: list[dict]) -> None:
 
 
 def _unpriced_directory_company() -> str:
-    """One the data holds no pay for. Which companies those are changes with every data commit."""
+    """One the data holds no pay and no bonus policy for. Which companies those are changes
+    with every data commit."""
     priced = {company for company, _, _ in level_pay.level_bases()}
     posted = {row["company"] for row in atlas.read_rows(atlas.POSTED_PAY)}
-    return min(set(directory()) - named_companies() - priced - posted)
+    unpriced = set(directory()) - named_companies() - priced - posted
+    return min(slug for slug in unpriced if bonus_ratio_for(slug, LevelBand.SENIOR) is None)
 
 
 @pytest.mark.asyncio

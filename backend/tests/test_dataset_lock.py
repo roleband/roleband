@@ -38,7 +38,7 @@ from scripts.data import (
     pin,
     read_lock,
 )
-from tracker.levels.atlas import LEVEL_BASE
+from tracker.dataset_contract import on_data
 
 
 def test_the_app_s_copy_is_what_its_lock_names():
@@ -181,7 +181,7 @@ def test_a_build_writes_the_app_s_copy_until_it_is_pinned_then_a_data_checkout(t
 
 
 def _level_base(out: Path, monkeypatch, _tmp_path) -> int:
-    monkeypatch.setattr(build_level_base, "evidence_level_base", lambda: LEVEL_BASE.path.read_text(encoding="utf-8"))
+    monkeypatch.setattr(on_data, "level_bases", dict)
     return build_level_base.main(["--out", str(out)])
 
 
