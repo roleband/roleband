@@ -14,18 +14,20 @@ function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string):
   };
 }
 
-const openReview = (detail: ApplicationDetail) => detail.application.steps.find((one) => one.kind === "review_cv");
+/** The open step to review the role's CV. */
+export const reviewStep = (steps: readonly ApplicationStep[]) => steps.find((one) => one.kind === "review_cv");
 
 /** The CV that waited is chosen: the step to review it is done. */
 export function cvChosen(detail: ApplicationDetail, documents: ApplicationDocuments, at: string): ApplicationDetail {
-  const step = openReview(detail);
+  const step = reviewStep(detail.application.steps);
   return step ? stepDone({ ...detail, documents }, step, at) : { ...detail, documents };
 }
 
-/** The choice is taken back: the step it finished is open again, unless the
- *  role has an open step for its CV. */
-export function cvUnchosen(detail: ApplicationDetail, documents: ApplicationDocuments): ApplicationDetail {
-  const step = detail.done_steps.find((one) => one.kind === "review_cv");
+/** The choice is taken back: the step it finished (`finished`, null where it
+ *  finished none) is open again, unless the role has an open step for its CV.
+ *  A review step done for an earlier CV stays done. */
+export function cvUnchosen(detail: ApplicationDetail, documents: ApplicationDocuments, finished: number | null): ApplicationDetail {
+  const step = detail.done_steps.find((one) => one.id === finished);
   if (!step || detail.application.steps.some((one) => one.kind != null)) return { ...detail, documents };
   return {
     ...detail,
@@ -38,7 +40,7 @@ export function cvUnchosen(detail: ApplicationDetail, documents: ApplicationDocu
 /** A document is discarded. Once no CV waits, the step to review one is the
  *  step to make one again; the page words a step of either kind by its kind. */
 export function documentDiscarded(detail: ApplicationDetail, documents: ApplicationDocuments): ApplicationDetail {
-  const step = openReview(detail);
+  const step = reviewStep(detail.application.steps);
   if (!step || documents.for_review.some((doc) => doc.kind === "cv")) return { ...detail, documents };
   return {
     ...detail,

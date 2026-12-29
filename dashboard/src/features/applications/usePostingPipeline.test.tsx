@@ -899,6 +899,23 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     expect(screen.getByTestId("cv")).toHaveTextContent("review");
   });
 
+  it("leaves a review step done for an earlier CV as it is when a later choice is taken back", async () => {
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
+    detail = { ...applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3), steps: [] }),
+    }), documents: { drafts: [], for_review: [doc(6)], submissions: [] }, done_steps: [{ ...step, done_at: daysAgo(2) }] };
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    await userEvent.click(screen.getByRole("button", { name: "Open the CV" }));
+    const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-use") }));
+    await userEvent.click(await reader.findByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
+    expect(steps().queryByRole("button", { name: REVIEW }), "no open step to review").toBeNull();
+  });
+
   it("is the step to make a CV once the draft is discarded", async () => {
     vi.mocked(api.discardDraft).mockResolvedValue({ documents: { drafts: [], for_review: [], submissions: [] } });
     await userEvent.click(await open());

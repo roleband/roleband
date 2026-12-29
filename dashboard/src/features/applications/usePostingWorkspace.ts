@@ -19,7 +19,7 @@ import {
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
 import { withStep, withoutStep, type StepFields } from "./board";
-import { cvChosen, cvUnchosen, documentDiscarded, stepTicked } from "./cvStep";
+import { cvChosen, cvUnchosen, documentDiscarded, reviewStep, stepTicked } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
@@ -448,13 +448,18 @@ export function usePostingWorkspace(
 
   /** The step to review it is done with the choice, and leaves at once: one
    *  that stood until the role was read again would take the keyboard back
-   *  from the closing reader, and go with it. */
+   *  from the closing reader, and go with it. Which step each choice finished
+   *  is kept, for the Undo that opens it again. */
+  const finished = useRef(new Map<number, number>());
   const chooseDraft = useCallback(
     async (doc: ApplicationDocument, replaces: number | null): Promise<Chosen> => {
       if (!card) return false;
       try {
         await writeRole(card, async () => {
           const { documents } = await api.chooseDraft(card.job_id, doc.id, { replaces });
+          const step = reviewStep(card.steps);
+          if (step) finished.current.set(doc.id, step.id);
+          else finished.current.delete(doc.id);
           paintRole(card.job_id, (current) => cvChosen(current, documents, new Date().toISOString()));
         });
       } catch (caught) {
@@ -470,7 +475,7 @@ export function usePostingWorkspace(
     (doc: ApplicationDocument) =>
       send(async (job) => {
         const { documents } = await api.unchooseDraft(job, doc.id);
-        paintRole(job, (current) => cvUnchosen(current, documents));
+        paintRole(job, (current) => cvUnchosen(current, documents, finished.current.get(doc.id) ?? null));
       }, applicationsCvUnsentFailed()),
     [send, paintRole],
   );
