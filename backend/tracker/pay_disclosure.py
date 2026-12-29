@@ -20,7 +20,7 @@ bound, a window, or a threshold here.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from itertools import product
 from typing import Literal, NamedTuple
@@ -60,7 +60,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-12-22.1"
+PAY_PARSER_VERSION = "pay_parser/2026-12-29.1"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -1023,6 +1023,15 @@ def quote_at(description_text: str, span: tuple[int, int]) -> str:
 _SENTENCE_RE = re.compile(r"(?<=[.!?;:\n])\s+")
 
 
+# The employer says what the amount is: "Range is total compensation", not "is one part
+# of total compensation".
+_IS_TOTAL = (
+    r"\b(?:range|salary|figure|amount)\s+(?:\w+\s+){0,2}?(?:is|represents|reflects)\s+(?:(?:the|your|our|a)\s+)?"
+    r"(?:(?:expected|estimated|annual)\s+)*total\s+(?:(?:annual|target|cash)\s+)*compensation\b(?!\s+(?:package|philosophy))"
+)
+_IS_TOTAL_RE = re.compile(_IS_TOTAL, re.I)
+
+
 # The band bundles bonus/commission/equity => "total".
 # "range includes" and "inclusive of" are only about pay when they NAME a pay component.
 # Bare, they fire on any range at all: "our product range includes Pixel phones", "may
@@ -1036,7 +1045,8 @@ _BUNDLED_RE = re.compile(
     # Not after "not": Lyft's "base pay range ... not inclusive of potential equity
     # offering, bonus or benefits" says the opposite (`_ADDITIVE_RE` reads it).
     r"|(?<!\bnot\s)\binclusive\s+of\b[^.]{0,60}\b(?:bonus|equity|stock|commission|incentive|variable)\b"
-    r"|\btotal\s+(?:target\s+)?(?:cash\s+)?compensation\s+range\b",
+    r"|\btotal\s+(?:target\s+)?(?:cash\s+)?compensation\s+range\b"
+    r"|" + _IS_TOTAL,
     re.I,
 )
 
@@ -1167,15 +1177,18 @@ def _fires_unconditionally(pattern: re.Pattern[str], context: str) -> bool:
 
 # The posting names the band on-target earnings: the base plus the commission a
 # seller is paid at target. Equity is never part of it.
-_ON_TARGET_RE = re.compile(r"\bon[-\s]target\s+earnings\b|\bOTE\b", re.I)
+_ON_TARGET = r"(?:on[-\s]+(?:target|track)[-\s]+(?:earnings?|compensation)|OTE)\b"
+_ON_TARGET_RE = re.compile(r"\b" + _ON_TARGET, re.I)
 # Any word that makes a range more than a salary, for a reader that asks only
 # whether one is there.
 _INCLUSIVE_RE = re.compile(f"{_BUNDLED_RE.pattern}|{_ON_TARGET_RE.pattern}", re.I)
 # The name denied ("not OTE", "non-OTE", "excluding on-target earnings") says
-# what the band is not.
+# what the band is not. A share of it ("50% OTE bonus", "most reach 120% of OTE")
+# or an addition ("$110-120K + OTE") names an extra or a result, never the band.
 _NOT_ON_TARGET_RE = re.compile(
     r"\b(?:not|no|non|excluding|excludes|without)[-\s]+(?:(?:an?|the|any)\s+|(?:eligible|commissionable)\s+for\s+(?:an?\s+|the\s+)?)?"
-    r"(?:on[-\s]target\s+earnings|OTE)\b",
+    + _ON_TARGET + r"|\d\s?%\s+(?:of\s+)?(?:the\s+|their\s+|your\s+)?" + _ON_TARGET
+    + r"|(?<=\s)\+\s*" + _ON_TARGET + r"(?!\W{0,4}\d)",
     re.I,
 )
 
@@ -1267,6 +1280,12 @@ _STATEMENT_RE = re.compile(
 )
 
 
+def _called_base(context: str, band: str | None) -> bool:
+    """Does a statement that gives the band written `band` call it base pay?"""
+    return band is not None and any(
+        _BASEWORD_RE.search(one) and _band_in(one, band) for one in _STATEMENT_RE.split(context))
+
+
 def _on_target(context: str, band: str | None) -> bool:
     """Does `context` say its pay is on-target earnings? With a `band`, only
     where the name is that band's (`_names_band`), and never for one its own
@@ -1278,7 +1297,7 @@ def _on_target(context: str, band: str | None) -> bool:
     if band is None:
         return _fires_unconditionally(_ON_TARGET_RE, _NOT_ON_TARGET_RE.sub(" ", context))
     statements = _STATEMENT_RE.split(context)
-    called_base = any(_band_in(one, band) and _BASEWORD_RE.search(one) for one in statements)
+    called_base = _called_base(context, band)
     for sentence in statements:
         named = _ON_TARGET_RE.search(_NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), sentence))
         if named is None or (called_base and _band_in(sentence, band) is None):
@@ -1292,6 +1311,8 @@ def _on_target(context: str, band: str | None) -> bool:
 def _basis_of(context: str, election_context: str, band: str | None = None) -> PayBasis:
     """The basis `context` states, for the band written `band` in it, or for the
     whole of it where a label is the context."""
+    if _called_base(context, band):  # "The amount below is total compensation" is of another
+        context = _IS_TOTAL_RE.sub(" ", context)
     if _fires_unconditionally(_BUNDLED_RE, context) or _on_target(context, band):
         return PayBasis.total
     if _EMPLOYEE_ELECTION_RE.search(election_context):
@@ -1316,6 +1337,263 @@ def basis_from_label(label: str) -> PayBasis:
     Rewards below" says nothing, where a bare `total` word called both total.
     """
     return _basis_of(label or "", label or "")
+
+
+# A seller's pay mix, beside a figure that holds both halves: "(50/50 split)",
+# "OTE 80/20", "60:40 base to variable split", "50% base/50% variable".
+_PAY_MIX_RE = re.compile(
+    r"\b\d{2}\s?[/:]\s?\d{2}\b(?=.{0,80}\b(?:split|base|variable)\b)"
+    r"|\b(?:split\b|" + _ON_TARGET + r").{0,30}\b\d{2}\s?[/:]\s?\d{2}\b"
+    r"|\b\d{2}%\s+base\b.{0,20}\b\d{2}%",
+    re.I,
+)
+# A split of something else, unless its own clause names a part of pay at target.
+_OTHER_SPLIT_RE = re.compile(
+    r"\b(?:sign(?:ing|[-\s]on)|retention|relocation|stock|equity|bonus|hybrid|remote|office|on-?site)\b", re.I)
+_CLAUSE_RE = re.compile(r"[,;.](?=\s|$)|[()]")
+_PART_OF_PAY_RE = re.compile(r"\b(?:base|variable|commissions?)\b|\b" + _ON_TARGET, re.I)
+# Base pay leads straight into the amount: "Base $120,000", "the base salary range for this
+# role is $80,000". In "$80k base salary with $160k OTE" it names the amount before it.
+_LEADS_FROM_BASE_RE = re.compile(r"(?<![\dkK]\s)\bbase\b[^\d.;]{0,60}$", re.I)
+_BASE_RE = re.compile(r"\bbase\b", re.I)
+# A label that adds to base pay, or names a sum without its parts.
+_ADDS_RE = re.compile(r"\b(?:commissions?|variable)\b|(?:\+|&|\band\b)\s*bonus(?:es)?\b", re.I)
+_SUM_RE = re.compile(r"\btotal\s+(?:package|target\s+cash)\b", re.I)
+# What the label leaves out: "Base salary range (excluding commission)".
+_LEFT_OUT_RE = re.compile(r"\b(?:exclud\w+|exclusive\s+of|not\s+includ\w+|without|before)\b.*", re.I)
+# "The base pay offered may vary" says nothing about the amount stated.
+_VARIES_RE = re.compile(r"\b(?:may|will|can)\s+(?:also\s+)?(?:vary|depend|differ)\b", re.I)
+# A sentence about the amount, not about sellers: "This range is OTE."
+_ABOUT_THE_AMOUNT_RE = re.compile(r"\b(?:ranges?|salary|salaries|compensation|pay|figures?|amounts?)\b|:\s*$", re.I)
+
+
+class FieldWords(NamedTuple):
+    """What an employer wrote around one amount in a board's own salary field."""
+
+    #: Names of the amount itself: its label, its tier's title.
+    labels: tuple[str | None, ...]
+    #: The remark beside the tier, which may be about another figure.
+    note: str | None = None
+    #: The amount's own ends. A band drawn from several tiers spans them all.
+    amounts: tuple[Amount | None, ...] = ()
+
+
+def says_on_target(words: str, own: list[Amount]) -> bool:
+    """Do an employer's words beside the amount `own` call it a seller's pay at
+    target, by name or by its mix? "Total compensation" is total pay and says neither,
+    and a name beside another figure is that figure's. A name beside no figure gives way
+    to a sum that states the amount."""
+    statements = _STATEMENT_RE.split(words)
+    if any(_figures(one) and _names_own(one, own, _is_within) for one in statements):
+        return True
+    return (not any(_bundles_own(one, own) for one in statements)
+            and any(_names_own(one, own, _is_within) for one in statements))
+
+
+def says_total(words: str) -> bool:
+    """Do an employer's words call an amount a sum by name: "Total compensation"? Pay
+    at target is one too, and has a name of its own (`says_on_target`)."""
+    return _fires_unconditionally(_BUNDLED_RE, words)
+
+
+def text_says_on_target(text: str, own: list[Amount]) -> bool:
+    """Does the posting's text call the amount `own`, where it states it, a seller's
+    pay at target?"""
+    span = locate_pay_span(text, own) if own else None
+    return span is not None and any(_names_own(one, own) for one in _statements_about(text, span))
+
+
+def _affirmed(words: str) -> str:
+    """`words` with each on-target name they deny, or take a share of, blanked in place."""
+    return _NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), words)
+
+
+def _states_mix(words: str) -> bool:
+    for mix in _PAY_MIX_RE.finditer(words):
+        breaks = [(m.start(), m.end()) for m in _CLAUSE_RE.finditer(words, 0, mix.start())]
+        start = breaks[-1][1] if breaks else 0
+        end = _CLAUSE_RE.search(words, mix.end())
+        clause = words[start : end.start() if end else len(words)]
+        subject = clause
+        if breaks and not words[start : mix.start()].strip():
+            # The mix opens its clause, so the one before may name what is split:
+            # "Signing bonus (50/50 split)". Not one about the pay itself, "Salary plus equity".
+            before = words[breaks[-2][1] if len(breaks) > 1 else 0 : breaks[-1][0]]
+            if not _figures(before) and not _ABOUT_THE_AMOUNT_RE.search(before):
+                subject = before + " " + clause
+        if _OTHER_SPLIT_RE.search(subject) is None or _PART_OF_PAY_RE.search(subject):
+            return True
+    return False
+
+
+def basis_of_field(
+    tiers: Sequence[FieldWords], bounds: Sequence[Amount | None], description_text: str | None = None,
+    *, unmarked: PayBasis = PayBasis.base,
+) -> PayBasis:
+    """The basis of a band a board states in a field it calls salary.
+
+    The field is base pay unless the employer's own words say more: sellers' on-target
+    earnings are entered there too, under a label, a title or a note that says so,
+    or with only the posting's text to tell. A name belongs to the amount beside it, so
+    "$120K OTE - Base $80K" calls $80K base. A label wins over the note, and the note
+    over the text, which may name another figure ("Base Salary $90K", noted "OTE:
+    $180K"). Tiers that disagree leave a band drawn from all of them `unclear`.
+    `unmarked` is the basis where nobody says anything.
+    """
+    text = description_text or ""
+    whole = [b for b in bounds if b is not None]
+    read = set()
+    for tier in tiers or (FieldWords(()),):
+        own = [a for a in tier.amounts if a is not None] or whole
+        # The text may state the band as kept (a year's share of an amount for two
+        # years, the span of every tier) where the tier states its own.
+        read.add(_labels_basis(tier.labels, own) or _note_basis(tier.note or "", own)
+                 or _text_basis(text, own) or _text_basis(text, whole) or unmarked)
+    return read.pop() if len(read) == 1 else PayBasis.unclear
+
+
+def _labels_basis(labels: Iterable[str | None], own: list[Amount]) -> PayBasis | None:
+    """What the amount's names call it. Names that contradict each other settle nothing."""
+    said = {basis for label in labels if label and (basis := _label_basis(label, own))}
+    if said == {PayBasis.total, PayBasis.unclear}:  # "OTE $80K – $130K", titled "Total Comp"
+        return PayBasis.total
+    return said.pop() if len(said) == 1 else PayBasis.unclear if said else None
+
+
+def _label_basis(label: str, own: list[Amount]) -> PayBasis | None:
+    if _fires_unconditionally(_BUNDLED_RE, label):
+        return PayBasis.total
+    statements = _STATEMENT_RE.split(label)
+    if any(_calls_base(one, own) for one in statements):
+        return PayBasis.base
+    # A label may name one point of its range: "OTE $310,000 $260K – $370K". A mix in a
+    # sentence of its own describes the plan, not yet the amount.
+    if any(_names_own(one, own, _is_within) for one in statements
+           if len(statements) == 1 or _figures(one) or _ON_TARGET_RE.search(one)):
+        return PayBasis.total
+    rest = _ON_TARGET_RE.sub(" ", label)
+    if _calls_more_than_base(rest) or _SUM_RE.search(rest):
+        return PayBasis.unclear
+    if _BASE_RE.search(rest):
+        return PayBasis.unclear if _ADDS_RE.search(_LEFT_OUT_RE.sub("", rest)) else PayBasis.base
+    return None
+
+
+def _note_basis(note: str, own: list[Amount]) -> PayBasis | None:
+    statements = _STATEMENT_RE.split(note)
+    if any(_figures(one) and _names_own(one, own) or _bundles_own(one, own) for one in statements):
+        return PayBasis.total
+    if any(_names_own(one, own, _reaches_top) for one in statements if _figures(one)):
+        return PayBasis.unclear
+    if any(_calls_base(one, own) for one in statements):
+        return PayBasis.base
+    return PayBasis.total if any(_names_own(one, own) for one in statements) else None
+
+
+def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
+    span = locate_pay_span(text, own) if own else None
+    if span is None:
+        return None
+    if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
+        return PayBasis.base
+    statements = _statements_about(text, span)
+    if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
+        return PayBasis.total
+    return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
+
+
+def _statements_about(text: str, span: tuple[int, int]) -> list[str]:
+    """The unconditional statements around the amount at `span` that give a figure, or
+    say what the amount is: "This range is OTE.", not "Our sellers beat OTE."."""
+    said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
+    return [one for one in said
+            if _figures(one) or _IS_TOTAL_RE.search(one)
+            or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))]
+
+
+def _bundles_own(statement: str, own: list[Amount]) -> bool:
+    """Does `statement` give the amount `own`, and no other, as a sum: "Total
+    compensation range: $250,000 - $300,000", "This range is the total compensation"?"""
+    figures = _figures(statement)
+    return (bool(figures or _IS_TOTAL_RE.search(statement)) and all(_is_all(figure, own) for figure in figures)
+            and _fires_unconditionally(_BUNDLED_RE, statement))
+
+
+def _calls_base(statement: str, own: list[Amount]) -> bool:
+    """Is this whole statement about the amount being base pay? Not where it also
+    names pay at target, adds to the base, or states another figure."""
+    return (_BASE_RE.search(statement) is not None
+            and _ON_TARGET_RE.search(_affirmed(statement)) is None
+            and not _states_mix(statement) and not _VARIES_RE.search(statement)
+            and not _calls_more_than_base(_affirmed(statement))
+            and not _ADDS_RE.search(_LEFT_OUT_RE.sub("", statement))
+            and all(_is_all(figure, own) for figure in _figures(statement)))
+
+
+class _Figure(NamedTuple):
+    low: Amount
+    high: Amount
+    start: int
+    end: int
+
+
+_RANGE_JOIN_RE = re.compile(r"\s*" + _JOINS + r"\s*(?:(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
+
+
+def _figures(words: str) -> list[_Figure]:
+    """The amounts of money `words` state, a range as one figure."""
+    read: dict[tuple[int, int], Amount] = {}
+    money = [m.span() for m in _OTHER_AMOUNT_RE.finditer(words)]
+    for value, start, end in _number_positions(words, whole_parts=False):
+        if any(start < b and end > a for a, b in money) or _SHARED_K_AHEAD_RE.match(words, end):
+            read[start, end] = max(value, read.get((start, end), value))
+    found: list[_Figure] = []
+    for (start, end), value in sorted(read.items()):
+        last = found[-1] if found else None
+        if last and last.low == last.high and _RANGE_JOIN_RE.fullmatch(words[last.end : start]) and value > last.high:
+            found[-1] = _Figure(last.low, value, last.start, end)
+        else:
+            sign = len(words[:start]) - len(words[:start].rstrip(SIGNS))
+            found.append(_Figure(value, value, start - sign, end))
+    return found
+
+
+def _is_all(figure: _Figure, own: list[Amount]) -> bool:
+    return bool(own) and (figure.low, figure.high) == (min(own), max(own))
+
+
+def _is_within(figure: _Figure, own: list[Amount]) -> bool:
+    return bool(own) and min(own) <= figure.low and figure.high <= max(own)
+
+
+def _reaches_top(figure: _Figure, own: list[Amount]) -> bool:
+    """A band entered from base pay up to pay at target: $75K – $220K, beside
+    "$75,000 - $85,000 base salary, OTE $150k-$220k"."""
+    return _is_within(figure, own) and figure.high == max(own)
+
+
+def _names_own(
+    statement: str, own: list[Amount], is_own: Callable[[_Figure, list[Amount]], bool] = _is_all,
+) -> bool:
+    """Does `statement` call the amount `own` a seller's pay at target? A name belongs
+    to the figure nearest it; one beside no figure at all belongs to the amount."""
+    words = _affirmed(statement)
+    guard = _CONDITIONAL_RE.search(words)
+    names = [m.span() for m in _ON_TARGET_RE.finditer(words) if guard is None or guard.start() >= m.start()]
+    figures = _figures(words)
+    mine = [figure for figure in figures if is_own(figure, own)]
+    # Beside a base figure, a mix describes the pay as a whole and not each amount.
+    if _states_mix(words) and guard is None and (
+            len(mine) == len(figures) or (mine and not _BASE_RE.search(words))):
+        return True
+    if not figures:
+        return bool(names)
+
+    def gap(name: tuple[int, int], figure: _Figure) -> int:
+        return max(figure.start - name[1], name[0] - figure.end, 0)
+
+    return any(mine and min(gap(name, one) for one in mine) <= min(gap(name, one) for one in figures)
+               for name in names)
 
 
 # The posting says what its range means for each kind of role, anywhere in it:

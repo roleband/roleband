@@ -15,7 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.bench_level_bands import band_key, band_rows, held_rows, merge_rows
+from scripts.bench_level_bands import _corpus, band_key, band_rows, held_rows, merge_rows
+from tracker.db.models import Job
 
 COLUMNS = ("company", "family", "base_min", "base_max", "year", "band", "anchor", "anchors")
 
@@ -26,14 +27,17 @@ def stored():
     range, posted in the measured year, at a company with no rung table."""
 
     def build(title: str, *, company: str = "acme",
-              base_min: int = 200_000, base_max: int = 300_000) -> SimpleNamespace:
+              base_min: int = 200_000, base_max: int = 300_000,
+              pay_text: str | None = None, basis: str = "base") -> SimpleNamespace:
         return SimpleNamespace(
             id=abs(hash((company, title, base_min))) % 100_000, company=company, title=title,
             department=None, team=None, raw_level=None, description=None, status="open",
             disclosed_base_min=base_min, disclosed_base_max=base_max,
-            disclosed_currency="USD", disclosed_pay_basis="base", disclosed_pay_period="year",
+            disclosed_currency="USD", disclosed_pay_basis=basis, disclosed_pay_period="year",
             posted_at=datetime(2026, 6, 1, tzinfo=UTC), first_posted_at=None,
             first_seen=datetime(2026, 6, 1, tzinfo=UTC),
+            stated_min=base_min, stated_max=base_max,
+            source_facts=None, disclosed_source="text", disclosed_snippet=None, description_text=pay_text,
         )
 
     return build
@@ -195,3 +199,80 @@ def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
 
     assert rejected == set()
     assert [r["band"] for r in rows] == ["staff"]
+
+
+ON_TARGET = "On-target earnings: $200,000 - $300,000 per year."
+
+
+def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
+    """Dropping the postings alone would read as silence and carry the old row on."""
+    jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core", pay_text=ON_TARGET)]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert measured == []
+    assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+
+
+def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
+    """The scan that corrects a job may run before the refresh does."""
+    jobs = [stored("Staff Engineer", basis="total"), stored("Staff Engineer, Core", basis="total")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+    assert merge_rows([row()], *(band_rows([*jobs, stored("Staff Engineer, Data")], 2026)[i] for i in (0, 2))) == [row()]
+
+
+def test_a_range_its_board_names_two_ways_leaves_the_table(stored):
+    """Base on one tier and on-target on another: the field is no longer base pay. A
+    range nobody names is unread, not contradicted, where only the text states it,
+    whether the connector read that text or the scanner did."""
+    amount = {"type": "salary", "min": 200_000, "max": 300_000}
+    tiers = {"compensation": {"tiers": [
+        {"title": "Base Salary", "components": [amount]}, {"title": "OTE", "components": [amount]}]}}
+
+    def mixed(source, facts=None):
+        jobs = [stored("Staff Engineer", basis="unclear"), stored("Staff Engineer, Core", basis="unclear")]
+        for job in jobs:
+            job.disclosed_source, job.source_facts = source, facts
+        measured, _, rejected = band_rows(jobs, 2026)
+        return merge_rows([row()], measured, rejected)
+
+    assert mixed("connector", tiers) == []
+    assert mixed("connector") == [row()]
+    assert mixed("text") == [row()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("basis,cents,facts,kept", [
+    ("unclear", 0, [("Base Salary", 200_000, 300_000), ("OTE", 200_000, 300_000)], False),
+    ("unclear", 0, None, True),
+    ("base", 0.1, [("OTE", 200_000.1, 300_000.1), ("Base Salary", 210_000, 220_000)], False),
+    ("base", 0.1, [("Base Salary", 200_000.1, 300_000.1)], True),
+])
+async def test_a_refresh_reads_what_the_board_called_a_stored_range(scratch_scope, db_session, basis, cents, facts, kept):
+    """From the database: the words behind a range, and its ends to the cent."""
+    tiers = [{"title": title, "components": [{"type": "salary", "min": low, "max": high}]} for title, low, high in facts or []]
+    db_session.add_all([Job(
+        company="acme", req_id=str(n), dedupe_key=f"acme:{n}", title=title, url=f"https://boards.example.test/{n}",
+        level_band="staff", level_basis="generic", family="software_engineering", location_groups=[], locations=[], status="open",
+        disclosed_base_min=200_000 + cents, disclosed_base_max=300_000 + cents, disclosed_currency="USD",
+        disclosed_pay_basis=basis, disclosed_pay_period="year", disclosed_source="connector",
+        source_facts={"provider": "ashby", "compensation": {"tiers": tiers}} if facts else None,
+        first_seen=datetime(2026, 6, 1, tzinfo=UTC),
+    ) for n, title in enumerate(("Staff Software Engineer", "Staff Software Engineer, Platform"))])
+    await db_session.commit()
+
+    jobs, _ = await _corpus(pay_words=True)
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert [r["base_min"] for r in merge_rows([row()], measured, rejected)] == ([200_000] if kept else [])
+
+
+def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):
+    jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert merge_rows([row()], measured, rejected) == [row()]

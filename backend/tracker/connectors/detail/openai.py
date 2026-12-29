@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from tracker.connectors.detail.ashby import (
     AshbyDetailConnector,
     _formatted_salary,
+    _quote_label,
+    _salary_basis,
     _source_disclosed_comp_from_salary,
 )
 from tracker.connectors.detail.base import (
@@ -12,7 +14,9 @@ from tracker.connectors.detail.base import (
     pay_section,
     pay_unread,
     promote_section,
+    sections_to_text,
 )
+from tracker.pay_disclosure import PayBasis
 
 
 def _has_equity(compensation: Mapping) -> bool:
@@ -29,8 +33,8 @@ def _has_equity(compensation: Mapping) -> bool:
     return False
 
 
-def _openai_compensation_text(compensation: Mapping) -> str | None:
-    salary = _formatted_salary(compensation, label="Base salary range")
+def _openai_compensation_text(compensation: Mapping, basis: PayBasis, text: str) -> str | None:
+    salary = _formatted_salary(compensation, label=_quote_label(compensation, basis, text, "Base salary range"))
     if not salary:
         return None
     lines = [salary]
@@ -52,13 +56,15 @@ class OpenAIDetailConnector(AshbyDetailConnector):
         result = self.parse_html(description if isinstance(description, str) else raw_html)
         compensation = payload.get("compensation")
         if isinstance(compensation, Mapping):
-            pay_text = _openai_compensation_text(compensation)
+            text = sections_to_text(result.sections) or ""
+            basis = _salary_basis(compensation, text)
+            pay_text = _openai_compensation_text(compensation, basis, text)
             if pay_text:
                 pay = pay_section(pay_text)
                 sections = promote_section(result.sections, pay) if pay else result.sections
                 return DetailParseResult(
                     sections,
-                    source_disclosed_comp=_source_disclosed_comp_from_salary(compensation, pay_text),
+                    source_disclosed_comp=_source_disclosed_comp_from_salary(compensation, pay_text, basis),
                 )
 
         display = payload.get("shouldDisplayCompensationOnJobPostings")

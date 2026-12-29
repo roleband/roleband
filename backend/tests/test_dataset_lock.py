@@ -226,7 +226,7 @@ def _title_pay(out: Path, _monkeypatch, tmp_path, *flags: str) -> int:
 
 
 def _pay_bands(out: Path, monkeypatch, _tmp_path) -> int:
-    async def none_stored() -> tuple[list, list]:
+    async def none_stored(*, pay_words: bool) -> tuple[list, list]:
         return [], []
 
     monkeypatch.setattr(bench_level_bands, "_corpus", none_stored)
