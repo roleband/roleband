@@ -503,14 +503,15 @@ test.describe("the light on the field", () => {
     if (!test.info().project.name.includes("mobile")) await expect(page.locator(".rail-brand [data-brand-mark]")).not.toHaveAttribute("data-away");
   });
 
-  /** How far what is drawn of him, without his glow, is past each edge of the dots: none is over 0. */
+  /** How far what is drawn of him, without his glow, is past each edge of the dots: none is over 0. He is
+   *  drawn from column 6 of his frame up to 44, where the lantern swings to on a walk, and up to row 39. */
   const past = (page: Page) => onboarding(page).evaluate((el) => {
     const him = el.querySelector(".field-light .ui-small-light")!.getBoundingClientRect();
     const dots = el.querySelector(".invite-dots")!.getBoundingClientRect();
     return {
       left: Math.max(0, Math.round(dots.left - (him.left + 6))),
-      right: Math.max(0, Math.round(him.left + 42 - dots.right)),
-      foot: Math.max(0, Math.round(him.top + 38 - dots.bottom)),
+      right: Math.max(0, Math.round(him.left + 44 - dots.right)),
+      foot: Math.max(0, Math.round(him.top + 39 - dots.bottom)),
     };
   });
   const INSIDE = { left: 0, right: 0, foot: 0 };

@@ -38,7 +38,8 @@ describe("where all of him stands on the field", () => {
 
   it("is the nearest one inside at each edge, with the dot still in his light", () => {
     expect(onField({ x: 3, y: 45 }, field)).toEqual({ x: 32, y: 45 });
-    expect(onField({ x: 100, y: 115 }, field)).toEqual({ x: 100, y: 98 });
+    expect(onField({ x: 100, y: 115 }, field)).toEqual({ x: 100, y: 97 });
+    expect(onField({ x: 367, y: 45 }, field)).toEqual({ x: 364, y: 45 });
     for (const dot of [{ x: 3, y: 3 }, { x: 3, y: 115 }, { x: 367, y: 3 }, { x: 367, y: 115 }]) {
       const at = onField(dot, field);
       // Bright within 54px of the lantern (fieldLight.css).

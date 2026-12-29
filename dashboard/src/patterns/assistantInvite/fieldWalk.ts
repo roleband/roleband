@@ -23,9 +23,10 @@ export interface FieldWorld {
 /** From his middle and his floor to the middle of the lantern's glass while he carries it. */
 export const LANTERN: Place = { x: 21, y: 18 - FRAME.ground };
 
-/** How far he reaches from the middle of the glass: his side, his feet and the lantern's own edge. Over
- *  him it is the first row's dot, whose middle is 3px down: only the tip of his flame is higher. */
-const REACH = { left: 32, right: 4, top: 3, bottom: 20 };
+/** How far he reaches from the middle of the glass: his side, the lantern's edge as it swings on a
+ *  walk, and his feet. Over him it is the first row's dot, whose middle is 3px down: only the tip of his
+ *  flame is higher. */
+const REACH = { left: 32, right: 6, top: 3, bottom: 21 };
 
 /** The place nearest to the one wanted where all of him stands on the field. His light is wide enough
  *  to reach a dot at the edge from there. */
