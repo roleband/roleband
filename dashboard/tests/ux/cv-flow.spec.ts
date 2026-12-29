@@ -5,7 +5,7 @@
    the last write left, and the assistant's part is a change of that store. */
 
 import type { ApplicationDocuments, PursuitStage } from "../../src/api";
-import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, stepFixture } from "../../src/test/fixtures";
+import { agentAccessFixture, applicationCardFixture, applicationDetailFixture, jobDetailFixture, stepFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
 import { detail, installBoardRoutes } from "./boardHarness";
 import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
@@ -82,6 +82,10 @@ async function installRole(page: Page, start: Partial<Role> = {}): Promise<Role>
     const id = Number(new URL(request.url()).pathname.split("/").at(-2));
     const { drafts, for_review } = role.documents;
     const doc = [...drafts, ...for_review].find((d) => d.id === id)!;
+    const held = drafts.find((d) => d.id !== id);
+    if (request.method() === "PUT" && held && held.id !== (request.postDataJSON() as { replaces: number | null }).replaces) {
+      return route.fulfill({ status: 409, json: { detail: { code: "document-held" } } });
+    }
     role.documents = request.method() === "PUT"
       ? { ...role.documents, drafts: [doc], for_review: [] }
       : { ...role.documents, drafts: [], for_review: [doc] };
@@ -94,8 +98,8 @@ async function installRole(page: Page, start: Partial<Role> = {}): Promise<Role>
 /** The assistants the person connected, and what their settings let one change. */
 async function assistants(page: Page, hosts: string[], settings: Record<string, unknown> = {}) {
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ json: {
-    enabled: true, allow_writes: true, categories: {}, groups: {}, connect: [],
-    apps: ["claude-code", "codex", "other"].map((app) => ({ app, connection: hosts.includes(app) ? "connected" : null, last_call_at: null })),
+    ...agentAccessFixture, enabled: true, allow_writes: true,
+    apps: agentAccessFixture.apps.map((app) => (hosts.includes(app.app) ? { ...app, connection: "connected" } : app)),
     ...settings,
   } }));
 }
@@ -267,6 +271,28 @@ test("the Workspace names the draft and the step to review it, which opens it an
   await expect(step).toHaveCount(0);
   await expect(column.locator('[data-kind="cv"] .ui-file-mark')).toHaveAttribute("data-mark", "ready");
   await expect(column.locator('[data-kind="cv"] .ui-file-sheet'), "the step is gone, so the CV takes the keyboard").toBeFocused();
+});
+
+test("a CV chosen in another window is never deleted unasked", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported");
+  const draft = { ...cv(6, "Robin CV, OpenAI.txt"), media_type: "text/plain" };
+  const role = await installRole(page, { saved: true, stage: "researching", documents: { drafts: [], for_review: [draft], submissions: [] } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${URL_OF}?tab=workspace`);
+  await detail(page).getByRole("button", { name: msg("applications-step-review-cv"), exact: true }).click();
+  const reader = page.getByRole("dialog", { name: draft.filename });
+  const use = { name: msg("applications-cv-use") };
+  await expect(reader.getByRole("button", use)).toBeVisible();
+
+  role.documents = { ...role.documents, drafts: [cv(7, "Robin CV, my own.pdf")] };
+  await reader.getByRole("button", use).click();
+  const asked = reader.getByRole("group", { name: msg("applications-cv-use-confirm") });
+  await expect(asked, "the person is asked, as if this page had shown it").toBeVisible();
+  expect(role.writes).toEqual([]);
+  await expect(detail(page).locator('[data-kind="cv"] .ui-file-mark'), "the page shows the other CV by now").toHaveCount(1);
+  await asked.getByRole("button", use).click();
+  await expect(reader).toContainText(msg("applications-cv-ready"));
+  expect(role.writes).toEqual(["choose 6"]);
 });
 
 test("the reader's head keeps its controls on one line, and Ask for changes keeps the draft in view", async ({ page, isMobile }) => {

@@ -8,7 +8,8 @@ import { historyDays, localMoment } from "../../test/historyDays";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
 import { recordDay, recordMoment } from "./recordDays";
-import { DocumentsSection } from "./DocumentsSection";
+import { CvReader, DocumentsSection } from "./DocumentsSection";
+import type { Chosen } from "./usePostingWorkspace";
 
 /* The CV and cover letter kept with a role, under Pipeline in the side
  * column: two pages for the drafts while the role is prepared for or applied
@@ -60,7 +61,7 @@ function renderSection(props: { documents?: ApplicationDocuments; preparing?: bo
   const onSend = vi.fn(async () => true);
   const onTakeBack = vi.fn(async () => true);
   const onDiscard = vi.fn(async () => true);
-  const onChoose = vi.fn(async () => true);
+  const onChoose = vi.fn(async (): Promise<Chosen> => true);
   const onUnchoose = vi.fn(async () => true);
   const tree = (documents: ApplicationDocuments) => (
     <ToastProvider>
@@ -573,7 +574,7 @@ describe("a CV the person's assistant made", () => {
     expect(inside.queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
 
     await userEvent.click(inside.getByRole("button", use));
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(waitingDoc, null);
     show(drafted(waitingDoc));
     expect(await inside.findByText(msg("applications-cv-ready"))).toBeInTheDocument();
     const undo = inside.getByRole("button", { name: msg("applications-cv-mark-sent-undo") });
@@ -605,11 +606,75 @@ describe("a CV the person's assistant made", () => {
 
     await userEvent.click(inside.getByRole("button", use));
     await userEvent.click(within(inside.getByRole("group", { name: msg("applications-cv-use-confirm") })).getByRole("button", use));
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+    expect(onChoose, "named with the CV it was seen to delete").toHaveBeenCalledExactlyOnceWith(waitingDoc, 5);
     show(drafted(waitingDoc));
     expect(await inside.findByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(inside.queryByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeNull();
     expect(inside.getByRole("button", { name: msg("applications-cv-download") })).toHaveFocus();
+  });
+
+  it("asks when the engine holds a CV this page was not showing, and names it once it is read", async () => {
+    const { onChoose, show } = renderSection({ documents: waiting() });
+    onChoose.mockResolvedValueOnce("held");
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    const asked = await inside.findByRole("group", { name: msg("applications-cv-use-confirm") });
+    show(waiting([cvDoc()]));
+    await userEvent.click(within(asked).getByRole("button", use));
+    expect(onChoose.mock.calls).toEqual([[waitingDoc, null], [waitingDoc, 5]]);
+  });
+
+  it("has one Undo at a time once the role is applied to: the send's, then the choice's", async () => {
+    const undo = { name: msg("applications-cv-mark-sent-undo") };
+    const markSent = { name: msg("applications-documents-mark-sent", { held: "cv" }) };
+    const { onSend, onTakeBack, onUnchoose, show } = renderSection({ documents: waiting(), preparing: false, applied: true });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    show(drafted(waitingDoc));
+    await userEvent.click(await inside.findByRole("button", markSent));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    const went = submission(9, "2026-11-21T11:59:00Z", waitingDoc);
+    show({ drafts: [], for_review: [], submissions: [went] });
+    // A copy that went is no longer a choice to take back.
+    await userEvent.click(inside.getByRole("button", undo));
+    expect(onTakeBack).toHaveBeenCalledExactlyOnceWith(went);
+    expect(onUnchoose).not.toHaveBeenCalled();
+
+    show(drafted(waitingDoc));
+    await userEvent.click(inside.getByRole("button", undo));
+    expect(onUnchoose).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+    show(waiting());
+    expect(await inside.findByRole("button", use)).toBeInTheDocument();
+    expect(inside.queryByRole("button", markSent), "a CV that waits is not one to send").toBeNull();
+  });
+
+  it("closes its reader when another draft takes its place, never turning to one the person has not read", async () => {
+    const { show } = renderSection({ documents: waiting([cvDoc()]) });
+    await open();
+    const next = cvDoc({ id: 22, filename: "Ana Ruiz CV, second.pdf" });
+    show({ drafts: [cvDoc()], for_review: [next], submissions: [] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(draftPage());
+    expect(reader(next)).toBeInTheDocument();
+  });
+
+  it("tells the step's reader's owner that it closed, so the step opens the next draft", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const onClose = vi.fn();
+    const tree = (documents: ApplicationDocuments) => (
+      <ToastProvider>
+        <CvReader
+          jobId={101} role={ROLE} documents={documents} applied={false} now={NOW} onClose={onClose}
+          onKeep={vi.fn(async () => true)} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)}
+          onDiscard={vi.fn(async () => true)} onChoose={vi.fn(async () => true)} onUnchoose={vi.fn(async () => true)}
+        />
+      </ToastProvider>
+    );
+    const { rerender } = render(tree(waiting()));
+    expect(reader(waitingDoc)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(tree({ drafts: [], for_review: [cvDoc({ id: 22 })], submissions: [] }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("gives the sentence that asks the assistant for a change to this role's draft", async () => {

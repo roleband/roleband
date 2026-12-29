@@ -2089,8 +2089,9 @@ and ticks it when the role reaches Applied or later; rewording it clears the
 kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
 A role keeps a CV and a cover letter (`tracker/agents/role_documents.py`):
 `pursuit_documents` rows of kind `cv` or `letter`, each file in the data
-folder's `role-documents` directory. A row with no `submission_id` is the
-role's draft of its kind, at most one each; the person's dashboard adds one
+folder's `role-documents` directory. A row with no `submission_id` that does not
+wait for review (`awaiting_review`) is the role's draft of its kind, at most one
+each; the person's dashboard adds one
 (`POST /api/jobs/{job_id}/pursuit/documents`), puts another in its place
 (`replaces`, the old file deleted once the new row commits), reads and
 discards it (`.../documents/{id}`, the file deleted once the discard commits).
@@ -2108,7 +2109,11 @@ sends and that evidence (`pursuits.documents`) and a file's bytes in parts
 operation that writes one, `pursuits.draft_cv`, puts a CV the assistant made on
 the role with `awaiting_review` set: it stands beside the draft to send, at most
 one, is never sent, and becomes that draft only when the person chooses it
-(`PUT .../documents/{id}/choice`, `DELETE` to take it back)
+(`PUT .../documents/{id}/choice`, `DELETE` to take it back). The choice deletes the
+draft it takes the place of, so it names the one the person saw there
+(`replaces`), and a role holding another refuses it (`document-held`).
+`chosen_at` is the moment of the choice and of the step it ticked, so opening
+that step again takes back that choice alone
 ([0072](decisions/0072-an-assistants-cv-waits-for-the-person.md)). A role's one CV
 step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
 or choosing a CV ticks it. Each application sent is a

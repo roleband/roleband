@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type ApplicationDetail, type Job, type JobDetail, type PursuitStage } from "../../api";
 import { ApiError } from "../../api/transport";
 import { ToastProvider } from "../../ui/Toast";
-import { applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, stepFixture } from "../../test/fixtures";
 import { historyDays } from "../../test/historyDays";
 import { msg } from "../../test/msg";
 import { interviewWhen } from "./interviewWords";
@@ -787,6 +787,36 @@ describe("starting the CV", () => {
     expect(api.setPursuit, "no move back to Considering, which would leave it saved").toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the Undo that takes the role out when the sentence is taken twice before the role is read again", async () => {
+    detail = null;
+    let settle = () => undefined as void;
+    vi.mocked(api.application).mockImplementation(() => new Promise((_, refuse) => { settle = () => refuse(new ApiError("none", 404)); }));
+    renderPosting(posting({ is_favorite: false, pursuit: null }));
+    await start();
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(1));
+    await undo();
+    await start();
+    expect(api.setPursuit, "started once").toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.setFavorite).mockImplementation(async (_, on) => ({ job_id: 101, is_favorite: on }));
+    await userEvent.click(await undo());
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(101, false));
+    // Taken back, the CV can be started again.
+    settle();
+    await start();
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(2));
+  });
+
+  it("can be started again after a move that failed", async () => {
+    detail = null;
+    vi.mocked(api.setPursuit).mockRejectedValueOnce(new Error("offline"));
+    renderPosting(posting({ is_favorite: false, pursuit: null }));
+    await start();
+    expect(await screen.findByText(msg("applications-move-failed", { title: TITLE }))).toBeInTheDocument();
+    await start();
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalledTimes(2));
+  });
+
   it.each(["researching", "networking"] as const)("leaves a role in %s where it is", async (stage) => {
     detail = at(stage);
     renderPosting(posting({ is_favorite: true, pursuit: pursuit(stage) }));
@@ -834,10 +864,57 @@ describe("the CV the posting speaks of", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open the CV" }));
     const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
     await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-use") }));
-    expect(api.chooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6);
+    expect(api.chooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6, { replaces: null });
     await waitFor(() => expect(cv()).toBe("ready"));
     expect(reader.getByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(screen.getByTestId("tab")).toHaveTextContent("posting");
+  });
+});
+
+describe("the CV step beside the role's CVs, when the role is not read again", () => {
+  const doc = (id: number) => ({ id, kind: "cv" as const, filename: `cv ${id}.pdf`, media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0) });
+  const step = stepFixture({ id: 31, kind: "review_cv", text: "Review your CV" });
+  const REVIEW = msg("applications-step-review-cv");
+  const steps = () => within(screen.getByRole("main", { name: "Main column" }));
+  const open = async () => {
+    detail = { ...applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3), steps: [step], next_action: step.text }),
+    }), documents: { drafts: [], for_review: [doc(6)], submissions: [] } };
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    const review = await steps().findByRole("button", { name: REVIEW });
+    // Every read from here on fails: the page has only what the write told it.
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    return review;
+  };
+
+  it("opens the review step again as a choice is taken back", async () => {
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
+    await userEvent.click(await open());
+    const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-use") }));
+    await waitFor(() => expect(screen.queryByText(REVIEW)).toBeNull());
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    expect(await screen.findByText(REVIEW)).toBeInTheDocument();
+    expect(screen.getByTestId("cv")).toHaveTextContent("review");
+  });
+
+  it("is the step to make a CV once the draft is discarded", async () => {
+    vi.mocked(api.discardDraft).mockResolvedValue({ documents: { drafts: [], for_review: [], submissions: [] } });
+    await userEvent.click(await open());
+    const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-discard-label") }));
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-discard") }));
+    expect(await steps().findByText(msg("applications-step-tailor-cv"))).toBeInTheDocument();
+    expect(steps().queryByText(REVIEW)).toBeNull();
+  });
+
+  it("chooses the CV as the person ticks the step", async () => {
+    vi.mocked(api.updateStep).mockResolvedValue({ step: { ...step, done_at: daysAgo(0) } });
+    await open();
+    await userEvent.click(steps().getByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }) }));
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("ready"));
+    expect(steps().queryByRole("button", { name: REVIEW })).toBeNull();
   });
 });
 

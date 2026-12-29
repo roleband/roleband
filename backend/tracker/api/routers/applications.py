@@ -45,6 +45,7 @@ from tracker.agents.role_documents import (
     DocumentRefused,
     DocumentSent,
     DocumentWrite,
+    DraftChoice,
     DraftHeld,
     NothingToSend,
     attach_document,
@@ -384,16 +385,20 @@ async def discard_draft_ep(job_id: int, document_id: int, session: SessionDep) -
 
 
 @router.put("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDocumentsResponse)
-async def choose_draft_ep(job_id: int, document_id: int, session: SessionDep) -> dict:
+async def choose_draft_ep(job_id: int, document_id: int, payload: DraftChoice, session: SessionDep) -> dict:
     """The person chooses the draft their assistant made: it is the one to
-    send, in place of the one that was, and the role's CV step is done. A
-    draft chosen already stays so."""
+    send, in place of the one `replaces` names, and the role's CV step is
+    done. A role holding a chosen file it does not name refuses (409
+    `document-held`), since the choice deletes that file. A draft chosen
+    already stays so."""
     try:
-        await choose_draft(session, job_id, document_id)
+        await choose_draft(session, job_id, document_id, replaces=payload.replaces)
     except LookupError as err:
         raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
     except DocumentSent as err:
         raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
+    except DocumentHeld as err:
+        raise api_error(409, ErrorCode.DOCUMENT_HELD, str(err)) from err
     await session.commit()
     return await _documents(session, job_id)
 

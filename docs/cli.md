@@ -1634,7 +1634,7 @@ Trial clients do not configure assistant hosts or refresh their installed skills
 
 | Skill | Loaded when | Files |
 |---|---|---|
-| `roleband` | The person asks about their job search | `SKILL.md`: how to use the command |
+| `roleband` | The person asks about their job search | `SKILL.md`: how to use the command; `cv.md`: how to make a CV for one role and put it there; `cv-conventions.md`: length, photo, personal details and paper by country |
 | `roleband-top-picks` | The person asks to set up or change their top picks, or a scheduled task runs the check | `SKILL.md`: which job and the routine; `setup.md`: the setup conversation; `judging.md`: how to judge a posting |
 | `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, whole: every value it saves is in the file, so each answer costs the person one call |
 

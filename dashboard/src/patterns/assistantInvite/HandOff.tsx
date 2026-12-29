@@ -18,7 +18,8 @@ export interface Assistants {
   ready: "ready" | "none" | "unknown";
   /** The connected assistants a link can open. */
   hosts: Host[];
-  /** The person's settings let an assistant put a file on a role. */
+  /** The person's settings let every assistant that can take the hand-off put
+   *  a file on a role. */
   adds: boolean;
 }
 
@@ -26,14 +27,19 @@ export interface Assistants {
 const answers = (app: AgentAccessState["apps"][number]) =>
   app.app === "other" ? app.last_call_at != null : app.connection === "connected" || app.connection === "outdated";
 
+/** The engine takes an assistant's CV while the role's progress may be changed
+ *  and both the background and the pipeline are shared with an assistant, by
+ *  the choices for all apps and by the app's own. A choice left out is open. */
+const NEEDS = ["candidate", "private_pursuit"] as const;
+const mayAdd = (choices: { categories: Partial<Record<string, string>>; groups: Partial<Record<string, string>> }, open: string) =>
+  choices.groups.tracking_progress !== "off" && NEEDS.every((name) => (choices.categories[name] ?? open) === open);
+
 function assistantsOf(state: AgentAccessState): Assistants {
   const taking = state.enabled ? state.apps.filter(answers) : [];
-  const shared = state.categories;
   return {
     ready: taking.length > 0 ? "ready" : "none",
     hosts: taking.map((app) => app.app).filter(isHost),
-    adds: state.allow_writes && state.groups.tracking_progress !== "off"
-      && shared.candidate !== "not_shared" && shared.private_pursuit !== "not_shared",
+    adds: state.allow_writes && mayAdd(state, "any_model") && taking.every((app) => mayAdd(app, "shared")),
   };
 }
 

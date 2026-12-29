@@ -137,8 +137,8 @@ export const applicationsApi = {
   discardDraft: (jobId: number, documentId: number) =>
     deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}`),
   /** The person chooses the CV their assistant made: it is the one to send. */
-  chooseDraft: (jobId: number, documentId: number) =>
-    putJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`, {}),
+  chooseDraft: (jobId: number, documentId: number, choice: Schemas["DraftChoice"]) =>
+    putJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`, choice),
   /** The choice is taken back: the CV waits for the person again. */
   unchooseDraft: (jobId: number, documentId: number) =>
     deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`),

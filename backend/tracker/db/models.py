@@ -1784,7 +1784,10 @@ class PursuitDocument(Base):
     with that application, at most one of each kind per submission.
     `awaiting_review` marks a draft the person's assistant made and the person
     has not chosen: it stands beside the draft to send, at most one of each
-    kind, and is never sent.
+    kind, and is never sent. `chosen_at` is when the person chose it, which is
+    the `done_at` of the step that choice ticked, where it ticked one: opening
+    that step again takes back this choice and no other. A file of the
+    person's own has none.
     `background_version` is the evidence it was made from: the reading of the
     person's background that stood when they kept it. It moves with the row
     into its submission, so each copy that went names its own.
@@ -1807,6 +1810,7 @@ class PursuitDocument(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     awaiting_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"), default=False)
+    chosen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: Null when no reading stood, the file was kept before readings were
     #: linked, or the person removed their background.
     background_version: Mapped[int | None] = mapped_column(
@@ -1828,7 +1832,10 @@ class PursuitDocument(Base):
             unique=True, postgresql_where=text("awaiting_review"),
         ),
         UniqueConstraint("submission_id", "kind", name="uq_pursuit_document_submission_kind"),
-        CheckConstraint("NOT (awaiting_review AND submission_id IS NOT NULL)", name="ck_pursuit_document_review"),
+        CheckConstraint(
+            "NOT (awaiting_review AND (submission_id IS NOT NULL OR chosen_at IS NOT NULL))",
+            name="ck_pursuit_document_review",
+        ),
         CheckConstraint("kind IN ('cv', 'letter')", name="ck_pursuit_document_kind"),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_pursuit_document_sha256"),
         CheckConstraint("size_bytes >= 0", name="ck_pursuit_document_size"),

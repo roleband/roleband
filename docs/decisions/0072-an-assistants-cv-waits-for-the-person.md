@@ -1,20 +1,20 @@
 # 0072: An assistant's CV waits for the person
 
-[Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) kept every write to
-a role's documents the person's. This replaces that part: an assistant may put a
-CV it made on a role, as a draft only the person can choose.
+An assistant may put a CV it made on a role, as a draft only the person can
+choose. What an assistant reads of a role's documents is
+[0053](0053-an-assistant-reads-what-a-role-sent.md).
 
 ## Context
 
 A person asks their assistant to tailor a CV for a role. The assistant makes a
-file on their computer, and the role knows nothing of it: the person finds the
-file, opens the role and adds it by hand. A role asked for from its posting
-stayed in Considering, where neither the CV step nor the CV's page shows, so
-starting a CV left no trace at all.
+file on their computer, which the role knows nothing of until it is put there.
+Neither the CV step nor an empty page for the CV shows on a role in Considering,
+or outside the pipeline.
 
-An assistant that could keep a file as the person does would mark it Ready to
-send, and the person's next move to Applied would record as sent a CV they never
-read. One that could replace the person's draft would delete a file of theirs.
+A file the person keeps is Ready to send, and their move to Applied records it as
+sent. Kept the same way, an assistant's file would be recorded as sent with no
+one having read it, and one put in place of the person's draft would delete a
+file of theirs.
 
 ## Decision
 
@@ -29,16 +29,21 @@ read. One that could replace the person's draft would delete a file of theirs.
 - Only the person chooses it (`PUT .../documents/{id}/choice`), takes the choice
   back (`DELETE` on the same path) or discards it. Chosen, it is the draft to
   send, and a CV chosen before it is deleted, which the reader asks about first.
-  There is no operation for any of these.
+  The choice names the CV the person saw it replace: a role holding another, added
+  in a second window, refuses it and the reader asks. There is no operation for
+  any of these.
 - The role's one CV step says which of two things there is to do. Its kind turns
   from `tailor_cv` to `review_cv` as a draft lands and back when it is
   discarded; the step ends when the person has a CV. The person's tick of Review
-  your CV chooses the draft it names, since that is what they say by it. An
-  assistant's tick does not.
-- Starting the CV moves a role still in Considering, or outside the pipeline, to
-  Researching. It is started when the person takes the sentence to their
-  assistant, by the button that opens it or by copying, never when the hand-off
-  is only opened. The move is said with Undo, which puts the role back where it
+  your CV chooses the draft it names, since that is what they say by it, where
+  that draft is the role's one unsent CV. Beside a CV they chose, the tick is a
+  tick alone: only the reader, which asks, puts one in place of the other.
+  Opening the step again takes back the choice it made and no other
+  (`pursuit_documents.chosen_at`). An assistant's tick chooses nothing.
+- Opening the hand-off writes nothing. The CV is started when the person takes the
+  sentence to their assistant, by the button that opens it or by copying, and
+  that moves a role still in Considering, or outside the pipeline, to
+  Researching. The move is said with Undo, which puts the role back where it
   was, outside the pipeline included. A role further on stays.
 - The write needs changes to the pipeline allowed (Tracking progress), and both
   the pipeline and the background shared, as reading a role's documents does. Its

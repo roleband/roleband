@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -105,8 +106,14 @@ async def _steps(api_client, role: int) -> list[tuple[str | None, str]]:
     return [(s["kind"], s["text"]) for s in (await _detail(api_client, role))["application"]["steps"]]
 
 
-async def _choice(api_client, method: str, role: int, document_id: int):
-    return await api_client.request(method, f"/api/jobs/{role}/pursuit/documents/{document_id}/choice")
+async def _choice(api_client, method: str, role: int, document_id: int, replaces: int | None = None):
+    body = {"json": {"replaces": replaces}} if method == "PUT" else {}
+    return await api_client.request(method, f"/api/jobs/{role}/pursuit/documents/{document_id}/choice", **body)
+
+
+async def _tick(api_client, role: int, step: int, done: bool) -> None:
+    response = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": done})
+    assert response.status_code == 200, response.text
 
 
 async def _history(api_client, role: int) -> list[dict[str, Any]]:
@@ -255,11 +262,44 @@ async def test_choosing_twice_tells_it_once(api_client, role):
 
 async def test_choosing_a_draft_over_another_cv_puts_that_one_aside_with_its_file(api_client, role, folder):
     await _move(api_client, role, "researching")
-    await _keep_own(api_client, role)
+    own = await _keep_own(api_client, role)
     draft = (await _drafted(api_client, role))["document_id"]
-    await _choice(api_client, "PUT", role, draft)
+    chosen = await _choice(api_client, "PUT", role, draft, replaces=own)
+    assert chosen.status_code == 200, chosen.text
     assert await _held(api_client, role) == {"drafts": [draft], "for_review": [], "sent": []}
     assert [f.read_bytes() for f in folder.iterdir()] == [FIRST]
+
+
+async def test_a_choice_never_deletes_a_cv_the_person_was_not_shown(api_client, role, folder):
+    """Two windows: one shows the draft with no CV chosen, the other adds one."""
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    first = await _keep_own(api_client, role)
+    for seen in (None, 999_999):
+        refused = await _choice(api_client, "PUT", role, draft, replaces=seen)
+        assert refused.status_code == 409 and refused.json()["detail"]["code"] == "document-held"
+    second = await _keep_own(api_client, role, replaces=first)
+    refused = await _choice(api_client, "PUT", role, draft, replaces=first)
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "document-held"
+    assert await _held(api_client, role) == {"drafts": [second], "for_review": [draft], "sent": []}
+    assert sorted(f.read_bytes() for f in folder.iterdir()) == sorted([FIRST, OWN])
+
+
+async def test_a_choice_that_names_a_cv_gone_since_deletes_nothing_and_lands(api_client, role):
+    await _move(api_client, role, "researching")
+    own = await _keep_own(api_client, role)
+    draft = (await _drafted(api_client, role))["document_id"]
+    await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{own}")
+    assert (await _choice(api_client, "PUT", role, draft, replaces=own)).status_code == 200
+    assert (await _held(api_client, role))["drafts"] == [draft]
+
+
+async def test_a_choice_says_what_it_saw_it_replace(api_client, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    silent = await api_client.put(f"/api/jobs/{role}/pursuit/documents/{draft}/choice", json={})
+    assert silent.status_code == 422
+    assert (await _held(api_client, role))["for_review"] == [draft]
 
 
 async def test_a_choice_taken_back_leaves_the_draft_waiting_and_the_step_open(api_client, role):
@@ -322,6 +362,46 @@ async def test_the_persons_tick_of_review_your_cv_chooses_the_draft_and_opening_
     reopened = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": False})
     assert reopened.status_code == 200
     assert (await _held(api_client, role))["for_review"] == [draft]
+
+
+async def test_a_choice_made_in_the_reader_is_taken_back_by_opening_its_step_again(api_client, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    await _choice(api_client, "PUT", role, draft)
+    await _tick(api_client, role, step, done=False)
+    assert await _held(api_client, role) == {"drafts": [], "for_review": [draft], "sent": []}
+
+
+async def test_opening_the_review_step_again_leaves_the_file_that_took_the_drafts_place(api_client, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    await _choice(api_client, "PUT", role, draft)
+    own = await _keep_own(api_client, role, replaces=draft)
+    await _tick(api_client, role, step, done=False)
+    assert await _held(api_client, role) == {"drafts": [own], "for_review": [], "sent": []}
+    assert "unchosen" not in json.dumps(await _history(api_client, role))
+
+
+async def test_opening_a_step_that_chose_nothing_leaves_the_persons_own_cv(api_client, role):
+    """The step was ticked by the person's own file, and its draft is gone since."""
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    own = await _keep_own(api_client, role)
+    await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{draft}")
+    await _tick(api_client, role, step, done=False)
+    assert await _held(api_client, role) == {"drafts": [own], "for_review": [], "sent": []}
+
+
+async def test_the_persons_own_cv_is_no_choice_to_take_back(api_client, role):
+    await _move(api_client, role, "researching")
+    own = await _keep_own(api_client, role)
+    told = len(await _history(api_client, role))
+    assert (await _choice(api_client, "DELETE", role, own)).status_code == 200
+    assert await _held(api_client, role) == {"drafts": [own], "for_review": [], "sent": []}
+    assert len(await _history(api_client, role)) == told
 
 
 async def test_a_new_day_on_the_review_step_chooses_nothing(api_client, role):
@@ -420,6 +500,14 @@ async def test_the_table_refuses_a_sent_copy_that_waits(api_client, db_session, 
     await _move(api_client, role, "applied")
     with pytest.raises(IntegrityError, match="ck_pursuit_document_review"):
         await db_session.execute(text("UPDATE pursuit_documents SET awaiting_review = true WHERE id = :id"), {"id": own})
+    await db_session.rollback()
+
+
+async def test_the_table_refuses_a_draft_that_waits_and_was_chosen(api_client, db_session, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    with pytest.raises(IntegrityError, match="ck_pursuit_document_review"):
+        await db_session.execute(text("UPDATE pursuit_documents SET chosen_at = now() WHERE id = :id"), {"id": draft})
     await db_session.rollback()
 
 

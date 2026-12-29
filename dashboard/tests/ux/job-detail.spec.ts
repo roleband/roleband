@@ -5,7 +5,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads } from "./fixtures";
-import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobDetailFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
+import { agentAccessFixture, applicationCardFixture, applicationDetailFixture, compPackageFixture, jobDetailFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
 import { appleJobFixture, comparison, detail, installBoardRoutes, jobFixture2, twoJobList } from "./boardHarness";
 import { expectOnTop, groundStray, pointAndClick, strangersOver } from "./paint";
 
@@ -2554,12 +2554,8 @@ async function standInEmployer(page: Page, seen: () => void = () => {}) {
 /** The person's assistant as the engine reports it. */
 async function assistant(page: Page, connected: boolean) {
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ json: {
-    enabled: connected, allow_writes: true, categories: {}, groups: {}, connect: [],
-    apps: [
-      { app: "claude-code", connection: connected ? "connected" : null, last_call_at: null },
-      { app: "codex", connection: null, last_call_at: null },
-      { app: "other", connection: null, last_call_at: null },
-    ],
+    ...agentAccessFixture, enabled: connected, allow_writes: true,
+    apps: agentAccessFixture.apps.map((app) => (app.app === "claude-code" && connected ? { ...app, connection: "connected" } : app)),
   } }));
 }
 

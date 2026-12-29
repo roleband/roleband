@@ -19,6 +19,7 @@ import {
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
 import { withStep, withoutStep, type StepFields } from "./board";
+import { cvChosen, cvUnchosen, documentDiscarded, stepTicked } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
@@ -63,11 +64,16 @@ export interface PostingWorkspaceActions {
   /** Takes a send back: its copies are the role's drafts again. */
   takeBack: (submission: ApplicationSubmission) => Promise<boolean>;
   discardDraft: (doc: ApplicationDocument) => Promise<boolean>;
-  /** The CV the person's assistant made is the one to send. */
-  chooseDraft: (doc: ApplicationDocument) => Promise<boolean>;
+  /** The CV the person's assistant made is the one to send, in place of the
+   *  one `replaces` names, the one they saw it take the place of. */
+  chooseDraft: (doc: ApplicationDocument, replaces: number | null) => Promise<Chosen>;
   /** It waits for the person again. */
   unchooseDraft: (doc: ApplicationDocument) => Promise<boolean>;
 }
+
+/** Whether a choice landed. `held`: the role has another CV to send than the
+ *  one named, which the choice would delete, so the person is asked first. */
+export type Chosen = boolean | "held";
 
 /** The largest file the engine keeps as a CV or letter; a larger one is
  *  refused here, before its bytes are read. */
@@ -225,15 +231,12 @@ export function usePostingWorkspace(
     void change({
       jobId: card.job_id,
       title: card.title,
-      paint: () => paintSteps(
-        (current) => withoutStep(current, step.id),
-        (done) => [{ ...step, done_at: new Date().toISOString() }, ...done.filter((one) => one.id !== step.id)],
-      ),
+      paint: () => paintDetail((current) => stepTicked(current, step, new Date().toISOString())),
       send: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: true })),
       undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
       text: applicationsUpnextDone({ step: stepWords(step) }),
     });
-  }, [card, change, writeRole, paintSteps]);
+  }, [card, change, writeRole, paintDetail]);
 
   /** How a round went, in one click; its toast takes it back. */
   const setOutcome = useCallback(
@@ -385,10 +388,14 @@ export function usePostingWorkspace(
    *  engine answered them, on the role the write was made on. The
    *  announcement reads the role again, but a read that fails keeps the
    *  application last read, and the page would show them as they were. */
-  const paintDocuments = useCallback(
-    (jobId: number, documents: ApplicationDocuments) =>
-      paintDetail((current) => (current.application.job_id === jobId ? { ...current, documents } : current)),
+  const paintRole = useCallback(
+    (jobId: number, paint: (current: ApplicationDetail) => ApplicationDetail) =>
+      paintDetail((current) => (current.application.job_id === jobId ? paint(current) : current)),
     [paintDetail],
+  );
+  const paintDocuments = useCallback(
+    (jobId: number, documents: ApplicationDocuments) => paintRole(jobId, (current) => ({ ...current, documents })),
+    [paintRole],
   );
   /** The document writes go in order with the role's others, and their
    *  announcement reads the role again: the step a kept CV ticks with it. A
@@ -433,38 +440,39 @@ export function usePostingWorkspace(
   const discardDraft = useCallback(
     (doc: ApplicationDocument) =>
       send(async (job) => {
-        paintDocuments(job, (await api.discardDraft(job, doc.id)).documents);
+        const { documents } = await api.discardDraft(job, doc.id);
+        paintRole(job, (current) => documentDiscarded(current, documents));
       }, doc.kind === "cv" ? applicationsCvDiscardFailed() : applicationsLetterDiscardFailed()),
-    [send, paintDocuments],
+    [send, paintRole],
   );
 
   /** The step to review it is done with the choice, and leaves at once: one
    *  that stood until the role was read again would take the keyboard back
    *  from the closing reader, and go with it. */
   const chooseDraft = useCallback(
-    (doc: ApplicationDocument) =>
-      send(async (job) => {
-        const { documents } = await api.chooseDraft(job, doc.id);
-        paintDetail((current) => {
-          if (current.application.job_id !== job) return current;
-          const step = current.application.steps.find((one) => one.kind === "review_cv");
-          if (!step) return { ...current, documents };
-          return {
-            ...current,
-            documents,
-            application: { ...current.application, ...withoutStep(current.application, step.id) },
-            done_steps: [{ ...step, done_at: new Date().toISOString() }, ...current.done_steps],
-          };
+    async (doc: ApplicationDocument, replaces: number | null): Promise<Chosen> => {
+      if (!card) return false;
+      try {
+        await writeRole(card, async () => {
+          const { documents } = await api.chooseDraft(card.job_id, doc.id, { replaces });
+          paintRole(card.job_id, (current) => cvChosen(current, documents, new Date().toISOString()));
         });
-      }, applicationsCvUseFailed()),
-    [send, paintDetail],
+      } catch (caught) {
+        if (caught instanceof ApiError && caught.code === "document-held") return "held";
+        toast({ key: "applications", tone: "error", text: errorText(caught, applicationsCvUseFailed()) });
+        return false;
+      }
+      return true;
+    },
+    [card, writeRole, toast, paintRole],
   );
   const unchooseDraft = useCallback(
     (doc: ApplicationDocument) =>
       send(async (job) => {
-        paintDocuments(job, (await api.unchooseDraft(job, doc.id)).documents);
+        const { documents } = await api.unchooseDraft(job, doc.id);
+        paintRole(job, (current) => cvUnchosen(current, documents));
       }, applicationsCvUnsentFailed()),
-    [send, paintDocuments],
+    [send, paintRole],
   );
 
   return {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api, isNotFound, type ApplicationCard, type ApplicationDetail, type Job } from "../../api";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
@@ -239,20 +239,34 @@ export function usePostingApplication(
     showSaved(on);
   }, [paintPosting, showSaved]);
   const unprepared = job != null && (!onBoard || stage === "saved");
+  // The role whose start is on its way. A role that was outside the pipeline
+  // has no stage to paint until it is read again: a second start in between
+  // would move it as a role in Considering, whose Undo leaves it saved.
+  const starting = useRef<number | null>(null);
+  useEffect(() => {
+    if (!unprepared) starting.current = null;
+  }, [unprepared]);
+  useEffect(() => () => { starting.current = null; }, [jobId]);
   const prepare = useCallback(() => {
-    if (!job || !unprepared) return;
+    if (!job || !unprepared || starting.current === job.id) return;
+    const over = () => {
+      if (starting.current === job.id) starting.current = null;
+    };
+    starting.current = job.id;
     if (card && onBoard) {
-      void move(card, "researching");
+      void move(card, "researching").then((moved) => { if (!moved) over(); });
       return;
     }
     // Outside the pipeline the move saves the role too, so Undo takes it out
     // again: moved back alone, it would stay as a role the person never saved.
-    void move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () =>
-      saveRole({
+    void move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () => {
+      over();
+      return saveRole({
         jobId: job.id, was: true, next: false,
         show: (on) => place(job.id, on, "researching"),
         send: () => api.setFavorite(job.id, false),
-      }));
+      });
+    }).then((moved) => { if (!moved) over(); });
   }, [card, job, move, onBoard, place, saveRole, unprepared]);
 
   const history = useMemo(

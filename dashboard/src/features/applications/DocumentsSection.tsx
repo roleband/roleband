@@ -67,6 +67,7 @@ import { companyName } from "../../format";
 import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { recordDay, recordMoment } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
+import type { Chosen } from "./usePostingWorkspace";
 
 /** The kinds of file a CV or letter comes as, as the file chooser offers them. */
 const DOCUMENT_ACCEPT = ".pdf,.docx,.doc,.odt,.rtf,.txt,.md";
@@ -239,7 +240,7 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   waiting: boolean;
   /** Choosing it takes the place of a CV the person chose before. */
   displaces: boolean;
-  onChoose: () => Promise<boolean>;
+  onChoose: () => Promise<Chosen>;
   onUnchoose: () => Promise<boolean>;
   /** The day the application it went with was sent; null for a draft. */
   sentAt: string | null;
@@ -286,7 +287,8 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   // stands through the write and the keyboard stays on it. A choice that
   // deleted another CV has no way back, so none is offered.
   const [takesBack, setTakesBack] = useState(waiting);
-  const chosen = takesBack && !waiting;
+  // Sent, the copy is no longer a choice to take back: the send is.
+  const chosen = takesBack && !waiting && sentAt === null;
   const [below, setBelow] = useState<"displace" | "changes" | null>(null);
   const choosing = useRef(false);
   const choose = async (on: boolean) => {
@@ -295,7 +297,10 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
     const deletes = on && displaces;
     if (on) setTakesBack(!deletes);
     try {
-      if (!(await (on ? onChoose() : onUnchoose()))) return;
+      const landed = await (on ? onChoose() : onUnchoose());
+      // Another CV was chosen since this page was read: the question says so.
+      if (landed === "held") setBelow("displace");
+      if (landed !== true) return;
       setBelow(null);
       if (deletes) saver.current?.focus();
     } finally {
@@ -354,7 +359,7 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
             {applicationsCvAskChanges()}
           </Button>
         )}
-        {applied && (said !== null || draft) && (
+        {applied && !waiting && (said !== null || draft) && (
           <Button variant="ghost" size="sm" disabled={settling} onClick={() => void mark()}>
             <Icon name={said ? "undo" : "send"} size={16} />
             {said ? applicationsCvMarkSentUndo() : applicationsDocumentsMarkSent({ held })}
@@ -458,15 +463,40 @@ function place(documents: ApplicationDocuments, id: number): Placed | null {
   return null;
 }
 
+/** The document a reader is open on, and whether it waited when last seen. */
+type Reading = { id: number; kind: DocumentKind; waiting: boolean };
+
 /** The document the reader shows: the one opened, wherever it now stands; a
- *  draft put aside by its replacement gives way to the draft of its kind. */
-function shownIn(documents: ApplicationDocuments, reading: { id: number; kind: DocumentKind } | null): Placed | null {
+ *  draft put aside by its replacement gives way to the draft of its kind. One
+ *  that waited gives way to nothing: what took its place is not what the
+ *  person was reading, and Use this CV would choose it unread. */
+function shownIn(documents: ApplicationDocuments, reading: Reading | null): Placed | null {
   if (!reading) return null;
   const found = place(documents, reading.id);
-  if (found) return found;
+  if (found || reading.waiting) return found;
   const draft = documents.drafts.find((d) => d.kind === reading.kind);
   return draft ? { doc: draft, submission: null, waiting: false } : null;
 }
+
+/** The document a reader shows, followed as it moves: held by its own id once
+ *  it took another's place, so the reader stays on that copy when it is sent
+ *  and no draft of its kind is left. One that is gone closes the reader, or
+ *  the control that opened it would open nothing again. */
+function useReading(documents: ApplicationDocuments, reading: Reading | null, follow: (next: Reading | null) => void): Placed | null {
+  const shown = shownIn(documents, reading);
+  const id = shown?.doc.id;
+  const waiting = shown?.waiting ?? false;
+  useEffect(() => {
+    if (!reading) return;
+    if (id === undefined) follow(null);
+    else if (id !== reading.id || waiting !== reading.waiting) follow({ id, kind: reading.kind, waiting });
+  });
+  return shown;
+}
+
+/** The chosen CV or letter that choosing `doc` would put aside. */
+const putAside = (documents: ApplicationDocuments, doc: ApplicationDocument) =>
+  documents.drafts.find((d) => d.kind === doc.kind && d.id !== doc.id)?.id ?? null;
 
 /** The CV the role's step and its posting speak of: the one that waits for the
  *  person, or else the one they chose and have not sent. */
@@ -483,7 +513,8 @@ export interface DocumentWrites {
   onSend: () => Promise<boolean>;
   onTakeBack: (submission: ApplicationSubmission) => Promise<boolean>;
   onDiscard: (doc: ApplicationDocument) => Promise<boolean>;
-  onChoose: (doc: ApplicationDocument) => Promise<boolean>;
+  /** `replaces` is the CV the person sees it take the place of. */
+  onChoose: (doc: ApplicationDocument, replaces: number | null) => Promise<Chosen>;
   onUnchoose: (doc: ApplicationDocument) => Promise<boolean>;
 }
 
@@ -497,9 +528,15 @@ export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep
   now: Date;
   onClose: () => void;
 }) {
-  const [openedOn] = useState(() => currentCv(documents)?.doc.id ?? null);
+  const [reading, setReading] = useState<Reading | null>(() => {
+    const cv = currentCv(documents);
+    return cv && { id: cv.doc.id, kind: cv.doc.kind, waiting: cv.waiting };
+  });
   const [busy, setBusy] = useState(false);
-  const opened = openedOn === null ? null : shownIn(documents, { id: openedOn, kind: "cv" });
+  const opened = useReading(documents, reading, (next) => {
+    if (next) setReading(next);
+    else onClose();
+  });
   if (!opened) return null;
   return (
     <DocumentReader
@@ -508,14 +545,14 @@ export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep
       doc={opened.doc}
       sentAt={opened.submission?.sent_at ?? null}
       waiting={opened.waiting}
-      displaces={documents.drafts.some((d) => d.kind === opened.doc.kind && d.id !== opened.doc.id)}
+      displaces={putAside(documents, opened.doc) !== null}
       applied={applied}
       pending={busy}
       settling={busy}
       held={heldOf(documents.drafts)}
       now={now}
       onClose={onClose}
-      onChoose={() => onChoose(opened.doc)}
+      onChoose={() => onChoose(opened.doc, putAside(documents, opened.doc))}
       onUnchoose={() => onUnchoose(opened.doc)}
       onMarkSent={onSend}
       onUndoSent={async () => {
@@ -567,7 +604,7 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
   // The kinds whose file is on its way: a CV and a letter can be sent at once.
   const [busy, setBusy] = useState<ReadonlySet<DocumentKind>>(() => new Set());
   const [adding, setAdding] = useState(false);
-  const [reading, setReading] = useState<{ id: number; kind: DocumentKind } | null>(null);
+  const [reading, setReading] = useState<Reading | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const latest = submissions[0] ?? null;
   // A send while new versions were being added ends the adding: the pages
@@ -606,7 +643,7 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
   const returnTo = useRef<DocumentKind | null>(null);
   const open = (doc: ApplicationDocument) => {
     opening.current = doc.id;
-    setReading({ id: doc.id, kind: doc.kind });
+    setReading({ id: doc.id, kind: doc.kind, waiting: waiting.some((one) => one.id === doc.id) });
   };
   useEffect(() => {
     const kind = returnTo.current;
@@ -617,13 +654,7 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
     box.current?.querySelector<HTMLElement>(`[data-kind="${kind}"] .ui-file-sheet`)?.focus();
   }, [reading]);
 
-  const opened = shownIn(documents, reading);
-  // A reader that followed a replacement holds on to it by its own id, so it
-  // stays open on that copy once it is sent and no draft of its kind is left.
-  const openedId = opened?.doc.id;
-  useEffect(() => {
-    if (openedId !== undefined && reading && openedId !== reading.id) setReading({ id: openedId, kind: reading.kind });
-  }, [openedId, reading]);
+  const opened = useReading(documents, reading, setReading);
 
   // The stages an empty page takes a file at.
   const takes = preparing || applied;
@@ -755,8 +786,8 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
           doc={opened.doc}
           sentAt={opened.submission?.sent_at ?? null}
           waiting={opened.waiting}
-          displaces={drafts.some((d) => d.kind === opened.doc.kind && d.id !== opened.doc.id)}
-          onChoose={() => onChoose(opened.doc)}
+          displaces={putAside(documents, opened.doc) !== null}
+          onChoose={() => onChoose(opened.doc, putAside(documents, opened.doc))}
           onUnchoose={() => onUnchoose(opened.doc)}
           applied={applied}
           pending={busy.has(opened.doc.kind)}

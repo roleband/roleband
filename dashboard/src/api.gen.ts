@@ -2958,8 +2958,10 @@ export interface paths {
         /**
          * Choose Draft Ep
          * @description The person chooses the draft their assistant made: it is the one to
-         *     send, in place of the one that was, and the role's CV step is done. A
-         *     draft chosen already stays so.
+         *     send, in place of the one `replaces` names, and the role's CV step is
+         *     done. A role holding a chosen file it does not name refuses (409
+         *     `document-held`), since the choice deletes that file. A draft chosen
+         *     already stays so.
          */
         put: operations["choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put"];
         post?: never;
@@ -8286,6 +8288,14 @@ export interface components {
             kind: "cv" | "letter";
             /** Replaces */
             replaces?: number | null;
+        };
+        /**
+         * DraftChoice
+         * @description The person's choice of the draft that waits.
+         */
+        DraftChoice: {
+            /** Replaces */
+            replaces: number | null;
         };
         /** DraftPayload */
         DraftPayload: {
@@ -26813,7 +26823,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftChoice"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

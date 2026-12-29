@@ -9564,6 +9564,28 @@
     "title": "DocumentWrite",
     "type": "object"
    },
+   "DraftChoice": {
+    "additionalProperties": false,
+    "description": "The person's choice of the draft that waits.",
+    "properties": {
+     "replaces": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replaces"
+     }
+    },
+    "required": [
+     "replaces"
+    ],
+    "title": "DraftChoice",
+    "type": "object"
+   },
    "DraftPayload": {
     "additionalProperties": false,
     "properties": {
@@ -61710,7 +61732,7 @@
     "summary": "Unchoose Draft Ep"
    },
    "put": {
-    "description": "The person chooses the draft their assistant made: it is the one to\nsend, in place of the one that was, and the role's CV step is done. A\ndraft chosen already stays so.",
+    "description": "The person chooses the draft their assistant made: it is the one to\nsend, in place of the one `replaces` names, and the role's CV step is\ndone. A role holding a chosen file it does not name refuses (409\n`document-held`), since the choice deletes that file. A draft chosen\nalready stays so.",
     "operationId": "choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put",
     "parameters": [
      {
@@ -61732,6 +61754,16 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftChoice"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "content": {

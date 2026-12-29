@@ -1,9 +1,5 @@
 # 0053: An assistant reads what a role sent, and what it was made from
 
-[Decision 0072](0072-an-assistants-cv-waits-for-the-person.md) replaces the last
-point below: an assistant may put a CV it made on a role, where it waits for the
-person to choose it.
-
 ## Context
 
 A person tailors a CV and a cover letter for a role from what they told
@@ -45,9 +41,11 @@ for the person's dashboard alone.
   the answer. Both descriptors declare `every_class_required`, so admission
   refuses them, and `capabilities` and `describe` show them unavailable,
   while either category is withheld.
-- Writing stays the person's: no operation keeps, replaces, sends, takes
-  back or discards a document. The file's stored name and folder are never
-  in an answer.
+- What a role sends is the person's: no operation keeps, replaces, chooses,
+  sends, takes back or discards a document of theirs. An assistant may put a
+  CV it made on a role, where it waits for them to choose it
+  ([0072](0072-an-assistants-cv-waits-for-the-person.md)). The file's stored
+  name and folder are never in an answer.
 
 ## Consequences
 

@@ -6,8 +6,9 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
-- **A CV for one role.** At the end of a posting, Tailor your CV opens Claude Code
-  or Codex with the request typed in, and moves the role to Researching. Your
+- **A CV for one role.** Tailor your CV, at the end of a posting, offers a request
+  to open in Claude Code or Codex, or to copy. Taking it there starts the CV: a
+  role you have not saved, or still in Considering, moves to Researching. Your
   assistant puts its draft on the role. Read it there and press Use this CV, or
   ask for changes. A draft is never recorded as sent until you choose it, and it
   waits beside any CV you chose before.

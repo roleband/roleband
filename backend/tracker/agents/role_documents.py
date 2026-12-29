@@ -103,6 +103,16 @@ class DocumentWrite(BaseModel):
     replaces: int | None = None
 
 
+class DraftChoice(BaseModel):
+    """The person's choice of the draft that waits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The CV they saw it take the place of, or null when they saw none. The
+    #: choice deletes that file, so a role holding another refuses it.
+    replaces: int | None
+
+
 class DocumentRefused(ValueError):
     """A file the engine does not keep as a role's document. `code` is
     `unsupported_type`, `empty`, `too_large` or `not_base64`."""
@@ -441,10 +451,12 @@ async def draft_cv(
 
 
 async def choose_draft(
-    session: AsyncSession, job_id: int, document_id: int, *, directory: Path | None = None,
+    session: AsyncSession, job_id: int, document_id: int, *, replaces: int | None, directory: Path | None = None,
 ) -> None:
     """The person chooses the draft that waits: it is the one to send, in
-    place of the one that was, and their CV step is done. A draft already
+    place of the one `replaces` names, whose file goes, and their CV step is
+    done. A role holding a chosen file that `replaces` does not name is
+    `DocumentHeld`: the person has not seen that it would go. A draft already
     chosen stays so, and nothing is told; a copy that was sent is
     `DocumentSent`."""
     await lock_role_writes(session, job_id)
@@ -455,27 +467,31 @@ async def choose_draft(
         return
     held = await _draft_of(session, row.pursuit_id, row.kind)
     if held is not None:
+        if held.id != replaces:
+            raise DocumentHeld(f"the role has another {row.kind} to send")
         await _put_aside(session, held, directory or role_documents_dir())
     row.awaiting_review = False
     await session.flush()
-    await tick_cv_step(session, job_id, actor="user", documents=[_change(row, "chosen")])
+    await tick_cv_step(session, job_id, actor="user", documents=[_change(row, "chosen")], chosen=row)
 
 
 async def unchoose_draft(session: AsyncSession, job_id: int, document_id: int) -> None:
     """The person takes the choice back: the draft waits for their review
-    again, and the step that choosing it ticked is open. A newer draft that
-    waits is `DraftHeld`; a copy that was sent is `DocumentSent`."""
+    again, and the step that choosing it ticked is open. A file of their own
+    was never a choice, and stays as it is. A newer draft that waits is
+    `DraftHeld`; a copy that was sent is `DocumentSent`."""
     await lock_role_writes(session, job_id)
     row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
         raise DocumentSent("the document went with an application")
-    if row.awaiting_review:
+    chosen_at = row.chosen_at
+    if chosen_at is None:
         return
     if await _draft_of(session, row.pursuit_id, row.kind, waiting=True) is not None:
         raise DraftHeld(f"another {row.kind} waits for review")
-    row.awaiting_review = True
+    row.awaiting_review, row.chosen_at = True, None
     await session.flush()
-    await reopen_review_step(session, job_id, documents=[_change(row, "unchosen")])
+    await reopen_review_step(session, job_id, chosen_at=chosen_at, documents=[_change(row, "unchosen")])
 
 
 async def read_document(

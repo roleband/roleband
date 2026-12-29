@@ -2018,8 +2018,11 @@ the way, offered at the end of the read and by the Workspace's step.
   stage. Its reader offers *Use this CV*, which turns into Undo in its place, and
   *Ask for changes*, which opens the hand-off with a sentence about this draft
   under the head, the draft still in view. Where another CV was chosen before,
-  *Use this CV* asks first, since that file is deleted, and offers no Undo.
-  Replace and Mark as sent come with the choice. The Workspace's CV step reads in
+  *Use this CV* asks first, since that file is deleted, and offers no Undo; it
+  asks too when the engine holds a CV the page was not showing.
+  Replace and Mark as sent come with the choice, and once sent the one Undo takes
+  back the send. A draft that is gone or replaced while it is open closes its
+  reader, which never turns to a draft the person has not read. The Workspace's CV step reads in
   the person's language from its kind: *Tailor your CV* opens the hand-off at the
   step, and *Review your CV* opens the draft.
 - **The Workspace's side column is drawn in one go** (`usePostingPipeline`):

@@ -3,7 +3,8 @@
 `pursuit_documents.awaiting_review` marks a draft the person's assistant put on
 a role and the person has not chosen yet. Every file already kept was the
 person's own act, so none waits. A role may hold one draft to send and one that
-waits, of each kind, so the one unique index becomes two.
+waits, of each kind, so the one unique index becomes two. `chosen_at` is when
+the person chose such a draft.
 
 A next step may carry the kind `review_cv`: the CV step while a draft waits.
 
@@ -26,8 +27,10 @@ def upgrade() -> None:
         "pursuit_documents",
         sa.Column("awaiting_review", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
+    op.add_column("pursuit_documents", sa.Column("chosen_at", sa.DateTime(timezone=True), nullable=True))
     op.create_check_constraint(
-        "ck_pursuit_document_review", "pursuit_documents", "NOT (awaiting_review AND submission_id IS NOT NULL)",
+        "ck_pursuit_document_review", "pursuit_documents",
+        "NOT (awaiting_review AND (submission_id IS NOT NULL OR chosen_at IS NOT NULL))",
     )
     op.drop_index("uq_pursuit_document_draft", table_name="pursuit_documents")
     op.create_index(
@@ -60,4 +63,5 @@ def downgrade() -> None:
         postgresql_where=sa.text("submission_id IS NULL"),
     )
     op.drop_constraint("ck_pursuit_document_review", "pursuit_documents", type_="check")
+    op.drop_column("pursuit_documents", "chosen_at")
     op.drop_column("pursuit_documents", "awaiting_review")
