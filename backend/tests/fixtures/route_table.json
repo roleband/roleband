@@ -896,7 +896,7 @@
   {
    "method": "PATCH",
    "path": "/api/jobs/{job_id}/pursuit/steps/{step_id}",
-   "response_schema": "ApplicationStepResponse"
+   "response_schema": "ApplicationStepUpdated"
   },
   {
    "method": "PATCH",

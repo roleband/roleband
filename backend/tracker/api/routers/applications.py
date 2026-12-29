@@ -70,6 +70,7 @@ from tracker.api.schemas.applications import (
     ApplicationInterviewResponse,
     ApplicationProposalResponse,
     ApplicationStepResponse,
+    ApplicationStepUpdated,
     NotesVersionsResponse,
     ProposalAcceptWrite,
 )
@@ -298,14 +299,14 @@ async def add_step_ep(job_id: int, payload: StepWrite, session: SessionDep) -> d
     return {"step": public_step(step)}
 
 
-@router.patch("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationStepResponse)
+@router.patch("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationStepUpdated)
 async def update_step_ep(job_id: int, step_id: int, payload: StepUpdate, session: SessionDep) -> dict:
     try:
         _, step = await update_step(session, job_id, step_id, payload, actor="user")
     except LookupError as err:
         raise api_error(404, ErrorCode.STEP_NOT_FOUND, str(err)) from err
     await session.commit()
-    return {"step": public_step(step)}
+    return {"step": public_step(step), **await _documents(session, job_id)}
 
 
 @router.delete("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationDeleted)

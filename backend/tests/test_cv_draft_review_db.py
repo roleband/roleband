@@ -359,13 +359,35 @@ async def test_the_persons_tick_of_review_your_cv_chooses_the_draft_and_opening_
     await _move(api_client, role, "researching")
     draft = (await _drafted(api_client, role))["document_id"]
     step = await _step_id(api_client, role)
-    done = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True})
-    assert done.status_code == 200, done.text
-    assert (await _held(api_client, role))["drafts"] == [draft]
+    for _ in range(2):  # The step opened again names the same draft, so it can be ticked again.
+        done = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True, "choose_draft": True})
+        assert done.status_code == 200, done.text
+        assert [doc["id"] for doc in done.json()["documents"]["drafts"]] == [draft]
+        assert (await _held(api_client, role))["drafts"] == [draft]
 
-    reopened = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": False})
-    assert reopened.status_code == 200
-    assert (await _held(api_client, role))["for_review"] == [draft]
+        reopened = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": False})
+        assert reopened.status_code == 200
+        assert reopened.json()["step"]["kind"] == "review_cv"
+        assert [doc["id"] for doc in reopened.json()["documents"]["for_review"]] == [draft]
+        assert (await _held(api_client, role))["for_review"] == [draft]
+
+
+async def test_a_tick_that_does_not_name_the_draft_leaves_it_waiting(api_client, role):
+    """The page showed Tailor your CV, and the draft landed under it."""
+    await _move(api_client, role, "researching")
+    step = await _step_id(api_client, role)
+    draft = (await _drafted(api_client, role))["document_id"]
+    await _tick(api_client, role, step, done=True)
+    assert await _held(api_client, role) == {"drafts": [], "for_review": [draft], "sent": []}
+    assert await _steps(api_client, role) == []
+
+
+async def test_only_a_tick_chooses(api_client, role):
+    await _move(api_client, role, "researching")
+    step = await _step_id(api_client, role)
+    for body in ({"choose_draft": True}, {"done": False, "choose_draft": True}):
+        refused = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json=body)
+        assert refused.status_code == 422, body
 
 
 async def test_a_choice_made_in_the_reader_is_taken_back_by_opening_its_step_again(api_client, role):

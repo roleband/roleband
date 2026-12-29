@@ -243,6 +243,14 @@ class ApplicationProposalResponse(Built):
     interview: ApplicationInterview | None = None
 
 
+class ApplicationStepUpdated(Built):
+    """A changed step, and the role's documents as they now stand: ticking Review
+    your CV chooses the draft that waits, and opening it again takes that back."""
+
+    step: ApplicationStep
+    documents: ApplicationDocuments
+
+
 class ApplicationDocumentsResponse(Built):
     """A write to the role's documents answers them all as they now stand."""
 

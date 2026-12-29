@@ -186,7 +186,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
       tickedOn.delete(stepId);
       setSteps(jobId, (steps) => [...steps.filter((one) => one.id !== stepId), { ...step, done_at: null }]);
     }
-    return route.fulfill({ json: { step } });
+    return route.fulfill({ json: { step, documents: { drafts: [], for_review: [], submissions: [] } } });
   });
   return { stageWrites, pursuitWrites, stepWrites, interviews, unstarred };
 }

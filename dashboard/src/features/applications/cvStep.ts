@@ -49,20 +49,14 @@ export function documentDiscarded(detail: ApplicationDetail, documents: Applicat
   };
 }
 
-/** A done step is open again, as the engine answered it. A step to review says
- *  a CV waits: where the page has none that does, the one CV not sent is the one
- *  its tick chose, and that choice is taken back with it. */
-export function stepReopened(detail: ApplicationDetail, step: ApplicationStep): ApplicationDetail {
-  const { drafts, for_review } = detail.documents;
-  const back = step.kind === "review_cv" && !for_review.some((doc) => doc.kind === "cv")
-    ? drafts.find((doc) => doc.kind === "cv") : undefined;
+/** A done step is open again, with the role's documents, as the engine answered
+ *  them: the CV its tick chose may wait again. */
+export function stepReopened(detail: ApplicationDetail, step: ApplicationStep, documents: ApplicationDocuments): ApplicationDetail {
   return {
     ...detail,
+    documents,
     application: { ...detail.application, ...withStep(detail.application, { ...step, done_at: null }) },
     done_steps: detail.done_steps.filter((one) => one.id !== step.id),
-    documents: back
-      ? { ...detail.documents, drafts: drafts.filter((doc) => doc !== back), for_review: [back, ...for_review] }
-      : detail.documents,
   };
 }
 

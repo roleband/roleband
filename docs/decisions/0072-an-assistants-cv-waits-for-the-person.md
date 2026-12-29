@@ -41,7 +41,9 @@ file of theirs.
   that draft is the role's one unsent CV. Beside a CV they chose, the tick is a
   tick alone: only the reader, which asks, puts one in place of the other. In the
   Workspace, which shows the draft, the tick is that choice and names it, so a
-  draft that took its place since is refused.
+  draft that took its place since is refused. In Up next, which shows the step
+  alone, the tick says that it chooses. A page that still showed Tailor your CV
+  when the draft landed says neither, and finishes the step alone.
   Opening the step again takes back the choice it made and no other
   (`pursuit_documents.chosen_at`), and its kind is again what there is to do. An
   assistant's tick chooses nothing.

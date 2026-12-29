@@ -5918,6 +5918,15 @@ export interface components {
             step: components["schemas"]["ApplicationStep"];
         };
         /**
+         * ApplicationStepUpdated
+         * @description A changed step, and the role's documents as they now stand: ticking Review
+         *     your CV chooses the draft that waits, and opening it again takes that back.
+         */
+        ApplicationStepUpdated: {
+            documents: components["schemas"]["ApplicationDocuments"];
+            step: components["schemas"]["ApplicationStep"];
+        };
+        /**
          * ApplicationSubmission
          * @description One application the person sent for the role, and the copies that
          *     went with it, the CV first. They never change.
@@ -19639,6 +19648,8 @@ export interface components {
         };
         /** StepUpdate */
         StepUpdate: {
+            /** Choose Draft */
+            choose_draft?: boolean | null;
             /** Done */
             done?: boolean | null;
             /** Due */
@@ -27280,7 +27291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationStepResponse"];
+                    "application/json": components["schemas"]["ApplicationStepUpdated"];
                 };
             };
             /** @description Validation Error */

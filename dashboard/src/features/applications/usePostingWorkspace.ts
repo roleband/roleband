@@ -215,8 +215,8 @@ export function usePostingWorkspace(
       if (jobId == null) return Promise.resolve(false);
       return stepWrite(
         async () => {
-          const { step: opened } = await api.updateStep(jobId, step.id, { done: false });
-          paintDetail((current) => (current.application.job_id === jobId ? stepReopened(current, opened) : current));
+          const { step: opened, documents } = await api.updateStep(jobId, step.id, { done: false });
+          paintDetail((current) => (current.application.job_id === jobId ? stepReopened(current, opened, documents) : current));
         },
         () => paintSteps(
           (current) => withStep(current, { ...step, done_at: null }),
@@ -229,8 +229,9 @@ export function usePostingWorkspace(
 
   /** A step is done: it moves to the done steps, latest first, and its toast
    *  opens it again. Review your CV is done by choosing the CV this page
-   *  shows, by its id: the engine refuses one another draft has replaced,
-   *  where a tick alone would choose the draft the person has not seen. */
+   *  shows, by its id: the engine refuses one another draft has replaced.
+   *  Any other tick chooses nothing, whatever has landed since the role was
+   *  read. */
   const finishStep = useCallback((step: ApplicationStep) => {
     if (!card) return;
     const cv = detail && chosenByTick(detail.documents, step);

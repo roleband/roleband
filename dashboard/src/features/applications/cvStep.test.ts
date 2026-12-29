@@ -8,27 +8,17 @@ const cv: ApplicationDocument = {
 };
 
 describe("a done step opened again", () => {
-  const own: ApplicationDocument = { ...cv, id: 5 };
-  /** The page after the engine answered with the step as `answered`. */
-  const reopened = (answered: "tailor_cv" | "review_cv" | null, held: { drafts?: ApplicationDocument[]; for_review?: ApplicationDocument[] }) => {
-    const step = stepFixture({ id: 31, kind: answered });
+  it("shows the documents the engine answered, not what the step's kind suggests", () => {
+    // A draft landed unseen, so there is one to review, and the chosen CV stays chosen.
+    const own: ApplicationDocument = { ...cv, id: 5 };
+    const step = stepFixture({ id: 31, kind: "review_cv" });
     const detail = {
       ...applicationDetailFixture({ application: applicationCardFixture({ steps: [] }) }),
-      documents: { drafts: [], for_review: [], submissions: [], ...held }, done_steps: [{ ...step, done_at: "2026-11-21T11:00:00Z" }],
+      documents: { drafts: [own], for_review: [], submissions: [] }, done_steps: [{ ...step, done_at: "2026-11-21T11:00:00Z" }],
     };
-    const { application, done_steps, documents } = stepReopened(detail, step);
+    const { application, done_steps, documents } = stepReopened(detail, step, { drafts: [own], for_review: [cv], submissions: [] });
     expect(done_steps).toEqual([]);
     expect(application.steps).toEqual([step]);
-    return { drafts: documents.drafts.map((doc) => doc.id), for_review: documents.for_review.map((doc) => doc.id) };
-  };
-
-  it("puts the CV its tick chose back to waiting, as the engine did", () => {
-    expect(reopened("review_cv", { drafts: [cv] })).toEqual({ drafts: [], for_review: [6] });
-  });
-
-  it("leaves the person's own CV theirs", () => {
-    expect(reopened("tailor_cv", { drafts: [own] })).toEqual({ drafts: [5], for_review: [] });
-    expect(reopened("review_cv", { drafts: [own], for_review: [cv] })).toEqual({ drafts: [5], for_review: [6] });
-    expect(reopened(null, { drafts: [own] })).toEqual({ drafts: [5], for_review: [] });
+    expect([documents.drafts, documents.for_review]).toEqual([[own], [cv]]);
   });
 });

@@ -681,7 +681,10 @@ describe("the cards and the tabs", () => {
       stored = stored.map((card) => card.job_id !== jobId ? card : {
         ...card, steps: update.done ? card.steps.filter((one) => one.id !== stepId) : [follow, intro],
       });
-      return { step: { ...intro, done_at: update.done ? new Date().toISOString() : null } };
+      return {
+        step: { ...intro, done_at: update.done ? new Date().toISOString() : null },
+        documents: { drafts: [], for_review: [], submissions: [] },
+      };
     });
     render(
       <ToastProvider>
@@ -1039,6 +1042,18 @@ describe("the board's writes", () => {
     await waitFor(() => expect(appState.savedChanged).toHaveBeenCalledWith({ jobId: card.job_id, saved: true }));
     act(() => result.current.setOutcome(card, round, "passed"));
     await waitFor(() => expect(appState.savedChanged).toHaveBeenCalledTimes(2));
+  });
+
+  it("chooses the CV that waits with a tick of Review your CV, and with no other", async () => {
+    const review = { ...step, id: 62, kind: "review_cv" as const };
+    stored = [applicationCardFixture({ ...applied, steps: [step, review] })];
+    vi.mocked(api.updateStep).mockResolvedValue({ step } as Awaited<ReturnType<typeof api.updateStep>>);
+    const { result } = await renderBoard();
+    const card = result.current.cards[0];
+    act(() => result.current.finishStep(card, step));
+    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, step.id, { done: true }));
+    act(() => result.current.finishStep(card, review));
+    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, 62, { done: true, choose_draft: true }));
   });
 
   it("holds a tick behind a move of the same role, in the order they were asked for", async () => {

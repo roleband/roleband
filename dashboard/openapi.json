@@ -2313,6 +2313,24 @@
     "title": "ApplicationStepResponse",
     "type": "object"
    },
+   "ApplicationStepUpdated": {
+    "additionalProperties": false,
+    "description": "A changed step, and the role's documents as they now stand: ticking Review\nyour CV chooses the draft that waits, and opening it again takes that back.",
+    "properties": {
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
+     },
+     "step": {
+      "$ref": "#/components/schemas/ApplicationStep"
+     }
+    },
+    "required": [
+     "step",
+     "documents"
+    ],
+    "title": "ApplicationStepUpdated",
+    "type": "object"
+   },
    "ApplicationSubmission": {
     "additionalProperties": false,
     "description": "One application the person sent for the role, and the copies that\nwent with it, the CV first. They never change.",
@@ -46778,6 +46796,17 @@
    },
    "StepUpdate": {
     "properties": {
+     "choose_draft": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choose Draft"
+     },
      "done": {
       "anyOf": [
        {
@@ -62387,7 +62416,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApplicationStepResponse"
+         "$ref": "#/components/schemas/ApplicationStepUpdated"
         }
        }
       },

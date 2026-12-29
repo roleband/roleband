@@ -124,7 +124,7 @@ export const applicationsApi = {
   addStep: (jobId: number, step: StepWrite) =>
     postJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps`, step),
   updateStep: (jobId: number, stepId: number, update: StepUpdate) =>
-    patchJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
+    patchJSON<Schemas["ApplicationStepUpdated"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
   deleteStep: (jobId: number, stepId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`),
   /** Keeps a CV or letter the person made as the role's draft of its kind,

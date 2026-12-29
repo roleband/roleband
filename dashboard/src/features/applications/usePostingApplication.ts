@@ -251,6 +251,8 @@ export function usePostingApplication(
   // has no stage to paint until it is read again: a second start in between
   // would move it as a role in Considering, whose Undo leaves it saved.
   const starting = useRef<number | null>(null);
+  const movedOn = useRef(!unprepared);
+  movedOn.current = !unprepared;
   useEffect(() => {
     if (!unprepared) starting.current = null;
   }, [unprepared]);
@@ -273,6 +275,9 @@ export function usePostingApplication(
         failed(job.id);
         return false;
       }
+      // Moved on from this page while the read was on its way: the read may be
+      // older than that move.
+      if (openJob.current === job.id && movedOn.current) return false;
       const listed = now === undefined ? (onBoard ? card : null) : now;
       if (listed && (listed.starred || listed.stage !== "saved")) return move(listed, "researching");
       // Outside the pipeline the move saves the role too, so Undo takes it out

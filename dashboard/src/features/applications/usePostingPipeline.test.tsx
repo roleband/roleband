@@ -833,6 +833,25 @@ describe("starting the CV", () => {
     expect(screen.queryByRole("button", { name: msg("applications-move-undo") })).toBeNull();
   });
 
+  it("leaves a role the person moves on while it is being read where they put it", async () => {
+    detail = at("saved");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }));
+    await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
+    const read = deferred<void>();
+    const before = structuredClone(detail);
+    vi.mocked(api.application).mockImplementationOnce(async () => {
+      await read.promise;
+      return before;
+    });
+    await start();
+    await userEvent.keyboard("m");
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: /Applied/ }));
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalledExactlyOnceWith(101, { stage: "applied" }));
+    await act(async () => read.resolve());
+    await waitFor(() => expect(cv()).toBe("none"));
+    expect(api.setPursuit, "the older read moves nothing").toHaveBeenCalledTimes(1);
+  });
+
   it.each(["researching", "networking"] as const)("leaves a role in %s where it is", async (stage) => {
     detail = at(stage);
     renderPosting(posting({ is_favorite: true, pursuit: pursuit(stage) }));
@@ -980,7 +999,9 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     detail = { ...applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3), steps: [] }),
     }), documents: { drafts: [doc(6)], for_review: [], submissions: [] }, done_steps: [{ ...step, done_at: daysAgo(0) }] };
-    vi.mocked(api.updateStep).mockResolvedValue({ step: { ...step, done_at: null } });
+    vi.mocked(api.updateStep).mockResolvedValue({
+      step: { ...step, done_at: null }, documents: { drafts: [], for_review: [doc(6)], submissions: [] },
+    });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
     await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("ready"));
     vi.mocked(api.application).mockRejectedValue(new Error("offline"));
