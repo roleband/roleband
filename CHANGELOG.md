@@ -6,6 +6,8 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.3]
+
 The light with the lantern comes to Windows, and in the dashboard it shows the
 work as it happens.
 
@@ -32,7 +34,13 @@ work as it happens.
   own filters, so more of those roles reach you.
 - **Smaller things.** Top picks counts its queue quickly on a long list of
   roles. A page opened by its link no longer loads twice now and then, which
-  could lose your place in it.
+  could lose your place in it. A new role reaches the daily digest even when the
+  scan that found it was stopped or cut short, or a change to your search let it
+  in. On a role's page, the message with Undo lines up with Apply instead of the
+  window's edge.
+- **After the update.** The first scan takes a few minutes longer: once, it
+  files every stored posting again and re-estimates pay for every role. A few
+  roles that should already have been on your list may appear.
 
 ## [0.5.2]
 
