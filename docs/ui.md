@@ -901,8 +901,8 @@ confirmation step for actions that cannot be undone.
 
 A toast sits in the window's lower right corner. On a screen whose content stops
 short of the window it ends where that content ends: the posting's end on Apply's
-edge, inside the side column. The screen says where through `ui/toastPlace.ts`,
-only while it is the one in front.
+edge, inside the side column, or 320 px wide where the column is narrower. The
+screen says where through `ui/toastPlace.ts`, only while it is the one in front.
 
 Hiding a role and bringing it back is one command on every list
 (`patterns/jobs/useHideRole.ts`): a refused write is said and the role is drawn
@@ -2357,7 +2357,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Pay split bar: hatch strength, gaps, forced colours; the split label's help mark | `pay-split-bar.spec.ts` |
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
 | The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each under its day and one row at its time, its file names whole at the narrowest side column, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
-| A message on a posting ends on Apply's edge inside the side column, spans a phone, and is back at the window's corner on the next screen and on the comparison over the posting | `job-detail.spec.ts`, `compare.spec.ts` |
+| A message on a posting ends on Apply's edge inside the side column, stays readable where the column is narrow beside the rail and follows Apply as the rail folds, spans a phone, and is back at the window's corner on the next screen and on the comparison over the posting | `job-detail.spec.ts`, `applications.spec.ts`, `compare.spec.ts` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | The Pipeline block's Stage and Priority read as plain words at rest and frame themselves under the pointer, on focus and while open; the Stage row opens the star's stage menu and moves as it does; a long stage name wraps inside the column; the stage menu has one shape wherever it opens: no heading, no date, group names for a screen reader, names on one edge, keys after them as plain characters, rows standing inside the glass by the corners' difference | `ui/Menu.test.tsx`, `features/applications/StageMenu.test.tsx`, `features/applications/usePostingPipeline.test.tsx`, `applications.spec.ts` |

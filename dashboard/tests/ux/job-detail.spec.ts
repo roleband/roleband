@@ -2769,8 +2769,9 @@ test("a message on a posting ends where Apply ends, inside the side column, at e
   await page.getByRole("dialog", { name: STAGE_MENU }).getByRole("button", { name: new RegExp(`^${msg("taxonomy-stage-researching")}`) }).click();
   const said = page.getByRole("status").filter({ hasText: msg("applications-moved", { title: jobFixture.title, stage: msg("taxonomy-stage-researching") }) });
   await expect(said).toBeVisible();
-  // Under the pointer a message does not time out while the window changes.
-  await said.hover();
+  // A message that holds the keyboard does not time out; one under the pointer
+  // would, once a change of the window moved it away.
+  await said.getByRole("button", { name: msg("applications-move-undo") }).focus();
 
   const edges = async () => {
     const [message, apply, column] = await Promise.all([

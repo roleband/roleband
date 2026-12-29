@@ -10,7 +10,8 @@
 export interface ToastPlace {
   /** From the window's right edge to the content's, in pixels. */
   end: number;
-  /** The room a message has beside the content, in pixels: it stays inside it. */
+  /** The room a message has beside the content, in pixels. It stays inside it,
+   *  unless the room is too narrow to read a message in (Toast.css). */
   width: number;
 }
 
