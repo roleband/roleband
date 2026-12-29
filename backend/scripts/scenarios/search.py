@@ -295,6 +295,8 @@ def beats_around(clock: StoryClock, assistant: Assistant) -> list[Beat]:
             when=When(8, 13), form="video", link=CALL + "founders", minute=5)
     life.on(-1, 9, assistant.chooses, stop_early=True, minute=30)
     life.on(-1, 18, assistant.is_refused)
+    life.on(-1, 20, assistant.drafts_cv, "search-researching",
+            _cv("Robin Castellan CV, Osprelle", "Teams that ship controls people trust with their hands."))
     life.on(0, 9, assistant.chooses, minute=30)
 
     # ---- the person, around the search ------------------------------------------------- #

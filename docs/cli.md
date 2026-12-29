@@ -177,7 +177,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 
 | Kind of change | Commands |
 |---|---|
-| Tracking progress | `offer notes patch`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
+| Tracking progress | `offer notes patch`, `pursuits draft-cv`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
@@ -1120,6 +1120,20 @@ roleband pursuits documents OPPORTUNITY_ID [options]
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
+#### `roleband pursuits draft-cv`
+
+Put a CV you made for a pursuit on the role, where it waits for the person to review it. It takes the place of your last draft and never of a CV the person chose. The command reads it with --file.
+Operation `pursuits.draft_cv`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits draft-cv OPPORTUNITY_ID --file PATH [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the CV is for. It must have a pursuit.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--file PATH` (required): the file to send, read from this computer as it is.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
 #### `roleband pursuits get`
 
 Read one pursuit, notes included, by the opportunity it is about.
@@ -1620,7 +1634,7 @@ Trial clients do not configure assistant hosts or refresh their installed skills
 
 | Skill | Loaded when | Files |
 |---|---|---|
-| `roleband` | The person asks about their job search | `SKILL.md`: how to use the command |
+| `roleband` | The person asks about their job search | `SKILL.md`: how to use the command; `cv.md`: how to make a CV for one role and put it there; `cv-conventions.md`: length, photo, personal details and paper by country |
 | `roleband-top-picks` | The person asks to set up or change their top picks, or a scheduled task runs the check | `SKILL.md`: which job and the routine; `setup.md`: the setup conversation; `judging.md`: how to judge a posting |
 | `roleband-setup` | The person asks to set up their radar, the first time | `SKILL.md`: the first setup conversation, whole: every value it saves is in the file, so each answer costs the person one call |
 
@@ -1632,8 +1646,9 @@ themself is kept and reported as `kept_edited`. `capabilities`, `picks
 status` and `radar status`, the first calls the skills make, bring a folder installed at an
 older version up to this client's the same way (`refresh_installed_skills`),
 so a new version reaches the host without a second `connect`; they also add a
-file new in this version, leave out one the person deleted, and never install
-a skill `connect` has not installed there. Each answers a `skill_updated` or
+file new in this version, leave out one the person deleted, leave alone a skill
+whose every file they deleted, and never install a skill `connect` has not
+installed there. Each answers a `skill_updated` or
 `skill_outdated` warning when it does. Neither touches a folder whose sidecar
 names this client's version or a newer one, so two clients on one computer
 never trade the files back and forth.

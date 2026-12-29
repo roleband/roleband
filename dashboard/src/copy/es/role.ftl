@@ -46,9 +46,19 @@ role-job-detail-next-kicker = Próximos pasos
 role-job-detail-next-saves = Guarda el puesto en tu pipeline
 role-job-detail-next-tailor-title = Adapta tu CV a este puesto
 role-job-detail-next-tailor-meta = Tu asistente lo redacta a partir de tu trayectoria y de esta oferta.
+role-job-detail-next-review-title = Revisa tu CV
+role-job-detail-next-review-meta = Redactado: { $when }
+role-job-detail-next-ready-title = Tu CV está listo
 role-job-detail-next-apply-title = Postularme en el sitio de { $company }
 role-job-detail-tailor-heading = Adapta tu CV a este puesto
-role-job-detail-tailor-say = Dile esto a Claude Code o Codex. Lee la oferta y tu trayectoria, y redacta el CV.
+role-job-detail-tailor-back = { $adds ->
+        [no] Tu asistente no puede añadir archivos aquí, así que te da el CV para que lo añadas tú.
+       *[yes] El borrador vuelve a este puesto para que lo revises.
+    }
+role-job-detail-tailor-moves = { $ways ->
+        [copy] Al copiarlo, el puesto pasa a { $stage }.
+       *[either] Al abrir tu asistente o copiar esto, el puesto pasa a { $stage }.
+    }
 role-job-detail-tailor-sentence = Usa el comando roleband para adaptar mi CV al puesto { $id }: { $title } en { $company }.
 role-job-detail-tailor-connect = Conecta primero Claude Code o Codex. Lee la oferta y tu trayectoria, y redacta el CV.
 role-job-detail-tailor-connect-link = Conectar un asistente

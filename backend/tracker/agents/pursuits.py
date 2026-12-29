@@ -327,8 +327,8 @@ async def upsert_pursuit(
 
 class WrittenPursuit(NamedTuple):
     """What a write to a pursuit left: the pursuit, the step the write
-    touched, the submission its move sent the role's drafts with, and the
-    Tailor your CV step its move ticked."""
+    touched, the submission its move sent the role's drafts with, and the CV
+    step its move ticked."""
 
     pursuit: Pursuit
     step: PursuitStep | None
@@ -369,17 +369,26 @@ class NotesMoved(Exception):
 #: The pursuit's columns that hold its soonest open step, written from the steps.
 STEP_MIRROR = ("next_action", "next_action_due")
 
-#: The kind of the step a role is given for its CV, and the words every
-#: reader but the dashboard shows for it; the dashboard words it by kind.
-TAILOR_CV = "tailor_cv"
+#: What a next step the engine adds is for: the role's CV to make, or the draft
+#: the person's assistant made to review. It is one step, which turns from the
+#: first to the second as a draft lands and back when the draft is discarded.
+StepKind = Literal["tailor_cv", "review_cv"]
+TAILOR_CV: StepKind = "tailor_cv"
+REVIEW_CV: StepKind = "review_cv"
+#: The words every reader but the dashboard shows for the step; the dashboard
+#: words it by kind.
 TAILOR_CV_WORDS = "Tailor your CV"
+REVIEW_CV_WORDS = "Review your CV"
+STEP_WORDS: dict[StepKind, str] = {TAILOR_CV: TAILOR_CV_WORDS, REVIEW_CV: REVIEW_CV_WORDS}
 
 #: The kinds of document a role keeps: its CV and its cover letter.
 DocumentKind = Literal["cv", "letter"]
 #: What a write did to one of the role's documents, as its event and the
 #: Activity schema name it: a draft kept with the role, a draft put in its
-#: place, sent with an application, the send taken back, or a draft discarded.
-DocumentAction = Literal["added", "replaced", "sent", "unsent", "discarded"]
+#: place, sent with an application, the send taken back, or a draft discarded;
+#: a draft the assistant made for the person to review, that draft chosen as
+#: the one to send, or put back to review.
+DocumentAction = Literal["added", "replaced", "sent", "unsent", "discarded", "drafted", "chosen", "unchosen"]
 
 
 class DocumentChange(TypedDict):
@@ -481,7 +490,7 @@ async def _write_pursuit(
                 submission_id, documents = submitted[0].id, submitted[1]
             if ticked is not None:
                 ticked_step_id = ticked.id
-        if plan.told is not None:
+        if plan.told is not None or plan.turned:
             first = plan.first()
             soonest = {
                 "next_action": first.text if first is not None else None,
@@ -489,9 +498,12 @@ async def _write_pursuit(
             }
             for field, value in soonest.items():
                 if getattr(pursuit, field) != value:
-                    replaced[field] = getattr(pursuit, field)
+                    # A step that only turned is told by the change it follows
+                    # from, never as a next step the write changed.
+                    if plan.told is not None:
+                        replaced[field] = getattr(pursuit, field)
+                        changed[field] = value
                     setattr(pursuit, field, value)
-                    changed[field] = value
             # A step write is a write to the pursuit, whichever step it touched:
             # its revision advances, so an agent's stale read of the steps is refused.
             pursuit.updated_at = func.now()
@@ -554,7 +566,8 @@ async def _follow_stage(
 ) -> tuple[tuple[PursuitSubmission, list[DocumentChange]] | None, PursuitStep | None]:
     """What a role's new stage does to its CV step and its drafts. The first
     move into a preparing stage adds the step, unless the person switched it
-    off or the role has a CV already, a draft or one it sent; a move into an
+    off or the role has a CV already, a draft they chose or one it sent; a
+    draft that waits for them makes it the step to review it. A move into an
     applied stage ticks the step. Only the person's own move that applies,
     from a stage before applying, sends the drafts it holds: what was sent
     shows what the person did, so an assistant's move, a later move, a return
@@ -567,18 +580,16 @@ async def _follow_stage(
     sent: tuple[PursuitSubmission, list[DocumentChange]] | None = None
     ticked: PursuitStep | None = None
     if pursuit.stage in PREPARING_STAGES:
-        if (
-            pursuit.cv_step_added_at is None
-            and (created or not await _holds_a_cv(session, pursuit.id))
-            and await tailor_cv_step_on(session)
-        ):
-            plan.add(TAILOR_CV_WORDS, None, kind=TAILOR_CV)
+        held = set() if created else await _cvs_held(session, pursuit.id)
+        if pursuit.cv_step_added_at is None and "own" not in held and await tailor_cv_step_on(session):
+            kind = REVIEW_CV if "waiting" in held else TAILOR_CV
+            plan.add(STEP_WORDS[kind], None, kind=kind)
             pursuit.cv_step_added_at = datetime.now(UTC)
     elif pursuit.stage in APPLIED_STAGES:
         # A role applied to before it was prepared is past the step.
         if pursuit.cv_step_added_at is None:
             pursuit.cv_step_added_at = datetime.now(UTC)
-        ticked = plan.open_of_kind(TAILOR_CV)
+        ticked = plan.open_cv_step()
         if ticked is not None:
             plan.change(ticked, {"done": True})
         if not created and before in BEFORE_APPLYING_STAGES and actor == "user":
@@ -588,11 +599,15 @@ async def _follow_stage(
     return sent, ticked
 
 
-async def _holds_a_cv(session: AsyncSession, pursuit_id: int) -> bool:
-    held = await session.scalar(
-        select(PursuitDocument.id).where(PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv").limit(1)
+async def _cvs_held(session: AsyncSession, pursuit_id: int) -> set[Literal["own", "waiting"]]:
+    """Which CVs the role holds: `own`, one the person chose or sent, and
+    `waiting`, a draft their assistant made that they have not chosen."""
+    waiting = await session.scalars(
+        select(PursuitDocument.awaiting_review)
+        .where(PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv")
+        .distinct()
     )
-    return held is not None
+    return {"waiting" if one else "own" for one in waiting}
 
 
 async def submit_drafts(
@@ -600,13 +615,17 @@ async def submit_drafts(
 ) -> tuple[PursuitSubmission, list[DocumentChange]] | None:
     """Send the role's drafts with an application: one submission dated
     `now`, and every draft the role holds becomes its copy of that kind, the
-    file as it is, never to change. Answers the submission and what was
-    sent, the CV first, or None when the role holds no draft and nothing is
-    written. The caller
+    file as it is, never to change. A draft that waits for the person's
+    review is not theirs to have sent, and stays. Answers the submission and
+    what was sent, the CV first, or None when the role holds no draft to send
+    and nothing is written. The caller
     holds the role's lock and tells History."""
     drafts = (await session.scalars(
         select(PursuitDocument)
-        .where(PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.submission_id.is_(None))
+        .where(
+            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.submission_id.is_(None),
+            PursuitDocument.awaiting_review.is_(False),
+        )
         .order_by(PursuitDocument.kind)
     )).all()
     if not drafts:
@@ -622,22 +641,103 @@ async def submit_drafts(
     ]
 
 
-async def tick_tailor_step(
+async def tick_cv_step(
     session: AsyncSession, job_id: int, *, actor: Literal["user", "agent"],
-    documents: list[DocumentChange] | None = None,
+    documents: list[DocumentChange] | None = None, chosen: PursuitDocument | None = None,
 ) -> Pursuit:
-    """Tick the role's open Tailor your CV step done, when it has one: the
-    role has its CV. One pursuit write, so the revision, the soonest-step
-    columns and History follow it as they follow any tick; `documents`, the
-    change that ticks it, is told by the same event."""
+    """Tick the role's open CV step done, when it has one: the role has its
+    CV. One pursuit write, so the revision, the soonest-step columns and
+    History follow it as they follow any tick; `documents`, the change that
+    ticks it, is told by the same event. `chosen`, the draft whose choice
+    ticks it, takes the moment the step was done."""
     async def tick(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
-        step = plan.open_of_kind(TAILOR_CV)
-        return None if step is None else plan.change(step, {"done": True})
+        step = plan.open_cv_step()
+        if step is not None:
+            plan.change(step, {"done": True})
+        if chosen is not None:
+            chosen.chosen_at = step.done_at if step is not None else datetime.now(UTC)
+        return step
 
     written = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick, documents=documents
     )
     return written.pursuit
+
+
+async def turn_cv_step(
+    session: AsyncSession, job_id: int, kind: StepKind, *, actor: Literal["user", "agent"],
+    documents: list[DocumentChange], via: str | None = None,
+) -> Pursuit:
+    """Make the role's open CV step the one `kind` says, as `documents`
+    changes what there is to do: review a draft that landed, or make the CV
+    once the draft is gone. History tells the documents alone: the step
+    follows from them. A role with no open CV step gets none."""
+    async def turn(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
+        step = plan.open_cv_step()
+        return None if step is None else plan.turn(step, kind)
+
+    written = await _write_pursuit(
+        session, job_id, {}, actor=actor, expected_revision=None, via=via, step_write=turn, documents=documents
+    )
+    return written.pursuit
+
+
+async def cv_step_done_at(session: AsyncSession, job_id: int, moment: datetime) -> PursuitStep | None:
+    """The role's CV step that was done at `moment`, which is how a choice
+    names the step it ticked (`PursuitDocument.chosen_at`). None where it
+    ticked none, or the step was opened again since."""
+    return await session.scalar(
+        select(PursuitStep)
+        .join(Pursuit, Pursuit.id == PursuitStep.pursuit_id)
+        .where(Pursuit.job_id == job_id, PursuitStep.kind.in_(STEP_WORDS), PursuitStep.done_at == moment)
+        .order_by(PursuitStep.id.desc())
+        .limit(1)
+    )
+
+
+async def reopen_review_step(
+    session: AsyncSession, job_id: int, *, chosen_at: datetime, documents: list[DocumentChange],
+) -> Pursuit:
+    """Open the CV step again that the choice made at `chosen_at` ticked,
+    where it ticked one: the person put the draft back to review."""
+    async def reopen(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
+        step = await cv_step_done_at(session, job_id, chosen_at)
+        if step is None or plan.open_cv_step() is not None:
+            return None
+        return plan.turn(plan.change(step, {"done": False}), REVIEW_CV)
+
+    written = await _write_pursuit(
+        session, job_id, {}, actor="user", expected_revision=None, via=None, step_write=reopen, documents=documents
+    )
+    return written.pursuit
+
+
+async def _choose_by_tick(
+    session: AsyncSession, job_id: int, step: PursuitStep, *, was_done: datetime | None,
+) -> list[DocumentChange]:
+    """What the person's tick of the review step does to the draft it names:
+    ticked, the draft is the one to send, and opened again the choice that
+    tick made is taken back. Where another CV already stands in the draft's
+    place, the tick is a tick alone: only the reader puts one CV in place of
+    another. A file that took the draft's place since is no choice of that
+    tick, and stays the one to send."""
+    unsent = (await session.scalars(
+        select(PursuitDocument)
+        .join(Pursuit, Pursuit.id == PursuitDocument.pursuit_id)
+        .where(Pursuit.job_id == job_id, PursuitDocument.kind == "cv", PursuitDocument.submission_id.is_(None))
+    )).all()
+    if len(unsent) != 1:
+        return []
+    draft = unsent[0]
+    if step.done_at is not None:
+        if not draft.awaiting_review:
+            return []
+        draft.awaiting_review, draft.chosen_at = False, step.done_at
+        return [DocumentChange(kind="cv", action="chosen", filename=draft.filename)]
+    if draft.chosen_at is None or draft.chosen_at != was_done:
+        return []
+    draft.awaiting_review, draft.chosen_at = True, None
+    return [DocumentChange(kind="cv", action="unchosen", filename=draft.filename)]
 
 
 async def record_document_change(
@@ -1030,6 +1130,9 @@ class StepUpdate(BaseModel):
     text: str | None = Field(json_schema_extra={"x-text": "content"}, default=None, min_length=1, max_length=2_000)
     due: Instant | None = None
     done: bool | None = None
+    #: With `done`: the person ticks Review your CV, and so chooses the draft that waits.
+    #: A page that showed the step before the draft landed does not say it.
+    choose_draft: bool | None = None
 
     _no_null = field_validator("text", "done", mode="before")(refuse_null)
     _has_words = field_validator("text")(step_words)
@@ -1038,6 +1141,8 @@ class StepUpdate(BaseModel):
     def _changes_something(self) -> StepUpdate:
         if not self.model_fields_set & {"text", "due", "done"}:
             raise ValueError("name at least one field to change: text, due, done")
+        if self.choose_draft and not self.done:
+            raise ValueError("choose_draft goes with done")
         return self
 
 
@@ -1083,6 +1188,8 @@ class _StepPlan:
     removed: list[PursuitStep] = dataclass_field(default_factory=list)
     #: The step the write changed, what it did, and what it replaced.
     told: tuple[PursuitStep, StepAction, dict[str, object]] | None = None
+    #: The CV step became the other of its two kinds, which no event tells.
+    turned: bool = False
 
     def _touch(self, step: PursuitStep) -> None:
         if not any(one is step for one in self.steps):
@@ -1120,12 +1227,20 @@ class _StepPlan:
             self.told = (step, "edited", was)
         return step
 
-    def open_of_kind(self, kind: str) -> PursuitStep | None:
-        """The open step of this kind, if the role has one."""
+    def turn(self, step: PursuitStep, kind: StepKind) -> PursuitStep:
+        """The CV step as `kind` names it, its words with it; its day stays."""
+        self._touch(step)
+        if step.kind != kind:
+            step.kind, step.text = kind, STEP_WORDS[kind]
+            self.turned = True
+        return step
+
+    def open_cv_step(self) -> PursuitStep | None:
+        """The open step for the role's CV, to make or to review, if it has one."""
         return next(
             (
                 step for step in self.steps
-                if step.kind == kind and step.done_at is None and not any(step is gone for gone in self.removed)
+                if step.kind in STEP_WORDS and step.done_at is None and not any(step is gone for gone in self.removed)
             ),
             None,
         )
@@ -1225,16 +1340,30 @@ async def update_step(
     expected_revision: int | None = None,
     via: str | None = None,
 ) -> tuple[Pursuit, PursuitStep]:
-    """Change a step's words or day, tick it done or open it again. A step of
-    another role, or none, is a `LookupError`."""
+    """Change a step's words or day, tick it done or open it again. The
+    person's tick of Review your CV chooses the draft that waits where it says
+    so (`choose_draft`); their assistant's tick never does. A CV step opened
+    again says what there is to do now, whatever the role's CVs did while it was
+    done. A step of another role, or none, is a `LookupError`."""
     # Before the write starts: a wrong id must not leave a pursuit row pending in the session.
     await _step_on(session, job_id, step_id)
+    chosen: list[DocumentChange] = []
 
     async def change(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
-        return plan.change(await _step_on(session, job_id, step_id), payload.model_dump(exclude_unset=True))
+        step = await _step_on(session, job_id, step_id)
+        reviews, was_done = step.kind == REVIEW_CV, step.done_at
+        plan.change(step, payload.model_dump(exclude_unset=True, exclude={"choose_draft"}))
+        if actor == "user" and reviews and was_done != step.done_at and (payload.choose_draft or step.done_at is None):
+            chosen.extend(await _choose_by_tick(session, job_id, step, was_done=was_done))
+        if was_done is not None and step.done_at is None and step.kind in STEP_WORDS:
+            # A choice taken back here is not in the database yet: nothing is flushed so far.
+            waits = bool(chosen) or "waiting" in await _cvs_held(session, step.pursuit_id)
+            plan.turn(step, REVIEW_CV if waits else TAILOR_CV)
+        return step
 
     pursuit, step, *_ = await _write_pursuit(
-        session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=change
+        session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=change,
+        documents=chosen,
     )
     assert step is not None
     return pursuit, step

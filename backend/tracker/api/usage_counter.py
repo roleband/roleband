@@ -148,6 +148,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         for method, path in (
             ("PUT", "/api/agent/v1/pursuits/{opportunity_id}"),
             ("PATCH", "/api/agent/v1/pursuits/{opportunity_id}"),
+            ("POST", "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft"),
             ("POST", "/api/agent/v1/recipes/drafts"),
             ("POST", "/api/agent/v1/duplicates/verdicts"),
             ("POST", "/api/agent/v1/pursuits/{opportunity_id}/steps"),
@@ -191,6 +192,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("DELETE", "/api/jobs/{job_id}/pursuit/steps/{step_id}"),
             ("POST", "/api/jobs/{job_id}/pursuit/documents"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/documents/{document_id}"),
+            ("PUT", "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice"),
+            ("DELETE", "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice"),
             ("POST", "/api/jobs/{job_id}/pursuit/submissions"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/submissions/{submission_id}"),
         )

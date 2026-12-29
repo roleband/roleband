@@ -246,7 +246,7 @@ async def test_a_cv_you_made_is_kept_for_this_account_and_ticks_the_step(api_cli
     if sys.platform != "win32":  # Windows has no POSIX file modes.
         assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
     detail = await _detail(api_client, job)
-    assert detail["documents"] == {"drafts": [cv], "submissions": []}
+    assert detail["documents"] == {"drafts": [cv], "for_review": [], "submissions": []}
     assert detail["application"]["steps"] == []
     assert [s["kind"] for s in detail["done_steps"]] == ["tailor_cv"]
 
@@ -281,7 +281,7 @@ async def test_a_role_keeps_one_cv_draft_unless_the_new_one_names_it(api_client,
     assert gone.status_code == 200 and gone.json()["documents"]["drafts"] == []
     assert list(folder.iterdir()) == []
     detail = await _detail(api_client, job)
-    assert detail["documents"] == {"drafts": [], "submissions": []}
+    assert detail["documents"] == {"drafts": [], "for_review": [], "submissions": []}
     # The step it ticked stays ticked.
     assert detail["application"]["steps"] == [] and len(detail["done_steps"]) == 1
     again = await api_client.get(f"/api/jobs/{job}/pursuit/documents/{first}")
@@ -315,7 +315,7 @@ async def test_a_file_it_does_not_keep_is_refused_and_leaves_nothing(
         assert response.json()["detail"]["code"] == "document-refused"
         assert response.json()["detail"]["params"]["reason"] == reason
     assert not folder.exists() or list(folder.iterdir()) == []
-    assert (await _detail(api_client, job))["documents"] == {"drafts": [], "submissions": []}
+    assert (await _detail(api_client, job))["documents"] == {"drafts": [], "for_review": [], "submissions": []}
     assert [s["kind"] for s in await _open_steps(api_client, job)] == ["tailor_cv"]
 
 
@@ -522,7 +522,7 @@ async def test_the_person_marks_a_cv_sent_and_takes_it_back(api_client, db_sessi
 
     taken_back = await _take_back(api_client, job, submission["id"])
     assert taken_back.status_code == 200
-    assert taken_back.json()["documents"] == {"drafts": [cv], "submissions": []}
+    assert taken_back.json()["documents"] == {"drafts": [cv], "for_review": [], "submissions": []}
     assert len(list(folder.iterdir())) == 1, "the file stays"
 
 

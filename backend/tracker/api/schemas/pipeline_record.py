@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from tracker.agents.pursuits import StepKind
 from tracker.api.schemas.applications import Actor
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import PursuitStage
@@ -90,7 +91,7 @@ class WeekDueStep(Built):
     step_id: int
     text: str = Field(json_schema_extra=text("content"))
     #: As `ApplicationStep.kind`.
-    step_kind: Literal["tailor_cv"] | None
+    step_kind: StepKind | None
 
 
 class WeekDueInterview(Built):

@@ -6,6 +6,11 @@ by the person's move that applies or by Mark as sent, makes the drafts the
 copies of a new submission: those never change, and a later draft is a new
 file beside them. Taking a send back returns its copies to drafts.
 
+A CV the person's assistant made waits for them beside that draft, at most one,
+each taking the place of the last. It is never sent and never puts a CV the
+person chose aside: they choose it, and it becomes the draft to send, or
+discard it.
+
 Each file is stored beside the database in the data folder's
 `role-documents` directory under a name the engine makes, and the engine
 never parses it. A new file is written before its row commits, and a write
@@ -17,7 +22,9 @@ commit and the delete, or a delete that fails, leaves a file no row names;
 deletes it, and gives it back to a row that names it again.
 
 The person's own dashboard reads the files back (docs/decisions/0033), and an
-assistant reads them (docs/decisions/0053); no agent operation writes one.
+assistant reads them (docs/decisions/0053). The one agent write is `draft_cv`,
+a CV that waits (docs/decisions/0074); choosing, sending and discarding are the
+person's.
 Nothing here commits: the caller owns the transaction.
 """
 
@@ -41,14 +48,19 @@ from sqlalchemy import ARRAY, String, any_, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.pursuits import (
+    REVIEW_CV,
+    TAILOR_CV,
     DocumentChange,
     DocumentKind,
+    cv_step_done_at,
     lock_role_writes,
     record_document_change,
+    reopen_review_step,
     submit_drafts,
-    tick_tailor_step,
+    tick_cv_step,
+    turn_cv_step,
 )
-from tracker.db.models import Pursuit, PursuitDocument, PursuitSubmission
+from tracker.db.models import Pursuit, PursuitDocument, PursuitStep, PursuitSubmission
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.picks.background import newest as newest_reading
 from tracker.picks.lock import lock_picks
@@ -64,6 +76,8 @@ CV = "cv"
 _STORED_NAME = re.compile(
     r"[0-9a-f]{16}-[0-9a-f]{8}(?:" + "|".join(re.escape(suffix) for suffix in DOCUMENT_TYPES) + ")"
 )
+#: What no file name shows: Postgres keeps no NUL, and a line break would break a row.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 #: A file is written before the row that names it commits, so a younger one may
 #: still be waiting for its row.
 SWEEP_GRACE = timedelta(hours=1)
@@ -92,6 +106,16 @@ class DocumentWrite(BaseModel):
     replaces: int | None = None
 
 
+class DraftChoice(BaseModel):
+    """The person's choice of the draft that waits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The CV they saw it take the place of, or null when they saw none. The
+    #: choice deletes that file, so a role holding another refuses it.
+    replaces: int | None
+
+
 class DocumentRefused(ValueError):
     """A file the engine does not keep as a role's document. `code` is
     `unsupported_type`, `empty`, `too_large` or `not_base64`."""
@@ -115,8 +139,9 @@ class NothingToSend(Exception):
 
 
 class DraftHeld(Exception):
-    """A send is taken back while the role holds a draft of a kind it sent:
-    the copy would have nowhere to return to."""
+    """A document goes back to where another of its kind stands: a copy of a
+    send taken back while the role holds a draft to send, or a chosen draft
+    put back to review while a newer one waits."""
 
 
 def role_documents_dir() -> Path:
@@ -229,11 +254,13 @@ async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
     return pursuit
 
 
-async def _draft_of(session: AsyncSession, pursuit_id: int, kind: str) -> PursuitDocument | None:
+async def _draft_of(session: AsyncSession, pursuit_id: int, kind: str, *, waiting: bool = False) -> PursuitDocument | None:
+    """The role's draft of the kind to send, or the one that waits for the
+    person's review."""
     return await session.scalar(
         select(PursuitDocument).where(
             PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == kind,
-            PursuitDocument.submission_id.is_(None),
+            PursuitDocument.submission_id.is_(None), PursuitDocument.awaiting_review.is_(waiting),
         )
     )
 
@@ -265,11 +292,11 @@ def public_document(row: PursuitDocument) -> dict:
 async def documents_of(
     session: AsyncSession, pursuit_id: int | None, *, shape: Callable[[PursuitDocument], Any] = public_document,
 ) -> dict:
-    """The role's drafts, the CV first, and every application it sent, the
-    latest first, each with the copies that went with it, each document as
-    `shape` gives it."""
+    """The role's drafts to send, the CV first; those that wait for the
+    person's review; and every application it sent, the latest first, each
+    with the copies that went with it, each document as `shape` gives it."""
     if pursuit_id is None:
-        return {"drafts": [], "submissions": []}
+        return {"drafts": [], "for_review": [], "submissions": []}
     # One statement, so the drafts and the sends are one moment's: a send
     # committed between two reads would list a copy as both. A submission
     # always holds a copy, so the documents name every one.
@@ -286,7 +313,8 @@ async def documents_of(
             submissions.setdefault(row.submission_id, {"id": row.submission_id, "sent_at": sent_at, "documents": []})
             submissions[row.submission_id]["documents"].append(shape(row))
     return {
-        "drafts": [shape(row) for row, _ in rows if row.submission_id is None],
+        "drafts": [shape(row) for row, _ in rows if row.submission_id is None and not row.awaiting_review],
+        "for_review": [shape(row) for row, _ in rows if row.awaiting_review],
         "submissions": list(submissions.values()),
     }
 
@@ -307,58 +335,55 @@ def _change(row: PursuitDocument, action: str) -> DocumentChange:
     return cast(DocumentChange, {"kind": row.kind, "action": action, "filename": row.filename})
 
 
-async def attach_document(
-    session: AsyncSession, job_id: int, payload: DocumentWrite, *, now: datetime, directory: Path | None = None,
-) -> PursuitDocument:
-    """Keep a CV or letter the person made as the role's draft of its kind,
-    in place of the draft `replaces` names. A CV ticks the role's Tailor your
-    CV step: the role has its CV. A draft is kept unsent at any stage: only
-    the person's move that applies, or their Mark as sent, sends it. A role
-    holding a draft of the kind refuses a file that does not name it
-    (`DocumentHeld`); naming a copy that was sent is `DocumentSent`; a role
-    not in the pipeline, or a `replaces` that is not its draft, is a
-    `LookupError`."""
-    name = Path(payload.filename.replace("\\", "/")).name.strip()
+def _checked(filename: str, content: bytes) -> tuple[str, str, str]:
+    """The file's own name with no control character, its suffix and its type,
+    or `DocumentRefused`."""
+    name = Path(_CONTROL.sub("", filename).replace("\\", "/")).name.strip()
     suffix = Path(name).suffix.lower()
     media_type = DOCUMENT_TYPES.get(suffix)
     if not name or media_type is None:
         raise DocumentRefused("unsupported_type", f"A document is one of {', '.join(sorted(DOCUMENT_TYPES))}.")
-    content = _bytes_of(payload)
     if not content:
         raise DocumentRefused("empty", "The file is empty.")
     if len(content) > MAX_DOCUMENT_BYTES:
         raise DocumentRefused("too_large", f"The file is larger than {MAX_DOCUMENT_BYTES // (1024 * 1024)} MiB.")
+    return name, suffix, media_type
+
+
+async def _lock_writes(session: AsyncSession, job_id: int) -> None:
+    """The role's lock, then the picks lock. Removing the background deletes
+    every reading under the picks lock, and clearing a draft's link waits on a
+    draft a write replaces. Taken before any draft is touched and held to
+    commit, it orders the two, and the reading named stays the one that
+    stands."""
     await lock_role_writes(session, job_id)
-    # Removing the background deletes every reading under the picks lock, and
-    # clearing a draft's link waits on a draft this call replaces. Taken before
-    # any draft is touched and held to commit, it orders the two, and the
-    # reading named stays the one that stands.
     await lock_picks(session)
-    pursuit = await _pursuit_of(session, job_id)
-    held = await _draft_of(session, pursuit.id, payload.kind)
-    replaced: PursuitDocument | None = None
-    if payload.replaces is not None:
-        named = await document_on(session, job_id, payload.replaces)
-        if named.kind != payload.kind:
-            raise LookupError("document not found")
-        if named.submission_id is not None:
-            raise DocumentSent("the document went with an application")
-        replaced = named
-    elif held is not None:
-        raise DocumentHeld(f"the role has a {payload.kind} draft already")
-    directory = directory or role_documents_dir()
+
+
+async def _put_aside(session: AsyncSession, row: PursuitDocument, directory: Path) -> None:
+    """Delete a draft another takes the place of; its file goes once that commits."""
+    await session.delete(row)
+    await session.flush()
+    unlink_once_committed(session, directory / row.stored_name)
+
+
+async def _store(
+    session: AsyncSession, pursuit: Pursuit, kind: DocumentKind, filename: str, content: bytes, *,
+    now: datetime, directory: Path, replaced: PursuitDocument | None, waiting: bool,
+) -> PursuitDocument:
+    """Write the file and its row, in place of `replaced`. The caller holds
+    both locks and tells History."""
+    name, suffix, media_type = _checked(filename, content)
     digest = hashlib.sha256(content).hexdigest()
     stored_name = f"{digest[:16]}-{secrets.token_hex(4)}{suffix}"
     path = write_new(directory, stored_name, content)
     unlink_unless_committed(session, path)
     if replaced is not None:
-        await session.delete(replaced)
-        await session.flush()
-        unlink_once_committed(session, directory / replaced.stored_name)
+        await _put_aside(session, replaced, directory)
     standing = await newest_reading(session)
     row = PursuitDocument(
-        pursuit_id=pursuit.id, kind=payload.kind, filename=name, media_type=media_type, size_bytes=len(content),
-        sha256=digest, stored_name=stored_name, attached_at=now,
+        pursuit_id=pursuit.id, kind=kind, filename=name, media_type=media_type, size_bytes=len(content),
+        sha256=digest, stored_name=stored_name, attached_at=now, awaiting_review=waiting,
         background_version=standing.version if standing is not None else None,
     )
     session.add(row)
@@ -367,12 +392,112 @@ async def attach_document(
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+    return row
+
+
+async def attach_document(
+    session: AsyncSession, job_id: int, payload: DocumentWrite, *, now: datetime, directory: Path | None = None,
+) -> PursuitDocument:
+    """Keep a CV or letter the person made as the role's draft of its kind,
+    in place of the draft `replaces` names. A CV ticks the role's CV step: the
+    role has its CV. A draft is kept unsent at any stage: only the person's
+    move that applies, or their Mark as sent, sends it. A draft of their
+    assistant's that waits stays beside it. A role holding a draft of the kind
+    refuses a file that does not name it (`DocumentHeld`); naming a copy that
+    was sent is `DocumentSent`; a role not in the pipeline, or a `replaces`
+    that is not its draft, is a `LookupError`."""
+    content = _bytes_of(payload)
+    _checked(payload.filename, content)
+    await _lock_writes(session, job_id)
+    pursuit = await _pursuit_of(session, job_id)
+    held = await _draft_of(session, pursuit.id, payload.kind)
+    replaced: PursuitDocument | None = None
+    if payload.replaces is not None:
+        named = await document_on(session, job_id, payload.replaces)
+        if named.kind != payload.kind or named.awaiting_review:
+            raise LookupError("document not found")
+        if named.submission_id is not None:
+            raise DocumentSent("the document went with an application")
+        replaced = named
+    elif held is not None:
+        raise DocumentHeld(f"the role has a {payload.kind} draft already")
+    row = await _store(
+        session, pursuit, payload.kind, payload.filename, content, now=now,
+        directory=directory or role_documents_dir(), replaced=replaced, waiting=False,
+    )
     change = [_change(row, "added" if replaced is None else "replaced")]
     if payload.kind == CV:
-        await tick_tailor_step(session, job_id, actor="user", documents=change)
+        await tick_cv_step(session, job_id, actor="user", documents=change)
     else:
         await record_document_change(session, job_id, change, actor="user")
     return row
+
+
+async def draft_cv(
+    session: AsyncSession, job_id: int, *, filename: str, content: bytes, now: datetime, via: str,
+    directory: Path | None = None,
+) -> tuple[PursuitDocument, bool]:
+    """Put a CV the person's assistant made on the role, to wait for the
+    person's review, in place of the last that waited; answers it, and
+    whether it took one's place. A CV the person chose stays as it is beside
+    it, and the role stays at its stage. The open CV step becomes the one to
+    review it. A role not in the pipeline is a `LookupError`."""
+    _checked(filename, content)
+    await _lock_writes(session, job_id)
+    pursuit = await _pursuit_of(session, job_id)
+    last = await _draft_of(session, pursuit.id, CV, waiting=True)
+    row = await _store(
+        session, pursuit, "cv", filename, content, now=now,
+        directory=directory or role_documents_dir(), replaced=last, waiting=True,
+    )
+    await turn_cv_step(session, job_id, REVIEW_CV, actor="agent", documents=[_change(row, "drafted")], via=via)
+    return row, last is not None
+
+
+async def choose_draft(
+    session: AsyncSession, job_id: int, document_id: int, *, replaces: int | None, directory: Path | None = None,
+) -> PursuitStep | None:
+    """The person chooses the draft that waits: it is the one to send, in
+    place of the one `replaces` names, whose file goes, and their CV step is
+    done. A role holding a chosen file that `replaces` does not name is
+    `DocumentHeld`: the person has not seen that it would go. A draft already
+    chosen stays so, and nothing is told; a copy that was sent is
+    `DocumentSent`. Answers the step this choice finished, as long as it is
+    done: one opened again since is about another draft."""
+    await _lock_writes(session, job_id)
+    row = await document_on(session, job_id, document_id)
+    if row.submission_id is not None:
+        raise DocumentSent("the document went with an application")
+    if not row.awaiting_review:
+        return None if row.chosen_at is None else await cv_step_done_at(session, job_id, row.chosen_at)
+    held = await _draft_of(session, row.pursuit_id, row.kind)
+    if held is not None:
+        if held.id != replaces:
+            raise DocumentHeld(f"the role has another {row.kind} to send")
+        await _put_aside(session, held, directory or role_documents_dir())
+    row.awaiting_review = False
+    await session.flush()
+    await tick_cv_step(session, job_id, actor="user", documents=[_change(row, "chosen")], chosen=row)
+    return None if row.chosen_at is None else await cv_step_done_at(session, job_id, row.chosen_at)
+
+
+async def unchoose_draft(session: AsyncSession, job_id: int, document_id: int) -> None:
+    """The person takes the choice back: the draft waits for their review
+    again, and the step that choosing it ticked is open. A file of their own
+    was never a choice, and stays as it is. A newer draft that waits is
+    `DraftHeld`; a copy that was sent is `DocumentSent`."""
+    await lock_role_writes(session, job_id)
+    row = await document_on(session, job_id, document_id)
+    if row.submission_id is not None:
+        raise DocumentSent("the document went with an application")
+    chosen_at = row.chosen_at
+    if chosen_at is None:
+        return
+    if await _draft_of(session, row.pursuit_id, row.kind, waiting=True) is not None:
+        raise DraftHeld(f"another {row.kind} waits for review")
+    row.awaiting_review, row.chosen_at = True, None
+    await session.flush()
+    await reopen_review_step(session, job_id, chosen_at=chosen_at, documents=[_change(row, "unchosen")])
 
 
 async def read_document(
@@ -392,7 +517,8 @@ async def discard_draft(
 ) -> None:
     """Delete one of the role's drafts and tell History; its file goes once
     that commits, so a failure keeps the row and the file it finds. A copy
-    that was sent is `DocumentSent`. The step a CV ticked stays ticked."""
+    that was sent is `DocumentSent`. The step a CV ticked stays ticked; the
+    open step to review a draft is the step to make one again."""
     await lock_role_writes(session, job_id)
     row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
@@ -400,7 +526,11 @@ async def discard_draft(
     await session.delete(row)
     await session.flush()
     unlink_once_committed(session, (directory or role_documents_dir()) / row.stored_name)
-    await record_document_change(session, job_id, [_change(row, "discarded")], actor="user")
+    change = [_change(row, "discarded")]
+    if row.awaiting_review:
+        await turn_cv_step(session, job_id, TAILOR_CV, actor="user", documents=change)
+    else:
+        await record_document_change(session, job_id, change, actor="user")
 
 
 async def send_drafts(session: AsyncSession, job_id: int, *, now: datetime) -> PursuitSubmission:

@@ -13,6 +13,9 @@ import {
   applicationsFeedAdded,
   applicationsFeedAddedAt,
   applicationsFeedCvAdded,
+  applicationsFeedCvChosen,
+  applicationsFeedCvDrafted,
+  applicationsFeedCvUnchosen,
   applicationsFeedCvDiscarded,
   applicationsFeedCvReplaced,
   applicationsFeedCvSent,
@@ -83,7 +86,16 @@ const STEP_PHRASE: Record<NonNullable<ActivityEvent["step"]>["action"], (args: {
 
 type DocumentChange = NonNullable<ActivityEvent["documents"]>[number];
 
-const DOCUMENT_PHRASE: Record<DocumentChange["kind"], Record<DocumentChange["action"], (args: { file: string }) => string>> = {
+/** What happens to a CV the person's assistant made. No letter comes this way. */
+const DRAFT_PHRASE = {
+  drafted: applicationsFeedCvDrafted,
+  chosen: applicationsFeedCvChosen,
+  unchosen: applicationsFeedCvUnchosen,
+};
+
+const isDraftAction = (action: DocumentChange["action"]): action is keyof typeof DRAFT_PHRASE => action in DRAFT_PHRASE;
+
+const DOCUMENT_PHRASE: Record<DocumentChange["kind"], Record<Exclude<DocumentChange["action"], keyof typeof DRAFT_PHRASE>, (args: { file: string }) => string>> = {
   cv: {
     added: applicationsFeedCvAdded,
     replaced: applicationsFeedCvReplaced,
@@ -130,7 +142,10 @@ export function eventChanges(event: ActivityEvent): string[] {
   }
   if (event.changed.includes("priority")) changes.push(applicationsFeedPriority());
   if (event.changed.includes("notes")) changes.push(applicationsFeedNotes());
-  for (const doc of event.documents ?? []) changes.push(DOCUMENT_PHRASE[doc.kind][doc.action]({ file: doc.filename }));
+  for (const doc of event.documents ?? []) {
+    const phrase = isDraftAction(doc.action) ? DRAFT_PHRASE[doc.action] : DOCUMENT_PHRASE[doc.kind][doc.action];
+    changes.push(phrase({ file: doc.filename }));
+  }
   if (event.interview) changes.push(ROUND_PHRASE[event.interview.action]({ label: event.interview.label }));
   if (event.step) {
     changes.push(STEP_PHRASE[event.step.action]({ step: stepWords(event.step) }));

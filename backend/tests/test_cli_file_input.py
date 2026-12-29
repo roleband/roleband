@@ -17,6 +17,7 @@ import threading
 import pytest
 
 from tracker.agents.operations.background import BACKGROUND_ADD_DOCUMENT, MAX_DOCUMENT_BODY_BYTES
+from tracker.agents.operations.documents import PURSUITS_DRAFT_CV
 from tracker.agents.operations.outcomes import EXIT_INVALID, outcome
 from tracker.cli import commands
 from tracker.cli.errors import ClientError
@@ -137,7 +138,7 @@ def test_a_named_pipe_is_refused_at_once_rather_than_waited_on(tmp_path):
 
 def test_only_an_operation_that_reads_a_file_takes_one(tmp_path):
     reads_file = [command.operation for command in commands.build(_bundle()) if command.reads_file]
-    assert reads_file == [BACKGROUND_ADD_DOCUMENT.id]
+    assert reads_file == [BACKGROUND_ADD_DOCUMENT.id, PURSUITS_DRAFT_CV.id]
     assert not [field.name for field in _command().flags if field.name in commands.FILE_FIELDS], (
         "no flag takes the bytes"
     )

@@ -865,6 +865,11 @@ li.jd-next .jd-next-title:focus-visible {
   color: var(--app-action-text);
 }
 
+.jd-next[data-done] .jd-next-mark {
+  border-color: var(--app-positive);
+  color: var(--app-positive);
+}
+
 .jd-next:hover {
   border-color: var(--app-action-edge);
 }
