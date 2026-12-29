@@ -62,7 +62,7 @@ DASHBOARD = Path(__file__).resolve().parents[2] / "dashboard"
 WALLED = "google-deepmind"
 DIRECTED = "nvidia"
 #: A directory company: on no list RoleBand starts with, and on an open board.
-PLAIN = "spacex"
+PLAIN = "verkada"
 
 
 @pytest_asyncio.fixture
@@ -180,7 +180,7 @@ async def test_find_answers_companies_not_followed_yet_by_name_or_alias(engine, 
         "slug": WALLED, "name": "Google DeepMind", "followed": False, "followable": True, "needs_agreement": True,
         "match": "alias", "open_roles": 0,
     }
-    response, body = await _find(api_client, "space x")
+    response, body = await _find(api_client, "ver kada")
     first = _data(response, body)["companies"][0]
     assert (first["slug"], first["needs_agreement"], first["followable"]) == (PLAIN, False, True)
 
@@ -228,7 +228,7 @@ async def test_a_follow_starts_collecting_as_the_screens_does(engine, api_client
     response, body = await _follow(api_client, PLAIN)
     data = _data(response, body)
     assert data == {
-        "slug": PLAIN, "name": "SpaceX", "followed": True, "status": "followed", "first_scan": "now",
+        "slug": PLAIN, "name": "Verkada", "followed": True, "status": "followed", "first_scan": "now",
         "changed": True, "agreement": None, "readable": True, "next_actions": [],
         "undo": {"operation": "companies.unfollow", "arguments": {"company": PLAIN}},
     }
@@ -249,7 +249,7 @@ async def test_a_follow_starts_collecting_as_the_screens_does(engine, api_client
     [first, again] = await _changes(db_session, COMPANIES_FOLLOW.id)
     # The name rides along: a screen that loaded its company names before
     # this follow does not know it yet.
-    assert first.subject == {"topic": "company.followed", "company": PLAIN, "name": "SpaceX"}
+    assert first.subject == {"topic": "company.followed", "company": PLAIN, "name": "Verkada"}
     assert first.action_group == "controlling_collection"
     assert again.subject == first.subject
 
@@ -409,7 +409,7 @@ async def test_the_persons_switches_refuse_both_writes(engine, api_client, db_se
             assert error["details"]["setting"] == "agent_access.groups.controlling_collection"
     assert await _roster(db_session) == before
     # Finding stays a read.
-    _data(*await _find(api_client, "space x"))
+    _data(*await _find(api_client, "ver kada"))
 
 
 # --------------------------------------------------------------------------- #

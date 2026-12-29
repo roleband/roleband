@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
-from tracker.company_catalog import CATALOG, FAMILY_CONNECTORS
+from tracker.company_catalog import CATALOG, FAMILY_CONNECTORS, MERGED_COMPANIES
 from tracker.company_directory import DIRECTORY_SOURCES, directory
 from tracker.config import COMPANIES
 from tracker.source_review import (
@@ -82,7 +82,8 @@ _SECTOR_COMPANIES: dict[str, tuple[DiscoveryCompany, ...]] = {
         _c("openai", "OpenAI", "https://openai.com/careers/search/"),
         _c("anthropic", "Anthropic", "https://www.anthropic.com/careers/jobs"),
         _c("google-deepmind", "Google DeepMind", "https://deepmind.google/careers/", ("DeepMind",)),
-        _c("xai", "SpaceXAI", "https://x.ai/careers", ("xAI", "SpaceX AI", "SpaceXSI")),
+        _c("spacex", "SpaceX", "https://www.spacex.com/careers/jobs",
+           ("xAI", "SpaceXAI", "SpaceX AI", "SpaceXSI")),
         _c("mistral", "Mistral AI", "https://mistral.ai/careers/", ("Mistral",)),
         _c("cohere", "Cohere", "https://cohere.com/careers"),
         _c("scaleai", "Scale AI", "https://scale.com/careers", ("Scale",)),
@@ -232,6 +233,7 @@ _SECTOR_COMPANIES: dict[str, tuple[DiscoveryCompany, ...]] = {
         _c("figure", "Figure", "https://www.figure.ai/careers", ("Figure AI",)),
         _c("zipline", "Zipline", "https://www.zipline.com/careers"),
         _c("rocket-lab", "Rocket Lab", "https://rocketlabcorp.com/careers/positions/"),
+        _c("spacex", "SpaceX", "https://www.spacex.com/careers/jobs"),
         _c("samsara", "Samsara", "https://www.samsara.com/company/careers/roles"),
     ),
     "consumer": (
@@ -404,6 +406,12 @@ def is_curated(slug: str, tracked: Any | None = None) -> bool:
     return False
 
 
+def is_merged_away(slug: str, tracked: Any | None) -> bool:
+    """A merged company nobody follows: its history stays, and the company that
+    lists its roles is offered in its place (`MERGED_COMPANIES`)."""
+    return slug in MERGED_COMPANIES and not (tracked is not None and tracked.enabled)
+
+
 def discovery_company_fields(slug: str) -> dict[str, Any] | None:
     """Concrete ``TrackedCompany`` fields for a discovery selection."""
     company = COMPANY_DISCOVERY.get(slug)
@@ -500,7 +508,7 @@ def build_company_discovery(
     # Preserve URL-added/local companies without forcing them into a made-up
     # industry. They remain searchable under All companies.
     for slug, row in tracked.items():
-        if slug in COMPANY_DISCOVERY:
+        if slug in COMPANY_DISCOVERY or is_merged_away(slug, row):
             continue
         state = connector_state(slug, row)
         items.append(
@@ -545,9 +553,12 @@ def build_company_discovery(
 
 def named_companies() -> frozenset[str]:
     """The companies the app names and ships ladders, filings and facts for: the
-    built-ins, the catalog and the discovery list. The directory is not named;
-    it reads the generic ladder."""
-    return frozenset(COMPANIES) | frozenset(CATALOG) | frozenset(COMPANY_DISCOVERY)
+    built-ins, the catalog, the discovery list, and the merged companies, whose
+    kept postings still read their own data. The directory is not named; it
+    reads the generic ladder."""
+    return (
+        frozenset(COMPANIES) | frozenset(CATALOG) | frozenset(COMPANY_DISCOVERY) | frozenset(MERGED_COMPANIES)
+    )
 
 
 def posted_pay_companies() -> frozenset[str]:
@@ -563,9 +574,10 @@ def company_names() -> dict[str, tuple[str, ...]]:
     """Every named company with what a person types for it, lowercased: the
     slug, each display name its sources give (the blueprint, the catalog, the
     discovery list) and the discovery list's aliases. What `search.parse`
-    matches a query's company names against."""
+    matches a query's company names against. A merged company is left out: its
+    names are aliases of the company that lists its roles."""
     names: dict[str, tuple[str, ...]] = {}
-    for slug in sorted(named_companies()):
+    for slug in sorted(named_companies() - MERGED_COMPANIES.keys()):
         found = {slug}
         if slug in COMPANIES:
             found.add(COMPANIES[slug]["display"])

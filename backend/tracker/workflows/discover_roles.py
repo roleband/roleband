@@ -19,6 +19,7 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
 )
 from tracker.config import get_settings
@@ -85,6 +86,7 @@ async def discover(
         try:
             await ensure_builtins(session)
             await ensure_catalog_connectors(session)
+            await follow_merged_companies(session)
             # Same reconciliation as the scrape: discovery also seeds company
             # rows, so it must not be able to leave one binding-less.
             await ensure_source_bindings(session)

@@ -212,7 +212,7 @@ async def test_find_answers_the_board_the_roles_moved_to(api_client, db_session,
     assert response.status_code == 200
     assert response.json() == {"candidate": {
         "adapter": "ashby", "board_token": "hex", "board_region": None,
-        "roles": 4, "shared": 3, "found_by": "name",
+        "roles": 4, "shared": 3, "found_by": "name", "company": None,
     }}
     # Reading only: nothing moved.
     row = await db_session.get(TrackedCompany, "hex-technologies")
@@ -277,3 +277,14 @@ async def test_stopping_following_retracts_the_notice(api_client, db_session, go
     response = await api_client.patch("/api/companies/hex-technologies", json={"enabled": False})
     assert response.status_code == 200
     assert await _coverage_rows(db_session) == []
+
+
+@pytest.mark.asyncio
+async def test_a_board_that_is_another_companys_is_answered_with_its_name(api_client, db_session, gone):
+    db_session.add(TrackedCompany(slug="parentco", display="Parent Co", adapter="ashby", board_token="hex",
+                                  status="active", enabled=False, visible=True, source="directory"))
+    await db_session.commit()
+    response = await api_client.post(
+        "/api/companies/hex-technologies/board/find", json={"careers_url": "https://jobs.ashbyhq.com/hex"},
+    )
+    assert response.json()["candidate"]["company"] == "Parent Co"

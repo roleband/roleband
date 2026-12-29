@@ -570,16 +570,6 @@ def test_the_same_string_shape_decided_by_us_and_not_by_the_board():
     assert identity_matches("Figure Lending", figure.identity_candidates) is False
 
 
-def test_a_company_that_renamed_its_board_is_settled_by_the_name_we_wrote_down():
-    """Greenhouse `xai` declares "SpaceXSI", the name its own postings use, while
-    our display is "SpaceXAI". Without the alias the live check reports the right
-    board as `mismatch`; "XAI Holdings" stays a different company either way."""
-    probe = Probe("xai", "greenhouse", "xai", CATALOG_ONLY, display="SpaceXAI")
-
-    assert identity_matches("SpaceXSI", probe.identity_candidates) is True
-    assert identity_matches("XAI Holdings", probe.identity_candidates) is False
-
-
 def test_aliases_come_from_the_discovery_catalog_not_from_the_token():
     """The negative control for the line above. A probe for a slug nobody has
     curated gets no aliases, so a wrong-but-live board cannot acquire a name

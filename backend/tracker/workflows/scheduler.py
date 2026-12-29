@@ -39,6 +39,7 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
 )
 from tracker.config import Settings, get_settings
@@ -443,6 +444,7 @@ async def _ensure_state(
     flushed, so a dry run plans from it and its caller rolls it back."""
     await ensure_builtins(session)
     await ensure_catalog_connectors(session)
+    await follow_merged_companies(session)
     await ensure_source_bindings(session)
     targets = await get_active_targets(session)
     if not targets:

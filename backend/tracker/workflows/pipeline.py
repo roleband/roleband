@@ -82,6 +82,7 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
     record_route,
 )
@@ -746,6 +747,7 @@ async def run_pipeline(
             # company added before its connector existed keeps `adapter=None`
             # and is dropped by `get_active_targets` with no error.
             await ensure_catalog_connectors(session)
+            await follow_merged_companies(session)
             # Must follow ensure_builtins (it can create the company row this
             # binds) and precede collection: the persist loop's closure
             # resolution and per-source health both need the binding to exist.

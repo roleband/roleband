@@ -463,7 +463,7 @@ test("a careers page gone from its address is found and moved to from its notice
     category_counts: moved ? {} : { coverage: 1 }, items: moved ? [] : [gone],
   } }));
   await page.route("/api/companies/hex-technologies/board/find", (route) => route.fulfill({ json: {
-    candidate: { adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name" },
+    candidate: { adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name", company: null },
   } }));
   await page.route("/api/companies/hex-technologies/board", (route) => {
     putBody = route.request().postDataJSON();

@@ -522,3 +522,39 @@ async def test_an_address_the_person_gives_is_verified_and_counted():
     assert (found.board_token, found.found_by, found.roles, found.shared) == ("concurrence", "address", 2, 1)
     assert same is None, "the address it already reads is no move"
     assert dead is None, "an address that does not answer is never suggested"
+
+
+#: A careers page the company built itself, whose roles open on its job board.
+LINKING_PAGE = """<h1>Open roles</h1>
+<a href="https://jobs.ashbyhq.com/concurrence/1">Head of Engineering</a>
+<a href="https://jobs.ashbyhq.com/concurrence/2">Sales Engineer</a>"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", ["address", "page"])
+async def test_a_careers_page_that_links_to_its_job_board_finds_that_board(given):
+    """No name guess reaches `concurrence`; the page's own links do."""
+    page = "https://amigo.example/careers"
+    routes = {
+        page: httpx.Response(200, text=LINKING_PAGE, headers={"content-type": "text/html"}),
+        f"{ASHBY}concurrence": _jobs("Head of Engineering", "Sales Engineer"),
+    }
+    company = {"slug": "amigo", "adapter": "ashby", "board_token": "amigo", "known": ["Head of Engineering"]}
+    async with _client(routes, []) as client:
+        found = (
+            await check_address(page, client=client, **company) if given == "address"
+            else await find_moved_board(display="Amigo", careers_url=page, client=client, **company)
+        )
+    assert found is not None
+    assert (found.board_token, found.found_by, found.roles) == ("concurrence", given, 2)
+
+
+@pytest.mark.asyncio
+async def test_a_linked_board_that_does_not_answer_is_not_suggested():
+    page = "https://amigo.example/careers"
+    seen: list[str] = []
+    async with _client({page: httpx.Response(200, text=LINKING_PAGE)}, seen) as client:
+        assert await check_address(
+            page, slug="amigo", adapter="ashby", board_token="amigo", known=[], client=client,
+        ) is None
+    assert f"{ASHBY}concurrence" in seen, "it was asked"

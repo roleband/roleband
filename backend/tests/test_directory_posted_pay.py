@@ -29,7 +29,7 @@ from tracker.schema import LevelBand
 
 SWE = "software_engineering"
 #: Directory companies with live boards in the shipped directory, none of them named.
-DIRECTORY = ("spacex", "relativity-space")
+DIRECTORY = ("verkada", "relativity-space")
 
 
 def test_the_directory_companies_used_here_are_in_the_directory_and_not_named():
@@ -59,20 +59,20 @@ def _job(req: str, company: str, title: str, low: int | None, high: int | None) 
 async def test_the_build_reads_a_directory_companys_stored_range_and_drops_an_unknown_slug(
         scratch_scope, db_session):
     db_session.add_all([
-        _job("s1", "spacex", "Senior Software Engineer", 180_000, 230_000),
+        _job("s1", "verkada", "Senior Software Engineer", 180_000, 230_000),
         _job("g1", "google", "Senior Software Engineer", 190_000, 260_000),
         _job("x1", "no-such-company-anywhere", "Senior Software Engineer", 150_000, 200_000),
-        _job("s2", "spacex", "Senior Software Engineer, Starlink", None, None),
+        _job("s2", "verkada", "Senior Software Engineer, Platform", None, None),
     ])
     await db_session.commit()
 
     postings = await build_posted_pay._postings()
     built = build(postings, posted_pay_companies(), "2026-12-19")
 
-    assert {r["company"] for r in built.rows} == {"spacex", "google"}
+    assert {r["company"] for r in built.rows} == {"verkada", "google"}
     assert built.dropped == {"company not covered": 1}
-    spacex = next(r for r in built.rows if r["company"] == "spacex")
-    assert (spacex["title"], spacex["base_min"], spacex["base_max"], spacex["n"]) == (
+    verkada = next(r for r in built.rows if r["company"] == "verkada")
+    assert (verkada["title"], verkada["base_min"], verkada["base_max"], verkada["n"]) == (
         "Senior Software Engineer", 180_000, 230_000, 1)
     # The named scope alone, as the build read before, would keep google only.
     assert {r["company"] for r in build(postings, named_companies(), "2026-12-19").rows} == {"google"}
@@ -92,9 +92,9 @@ def _posting(company: str, title: str, low: int = 180_000, high: int = 230_000, 
 
 
 def test_a_directory_title_that_states_a_level_prices_it_on_the_generic_ladder():
-    rows = build([_posting("spacex", "Senior Software Engineer")], posted_pay_companies(), "2026-12-19").rows
+    rows = build([_posting("verkada", "Senior Software Engineer")], posted_pay_companies(), "2026-12-19").rows
     grades = _grades(rows)
-    assert [(g.company, g.family, g.band) for g in grades] == [("spacex", SWE, LevelBand.SENIOR)]
+    assert [(g.company, g.family, g.band) for g in grades] == [("verkada", SWE, LevelBand.SENIOR)]
 
 
 @pytest.mark.parametrize("title", [

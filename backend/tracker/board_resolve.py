@@ -32,7 +32,7 @@ from typing import Literal
 
 import httpx
 
-from tracker.ats_detect import DetectedBoard, detect_page
+from tracker.ats_detect import DetectedBoard, detect_links, detect_page
 from tracker.config import get_settings
 from tracker.connectors import ADAPTER_REGISTRY
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public, public_client
@@ -64,14 +64,14 @@ class PageReading:
 
 
 async def detect_by_page(
-    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False, links: bool = False
 ) -> DetectedBoard | None:
     """The verified board behind a careers page, or None (`read_page`'s board)."""
-    return (await read_page(url, slug=slug, client=client, person_asked=person_asked)).board
+    return (await read_page(url, slug=slug, client=client, person_asked=person_asked, links=links)).board
 
 
 async def read_page(
-    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False, links: bool = False
 ) -> PageReading:
     """The verified board behind a careers page, or the family its marker
     named and why it stayed pending.
@@ -81,19 +81,23 @@ async def read_page(
     user-directed source may be asked at all (`may_ask_board`). It is False by
     default, so a pass nobody started leaves such a board alone.
 
+    `links` also reads the job board the page's links lead to (`detect_links`).
+    Such a board can be another company's, so it is off unless the caller
+    checks whose it is, as the search for a moved board does.
+
     Best effort, and never the reason an add fails: whatever goes wrong — a
     refused destination, a dead site, a page nobody can parse — the company
     stays pending, naming the family only when the page named one.
     """
     try:
-        return await _detect(url, slug=slug, client=client, person_asked=person_asked)
+        return await _detect(url, slug=slug, client=client, person_asked=person_asked, links=links)
     except Exception as exc:  # noqa: BLE001 - see docstring
         logger.info("page detection: %s left pending: %s: %s", url, type(exc).__name__, exc)
         return PageReading(None, None, None)
 
 
 async def _detect(
-    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool
+    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool, links: bool
 ) -> PageReading:
     try:
         page = await fetch_public(client, url)
@@ -102,7 +106,7 @@ async def _detect(
         return PageReading(None, None, None)
     if page.status != 200:
         return PageReading(None, None, None)
-    board = detect_page(page.final_url, page.text)
+    board = detect_page(page.final_url, page.text) or (detect_links(page.text) if links else None)
     if board is None:
         return PageReading(None, None, None)
     if not may_ask_board(board.adapter, slug, person_asked=person_asked):

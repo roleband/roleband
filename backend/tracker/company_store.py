@@ -22,8 +22,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.ats_detect import detect_ats
-from tracker.company_catalog import CATALOG
-from tracker.company_directory import FOLLOWED_BY_NAME, FOLLOWED_WITH_SET, directory_company
+from tracker.company_catalog import CATALOG, MERGED_COMPANIES
+from tracker.company_directory import (
+    FOLLOWED_BY_NAME,
+    FOLLOWED_WITH_SET,
+    directory,
+    directory_company,
+)
 from tracker.company_discovery import (
     COMPANY_DISCOVERY,
     company_direction,
@@ -692,6 +697,81 @@ async def _follow_the_curated_list(session: AsyncSession) -> None:
             **fields, enabled=True, visible=True, role_catalog_status="pending",
         )
         await session.execute(stmt.on_conflict_do_nothing(index_elements=[TrackedCompany.slug]))
+
+
+async def follow_merged_companies(session: AsyncSession) -> list[str]:
+    """Pass a follow of a merged company to the company that lists its roles.
+
+    The board of a merged company (`MERGED_COMPANIES`) is gone, so following it
+    collects nothing. The company that lists its roles is followed instead, and
+    the merged one is unfollowed as a person unfollows: its row, postings and
+    applications stay as they are.
+
+    The person's own choices win. A merged company they do not follow, or hid,
+    passes nothing on; one they pointed at another board is theirs. Where they
+    already unfollowed or hid the company that lists the roles, nothing
+    changes, and the merged company keeps its Coverage notice for them to
+    answer.
+
+    Returns the merged slugs whose follow was passed on.
+    """
+    passed: list[str] = []
+    for slug, merged in MERGED_COMPANIES.items():
+        # Locked: startup, a scan and a scheduler tick may run this at once.
+        row = await session.get(TrackedCompany, slug, populate_existing=True, with_for_update=True)
+        if row is None or not row.enabled or not row.visible:
+            continue
+        into = merged["into"]
+        entry = CATALOG[into]
+        if (row.adapter, row.board_token) not in {
+            (merged["adapter"], merged["board_token"]), (entry["adapter"], entry["board_token"]),
+        }:
+            continue
+        await session.execute(
+            pg_insert(TrackedCompany)
+            .values(**resolve_company(catalog_slug=into), enabled=True, visible=True, role_catalog_status="pending")
+            .on_conflict_do_nothing(index_elements=[TrackedCompany.slug])
+        )
+        target = await session.get(TrackedCompany, into, populate_existing=True)
+        if target is None or not target.enabled or not target.visible:
+            continue
+        if target.source == FOLLOWED_WITH_SET:
+            # A company chosen by name: turning the whole set off must not
+            # unfollow it.
+            target.source = "catalog"
+        row.enabled = False
+        passed.append(slug)
+        logger.info("%s: merged into %s; the follow passed on, its history kept", slug, into)
+    if passed:
+        await session.flush()
+    return passed
+
+
+async def company_on_board(
+    session: AsyncSession, slug: str, display: str, *, adapter: str, board_token: str,
+) -> str | None:
+    """The name of another company whose board this is, or None.
+
+    Another tracked company that reads it, else the catalog's, else the
+    directory's. A directory row of the same name is not another company: the
+    directory lists boards, and this one may be where the company moved.
+    """
+    board = (adapter, board_token.casefold())
+    tracked = await session.scalars(
+        select(TrackedCompany)
+        .where(TrackedCompany.adapter == adapter, TrackedCompany.slug != slug)
+        .order_by(TrackedCompany.slug)
+    )
+    for row in tracked:
+        if (row.board_token or "").casefold() == board[1]:
+            return row.display
+    for other, entry in CATALOG.items():
+        if other != slug and (entry["adapter"], str(entry["board_token"]).casefold()) == board:
+            return entry["display"]
+    for listed in directory().values():
+        if (listed.adapter, listed.board_token.casefold()) == board and listed.slug != slug:
+            return None if slugify(listed.display) == slugify(display) else listed.display
+    return None
 
 
 async def ensure_catalog_connectors(session: AsyncSession) -> list[str]:

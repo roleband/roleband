@@ -107,6 +107,7 @@ notifications-model-s-own-careers-page-links = { $choice ->
     [yes] { $display } 在自己的招聘页面上链接到了它。
    *[no] { $display2 } 在自己的招聘页面上链接到了它：{ $roles }。
 }
+notifications-model-page-of-another-company = 这是 { $owner } 的招聘页面，因此它的所有职位都会显示在 { $display } 下。
 notifications-model-found-it-roleband-saw-at = 找到了：其中 { $shared }之前在 { $display } 出现过。
 notifications-model-of-them-roles = { $count ->
     [1] 1 个

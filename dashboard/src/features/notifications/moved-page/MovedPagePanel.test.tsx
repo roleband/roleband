@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { MovedBoard, Notification } from "../../../api";
 import { NotificationRow } from "../NotificationRow";
 import type { MovedPageVerbs } from "./MovedPagePanel";
-import { foundSentence, movedPageOf } from "./model";
+import { foundSentence, movedPageOf, sharedSentence } from "./model";
 
 /* "Careers page gone: {Company}": a careers page can move to another
  * board, or be renamed to a name no guess reaches. The notice is where the
@@ -27,7 +27,7 @@ const gone: Notification = {
 };
 
 const hex: MovedBoard = {
-  adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name",
+  adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name", company: null,
 };
 
 function verbs(found: MovedBoard | null = hex): MovedPageVerbs & Record<string, ReturnType<typeof vi.fn>> {
@@ -88,6 +88,20 @@ describe("a careers page gone from its address", () => {
     expect(v.move).not.toHaveBeenCalled();
   });
 
+  it("says whose page it is before the person uses another company's", async () => {
+    const parent: MovedBoard = {
+      ...hex, adapter: "greenhouse", board_token: "spacex", roles: 3631, found_by: "address", company: "SpaceX",
+    };
+    const v = verbs(parent);
+    renderRow(gone, v);
+    await userEvent.click(screen.getByRole("button", { name: "Find new careers page" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "It's the careers page of SpaceX, so all of its roles would show under Hex Technologies.",
+    );
+    expect(screen.getByRole("button", { name: "Not this one" })).toBeInTheDocument();
+    expect(v.move).not.toHaveBeenCalled();
+  });
+
   it("can stop following the company", async () => {
     const v = verbs();
     renderRow(gone, v);
@@ -115,5 +129,6 @@ describe("what was found is said as the evidence it was found by", () => {
     [{ ...hex, roles: null, shared: 1 }, "Found it: 1 role seen at Amigo before."],
   ])("%o", (board, sentence) => {
     expect(foundSentence(board, "Amigo")).toBe(sentence);
+    expect(sharedSentence(board, "Amigo")).toBeNull();
   });
 });

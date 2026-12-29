@@ -9,7 +9,9 @@ Where it looks, in order:
 
 1. **The company's own careers page**, when one is stored. The page is the
    company's word, so a verified board behind it needs no other evidence
-   (`board_resolve.detect_by_page`, the pasted-URL path).
+   (`board_resolve.detect_by_page`): the board the page is, or the one board
+   its links lead to. Whether that board is another company's is the caller's
+   to say (`company_store.company_on_board`).
 2. **The same name on the families keyed by a name**: Ashby, Greenhouse,
    Workable, Lever and SmartRecruiters, whose board address is a token like
    `hex` or `hightouch-inc` (SmartRecruiters reads it in any case). Where a
@@ -343,7 +345,7 @@ async def _from_page(
     ):
         board = None
     if board is None:
-        board = await detect_by_page(url, slug=slug, client=client, person_asked=person_asked)
+        board = await detect_by_page(url, slug=slug, client=client, person_asked=person_asked, links=True)
     if board is None or (board.adapter, board.board_token) == current:
         return None
     read = await _read_board(board, client, slug=slug)

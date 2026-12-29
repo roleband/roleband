@@ -13,8 +13,9 @@ description = "Company directory: a board token is the public name in a job boar
 condition = "AND"
 targetRules = ["generic-api-key"]
 paths = ['''(^|/)backend/tracker/company_directory\.json$''']
-regexTarget = "line"
-regexes = ['''^\s*\{"adapter": "[a-z_]+", "board_region": (null|"[a-z]+"), "board_token": "[A-Za-z0-9._-]+", ''']
+# The finding, not its line: gitleaks reads a file in pieces, and a piece can start mid-line.
+regexTarget = "match"
+regexes = ['''^board_token": "[A-Za-z0-9._-]+"$''']
 
 [[allowlists]]
 description = "Evaluation sets: a case key is a company slug and the board's posting id"
