@@ -1333,6 +1333,10 @@ _SHARE_OF_TARGET_RE = re.compile(r"%\s+(?:OTE|on[-\s]target)\b.*", re.I)
 # role is $80,000". In "$80k base salary with $160k OTE" it names the amount before it.
 _LEADS_FROM_BASE_RE = re.compile(r"(?<![\dkK]\s)\bbase\b[^\d.;]{0,60}$", re.I)
 _VARIABLE_RE = re.compile(r"\b(?:commissions?|variable)\b", re.I)
+# What the label leaves out: "Base salary range (excluding commission)".
+_LEFT_OUT_RE = re.compile(r"\b(?:exclud\w+|exclusive\s+of|not\s+includ\w+|without|before)\b.*", re.I)
+# A split of one of these says nothing about the salary's.
+_OTHER_SPLIT_RE = re.compile(r"\b(?:sign(?:ing|[-\s]on)|retention|relocation|stock)\b", re.I)
 
 
 class FieldWords(NamedTuple):
@@ -1342,6 +1346,12 @@ class FieldWords(NamedTuple):
     labels: tuple[str | None, ...]
     #: The remark beside the tier, which may be about another figure.
     note: str | None = None
+
+
+def says_on_target(words: str) -> bool:
+    """Do an employer's words about one amount call it a seller's pay at target, by
+    name or by its mix? "Total compensation" is total pay and says neither."""
+    return (_ON_TARGET_RE.search(_NOT_ON_TARGET_RE.sub(" ", words)) or _PAY_MIX_RE.search(words)) is not None
 
 
 def basis_of_field(
@@ -1366,13 +1376,15 @@ def _field_basis(words: FieldWords, bounds: list[Amount], text: str) -> PayBasis
     labels = [label for label in words.labels if label]
     if any(basis_from_label(label) is PayBasis.total for label in labels):
         return PayBasis.total
-    if any(_calls_more_than_base(label) for label in labels):
+    if any(_calls_more_than_base(_NOT_ON_TARGET_RE.sub(" ", label)) for label in labels):
         return PayBasis.unclear
     if any(re.search(r"\bbase\b", label, re.I) for label in labels):
-        return PayBasis.unclear if any(_VARIABLE_RE.search(label) for label in labels) else PayBasis.base
+        adds = any(_VARIABLE_RE.search(_LEFT_OUT_RE.sub("", label)) for label in labels)
+        return PayBasis.unclear if adds else PayBasis.base
     band = " - ".join(f"${bound:,}" for bound in bounds)
     note = _SHARE_OF_TARGET_RE.sub("", words.note or "")
-    if _on_target(note, band) or (_PAY_MIX_RE.search(note) and _OTHER_AMOUNT_RE.search(note) is None):
+    mixed = _PAY_MIX_RE.search(note) and not (_OTHER_AMOUNT_RE.search(note) or _OTHER_SPLIT_RE.search(note))
+    if _on_target(note, band) or mixed:
         return PayBasis.total
     span = locate_pay_span(text, bounds) if bounds else None
     if span is None:

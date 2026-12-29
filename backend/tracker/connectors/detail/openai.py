@@ -34,7 +34,7 @@ def _has_equity(compensation: Mapping) -> bool:
 
 
 def _openai_compensation_text(compensation: Mapping, basis: PayBasis) -> str | None:
-    salary = _formatted_salary(compensation, label=_quote_label(basis, "Base salary range"))
+    salary = _formatted_salary(compensation, label=_quote_label(compensation, basis, "Base salary range"))
     if not salary:
         return None
     lines = [salary]

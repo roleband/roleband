@@ -13,7 +13,13 @@ from tracker.connectors.detail.base import (
     promote_section,
     sections_to_text,
 )
-from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field
+from tracker.pay_disclosure import (
+    FieldWords,
+    PayBasis,
+    basis_from_label,
+    basis_of_field,
+    says_on_target,
+)
 from tracker.pay_numbers import Amount, exact, explicit_amount
 from tracker.pay_period import PayPeriod, decide_period, size_classes
 from tracker.schema import SourceDisclosedComp
@@ -92,28 +98,33 @@ def _salary_component(compensation: Mapping) -> Mapping | None:
     )
 
 
-def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
-    """What the board's Salary amount is: the summary drops the employer's label
-    ("OTE $350K – $400K"), so it is read from the tiers the summary is drawn from."""
-    salary = _salary_component(compensation) or {}
+def _salary_words(compensation: Mapping) -> list[FieldWords]:
+    """The employer's words around the Salary amount: the summary drops its label
+    ("OTE $350K – $400K"), so they are read from the tiers it is drawn from."""
     tiers = compensation.get("compensationTiers")
-    words = [
+    return [
         FieldWords((part.get("summary"), tier.get("title")), tier.get("additionalInformation"))
         for tier in (tiers if isinstance(tiers, list) else [])
         if isinstance(tier, Mapping)
         for part in tier.get("components") or []
         if isinstance(part, Mapping) and str(part.get("compensationType") or "").lower() == "salary"
     ]
+
+
+def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
+    salary = _salary_component(compensation) or {}
     bounds = [exact(end) if isinstance(end, (int, float)) else None
               for end in (salary.get("minValue"), salary.get("maxValue"))]
-    return basis_of_field(words, bounds, description_text)
+    return basis_of_field(_salary_words(compensation), bounds, description_text)
 
 
-def _quote_label(basis: PayBasis, base_label: str | None = None) -> str | None:
+def _quote_label(compensation: Mapping, basis: PayBasis, base_label: str | None = None) -> str | None:
     """The words the stored quote puts before the amount, so a reader of the text
     alone is told what the figure is."""
     if basis is PayBasis.total:
-        return "On-target earnings"
+        labels = [label for words in _salary_words(compensation) for label in words.labels if label]
+        total = [label for label in labels if basis_from_label(label) is PayBasis.total]
+        return "Total compensation" if total and not any(map(says_on_target, total)) else "On-target earnings"
     return base_label if basis is PayBasis.base else None
 
 
@@ -206,7 +217,7 @@ class AshbyDetailConnector(HtmlDetailConnector):
         pay_text = None
         if isinstance(compensation, Mapping):
             basis = _salary_basis(compensation, sections_to_text(result.sections) or "")
-            pay_text = _formatted_salary(compensation, label=_quote_label(basis))
+            pay_text = _formatted_salary(compensation, label=_quote_label(compensation, basis))
         if pay_text:
             pay = pay_section(pay_text)
             sections = promote_section(result.sections, pay) if pay else result.sections

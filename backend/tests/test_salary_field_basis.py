@@ -4,11 +4,16 @@ from datetime import UTC, datetime
 
 import pytest
 
+from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.detail.ashby import AshbyDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
 from tracker.connectors.listing.ashby import _tiers
+from tracker.connectors.listing.base import SchemaDriftDetector
+from tracker.db.models import Job
+from tracker.db.repo import _apply_fields
 from tracker.pay_disclosure import derive_pay_basis, names_on_target_earnings
 from tracker.pay_store.posted_pay import build
+from tracker.schema import EnrichedJob, LevelBand, LevelConfidence, RawJob
 
 
 def _tier(label="", low=250_000, high=300_000, title=None, note=None) -> dict:
@@ -71,6 +76,9 @@ def test_an_amount_the_employer_calls_on_target_is_total_pay_and_its_quote_says_
     _tier("Base Salary"),
     _tier("Estimated Base Salary", note="OTE $500K - $600K"),
     _tier("Target Base Salary", note="50/50 split"),
+    _tier("Base salary range (excluding commission)"),
+    _tier("Base salary range (not OTE)"),
+    _tier(note="Signing bonus: 50/50 split between cash and stock"),
     _tier(note="OTE: $500,000–$600,000"),
     _tier(note="50% OTE bonus"),
     _tier(note="Commission paid quarterly and uncapped"),
@@ -80,6 +88,11 @@ def test_an_amount_beside_other_pay_stays_base(tier):
     band = _band(_payload(tier))
     assert band.pay_basis == "base"
     assert band.source_snippet == "$250K - $300K USD per year"
+
+
+def test_total_pay_the_employer_never_calls_on_target_is_not_quoted_as_such():
+    band = _band(_payload(_tier("Total compensation range")))
+    assert (band.pay_basis, band.source_snippet) == ("total", "Total compensation: $250K - $300K USD per year")
 
 
 @pytest.mark.parametrize("label", ["Total Cash", "Base + commission"])
@@ -104,6 +117,19 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
 ])
 def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
     assert _band(_payload(_tier(), text=text)).pay_basis == basis
+
+
+def test_a_job_stored_as_base_pay_is_corrected_when_its_posting_is_read_again():
+    job = Job(id=1, disclosed_source="connector", disclosed_pay_basis="base",
+              disclosed_base_min=250_000, disclosed_base_max=300_000)
+    raw = RawJob(company="omni", req_id="1", title="Regional Sales Director", url="https://jobs.ashbyhq.com/omni/1")
+    structure_job_detail(raw, SchemaDriftDetector("ashby:omni"), payload=_payload(_tier("OTE")), source="ashby")
+    change = _apply_fields(job, EnrichedJob(
+        raw=raw, level_band=LevelBand.DIRECTOR_PLUS, level_confidence=LevelConfidence.CONFIRMED,
+        family="sales_business_development", location_groups=["united_states"],
+    ))
+    assert job.disclosed_pay_basis == "total" and job.disclosed_snippet.startswith("On-target earnings")
+    assert not change.moved, "the employer changed nothing"
 
 
 def test_openai_never_quotes_on_target_pay_as_a_base_range():
