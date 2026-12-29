@@ -12,14 +12,27 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field
 from tracker.pay_period import effective_period
 from tracker.taxonomy.locations import pay_country
+from tracker.taxonomy.roles import sells
 
 
 @dataclass
 class Built:
     rows: list[dict]
     dropped: Counter[str]
+
+
+def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
+    """The employer's words around each salary amount in the stored tiers."""
+    compensation = (source_facts or {}).get("compensation") or {}
+    return [
+        FieldWords((part.get("source_text"), tier.get("title")), tier.get("additional_information"))
+        for tier in compensation.get("tiers") or []
+        for part in tier.get("components") or []
+        if part.get("type") == "salary"
+    ]
 
 
 def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_of: str) -> Built:
@@ -54,6 +67,15 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
         low, high = int(low), int(high)  # the dataset keeps whole units
         if effective_period("year", low, high, "USD") != "year":
             dropped["not annual USD base"] += 1
+            continue
+        # A stored basis is as old as the posting's last read; its tiers keep the words.
+        # Where they say nothing, a role that may sell may be stating on-target
+        # earnings, as for any unmarked range.
+        unmarked = PayBasis.base if sells(row.get("family"), row.get("title")) is False else PayBasis.unclear
+        if (words := _salary_words(row.get("source_facts"))) and basis_of_field(
+            words, (low, high), row.get("description_text"), unmarked=unmarked
+        ) is not PayBasis.base:
+            dropped["not said to be base pay"] += 1
             continue
         dates = [row.get(k) for k in ("first_posted_at", "posted_at", "first_seen")]
         years = [d.year for d in dates if isinstance(d, (datetime, date))]

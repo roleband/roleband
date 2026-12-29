@@ -11,7 +11,9 @@ from tracker.connectors.detail.base import (
     pay_section,
     pay_unread,
     promote_section,
+    sections_to_text,
 )
+from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field
 from tracker.pay_numbers import Amount, exact, explicit_amount
 from tracker.pay_period import PayPeriod, decide_period, size_classes
 from tracker.schema import SourceDisclosedComp
@@ -90,6 +92,31 @@ def _salary_component(compensation: Mapping) -> Mapping | None:
     )
 
 
+def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
+    """What the board's Salary amount is: the summary drops the employer's label
+    ("OTE $350K – $400K"), so it is read from the tiers the summary is drawn from."""
+    salary = _salary_component(compensation) or {}
+    tiers = compensation.get("compensationTiers")
+    words = [
+        FieldWords((part.get("summary"), tier.get("title")), tier.get("additionalInformation"))
+        for tier in (tiers if isinstance(tiers, list) else [])
+        if isinstance(tier, Mapping)
+        for part in tier.get("components") or []
+        if isinstance(part, Mapping) and str(part.get("compensationType") or "").lower() == "salary"
+    ]
+    bounds = [exact(end) if isinstance(end, (int, float)) else None
+              for end in (salary.get("minValue"), salary.get("maxValue"))]
+    return basis_of_field(words, bounds, description_text)
+
+
+def _quote_label(basis: PayBasis, base_label: str | None = None) -> str | None:
+    """The words the stored quote puts before the amount, so a reader of the text
+    alone is told what the figure is."""
+    if basis is PayBasis.total:
+        return "On-target earnings"
+    return base_label if basis is PayBasis.base else None
+
+
 def _formatted_salary(compensation: Mapping, *, label: str | None = None) -> str | None:
     summary = compensation.get("scrapeableCompensationSalarySummary")
     salary = _salary_component(compensation)
@@ -117,7 +144,7 @@ def _formatted_salary(compensation: Mapping, *, label: str | None = None) -> str
 
 
 def _source_disclosed_comp_from_salary(
-    compensation: Mapping, pay_text: str
+    compensation: Mapping, pay_text: str, basis: PayBasis
 ) -> SourceDisclosedComp | None:
     salary = _salary_component(compensation)
     if not isinstance(salary, Mapping):
@@ -153,7 +180,7 @@ def _source_disclosed_comp_from_salary(
         base_min=exact(low) if isinstance(low, (int, float)) else None,
         base_max=exact(high) if isinstance(high, (int, float)) else None,
         currency=currency,
-        pay_basis="base",
+        pay_basis=basis.value,
         pay_period=pay_period,
         source_snippet=pay_text[:240],
         confidence="high",
@@ -176,13 +203,16 @@ class AshbyDetailConnector(HtmlDetailConnector):
         compensation = payload.get("compensation")
         display = payload.get("shouldDisplayCompensationOnJobPostings")
         expects_pay = display is True
-        pay_text = _formatted_salary(compensation) if isinstance(compensation, Mapping) else None
+        pay_text = None
+        if isinstance(compensation, Mapping):
+            basis = _salary_basis(compensation, sections_to_text(result.sections) or "")
+            pay_text = _formatted_salary(compensation, label=_quote_label(basis))
         if pay_text:
             pay = pay_section(pay_text)
             sections = promote_section(result.sections, pay) if pay else result.sections
             return DetailParseResult(
                 sections,
-                source_disclosed_comp=_source_disclosed_comp_from_salary(compensation, pay_text),
+                source_disclosed_comp=_source_disclosed_comp_from_salary(compensation, pay_text, basis),
             )
         if expects_pay:
             return pay_unread(

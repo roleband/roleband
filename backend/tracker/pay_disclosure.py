@@ -1318,6 +1318,69 @@ def basis_from_label(label: str) -> PayBasis:
     return _basis_of(label or "", label or "")
 
 
+# A seller's pay mix, beside a figure that holds both halves: "(50/50 split)",
+# "OTE 80/20", "60:40 base to variable split", "50% base/50% variable".
+_PAY_MIX_RE = re.compile(
+    r"\b\d{2}\s?[/:]\s?\d{2}\b(?=.*\b(?:split|base|variable)\b)"
+    r"|\b(?:split|OTE|on[-\s]target\s+earnings)\b.{0,30}\b\d{2}\s?[/:]\s?\d{2}\b"
+    r"|\b\d{2}%\s+base\b.{0,20}\b\d{2}%",
+    re.I,
+)
+# A share of it ("50% OTE bonus") is an extra, not the name of the figure.
+_SHARE_OF_TARGET_RE = re.compile(r"%\s+(?:OTE|on[-\s]target)\b.*", re.I)
+# Base pay leads straight into the amount: "Base $120,000", "the base salary range for this
+# role is $80,000". In "$80k base salary with $160k OTE" it names the amount before it.
+_LEADS_FROM_BASE_RE = re.compile(r"(?<![\dkK]\s)\bbase\b[^\d.;]{0,60}$", re.I)
+_VARIABLE_RE = re.compile(r"\b(?:commissions?|variable)\b", re.I)
+
+
+class FieldWords(NamedTuple):
+    """What an employer wrote around one amount in a board's own salary field."""
+
+    #: Names of the amount itself: its label, its tier's title.
+    labels: tuple[str | None, ...]
+    #: The remark beside the tier, which may be about another figure.
+    note: str | None = None
+
+
+def basis_of_field(
+    tiers: Sequence[FieldWords], bounds: Sequence[Amount | None], description_text: str | None = None,
+    *, unmarked: PayBasis = PayBasis.base,
+) -> PayBasis:
+    """The basis of a band a board states in a field it calls salary.
+
+    The field is base pay unless the employer's own words say more: sellers' on-target
+    earnings are entered there too, under a label, a title or a note that says so,
+    or with only the posting's text to tell. A label that says base wins over the
+    note and the text, which then name another figure ("Base Salary $90K", noted "OTE:
+    $180K"). Tiers that disagree leave a band drawn from all of them `unclear`.
+    `unmarked` is the basis where nobody says anything.
+    """
+    stated = [b for b in bounds if b is not None]
+    read = {_field_basis(tier, stated, description_text or "") or unmarked for tier in tiers or (FieldWords(()),)}
+    return read.pop() if len(read) == 1 else PayBasis.unclear
+
+
+def _field_basis(words: FieldWords, bounds: list[Amount], text: str) -> PayBasis | None:
+    labels = [label for label in words.labels if label]
+    if any(basis_from_label(label) is PayBasis.total for label in labels):
+        return PayBasis.total
+    if any(_calls_more_than_base(label) for label in labels):
+        return PayBasis.unclear
+    if any(re.search(r"\bbase\b", label, re.I) for label in labels):
+        return PayBasis.unclear if any(_VARIABLE_RE.search(label) for label in labels) else PayBasis.base
+    band = " - ".join(f"${bound:,}" for bound in bounds)
+    note = _SHARE_OF_TARGET_RE.sub("", words.note or "")
+    if _on_target(note, band) or (_PAY_MIX_RE.search(note) and _OTHER_AMOUNT_RE.search(note) is None):
+        return PayBasis.total
+    span = locate_pay_span(text, bounds) if bounds else None
+    if span is None:
+        return None
+    if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
+        return PayBasis.base
+    return PayBasis.total if names_on_target_earnings(text, bounds) else None
+
+
 # The posting says what its range means for each kind of role, anywhere in it:
 # Adobe "for sales roles starting salaries are expressed as total target compensation
 # (TTC = base + commission) ... Non-sales roles starting salaries are expressed as base
