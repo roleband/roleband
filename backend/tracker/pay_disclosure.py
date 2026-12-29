@@ -20,7 +20,7 @@ bound, a window, or a threshold here.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from itertools import product
 from typing import Literal, NamedTuple
@@ -1167,16 +1167,18 @@ def _fires_unconditionally(pattern: re.Pattern[str], context: str) -> bool:
 
 # The posting names the band on-target earnings: the base plus the commission a
 # seller is paid at target. Equity is never part of it.
-_ON_TARGET = r"(?:on[-\s]target[-\s]+(?:earnings?|compensation)|OTE)\b"
+_ON_TARGET = r"(?:on[-\s]+(?:target|track)[-\s]+(?:earnings?|compensation)|OTE)\b"
 _ON_TARGET_RE = re.compile(r"\b" + _ON_TARGET, re.I)
 # Any word that makes a range more than a salary, for a reader that asks only
 # whether one is there.
 _INCLUSIVE_RE = re.compile(f"{_BUNDLED_RE.pattern}|{_ON_TARGET_RE.pattern}", re.I)
 # The name denied ("not OTE", "non-OTE", "excluding on-target earnings") says
-# what the band is not.
+# what the band is not. A share of it ("50% OTE bonus", "most reach 120% of OTE")
+# or an addition ("$110-120K + OTE") names an extra or a result, never the band.
 _NOT_ON_TARGET_RE = re.compile(
     r"\b(?:not|no|non|excluding|excludes|without)[-\s]+(?:(?:an?|the|any)\s+|(?:eligible|commissionable)\s+for\s+(?:an?\s+|the\s+)?)?"
-    + _ON_TARGET,
+    + _ON_TARGET + r"|\d\s?%\s+(?:of\s+)?(?:the\s+|their\s+|your\s+)?" + _ON_TARGET
+    + r"|(?<=\s)\+\s*" + _ON_TARGET + r"(?!\W{0,4}\d)",
     re.I,
 )
 
@@ -1322,21 +1324,28 @@ def basis_from_label(label: str) -> PayBasis:
 # A seller's pay mix, beside a figure that holds both halves: "(50/50 split)",
 # "OTE 80/20", "60:40 base to variable split", "50% base/50% variable".
 _PAY_MIX_RE = re.compile(
-    r"\b\d{2}\s?[/:]\s?\d{2}\b(?=.*\b(?:split|base|variable)\b)"
+    r"\b\d{2}\s?[/:]\s?\d{2}\b(?=.{0,80}\b(?:split|base|variable)\b)"
     r"|\b(?:split\b|" + _ON_TARGET + r").{0,30}\b\d{2}\s?[/:]\s?\d{2}\b"
     r"|\b\d{2}%\s+base\b.{0,20}\b\d{2}%",
     re.I,
 )
-# A share of it ("50% OTE bonus") is an extra, not the name of the figure.
-_SHARE_OF_TARGET_RE = re.compile(r"%\s+(?:OTE|on[-\s]target)\b.*", re.I)
+# A split of something else, unless the same words name a part of pay at target.
+_OTHER_SPLIT_RE = re.compile(
+    r"\b(?:sign(?:ing|[-\s]on)|retention|relocation|stock|equity|bonus|hybrid|remote|office|on-?site)\b", re.I)
+_PART_OF_PAY_RE = re.compile(r"\b(?:base|variable|commissions?)\b|\b" + _ON_TARGET, re.I)
 # Base pay leads straight into the amount: "Base $120,000", "the base salary range for this
 # role is $80,000". In "$80k base salary with $160k OTE" it names the amount before it.
 _LEADS_FROM_BASE_RE = re.compile(r"(?<![\dkK]\s)\bbase\b[^\d.;]{0,60}$", re.I)
-_VARIABLE_RE = re.compile(r"\b(?:commissions?|variable)\b", re.I)
+_BASE_RE = re.compile(r"\bbase\b", re.I)
+# A label that adds to base pay, or names a sum without its parts.
+_ADDS_RE = re.compile(r"\b(?:commissions?|variable)\b|(?:\+|&|\band\b)\s*bonus(?:es)?\b", re.I)
+_SUM_RE = re.compile(r"\btotal\s+(?:package|target\s+cash)\b", re.I)
 # What the label leaves out: "Base salary range (excluding commission)".
 _LEFT_OUT_RE = re.compile(r"\b(?:exclud\w+|exclusive\s+of|not\s+includ\w+|without|before)\b.*", re.I)
-# A split of one of these says nothing about the salary's.
-_OTHER_SPLIT_RE = re.compile(r"\b(?:sign(?:ing|[-\s]on)|retention|relocation|stock)\b", re.I)
+# "The base pay offered may vary" says nothing about the amount stated.
+_VARIES_RE = re.compile(r"\b(?:may|will|can)\s+(?:also\s+)?(?:vary|depend|differ)\b", re.I)
+# A sentence about the amount, not about sellers: "This range is OTE."
+_ABOUT_THE_AMOUNT_RE = re.compile(r"\b(?:ranges?|salary|salaries|compensation|pay|figures?|amounts?)\b|:\s*$", re.I)
 
 
 class FieldWords(NamedTuple):
@@ -1346,12 +1355,24 @@ class FieldWords(NamedTuple):
     labels: tuple[str | None, ...]
     #: The remark beside the tier, which may be about another figure.
     note: str | None = None
+    #: The amount's own ends. A band drawn from several tiers spans them all.
+    amounts: tuple[Amount | None, ...] = ()
 
 
 def says_on_target(words: str) -> bool:
     """Do an employer's words about one amount call it a seller's pay at target, by
     name or by its mix? "Total compensation" is total pay and says neither."""
-    return (_ON_TARGET_RE.search(_NOT_ON_TARGET_RE.sub(" ", words)) or _PAY_MIX_RE.search(words)) is not None
+    return _ON_TARGET_RE.search(_affirmed(words)) is not None or _states_mix(words)
+
+
+def _affirmed(words: str) -> str:
+    """`words` with each on-target name they deny, or take a share of, blanked in place."""
+    return _NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), words)
+
+
+def _states_mix(words: str) -> bool:
+    return _PAY_MIX_RE.search(words) is not None and (
+        _OTHER_SPLIT_RE.search(words) is None or _PART_OF_PAY_RE.search(words) is not None)
 
 
 def basis_of_field(
@@ -1362,36 +1383,149 @@ def basis_of_field(
 
     The field is base pay unless the employer's own words say more: sellers' on-target
     earnings are entered there too, under a label, a title or a note that says so,
-    or with only the posting's text to tell. A label that says base wins over the
-    note and the text, which then name another figure ("Base Salary $90K", noted "OTE:
+    or with only the posting's text to tell. A name belongs to the amount beside it, so
+    "$120K OTE - Base $80K" calls $80K base. A label wins over the note, and the note
+    over the text, which may name another figure ("Base Salary $90K", noted "OTE:
     $180K"). Tiers that disagree leave a band drawn from all of them `unclear`.
     `unmarked` is the basis where nobody says anything.
     """
-    stated = [b for b in bounds if b is not None]
-    read = {_field_basis(tier, stated, description_text or "") or unmarked for tier in tiers or (FieldWords(()),)}
+    read = set()
+    for tier in tiers or (FieldWords(()),):
+        own = [a for a in tier.amounts if a is not None] or [b for b in bounds if b is not None]
+        read.add(_labels_basis(tier.labels, own) or _note_basis(tier.note or "", own)
+                 or _text_basis(description_text or "", own) or unmarked)
     return read.pop() if len(read) == 1 else PayBasis.unclear
 
 
-def _field_basis(words: FieldWords, bounds: list[Amount], text: str) -> PayBasis | None:
-    labels = [label for label in words.labels if label]
-    if any(basis_from_label(label) is PayBasis.total for label in labels):
+def _labels_basis(labels: Iterable[str | None], own: list[Amount]) -> PayBasis | None:
+    """What the amount's names call it. Names that contradict each other settle nothing."""
+    said = {basis for label in labels if label and (basis := _label_basis(label, own))}
+    if said == {PayBasis.total, PayBasis.unclear}:  # "OTE $80K – $130K", titled "Total Comp"
         return PayBasis.total
-    if any(_calls_more_than_base(_NOT_ON_TARGET_RE.sub(" ", label)) for label in labels):
+    return said.pop() if len(said) == 1 else PayBasis.unclear if said else None
+
+
+def _label_basis(label: str, own: list[Amount]) -> PayBasis | None:
+    if _fires_unconditionally(_BUNDLED_RE, label):
+        return PayBasis.total
+    statements = _STATEMENT_RE.split(label)
+    if any(_calls_base(one, own) for one in statements):
+        return PayBasis.base
+    # A label may name one point of its range: "OTE $310,000 $260K – $370K". A mix in a
+    # sentence of its own describes the plan, not yet the amount.
+    if any(_names_own(one, own, _is_within) for one in statements
+           if len(statements) == 1 or _figures(one) or _ON_TARGET_RE.search(one)):
+        return PayBasis.total
+    rest = _ON_TARGET_RE.sub(" ", label)
+    if _calls_more_than_base(rest) or _SUM_RE.search(rest):
         return PayBasis.unclear
-    if any(re.search(r"\bbase\b", label, re.I) for label in labels):
-        adds = any(_VARIABLE_RE.search(_LEFT_OUT_RE.sub("", label)) for label in labels)
-        return PayBasis.unclear if adds else PayBasis.base
-    band = " - ".join(f"${bound:,}" for bound in bounds)
-    note = _SHARE_OF_TARGET_RE.sub("", words.note or "")
-    mixed = _PAY_MIX_RE.search(note) and not (_OTHER_AMOUNT_RE.search(note) or _OTHER_SPLIT_RE.search(note))
-    if _on_target(note, band) or mixed:
+    if _BASE_RE.search(rest):
+        return PayBasis.unclear if _ADDS_RE.search(_LEFT_OUT_RE.sub("", rest)) else PayBasis.base
+    return None
+
+
+def _note_basis(note: str, own: list[Amount]) -> PayBasis | None:
+    statements = _STATEMENT_RE.split(note)
+    if any(_figures(one) and _names_own(one, own) for one in statements):
         return PayBasis.total
-    span = locate_pay_span(text, bounds) if bounds else None
+    if any(_names_own(one, own, _reaches_top) for one in statements if _figures(one)):
+        return PayBasis.unclear
+    if any(_calls_base(one, own) for one in statements):
+        return PayBasis.base
+    return PayBasis.total if any(_names_own(one, own) for one in statements) else None
+
+
+def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
+    span = locate_pay_span(text, own) if own else None
     if span is None:
         return None
     if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
         return PayBasis.base
-    return PayBasis.total if names_on_target_earnings(text, bounds) else None
+    statements = [
+        one for one in _STATEMENT_RE.split(basis_context(text, span))
+        if not _CONDITIONAL_RE.search(one) and _ON_TARGET_RE.search(one)
+        and (_figures(one) or _ABOUT_THE_AMOUNT_RE.search(one))
+    ]
+    if any(_names_own(one, own) for one in statements):
+        return PayBasis.total
+    return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
+
+
+def _calls_base(statement: str, own: list[Amount]) -> bool:
+    """Is this whole statement about the amount being base pay? Not where it also
+    names pay at target, adds to the base, or states another figure."""
+    return (_BASE_RE.search(statement) is not None
+            and _ON_TARGET_RE.search(_affirmed(statement)) is None
+            and not _states_mix(statement) and not _VARIES_RE.search(statement)
+            and not _calls_more_than_base(_affirmed(statement))
+            and not _ADDS_RE.search(_LEFT_OUT_RE.sub("", statement))
+            and all(_is_all(figure, own) for figure in _figures(statement)))
+
+
+class _Figure(NamedTuple):
+    low: Amount
+    high: Amount
+    start: int
+    end: int
+
+
+_RANGE_JOIN_RE = re.compile(r"\s*" + _JOINS + r"\s*(?:(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
+
+
+def _figures(words: str) -> list[_Figure]:
+    """The amounts of money `words` state, a range as one figure."""
+    read: dict[tuple[int, int], Amount] = {}
+    money = [m.span() for m in _OTHER_AMOUNT_RE.finditer(words)]
+    for value, start, end in _number_positions(words, whole_parts=False):
+        if any(start < b and end > a for a, b in money) or _SHARED_K_AHEAD_RE.match(words, end):
+            read[start, end] = max(value, read.get((start, end), value))
+    found: list[_Figure] = []
+    for (start, end), value in sorted(read.items()):
+        last = found[-1] if found else None
+        if last and last.low == last.high and _RANGE_JOIN_RE.fullmatch(words[last.end : start]) and value > last.high:
+            found[-1] = _Figure(last.low, value, last.start, end)
+        else:
+            sign = len(words[:start]) - len(words[:start].rstrip(SIGNS))
+            found.append(_Figure(value, value, start - sign, end))
+    return found
+
+
+def _is_all(figure: _Figure, own: list[Amount]) -> bool:
+    return bool(own) and (figure.low, figure.high) == (min(own), max(own))
+
+
+def _is_within(figure: _Figure, own: list[Amount]) -> bool:
+    return bool(own) and min(own) <= figure.low and figure.high <= max(own)
+
+
+def _reaches_top(figure: _Figure, own: list[Amount]) -> bool:
+    """A band entered from base pay up to pay at target: $75K – $220K, beside
+    "$75,000 - $85,000 base salary, OTE $150k-$220k"."""
+    return _is_within(figure, own) and figure.high == max(own)
+
+
+def _names_own(
+    statement: str, own: list[Amount], is_own: Callable[[_Figure, list[Amount]], bool] = _is_all,
+) -> bool:
+    """Does `statement` call the amount `own` a seller's pay at target? A name belongs
+    to the figure nearest it; one beside no figure at all belongs to the amount."""
+    words = _affirmed(statement)
+    guard = _CONDITIONAL_RE.search(words)
+    names = [m.span() for m in _ON_TARGET_RE.finditer(words) if guard is None or guard.start() >= m.start()]
+    figures = _figures(words)
+    mine = [figure for figure in figures if is_own(figure, own)]
+    # Beside a base figure, a mix describes the pay as a whole and not each amount.
+    if _states_mix(words) and guard is None and (
+            len(mine) == len(figures) or (mine and not _BASE_RE.search(words))):
+        return True
+    if not figures:
+        return bool(names)
+
+    def gap(name: tuple[int, int], figure: _Figure) -> int:
+        return max(figure.start - name[1], name[0] - figure.end, 0)
+
+    return any(mine and min(gap(name, one) for one in mine) <= min(gap(name, one) for one in figures)
+               for name in names)
 
 
 # The posting says what its range means for each kind of role, anywhere in it:

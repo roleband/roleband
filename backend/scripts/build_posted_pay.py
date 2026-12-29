@@ -30,7 +30,8 @@ async def _postings() -> list[dict]:
     cols = (Job.id, Job.req_id, Job.company, Job.title, Job.department, Job.team, Job.raw_level, Job.family,
             Job.location_groups, Job.disclosed_base_min, Job.disclosed_base_max,
             Job.disclosed_currency, Job.disclosed_pay_basis, Job.disclosed_pay_period,
-            Job.first_posted_at, Job.posted_at, Job.first_seen, Job.source_facts, Job.description_text)
+            Job.first_posted_at, Job.posted_at, Job.first_seen, Job.source_facts,
+            Job.disclosed_snippet, Job.description_text)
     async with session_scope() as session:
         rows = (await session.execute(select(*cols).where(Job.disclosed_base_min.is_not(None)))).all()
     return [dict(r._mapping) for r in rows]

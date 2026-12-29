@@ -26,7 +26,7 @@ def stored():
     range, posted in the measured year, at a company with no rung table."""
 
     def build(title: str, *, company: str = "acme",
-              base_min: int = 200_000, base_max: int = 300_000) -> SimpleNamespace:
+              base_min: int = 200_000, base_max: int = 300_000, pay_text: str | None = None) -> SimpleNamespace:
         return SimpleNamespace(
             id=abs(hash((company, title, base_min))) % 100_000, company=company, title=title,
             department=None, team=None, raw_level=None, description=None, status="open",
@@ -34,6 +34,7 @@ def stored():
             disclosed_currency="USD", disclosed_pay_basis="base", disclosed_pay_period="year",
             posted_at=datetime(2026, 6, 1, tzinfo=UTC), first_posted_at=None,
             first_seen=datetime(2026, 6, 1, tzinfo=UTC),
+            source_facts=None, disclosed_snippet=None, description_text=pay_text,
         )
 
     return build
@@ -195,3 +196,24 @@ def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
 
     assert rejected == set()
     assert [r["band"] for r in rows] == ["staff"]
+
+
+ON_TARGET = "On-target earnings: $200,000 - $300,000 per year."
+
+
+def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
+    """Dropping the postings alone would read as silence and carry the old row on."""
+    jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core", pay_text=ON_TARGET)]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert measured == []
+    assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+
+
+def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):
+    jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert merge_rows([row()], measured, rejected) == [row()]

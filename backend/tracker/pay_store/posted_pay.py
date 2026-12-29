@@ -19,6 +19,7 @@ from tracker.pay_disclosure import (
     defines_band_by_role,
     derive_pay_basis,
 )
+from tracker.pay_numbers import Amount
 from tracker.pay_period import effective_period
 from tracker.taxonomy.locations import pay_country
 from tracker.taxonomy.roles import sells
@@ -34,26 +35,30 @@ def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
     """The employer's words around each salary amount in the stored tiers."""
     compensation = (source_facts or {}).get("compensation") or {}
     return [
-        FieldWords((part.get("source_text"), tier.get("title")), tier.get("additional_information"))
+        FieldWords((part.get("source_text"), tier.get("title")), tier.get("additional_information"),
+                   (part.get("min"), part.get("max")))
         for tier in compensation.get("tiers") or []
         for part in tier.get("components") or []
         if part.get("type") == "salary"
     ]
 
 
-def said_base(row: Mapping, bounds: tuple[int, int]) -> bool:
+def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool:
     """Whether the employer's words still leave a band stored as base pay so: the
     stored basis is as old as the posting's last read, and its words are kept."""
     text = row.get("description_text") or ""
     may_sell = sells(row.get("family"), row.get("title")) is not False
     if words := _salary_words(row.get("source_facts")):
+        # The stored text opens with the quote our reader wrote from the field
+        # ("Base salary range: $180K - $220K"), which is not the employer's word.
+        text = text.replace(row.get("disclosed_snippet") or "\0", " ")
         # Where they say nothing, a role that may sell may be stating on-target
         # earnings, as for any unmarked range.
         unmarked = PayBasis.unclear if may_sell else PayBasis.base
         return basis_of_field(words, bounds, text, unmarked=unmarked) is PayBasis.base
     if may_sell and defines_band_by_role(text):
         return False
-    return derive_pay_basis(text, list(bounds)) is not PayBasis.total
+    return derive_pay_basis(text, [b for b in bounds if b is not None]) is not PayBasis.total
 
 
 def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_of: str) -> Built:

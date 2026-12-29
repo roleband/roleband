@@ -24,6 +24,7 @@ from pathlib import Path
 
 from tracker.pay_numbers import USD_PER_UNIT
 from tracker.pay_period import PayPeriod, size_classes
+from tracker.pay_store.posted_pay import said_base
 
 _EXCEL_EPOCH = date(1899, 12, 30)
 
@@ -260,6 +261,9 @@ def from_posting(job: dict) -> Observation | None:
     if low is None:
         return None
     high = annual(job["disclosed_base_max"], unit, currency)
+    basis = job["disclosed_pay_basis"] or ""
+    if basis == "base" and not said_base(job, (job["disclosed_base_min"], job["disclosed_base_max"])):
+        basis = "unclear"
     seen = job["first_seen"]
     last = job.get("last_seen")
     stated = seen.date().isoformat() if seen else ""
@@ -276,7 +280,7 @@ def from_posting(job: dict) -> Observation | None:
         title=" ".join((job["title"] or "").split()),
         location="|".join(job["location_cities"] or job["locations"] or []),
         location_groups="|".join(g for g in job["location_groups"] or [] if not g.startswith("city_")),
-        pay_kind=_POSTING_KIND.get(job["disclosed_pay_basis"] or "", "posted_range_unclear"),
+        pay_kind=_POSTING_KIND.get(basis, "posted_range_unclear"),
         pay_low=low,
         pay_high=high if high is not None and high >= low else None,
         currency=currency,

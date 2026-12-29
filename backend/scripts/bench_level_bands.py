@@ -170,25 +170,28 @@ def decided_share(company: str, entries: list[list]) -> float:
 # --- the corpus ------------------------------------------------------------ #
 
 # The description only where the pass reads it: an employer that prints a rung,
-# on a row with no stored `raw_level` (`workflows.relevel`).
-_JOBS = """select id, company, title, department, team, raw_level, family, source_facts,
+# on a row with no stored `raw_level` (`workflows.relevel`). What the posting says of
+# its pay only for the refresh that asks (`band_rows`).
+_JOBS = """select id, company, title, department, team, raw_level,
  trunc(disclosed_base_min)::bigint as disclosed_base_min, trunc(disclosed_base_max)::bigint as disclosed_base_max,
  disclosed_currency, disclosed_pay_basis, disclosed_pay_period,
  first_posted_at, posted_at, first_seen, status,
  case when raw_level is null and company = any(:printing) then description_text end as description,
- case when disclosed_pay_basis = 'base' then description_text end as description_text
+ case when :pay_words and disclosed_pay_basis = 'base' then source_facts end as source_facts,
+ case when :pay_words and disclosed_pay_basis = 'base' then disclosed_snippet end as disclosed_snippet,
+ case when :pay_words and disclosed_pay_basis = 'base' then description_text end as description_text
  from jobs"""
 _INVENTORY = """select id, company, title, department, team, raw_level,
  (gone_at is null) as live from posting_inventory"""
 
 
-async def _corpus() -> tuple[list, list]:
+async def _corpus(*, pay_words: bool = False) -> tuple[list, list]:
     from sqlalchemy import text
 
     from tracker.db.session import session_scope
 
     async with session_scope() as session:
-        jobs = (await session.execute(text(_JOBS), {"printing": sorted(PRINTING_COMPANIES)})).all()
+        jobs = (await session.execute(text(_JOBS), {"printing": sorted(PRINTING_COMPANIES), "pay_words": pay_words})).all()
         inventory = (await session.execute(text(_INVENTORY))).all()
         await session.rollback()
     return jobs, inventory
@@ -397,13 +400,19 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
     rung, the company's words or a generic rung word). A row needs 2+ anchors
     with four of every five on one band.
 
-    Returns (rows, report lines, the keys of ranges whose anchors disagree). A
+    A range stored as base pay whose own words call it something else (`said_base`)
+    anchors nothing: on-target earnings are no band's base.
+
+    Returns (rows, report lines, the keys of ranges whose anchors disagree or that
+    no posting calls base pay). A
     refusal is a result, not an absence: `merge_rows` has to tell a range this
     corpus cannot see from one it is contradicting.
     """
     ruled = {g.company for g in PAY_GRADES}
     groups: dict[tuple, Counter] = defaultdict(Counter)
     titles: dict[tuple, Counter] = defaultdict(Counter)
+    not_base: set[tuple] = set()
+    called_base: set[tuple] = set()
     for r in jobs:
         if ruled & set(lineage(r.company)):
             continue
@@ -417,6 +426,12 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
         family = classify_family(raw)
         if family is None:
             continue
+        words = {"family": family, "title": r.title, "source_facts": r.source_facts,
+                 "disclosed_snippet": r.disclosed_snippet, "description_text": r.description_text}
+        if not said_base(words, pay):
+            not_base.add((r.company, family, *pay))
+            continue
+        called_base.add((r.company, family, *pay))
         reading = read_level(raw, family)
         if title_states_band(r.title, reading, raw.raw_level, r.company):
             key = (r.company, family, *pay)
@@ -425,7 +440,8 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
             # in brackets when that is what stated the band.
             printed = f" [{raw.raw_level}]" if reading.basis is LevelBasis.STATED else ""
             titles[key][(reading.band.value, f"{r.title.strip()}{printed}")] += 1
-    rows, report, rejected = [], [], set()
+    rows, report = [], []
+    rejected = {(*key, year) for key in not_base - called_base}
     for key, bands in sorted(groups.items()):
         total = sum(bands.values())
         band, n = bands.most_common(1)[0]
@@ -487,21 +503,14 @@ def held_rows(target: Path | None) -> list[dict]:
     ]
 
 
-def base_pay_postings(jobs: Iterable) -> list:
-    """The postings but those stored as base pay whose own words call the range
-    something else (`said_base`): on-target earnings are no band's base."""
-    return [r for r in jobs if r.disclosed_pay_basis != "base"
-            or said_base(r._mapping, (r.disclosed_base_min or 0, r.disclosed_base_max or 0))]
-
-
 def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     from scripts.data import build_target
     from tracker.levels.atlas import PAY_BANDS as PAY_BANDS_TABLE
     from tracker.levels.atlas import pay_bands_text
 
     target = build_target("atlas", PAY_BANDS_TABLE.file, out) if write else None
-    jobs, _ = asyncio.run(_corpus())
-    measured, report, rejected = band_rows(base_pay_postings(jobs), year)
+    jobs, _ = asyncio.run(_corpus(pay_words=True))
+    measured, report, rejected = band_rows(jobs, year)
     for line in report:
         print(line)
     held = held_rows(target)

@@ -1,11 +1,9 @@
 """A board's salary field holds base pay unless the employer's words say more."""
 
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 
-from scripts.bench_level_bands import base_pay_postings
 from tracker.connectors.detail import structure_job_detail
 from tracker.connectors.detail.ashby import AshbyDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
@@ -14,12 +12,17 @@ from tracker.connectors.listing.base import SchemaDriftDetector
 from tracker.db.models import Job
 from tracker.db.repo import _apply_fields
 from tracker.pay_disclosure import derive_pay_basis, names_on_target_earnings
+from tracker.pay_store.observations import postings
 from tracker.pay_store.posted_pay import build
 from tracker.schema import EnrichedJob, LevelBand, LevelConfidence, RawJob
 
 
+def _amount(low, high) -> str:
+    return f"${low // 1000}K" if low == high else f"${low // 1000}K – ${high // 1000}K"
+
+
 def _tier(label="", low=250_000, high=300_000, title=None, note=None) -> dict:
-    amount = f"${low // 1000}K – ${high // 1000}K"
+    amount = _amount(low, high)
     return {
         "title": title, "additionalInformation": note, "tierSummary": f"{label} {amount} • Offers Equity".strip(),
         "components": [
@@ -63,6 +66,16 @@ def _band(payload, connector=AshbyDetailConnector):
     _tier(note="OTE 80/20"),
     _tier(note="$250K - $300K OTE"),
     _tier(note="60:40 base to variable split"),
+    _tier("On Track Earnings"),
+    _tier("On-Track-Earnings"),
+    _tier("50% Base 50% Commission"),
+    _tier("Base $125K OTE"),
+    _tier("OTE $275,000"),
+    _tier("OTE", title="Total Comp - US"),
+    _tier("OTE - Consists of a 70/30 split."),
+    _tier("(60/40 Split) NYC OTE $325-380k Anywhere else"),
+    _tier(note="Range is OTE, with a 75% base / 25% variable split."),
+    _tier(note="The on-target earnings are $250,000 - $300,000. The base pay offered may vary by location."),
 ])
 def test_an_amount_the_employer_calls_on_target_is_total_pay_and_its_quote_says_so(tier):
     result = AshbyDetailConnector().parse_payload(_payload(tier))
@@ -85,6 +98,21 @@ def test_an_amount_the_employer_calls_on_target_is_total_pay_and_its_quote_says_
     _tier(note="50% OTE bonus"),
     _tier(note="Commission paid quarterly and uncapped"),
     _tier(title="San Francisco"),
+    _tier("$500K OTE - Base"),
+    _tier("$500K - $600K OTE, Base"),
+    _tier("OTE - 500k-600k"),
+    _tier("Total OTE 500K - Base Salary"),
+    _tier("$500K-$600K (OTE):"),
+    _tier("$250,000 - $300,000 + 15-30% OTE"),
+    _tier("Base salary. Actual OTE will depend on individual performance."),
+    _tier(title="OTE $500,000 - $600,000"),
+    _tier(title="Actual OTE will depend on individual performance. Base salary:"),
+    _tier(note="The on-target earnings for this role are $500,000 with a base salary of $250,000 - $300,000."),
+    _tier(note="OTE is $300,000 - $600,000"),
+    _tier(note="Range shown is base; OTE 50/50"),
+    _tier(note="Base salary. OTE is double."),
+    _tier(note="Hybrid 60/40 split"),
+    _tier(note="Equity 50/50 split"),
 ])
 def test_an_amount_beside_other_pay_stays_base(tier):
     band = _band(_payload(tier))
@@ -97,9 +125,41 @@ def test_total_pay_the_employer_never_calls_on_target_is_not_quoted_as_such():
     assert (band.pay_basis, band.source_snippet) == ("total", "Total compensation: $250K - $300K USD per year")
 
 
-@pytest.mark.parametrize("label", ["Total Cash", "Base + commission"])
-def test_an_amount_that_adds_something_unsaid_is_unclear(label):
-    assert _band(_payload(_tier(label))).pay_basis == "unclear"
+UNSETTLED = [
+    _tier("Total Cash"), _tier("Total Target Cash"), _tier("Total Package"), _tier("Base + commission"),
+    _tier("(Includes Base + Bonus)"), _tier("Total Earnings (Base + Bonus)"),
+    # Its names contradict each other.
+    _tier("Base Salary Range", title="The Compensation Range below represents On-Target Earnings (OTE)."),
+    # It runs from base pay up to pay at target.
+    _tier(note="Annual Target Compensation: $300K OTE, depending on experience."),
+]
+
+
+@pytest.mark.parametrize("tier", UNSETTLED)
+def test_an_amount_that_may_hold_more_than_base_pay_is_unclear(tier):
+    assert _band(_payload(tier)).pay_basis == "unclear"
+
+
+def _applied(payload: dict, *, title: str, family: str, **stored):
+    """A job as the store keeps it once a scan has read `payload`."""
+    job = Job(id=1, **stored)
+    raw = RawJob(company="omni", req_id="1", title=title, url="https://jobs.ashbyhq.com/omni/1")
+    structure_job_detail(raw, SchemaDriftDetector("ashby:omni"), payload=payload, source="ashby")
+    change = _apply_fields(job, EnrichedJob(
+        raw=raw, level_band=LevelBand.SENIOR, level_confidence=LevelConfidence.CONFIRMED,
+        family=family, location_groups=["united_states"],
+    ))
+    return job, change
+
+
+@pytest.mark.parametrize("tiers", [
+    *([tier] for tier in UNSETTLED),
+    [_tier("Base Salary", 100_000, 135_000), _tier("OTE", 200_000, 240_000)],
+])
+def test_an_unclear_amount_is_not_stored_as_base_pay_for_a_role_that_does_not_sell(tiers):
+    job, _ = _applied(_payload(*tiers), title="Senior Software Engineer", family="software_engineering")
+    assert job.disclosed_pay_basis == "unclear"
+    assert job.disclosed_snippet.startswith("Base pay or total compensation: $")
 
 
 def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
@@ -116,20 +176,24 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
     ("The base salary range for this role is $250,000 to $300,000, and on-target earnings (OTE) are "
      "$500,000 to $600,000.", "base"),
     ("Our sellers beat their OTE.", "base"),
+    ("Salary: $250,000 - $300,000. Our AEs beat OTE every quarter.", "base"),
+    ("Salary: $250,000 - $300,000<br>OTE: $500,000 - $600,000", "base"),
+    ("Base Salary: $250,000 - $300,000<br>Commission: $250,000 - $300,000<br>OTE: $500,000 - $600,000", "base"),
+    ("Salary: $250,000 - $300,000 + 50% OTE bonus", "base"),
+    ("Compensation: $250-300K + OTE", "base"),
+    ("Base salary: $110,000 - $130,000<br>OTE: $250,000 - $300,000", "total"),
+    ("Pay: $250,000 - $300,000. This range is OTE.", "total"),
+    ("Compensation: $250K–$300K+ OTE (uncapped)", "total"),
 ])
 def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
     assert _band(_payload(_tier(), text=text)).pay_basis == basis
 
 
 def test_a_job_stored_as_base_pay_is_corrected_when_its_posting_is_read_again():
-    job = Job(id=1, disclosed_source="connector", disclosed_pay_basis="base",
-              disclosed_base_min=250_000, disclosed_base_max=300_000)
-    raw = RawJob(company="omni", req_id="1", title="Regional Sales Director", url="https://jobs.ashbyhq.com/omni/1")
-    structure_job_detail(raw, SchemaDriftDetector("ashby:omni"), payload=_payload(_tier("OTE")), source="ashby")
-    change = _apply_fields(job, EnrichedJob(
-        raw=raw, level_band=LevelBand.DIRECTOR_PLUS, level_confidence=LevelConfidence.CONFIRMED,
-        family="sales_business_development", location_groups=["united_states"],
-    ))
+    job, change = _applied(
+        _payload(_tier("OTE")), title="Regional Sales Director", family="sales_business_development",
+        disclosed_source="connector", disclosed_pay_basis="base",
+        disclosed_base_min=250_000, disclosed_base_max=300_000)
     assert job.disclosed_pay_basis == "total" and job.disclosed_snippet.startswith("On-target earnings")
     assert not change.moved, "the employer changed nothing"
 
@@ -150,7 +214,7 @@ def _stored(tier: dict) -> dict:
     tiers = _tiers(_payload(tier)["compensation"])
     facts = {"compensation": {"tiers": [
         {"title": t.title, "additional_information": t.additional_information,
-         "components": [{"type": c.type, "source_text": c.source_text} for c in t.components]} for t in tiers
+         "components": [{"type": c.type, "min": c.min, "max": c.max, "source_text": c.source_text} for c in t.components]} for t in tiers
     ]}}
     return {
         "id": 1, "company": "omni", "title": "Regional Sales Director",
@@ -177,6 +241,22 @@ def test_the_dataset_keeps_a_seller_s_amount_only_where_it_is_called_base():
     assert len(_built(_tier(), description_text="Base $250,000-$300,000, OTE $500,000-$600,000.").rows) == 1
 
 
+def test_the_dataset_does_not_take_our_own_quote_for_the_employer_s_word():
+    quote = "Base salary range: $250K - $300K USD per year"
+    said = {"disclosed_snippet": quote, "description_text": f"Compensation\n{quote}\n\nAbout the role\nSell our product."}
+    assert _built(_tier(), **said).rows == []
+    engineer = {"family": "software_engineering", "title": "Senior Software Engineer"}
+    assert len(_built(_tier(), **said, **engineer).rows) == 1
+    said["description_text"] += "\n\nCompensation: $250,000 - $300,000 OTE + equity"
+    assert _built(_tier(), **said, **engineer).rows == []
+
+
+def test_a_pay_observation_calls_a_range_base_only_where_its_words_do():
+    kinds = {label: postings([{**_stored(_tier(label)), "last_seen": None, "locations": [], "location_cities": []}])[0][0]
+             .pay_kind for label in ("OTE", "Base Salary")}
+    assert kinds == {"OTE": "posted_range_unclear", "Base Salary": "posted_base_range"}
+
+
 def test_the_dataset_keeps_an_unlabelled_amount_of_a_role_that_does_not_sell():
     assert len(_built(_tier(), family="software_engineering", title="Senior Software Engineer").rows) == 1
     assert _built(_tier(), family=None, title="Account Lead").rows == []
@@ -192,16 +272,6 @@ def test_the_dataset_keeps_an_unlabelled_amount_of_a_role_that_does_not_sell():
 ])
 def test_a_posting_without_a_salary_field_is_kept_unless_its_text_calls_the_range_total(text, kept):
     assert len(_built(_tier(), source_facts=None, description_text=text).rows) == kept
-
-
-def test_a_measured_pay_band_reads_only_ranges_said_to_be_base_pay():
-    def posting(tier, **changes):
-        row = {**_stored(tier), **changes}
-        return SimpleNamespace(_mapping=row, **row)
-
-    target, base = posting(_tier("OTE")), posting(_tier("Base Salary"))
-    silent = posting(_tier(), disclosed_pay_basis=None, disclosed_base_min=None, disclosed_base_max=None)
-    assert base_pay_postings([target, base, silent]) == [base, silent]
 
 
 @pytest.mark.parametrize("text,basis", [

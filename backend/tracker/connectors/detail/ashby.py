@@ -98,12 +98,23 @@ def _salary_component(compensation: Mapping) -> Mapping | None:
     )
 
 
+def _words(raw: object) -> str | None:
+    return raw if isinstance(raw, str) else None
+
+
+def _ends(*raw: object) -> tuple[Amount | None, ...]:
+    return tuple(exact(end) if isinstance(end, (int, float)) else None for end in raw)
+
+
 def _salary_words(compensation: Mapping) -> list[FieldWords]:
     """The employer's words around the Salary amount: the summary drops its label
     ("OTE $350K – $400K"), so they are read from the tiers it is drawn from."""
     tiers = compensation.get("compensationTiers")
     return [
-        FieldWords((part.get("summary"), tier.get("title")), tier.get("additionalInformation"))
+        FieldWords(
+            (_words(part.get("summary")), _words(tier.get("title"))), _words(tier.get("additionalInformation")),
+            _ends(part.get("minValue"), part.get("maxValue")),
+        )
         for tier in (tiers if isinstance(tiers, list) else [])
         if isinstance(tier, Mapping)
         for part in tier.get("components") or []
@@ -113,8 +124,7 @@ def _salary_words(compensation: Mapping) -> list[FieldWords]:
 
 def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
     salary = _salary_component(compensation) or {}
-    bounds = [exact(end) if isinstance(end, (int, float)) else None
-              for end in (salary.get("minValue"), salary.get("maxValue"))]
+    bounds = _ends(salary.get("minValue"), salary.get("maxValue"))
     return basis_of_field(_salary_words(compensation), bounds, description_text)
 
 
@@ -123,9 +133,11 @@ def _quote_label(compensation: Mapping, basis: PayBasis, base_label: str | None 
     alone is told what the figure is."""
     if basis is PayBasis.total:
         labels = [label for words in _salary_words(compensation) for label in words.labels if label]
-        total = [label for label in labels if basis_from_label(label) is PayBasis.total]
-        return "Total compensation" if total and not any(map(says_on_target, total)) else "On-target earnings"
-    return base_label if basis is PayBasis.base else None
+        total = any(basis_from_label(label) is PayBasis.total for label in labels)
+        return "Total compensation" if total and not any(map(says_on_target, labels)) else "On-target earnings"
+    # Said in the quote, or the convention for an unmarked range (`settle_band`) would
+    # call an amount base pay whose own label says it may hold more.
+    return base_label if basis is PayBasis.base else "Base pay or total compensation"
 
 
 def _formatted_salary(compensation: Mapping, *, label: str | None = None) -> str | None:
