@@ -1,7 +1,7 @@
 namespace RoleBand.EngineHost;
 
-/// <summary>What the notification-area icon says. Its shape carries the state, in one ink: calm, looking with the
-/// lantern lit, asleep, or calm beside an exclamation mark, a cross or an arrow.</summary>
+/// <summary>What the notification-area icon says. Its shape carries the state, in one ink: calm, looking at
+/// three short rays, asleep, or calm beside an exclamation mark, a cross or an arrow.</summary>
 public enum TrayBadge { None, Scanning, Paused, Attention, Stopped, Update }
 
 /// <summary>What the menu's bold command does, and with it a double-click on the icon and a second start.</summary>

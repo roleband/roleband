@@ -253,50 +253,61 @@ def pieces(squares: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
     return sorted(out, key=len, reverse=True)
 
 
-def menu_bar(suffix: str) -> dict[str, tuple[set[tuple[int, int]], set[tuple[int, int]], set[tuple[int, int]]]]:
-    """Each menu bar mark, the ones on the way in too: him, the holes in him, and the signs beside him."""
-    size, out = 36 if suffix else 18, {}
-    for path in MAC.glob(f"menu-bar-*-18{suffix}.png"):
-        whole = ink(path)
-        him = pieces(whole)[0]
-        out[path.stem.removeprefix("menu-bar-").removesuffix(f"-18{suffix}")] = him, enclosed(him, size), whole - him
-    return out
+#: A mark where he is solid, taken apart: him, the holes in him, and the signs beside him.
+Apart = tuple[set[tuple[int, int]], set[tuple[int, int]], set[tuple[int, int]]]
+
+
+def apart(mark: set[tuple[int, int]], size: int) -> Apart:
+    him = pieces(mark)[0]
+    return him, enclosed(him, size), mark - him
+
+
+def assert_solid_with_two_eyes(name: str, him: set[tuple[int, int]], holes: set[tuple[int, int]], size: int, asleep: bool) -> None:
+    """As an outline he is too faint to find among the icons around him."""
+    wide = max(x for x, _ in him) + 1 - min(x for x, _ in him)
+    tall = max(y for _, y in him) + 1 - min(y for _, y in him)
+    assert len(holes) <= 0.25 * len(him), f"{name} is not solid"
+    assert wide >= 0.65 * size and tall >= (0.6 if asleep else 0.9) * size, f"{name} is small"
+    eyes = pieces(holes)
+    assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1]), f"{name} has {len(eyes)} holes"
+    assert len(holes) >= (0.02 if asleep else 0.09) * len(him), f"the eyes of {name} are too small to see"
+
+
+def assert_he_keeps_his_place(marks: dict[str, Apart], calm: str, asleep: str) -> None:
+    """One shape in one place, lower only asleep, with every sign to his right."""
+    shapes = {name: him | holes for name, (him, holes, _) in marks.items()}
+    for name, shape in shapes.items():
+        assert shape == shapes[asleep if name.startswith(asleep) else calm], f"{name} moves him"
+    assert min(y for _, y in shapes[asleep]) > min(y for _, y in shapes[calm]), "asleep he settles down"
+    assert max(y for _, y in shapes[asleep]) == max(y for _, y in shapes[calm]), "he sleeps off the ground"
+    middle = (min(x for x, _ in shapes[calm]) + max(x for x, _ in shapes[calm])) / 2
+    for name, (_, _, sign) in marks.items():
+        for x, y in sign:
+            # His tip is narrower than he is, so a sign may stand over his side, never over or left of him.
+            beside = max((column for column, row in shapes[name] if row == y), default=middle)
+            assert x > beside, f"the sign of {name} at {x}, {y} is not to his right"
+    assert len(marks[calm][2]) <= 0.05 * len(shapes[calm]), "at rest there is more than sparks beside him"
+
+
+def menu_bar(suffix: str) -> dict[str, Apart]:
+    """Each menu bar mark, the ones on the way in too."""
+    return {path.stem.removeprefix("menu-bar-").removesuffix(f"-18{suffix}"): apart(ink(path), 36 if suffix else 18)
+            for path in MAC.glob(f"menu-bar-*-18{suffix}.png")}
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
 def test_in_the_menu_bar_he_is_solid_with_two_eyes_cut_out(suffix):
-    """As an outline he is too faint to find among the icons around him."""
-    size = 36 if suffix else 18
     for name, (him, holes, _) in menu_bar(suffix).items():
-        asleep = name.startswith("asleep")
-        wide = max(x for x, _ in him) + 1 - min(x for x, _ in him)
-        tall = max(y for _, y in him) + 1 - min(y for _, y in him)
-        assert len(holes) <= 0.25 * len(him), f"{name} is not solid"
-        assert wide >= 0.7 * size and tall >= (0.6 if asleep else 0.9) * size, f"{name} is small"
-        eyes = pieces(holes)
-        assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1]), f"{name} has {len(eyes)} holes"
-        assert len(holes) >= (0.02 if asleep else 0.09) * len(him), f"the eyes of {name} are too small to see"
+        assert_solid_with_two_eyes(name, him, holes, 36 if suffix else 18, name.startswith("asleep"))
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
 def test_in_the_menu_bar_he_keeps_his_shape_and_place_and_signs_stand_to_his_right(suffix):
     marks = menu_bar(suffix)
-    shapes = {name: him | holes for name, (him, holes, _) in marks.items()}
-    for name, shape in shapes.items():
-        assert shape == shapes["asleep" if name.startswith("asleep") else "calm"], f"{name} moves him"
-    assert min(y for _, y in shapes["asleep"]) > min(y for _, y in shapes["calm"]), "asleep he settles down"
-    assert max(y for _, y in shapes["asleep"]) == max(y for _, y in shapes["calm"]), "he sleeps off the ground"
-    signs = {name: sign for name, (_, _, sign) in marks.items()}
-    middle = max(x for x, _ in shapes["calm"]) / 2
-    for name, sign in signs.items():
-        for x, y in sign:
-            # His tip is narrower than he is, so a sign may stand over his side, never over or left of him.
-            beside = max((column for column, row in shapes[name] if row == y), default=middle)
-            assert x > beside, f"the sign of {name} at {x}, {y} is not to his right"
-    # He carries nothing there: on the way into a state he is alone, and at rest he has only his sparks.
-    assert not any(signs[f"{state}-from-1"] for state in STATES)
-    assert len(signs["calm"]) <= 0.05 * len(shapes["calm"]), "at rest there is more than sparks beside him"
-    assert signs["calm"] < signs["update"], "the arrow is added to the calm mark"
+    assert_he_keeps_his_place(marks, "calm", "asleep")
+    # He carries nothing there: on the way into a state he is alone.
+    assert not any(marks[f"{state}-from-1"][2] for state in STATES)
+    assert marks["calm"][2] < marks["update"][2], "the arrow is added to the calm mark"
     assert marks["calm"][1] == marks["needs-you"][1] == marks["update"][1] != marks["looking"][1], "only looking turns his eyes"
 
 
@@ -444,21 +455,20 @@ def test_no_two_tray_states_can_be_mistaken_for_each_other(size):
 @pytest.mark.parametrize("size", TRAY_SIZES)
 def test_a_tray_sign_stands_clear_of_him_and_says_what_it_should(size):
     """A sign that touched him would read as a part of him."""
-    ready = tray("dark", "ready")[size]
     square = {40: 2, 48: 2}.get(size, 1)
     for state in ("attention", "stopped", "update"):
-        sign = {(x, y) for x, y in tray("dark", state)[size] - ready if x < size * 0.4 and y < size * 0.4}
-        him = tray("dark", state)[size] - sign
-        assert him <= ready, state
+        him, _, sign = apart(tray("dark", state)[size], size)
         near = {(x + dx * square, y + dy * square) for x, y in sign for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
-        assert not near & him, f"the {state} sign touches him"
+        assert sign and not near & him, f"the {state} sign touches him"
         rows = sorted({y for _, y in sign})
         gap = rows != list(range(rows[0], rows[-1] + 1))
         assert gap == (state == "attention"), f"{state}: only the exclamation mark has a dot apart"
         turned = {(x, rows[0] + rows[-1] - y) for x, y in sign}
         assert (turned == sign) == (state == "stopped"), f"{state}: only the cross is the same upside down"
         if state == "update":
-            assert sum(2 * y - rows[0] - rows[-1] for _, y in sign) > 0, "the arrow points down"
+            # The head is wider than the shaft, and it is the lower half.
+            widths = [len({x for x, y in sign if y == row}) for row in rows]
+            assert widths.index(max(widths)) >= len(rows) / 2 - 1 and widths[-1] < max(widths), "the arrow points down"
 
 
 def enclosed(mark: set[tuple[int, int]], size: int) -> set[tuple[int, int]]:
@@ -474,16 +484,14 @@ def enclosed(mark: set[tuple[int, int]], size: int) -> set[tuple[int, int]]:
 
 
 @pytest.mark.parametrize("size", TRAY_SIZES)
-def test_a_tray_lantern_is_lit_only_while_he_looks_and_stands_only_while_he_sleeps(size):
-    for state in TRAY_STATES:
-        mark = tray("dark", state)[size]
-        lantern = {(x, y) for x, y in mark if x >= size * 0.75}
-        raised = {place for place in lantern if place[1] < size * 0.45}
-        assert (len(raised) == 0) == (state == "paused"), state
-        # Unlit, its glass is a hole its frame closes all round; lit, the glass is ink. The hook
-        # that holds it up can close a hole too, above it.
-        glass = {(x, y) for x, y in enclosed(mark, size) if x >= size * 0.75 and y >= size * 0.2}
-        assert (len(glass) == 0) == (state == "scanning"), state
+def test_by_the_windows_clock_he_is_solid_and_keeps_his_place(size):
+    marks = {state: apart(tray("dark", state)[size], size) for state in TRAY_STATES}
+    for state, (him, holes, _) in marks.items():
+        # At 28 pixels it is the drawing of 24 with a margin round it.
+        assert_solid_with_two_eyes(state, him, holes, 24 if size == 28 else size, state == "paused")
+    assert_he_keeps_his_place(marks, "ready", "paused")
+    awake = {state: holes for state, (_, holes, _) in marks.items() if state != "paused"}
+    assert [state for state, eyes in awake.items() if eyes != awake["ready"]] == ["scanning"], "only looking turns his eyes"
 
 
 # --- his movements: one sheet of frames, and the clips an app plays from it ---

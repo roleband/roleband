@@ -184,12 +184,12 @@ main window and no taskbar button. Closing a window never quits; Quit does, stop
 leaves the app running if the engine did not stop, with the reason in Settings. One copy runs per
 data folder: starting it again, from Start or anywhere else, hands the start to the running copy.
 
-**The icon.** One icon for the app's life: the light with his lantern
-([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)), in one ink. His shape, never a
-colour, carries the state: calm when ready; looking, with the lantern lit, while scanning or
-starting; asleep, with the lantern on the ground, while paused or waiting; and calm with a sign
-beside him when something needs the person (an exclamation mark), the engine has stopped (a cross)
-or an update is offered (an arrow down). The arrow shows only while nothing else does. A wait that
+**The icon.** One icon for the app's life: the light
+([0070](decisions/0070-a-small-light-with-a-lantern-is-the-icon.md)), solid and without his lantern as
+in the Mac menu bar, in one ink. His shape, never a colour, carries the state: calm when ready;
+looking at three short rays while scanning or starting; asleep, lower, with a Z, while paused or
+waiting; and calm with a sign to his right when something needs the person (an exclamation mark),
+the engine has stopped (a cross) or an update is offered (an arrow down). The arrow shows only while nothing else does. A wait that
 ends by itself sleeps rather than asks; careers sites that are switched off stay off until somebody
 switches them on, so that wait shows the exclamation mark. Each state ships as an .ico per taskbar
 theme with frames for 16, 20, 24, 28, 32, 40 and 48 pixels: he is drawn at four of them, and the
