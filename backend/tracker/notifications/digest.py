@@ -368,8 +368,9 @@ async def generate_due_digests(
     a month would ring once for every day of it.
 
     A day's bounds are those of the zone the computer is in at the pass. After a
-    move west, a role told on one day can belong to the day before, which is not
-    written for it: the role has rung once, and that day would ring it again.
+    move west, a role told on one day can belong to the day before. That day is
+    not written for its sake, since the role has rung once; when another role
+    brings the day in, its digest names both.
     """
     read_through = await get_digest_read_through(session)
     events = (
