@@ -2747,6 +2747,59 @@ test("on a wide window the bar's actions end on the text's edge and Back keeps t
   expect(back.x, "Back stays at the window's edge").toBeLessThan(40);
 });
 
+/* A message on a posting belongs to the text it reports on: it ends where the
+   bar's Apply ends, and never reaches out of the side column above it. A phone
+   has one column and the nav at its foot, so the message spans it. */
+test("a message on a posting ends where Apply ends, inside the side column, at every width", async ({ page }) => {
+  await mockGet(page, "/api/jobs/101", (route) => route.fulfill({ json: { ...jobFixture, is_favorite: true } }));
+  const application = (stage: "saved" | "researching") => applicationDetailFixture({
+    application: applicationCardFixture({ pursuit_id: 10, stage, stage_since: new Date().toISOString() }),
+  });
+  let stage: "saved" | "researching" = "saved";
+  await mockGet(page, "/api/applications/101", (route) => route.fulfill({ json: application(stage) }));
+  await mockApi(page, "PUT", "/api/jobs/101/pursuit", (route) => {
+    stage = "researching";
+    return route.fulfill({ json: { pursuit: { ...appliedPursuit, stage } } });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/company/openai/job/101");
+  const panel = detail(page);
+  await panel.getByRole("button", { name: stageStar(msg("taxonomy-stage-saved")), exact: true }).click();
+  await page.getByRole("dialog", { name: STAGE_MENU }).getByRole("button", { name: new RegExp(`^${msg("taxonomy-stage-researching")}`) }).click();
+  const said = page.getByRole("status").filter({ hasText: msg("applications-moved", { title: jobFixture.title, stage: msg("taxonomy-stage-researching") }) });
+  await expect(said).toBeVisible();
+  // A message that holds the keyboard does not time out; one under the pointer
+  // would, once a change of the window moved it away.
+  await said.getByRole("button", { name: msg("applications-move-undo") }).focus();
+
+  const edges = async () => {
+    const [message, apply, column] = await Promise.all([
+      said.boundingBox(), panel.locator(".cover-bar").getByRole("link", { name: VIEW_APPLY }).boundingBox(), panel.locator(".jd-aside").boundingBox(),
+    ]);
+    return { pastApply: Math.round(message!.x + message!.width - apply!.x - apply!.width), beforeColumn: Math.max(0, Math.round(column!.x - message!.x)) };
+  };
+  for (const width of [1440, 1100, 1280, 1728, 2000, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(edges, `at ${width}`).toEqual({ pastApply: 0, beforeColumn: 0 });
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => {
+    const box = (await said.boundingBox())!;
+    const [before, after] = [box.x, 390 - box.x - box.width];
+    return before < 20 && Math.abs(before - after) <= 1;
+  }, "a phone's message spans the screen, with the same room on both sides").toBe(true);
+
+  // The place is the posting's: the next screen's messages have the corner again.
+  await page.setViewportSize({ width: 2000, height: 900 });
+  const fromCorner = () => page.locator(".ui-toast-host").evaluate((el) => getComputedStyle(el).right);
+  await expect.poll(fromCorner).toBe("304px");
+  await panel.getByRole("button", { name: new RegExp(`^${msg("role-job-detail-back-2")}`) }).first().click();
+  await expect(panel).toBeHidden();
+  await expect.poll(fromCorner).toBe("28px");
+});
+
 /** The roles the posting `id` lists under More like this: just `to`. */
 async function mockSimilarTo(page: Page, id: number, to: object) {
   await mockGet(page, `/api/jobs/${id}/similar**`, (route) => route.fulfill({ json: {

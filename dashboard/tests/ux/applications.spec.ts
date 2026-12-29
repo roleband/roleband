@@ -740,6 +740,40 @@ test("a drag held at the board's edge scrolls it, and a drop on Interviewing ask
   await expect(page.locator(".app-tile[data-landed]")).toHaveCount(0);
 });
 
+/* Beside the open rail in a small window the posting's side column is narrower
+   than a message can be read in. The message keeps its least width there, still
+   ends where Apply ends, and follows it as the rail folds, which moves the page
+   with no change of the window. */
+test("beside the rail in a small window a message stays readable and follows Apply as the rail folds", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones are not supported: there the rail lies along the bottom and a message spans the screen");
+  await installPipeline(page);
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto("/pipeline/board");
+  const rail = mainRail(page);
+  await rail.getByRole("button", { name: msg("shell-rail-expand-aria") }).click();
+  await page.locator('.app-tile[data-job-id="101"]').getByText("Staff Product Manager, API").click();
+  const apply = posting(page).locator(".jd-apply");
+  await expect(apply).toBeVisible();
+  await page.keyboard.press("m");
+  await expect(page.getByRole("dialog", { name: msg("applications-stage-menu-label", { title: "Staff Product Manager, API" }) })).toBeVisible();
+  await page.keyboard.press("2");
+  const said = page.getByRole("status").filter({ hasText: msg("applications-moved", { title: "Staff Product Manager, API", stage: "Researching" }) });
+  await expect(said).toBeVisible();
+
+  const drawn = async () => {
+    const [message, end] = await Promise.all([said.boundingBox(), apply.boundingBox()]);
+    return { pastApply: Math.round(message!.x + message!.width - end!.x - end!.width), width: Math.round(message!.width) };
+  };
+  const column = async () => (await posting(page).locator(".jd-aside").boundingBox())!.width;
+  expect(await column(), "the column is too narrow to hold a message").toBeLessThan(320);
+  await expect.poll(drawn).toEqual({ pastApply: 0, width: 320 });
+
+  const open = await column();
+  await rail.getByRole("button", { name: msg("shell-rail-collapse-aria") }).click();
+  await expect.poll(column, "the page widened").toBeGreaterThan(open + 20);
+  await expect.poll(async () => (await drawn()).pastApply).toBe(0);
+});
+
 test("a role's posting moves its stage from the keyboard: M opens the menu, a number picks the stage", async ({ page }) => {
   const { stageWrites } = await installPipeline(page);
   await page.goto("/company/stripe/job/202?tab=workspace");

@@ -326,6 +326,39 @@ test("a role saved in the cover over the comparison is saved in its column on th
   await expect(cover.getByRole("button", { name: msg("jobs-save"), pressed: false })).toHaveCount(2);
 });
 
+/* The comparison opened from a posting's page covers it, and the posting stays
+   mounted underneath. A message about the comparison sits at the window's
+   edge, as on every screen that fills it, not where the posting's text ends. */
+test("a message in the comparison over a posting keeps the window's edge", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a phone's message spans the screen");
+  await page.setViewportSize({ width: 2000, height: 1000 });
+  await page.goto("/");
+  await selectThree(page);
+  await page.goto("/company/google/job/702");
+  const posting = page.locator(".job-detail");
+  await posting.getByRole("button", { name: /^Compare 3 roles/ }).click();
+  const cover = comparison(page);
+  await expect(cover).toContainText("Comparing 3 roles");
+  await expect(posting, "the posting is still under the comparison").toBeAttached();
+
+  await cover.getByRole("button", { name: /^Remove Principal Engineer, Platform/ }).click();
+  const said = page.getByRole("status").filter({ hasText: msg("compare-use-compare-controller-removed-from-compare", { title: "Principal Engineer, Platform" }) });
+  await expect(said).toBeVisible();
+  await expect.poll(async () => {
+    const box = (await said.boundingBox())!;
+    return Math.round(2000 - box.x - box.width);
+  }).toBe(28);
+
+  // Back on the posting, its own edge returns with it.
+  await cover.getByRole("button", { name: "Back" }).click();
+  await expect(cover).toBeHidden();
+  const [host, apply] = await Promise.all([
+    page.locator(".ui-toast-host").evaluate((el) => window.innerWidth - parseFloat(getComputedStyle(el).right)),
+    posting.locator(".jd-apply").boundingBox(),
+  ]);
+  expect(host).toBeCloseTo(apply!.x + apply!.width, 0);
+});
+
 /* A role opened from a column covers the comparison, which stays mounted
    underneath with a scroll box of its own. Opening the role leaves that box
    where the reader had it, so Back returns to the same place. */

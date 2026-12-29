@@ -269,9 +269,11 @@ describe("Toast", () => {
 
     // `--page-zoom` is not paint: it divides a window unit back under first-run
     // setup's zoom (features/scope/setupZoom.css), and is 1 everywhere else.
+    // `--toast-end` and `--toast-width` say where the layer sits (toastPlace.ts).
     it("paints --app-* only", () => {
       const consumed = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]);
-      expect(consumed.filter((t) => !t.startsWith("--app-") && t !== "--page-zoom")).toEqual([]);
+      const placing = ["--page-zoom", "--toast-end", "--toast-width"];
+      expect(consumed.filter((t) => !t.startsWith("--app-") && !placing.includes(t))).toEqual([]);
     });
   });
 });
