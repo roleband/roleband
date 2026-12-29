@@ -261,7 +261,9 @@ class Store:
         held in either place: a yes that stopped halfway has moved it already.
 
         A state record that is there and cannot be read may point at any of them, so nothing is removed:
-        a newer version of the app may have written it, and reads it again when it is back."""
+        a newer version of the app may have written it, and reads it again when it is back. That holds
+        until the next check, which writes a new record: a damaged one would otherwise stay for good,
+        and the check brings the newest edition again."""
         record = self.root / "state.json"
         state = _state(load(record))
         if state is None:
