@@ -102,7 +102,8 @@ def test_catalog_assets_prepared_by_the_publisher_are_usable_by_the_engine(tmp_p
     document.write_text(json.dumps(catalog("openings")))
     store = Store(tmp_path / "recovery", datasets=("recovery",), enforce_expiry=True)
     edition = EditionId.parse("2026.12.01.1")
-    with store.staging() as folder:
+    with store.fetching() as alone, store.staging() as folder:
+        assert alone
         output = folder / "release-assets"
         prepare(
             document, output, edition=edition, commit="c" * 40, key=feed.key,
