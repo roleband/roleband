@@ -410,7 +410,7 @@ async def test_a_tick_that_does_not_name_the_draft_leaves_it_waiting(api_client,
     assert await _steps(api_client, role) == []
 
 
-async def test_a_steps_answer_is_one_moment_of_the_role(api_client, role, monkeypatch):
+async def test_a_steps_answer_is_one_moment_of_the_role(api_client, db_session, role, monkeypatch):
     """A draft that lands as a step's change is answered waits for that change,
     so the step and the documents beside it never tell of two moments."""
     await _move(api_client, role, "researching")
@@ -420,7 +420,7 @@ async def test_a_steps_answer_is_one_moment_of_the_role(api_client, role, monkey
 
     async def as_a_draft_lands(session, job_id):
         landing.append(asyncio.create_task(_draft(api_client, role)))
-        await asyncio.wait(landing, timeout=0.5)
+        await until_waiting(db_session.bind, landing[0])
         return await read(session, job_id)
 
     monkeypatch.setattr(applications_router, "documents_of_role", as_a_draft_lands)

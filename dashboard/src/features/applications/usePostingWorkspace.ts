@@ -249,7 +249,11 @@ export function usePostingWorkspace(
         paintDetail((current) => (current.application.job_id === card.job_id ? cvChosen(current, documents, finished) : current));
       }),
       undo: () => writeRole(card, async () => {
-        if (!cv) return api.updateStep(card.job_id, step.id, { done: false });
+        if (!cv) {
+          const { step: opened, documents } = await api.updateStep(card.job_id, step.id, { done: false });
+          paintDetail((current) => (current.application.job_id === card.job_id ? stepReopened(current, opened, documents) : current));
+          return;
+        }
         const { documents } = await api.unchooseDraft(card.job_id, cv.id);
         paintDetail((current) => (current.application.job_id === card.job_id ? cvUnchosen(current, documents, step.id) : current));
       }),

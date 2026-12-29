@@ -99,10 +99,8 @@ export interface PostingApplication {
   /** The role is on the board and its application could not be read yet, so
    *  what it holds is not known. */
   unread: boolean;
-  /** Reads and paints the application for a press that waits for it: null for
-   *  a role with none, undefined once another role is open. Rejects when the
-   *  read failed. */
-  readNow: () => Promise<ApplicationDetail | null | undefined>;
+  /** Why the last read of an unread role failed; null while one is on its way. */
+  readFailed: Error | null;
   /** Reads the application again if the role is still the one open: what a
    *  change made on an earlier role asks for once it has failed. */
   rereadRole: (jobId: number) => Promise<unknown>;
@@ -307,16 +305,7 @@ export function usePostingApplication(
 
   const unread = onBoard && wanted && !loaded
     && (detail.loading || detail.refreshing || detail.error != null || detail.refreshError != null);
-  const readNow = useCallback(async () => {
-    if (jobId == null) return null;
-    const read = await api.application(jobId).catch((error: unknown) => {
-      if (isNotFound(error)) return null;
-      throw error;
-    });
-    if (openJob.current !== jobId) return undefined;
-    if (read) mutate(() => read);
-    return read;
-  }, [jobId, mutate]);
+  const readFailed = unread && !detail.refreshing ? detail.refreshError ?? detail.error : null;
 
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),
@@ -341,7 +330,7 @@ export function usePostingApplication(
     paintDetail,
     reread,
     unread,
-    readNow,
+    readFailed,
     rereadRole,
     write,
     writeRole,

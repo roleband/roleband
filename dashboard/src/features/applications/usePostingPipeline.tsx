@@ -48,9 +48,10 @@ export interface PostingPipeline {
   cv: { state: "none" | "unread" | "ready" } | { state: "review"; when: string };
   /** Opens that CV to read, over the posting or the Workspace. */
   openCv: () => void;
-  /** Reads the role whose CV is not known, and opens the CV it has. True when
-   *  it has none; a read that failed says so, and the next press asks again. */
-  readCv: () => Promise<boolean>;
+  /** Reads the role whose CV is not known, then opens the CV it has, or calls
+   *  `none` when it has none. A read that failed says so, and the next press
+   *  asks again. */
+  readCv: (none: () => void) => void;
   /** Starting the CV would move the role to Researching. */
   cvMoves: boolean;
   /** The person took the CV to their assistant: the role is being prepared. */
@@ -176,18 +177,25 @@ export function usePostingPipeline(
   const [readingCv, setReadingCv] = useStateForJob<true>(jobId);
   const openCv = useCallback(() => setReadingCv(true), [setReadingCv]);
   const { toast } = useToast();
-  const { readNow } = application;
-  const readCv = useCallback(async () => {
-    try {
-      const read = await readNow();
-      if (read === undefined) return false;
-      if (!read || !currentCv(read.documents)) return true;
-      openCv();
-    } catch (error) {
-      toast({ key: "applications", tone: "error", text: errorText(error, applicationsCvReadFailed()) });
+  // A press on the CV of an unread role waits for the page's own read of it,
+  // which a newer change to the role overtakes as it does any read.
+  const { unread, readFailed, reread } = application;
+  const [cvAsked, setCvAsked] = useStateForJob<{ none: () => void }>(jobId);
+  const readCv = useCallback((none: () => void) => {
+    setCvAsked({ none });
+    void reread();
+  }, [setCvAsked, reread]);
+  useEffect(() => {
+    if (!cvAsked) return;
+    if (!unread) {
+      setCvAsked(null);
+      if (detail && currentCv(detail.documents)) openCv();
+      else cvAsked.none();
+    } else if (readFailed) {
+      setCvAsked(null);
+      toast({ key: "applications", tone: "error", text: errorText(readFailed, applicationsCvReadFailed()) });
     }
-    return false;
-  }, [readNow, openCv, toast]);
+  }, [cvAsked, unread, readFailed, detail, setCvAsked, openCv, toast]);
   const closeCv = () => {
     setReadingCv(null);
     // The step a choice ticked has left the list, and the keyboard with it:

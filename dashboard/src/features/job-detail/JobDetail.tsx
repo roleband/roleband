@@ -132,9 +132,9 @@ export type UsePostingPipeline = (
   cv: { state: "none" | "unread" | "ready" } | { state: "review"; when: string };
   /** Opens that CV to read. */
   openCv: () => void;
-  /** Reads the role whose CV is not known and opens the CV it has; true when
-   *  it has none. */
-  readCv: () => Promise<boolean>;
+  /** Reads the role whose CV is not known, then opens the CV it has, or calls
+   *  `none` when it has none. */
+  readCv: (none: () => void) => void;
   /** Starting the CV would move the role to Researching. */
   cvMoves: boolean;
   /** The person took the CV to their assistant. */
@@ -767,7 +767,8 @@ export function JobDetail({
                                   onClick={(event) => {
                                     const at = event.currentTarget.closest("li") ?? event.currentTarget;
                                     // A new CV is offered only once it is known that none waits.
-                                    if (cv.state === "unread") void pipeline.readCv().then((none) => { if (none) startTailor(at); });
+                                    // The steps are gone by then where the role was applied to meanwhile.
+                                    if (cv.state === "unread") pipeline.readCv(() => { if (at.isConnected) startTailor(at); });
                                     else if (cv.state === "none") startTailor(at);
                                     else pipeline.openCv();
                                   }}>
