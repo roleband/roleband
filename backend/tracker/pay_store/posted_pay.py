@@ -24,6 +24,10 @@ from tracker.pay_period import effective_period
 from tracker.taxonomy.locations import pay_country
 from tracker.taxonomy.roles import sells
 
+#: How far an end of a range may lie from the tier's, as a share of it, for the text
+#: to be rounding that tier ("$250K" for $249,999).
+_ROUNDING = 0.005
+
 
 @dataclass
 class Built:
@@ -43,6 +47,25 @@ def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
     ]
 
 
+def _tiers_stating(words: list[FieldWords], bounds: tuple[Amount | None, Amount | None]) -> list[FieldWords]:
+    """The tiers a band speaks of, whatever another one holds: the one that states it,
+    else the ones it rounds, else the ones it shares money with (a band read from text
+    may split a tier; the span of every tier shares money with each). All, where none does."""
+    def ends(amounts: Iterable[Amount | None]) -> tuple[float, float] | None:
+        stated = [float(a) for a in amounts if a is not None]
+        return (min(stated), max(stated)) if stated else None
+
+    band = ends(bounds)
+    ranges = [(tier, own) for tier in words if (own := ends(tier.amounts))]
+    if band is None:
+        return words
+    stating = [tier for tier, own in ranges if own == band]
+    rounded = [tier for tier, own in ranges
+               if all(abs(a - b) <= _ROUNDING * b for a, b in zip(own, band, strict=True))]
+    sharing = [tier for tier, own in ranges if own[0] < band[1] and band[0] < own[1]]
+    return stating or rounded or sharing or words
+
+
 def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool:
     """Whether the employer's words still leave a band stored as base pay so: the
     stored basis is as old as the posting's last read, and its words are kept."""
@@ -54,8 +77,7 @@ def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool
         # ("Base salary range: $180K - $220K"), which is not the employer's word.
         if (facts or {}).get("provider") == "ashby" and row.get("disclosed_source") == "connector":
             text = text.replace(row.get("disclosed_snippet") or "\0", " ")
-        # A band one tier states is that tier's, whatever another one holds.
-        words = [tier for tier in words if tier.amounts == tuple(bounds)] or words
+        words = _tiers_stating(words, bounds)
         # Where they say nothing, a role that may sell may be stating on-target
         # earnings, as for any unmarked range.
         unmarked = PayBasis.unclear if may_sell else PayBasis.base

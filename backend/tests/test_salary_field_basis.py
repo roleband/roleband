@@ -295,6 +295,21 @@ def test_the_dataset_asks_the_tier_that_states_the_stored_range():
     assert build([swapped], {"omni"}, "2026-12-29").rows == []
 
 
+@pytest.mark.parametrize("near", [(249_999, 300_001), (240_000, 275_000)])
+def test_a_range_read_from_text_is_asked_of_the_tier_it_rounds_or_shares_money_with(near):
+    def kept(*parts):
+        return len(build([_stored(*parts) | {"disclosed_source": "text"}], {"omni"}, "2026-12-29").rows)
+
+    far = (500_000, 600_000)
+    assert kept(_tier("Base Salary", *near), _tier("OTE", *far)) == 1
+    assert kept(_tier("OTE", *near), _tier("Base Salary", *far)) == 0
+
+
+def test_a_rounded_tier_speaks_before_one_that_only_shares_money_with_the_range():
+    parts = _tier("Base Salary", 249_999, 300_001), _tier("OTE", 290_000, 400_000)
+    assert len(build([_stored(*parts) | {"disclosed_source": "text"}], {"omni"}, "2026-12-29").rows) == 1
+
+
 def test_a_pay_observation_calls_a_range_base_only_where_its_words_do():
     kinds = {label: postings([{**_stored(_tier(label)), "last_seen": None, "locations": [], "location_cities": []}])[0][0]
              .pay_kind for label in ("OTE", "Base Salary")}
