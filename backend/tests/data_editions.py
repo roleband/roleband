@@ -70,10 +70,10 @@ class Publisher:
                 "cut_at": cut.isoformat(), "expires": (cut + timedelta(days=5 * 365)).isoformat(),
                 "schema": dict(SCHEMAS), "datasets": datasets, "changes": [], "withdraws": [], **fields}
 
-    def signed(self, edition: str, files: Files, /, *, key: ed25519.Ed25519PrivateKey | None = None,
+    def signed(self, edition: str, files: Files, /, *, signer: ed25519.Ed25519PrivateKey | None = None,
                **fields: object) -> tuple[bytes, bytes]:
         payload = (json.dumps(self.manifest(edition, files, **fields), indent=2) + "\n").encode()
-        return payload, (key or self.key).sign(signed_message(edition_id(edition), payload))
+        return payload, (signer or self.key).sign(signed_message(edition_id(edition), payload))
 
     def publish(self, edition: str, files: Files, **fields: object) -> dict[str, bytes]:
         payload, signature = self.signed(edition, files, **fields)

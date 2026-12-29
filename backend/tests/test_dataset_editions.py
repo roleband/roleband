@@ -110,9 +110,9 @@ def test_ids_compare_as_numbers_and_only_real_days_are_ids():
 
 def test_the_release_key_and_its_spare_sign_editions_and_nobody_else_does(github):
     for key in (github.key, github.spare):
-        assert verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, key=key)).edition == edition_id(E1)
+        assert verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, signer=key)).edition == edition_id(E1)
     with pytest.raises(ReleaseError, match="trusted key"):
-        verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, key=ed25519.Ed25519PrivateKey.generate()))
+        verify(github.trust, edition_id(E1), *github.signed(E1, SMALL, signer=ed25519.Ed25519PrivateKey.generate()))
 
 
 def test_a_signature_is_good_for_one_edition_and_one_manifest(github):
@@ -333,7 +333,7 @@ def test_a_download_that_is_not_what_was_signed_changes_nothing_and_is_tried_aga
 
 
 def test_an_edition_signed_by_another_key_is_never_taken(store, github):
-    github.publish(E1, SMALL, key=ed25519.Ed25519PrivateKey.generate())
+    github.publish(E1, SMALL, signer=ed25519.Ed25519PrivateKey.generate())
     assert ask(store, github).status == "failed"
     assert store.state().seen is None, "a stranger's id is not remembered as seen"
     assert start(store, github) == SHIPPED_COPY
