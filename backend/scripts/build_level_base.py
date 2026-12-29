@@ -32,9 +32,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     target = build_target("atlas", LEVEL_BASE.file, args.out, args.check)
     text = evidence_level_base()
-    current = target.read_text(encoding="utf-8") if target.exists() else ""
     if args.check:
-        stale = current != text
+        stale = not target.exists() or target.read_bytes() != text.encode()
         print(f"{target.name}: {'stale, run scripts.build_level_base' if stale else 'current'}")
         return 1 if stale else 0
     target.write_text(text, encoding="utf-8", newline="\n")

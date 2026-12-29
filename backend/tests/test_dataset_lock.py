@@ -180,28 +180,28 @@ def test_a_build_writes_the_app_s_copy_until_it_is_pinned_then_a_data_checkout(t
         output_dir("atlas", app_atlas.parent, pinned)
 
 
-def _level_base(out: Path, monkeypatch, _tmp_path) -> int:
+def _level_base(out: Path, monkeypatch, _tmp_path, *flags: str) -> int:
     monkeypatch.setattr(on_data, "level_bases", dict)
-    return build_level_base.main(["--out", str(out)])
+    return build_level_base.main(["--out", str(out), *flags])
 
 
-def _estimated_pay(out: Path, _monkeypatch, tmp_path) -> int:
+def _estimated_pay(out: Path, _monkeypatch, tmp_path, *flags: str) -> int:
     capture = tmp_path / "capture.json"
     capture.write_text(json.dumps({"source": "survey", "families": {}, "rows": []}), encoding="utf-8")
-    return build_estimated_pay.main(["--capture", str(capture), "--out", str(out)])
+    return build_estimated_pay.main(["--capture", str(capture), "--out", str(out), *flags])
 
 
-def _posted_pay(out: Path, monkeypatch, _tmp_path) -> int:
+def _posted_pay(out: Path, monkeypatch, _tmp_path, *flags: str) -> int:
     async def none_stored() -> list[dict]:
         return []
 
     monkeypatch.setattr(build_posted_pay, "_postings", none_stored)
-    return build_posted_pay.main(["--as-of", "2026-12-19", "--out", str(out)])
+    return build_posted_pay.main(["--as-of", "2026-12-19", "--out", str(out), *flags])
 
 
-def _title_pay(out: Path, _monkeypatch, tmp_path) -> int:
+def _title_pay(out: Path, _monkeypatch, tmp_path, *flags: str) -> int:
     (tmp_path / "observations.csv").write_text("company\n", encoding="utf-8")
-    return build_title_pay.main(["--dir", str(tmp_path), "--out", str(out)])
+    return build_title_pay.main(["--dir", str(tmp_path), "--out", str(out), *flags])
 
 
 def _pay_bands(out: Path, monkeypatch, _tmp_path) -> int:
@@ -224,6 +224,22 @@ def test_a_build_writes_the_bytes_a_pin_locks_on_every_platform(tmp_path, monkey
     assert build(out, monkeypatch, tmp_path) == 0
     written = (out / "atlas" / file).read_bytes()
     assert written.endswith(b"\n") and b"\r" not in written
+
+
+@pytest.mark.parametrize(("file", "build"), [
+    ("level_base.csv", _level_base), ("estimated_pay.csv", _estimated_pay), ("posted_pay.csv", _posted_pay),
+    ("title_pay.csv", _title_pay),
+])
+def test_a_build_s_check_passes_only_the_bytes_the_build_writes(tmp_path, monkeypatch, file, build):
+    """The same rows under Windows line endings are another file to the lock."""
+    out = tmp_path / "roleband-data"
+    (out / "atlas").mkdir(parents=True)
+    assert build(out, monkeypatch, tmp_path, "--check") == 1, "there is no file yet"
+    assert build(out, monkeypatch, tmp_path) == 0
+    assert build(out, monkeypatch, tmp_path, "--check") == 0
+    target = out / "atlas" / file
+    target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+    assert build(out, monkeypatch, tmp_path, "--check") == 1
 
 
 # --------------------------------------------------------------------------- #

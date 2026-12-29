@@ -61,10 +61,10 @@ def main(argv: list[str] | None = None) -> int:
     print("left out:", ", ".join(f"{k}: {v:,}" for k, v in sorted(built.dropped.items())) or "none")
     print("named, no filings:", " ".join(sorted(named - companies)) or "none")
 
-    current = target.read_text(encoding="utf-8") if target.exists() else ""
     if args.check:
-        print("unchanged" if text == current else f"{target.name} would change")
-        return 0 if text == current else 1
+        unchanged = target.exists() and target.read_bytes() == text.encode()
+        print("unchanged" if unchanged else f"{target.name} would change")
+        return 0 if unchanged else 1
     target.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {target}")
     return 0
