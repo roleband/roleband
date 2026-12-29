@@ -113,6 +113,13 @@ class State:
                        previous=None if self.previous == edition else self.previous,
                        held=None if self.held is not None and self.held.edition == edition else self.held)
 
+    def to_keep(self) -> State:
+        """Without the refusals nothing can ask about any more, or the record would grow with every
+        withdrawal a manifest repeats. An edition older than the newest seen is never offered again."""
+        named = {self.active, self.previous, self.held.edition if self.held is not None else None}
+        return replace(self, refused={edition: refusal for edition, refusal in self.refused.items()
+                                      if edition in named or self.seen is None or edition >= self.seen})
+
 
 @dataclass(frozen=True)
 class InUse:
@@ -171,7 +178,7 @@ class Store:
             return self._change(update)
 
     def _change(self, update: Callable[[State], State]) -> State:
-        state = update(self.state())
+        state = update(self.state()).to_keep()
         save(self.root / "state.json", _record(state))
         return state
 
@@ -449,18 +456,21 @@ def _state(record: dict[str, Any] | None) -> State | None:
     if record is None or record.get("format") != FORMAT:
         return None
     refusals, held = record.get("refused", {}), record.get("held")
-    held = {} if held is None else held
-    if not isinstance(refusals, dict) or not isinstance(held, dict) or not isinstance(held.get("over", []), list):
+    if not isinstance(refusals, dict) or not all(isinstance(entry, dict) for entry in refusals.values()):
         return None
-    refused = {}
-    for name, entry in refusals.items():
-        if (edition := _edition(name)) is not None and isinstance(entry, dict):
-            refused[edition] = Refusal(str(entry.get("why")), str(entry.get("detail", "")), entry.get("code"))
-    waiting = _edition(held.get("edition"))
+    if held is not None and not (isinstance(held, dict) and isinstance(held.get("over", []), list)):
+        return None
+    try:
+        active, previous, seen = (EditionId.parse(value) if (value := record.get(name)) is not None else None
+                                  for name in ("active", "previous", "seen"))
+        refused = {EditionId.parse(name): Refusal(str(entry.get("why")), str(entry.get("detail", "")), entry.get("code"))
+                   for name, entry in refusals.items()}
+        waiting = Held(EditionId.parse(held.get("edition")), tuple(str(line) for line in held.get("over", ()))) if held is not None else None
+    except ReleaseError:
+        # A name that cannot be read may be an edition in one of the folders.
+        return None
     return State(
-        active=_edition(record.get("active")), previous=_edition(record.get("previous")),
-        seen=_edition(record.get("seen")), refused=refused,
-        held=Held(waiting, tuple(str(line) for line in held.get("over", ()))) if waiting is not None else None,
+        active=active, previous=previous, seen=seen, refused=refused, held=waiting,
         attempted_at=_moment(record.get("attempted_at")), checked_at=_moment(record.get("checked_at")),
         rate_limited_until=_moment(record.get("rate_limited_until")),
     )

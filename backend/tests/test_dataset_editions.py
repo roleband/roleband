@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import json
 import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,7 +51,6 @@ from tracker.dataset_editions.store import (
     Store,
     read_edition,
 )
-from tracker.platform import filelock
 from tracker.platform.private_records import load, save
 from tracker.platform.releases import ReleaseError
 from tracker.platform.windows_release import Identity, is_important, sign_important, verify_offer
@@ -520,6 +521,20 @@ def test_a_withdrawal_counts_even_when_its_own_edition_cannot_be_used(store, git
     assert ask(store, github, code="newer").status == "up-to-date", "a withdrawal is final for every version"
 
 
+def test_a_long_history_of_withdrawals_is_not_kept_again_in_the_state(store, github):
+    """Every manifest repeats it. Windows keeps no record above 128 KiB, and a check that cannot keep its state ends."""
+    two_editions(store, github)
+    withdraws = [E2, *(f"2026.01.{day:02}.{number}" for day in range(1, 11) for number in range(1, 501))]
+    github.publish(E3, small("three"), withdraws=withdraws, schema={**SCHEMAS, "atlas": "5.0.0"})
+    assert ask(store, github).status == "refused"
+    assert (store.root / "state.json").stat().st_size < 4096
+    assert start(store, github).edition == edition_id(E1), "the one in use is still known to be withdrawn"
+    assert ask(store, github).status == "up-to-date"
+    github.publish(E4, small("four"), withdraws=withdraws)
+    assert ask(store, github) == Result("taken", edition_id(E4))
+    assert contents(start(store, github).folder) == small("four")
+
+
 def test_a_withdrawn_edition_that_waits_for_a_yes_can_no_longer_be_taken(store, github):
     github.publish(E1, SMALL)
     ask(store, github, examine=large)
@@ -706,8 +721,8 @@ def test_a_stop_after_a_yes_loses_neither_the_yes_nor_the_download(store, github
 
 
 def test_a_newer_edition_that_comes_to_wait_during_a_second_yes_does_not_empty_the_first(store, github, monkeypatch):
-    """The first yes stopped after it moved E2. During the second, another process holds E3 as soon as the
-    store lets it, which clears what nothing names any more."""
+    """The first yes stopped after it moved E2. During the second, another process holds E3 at the first
+    moment the store is free, which clears what nothing names any more."""
     github.publish(E1, SMALL)
     ask(store, github)
     github.publish(E2, small("two"))
@@ -716,21 +731,31 @@ def test_a_newer_edition_that_comes_to_wait_during_a_second_yes_does_not_empty_t
         stop_at(stopped, E2, "after")
         say_yes(store, github, E2)
     github.publish(E3, small("three"))
-    others = []
+    other, others, holds = Store(store.root), [], []
+    locked = store.locked
+
+    def store_is_free():
+        if not others:
+            others.append(ask(other, github, examine=large).status)
+
+    @contextlib.contextmanager
+    def watched():
+        with locked():
+            holds.append("held")
+            yield
+            holds.pop()
+        store_is_free()
 
     def read(*args):
         manifest = read_edition(*args)
-        with (store.root / "store.lock").open("a+b") as handle, contextlib.suppress(filelock.LockHeld):
-            filelock.lock(handle, blocking=False)
-            filelock.unlock(handle)
-            others.append(ask(store, github, examine=large).status)
+        if not holds:
+            store_is_free()
         return manifest
 
-    with monkeypatch.context() as watched:
-        watched.setattr(stores, "read_edition", read)
+    with monkeypatch.context() as watching:
+        watching.setattr(store, "locked", watched)
+        watching.setattr(stores, "read_edition", read)
         say_yes(store, github, E2)
-    if not others:
-        others.append(ask(store, github, examine=large).status)
     assert others == ["held"]
     used = start(store, github)
     assert (used.edition, contents(used.folder)) == (edition_id(E2), small("two"))
@@ -757,7 +782,7 @@ def test_what_an_interrupted_download_left_is_cleared(store, github, monkeypatch
                                      b'{"format": 1, "active": "2026.12.02.1", "held": {"over": 5}}',
                                      b'{"format": 1, "active": "2026.12.02.1", "refused": []}',
                                      b'{"format": 1, "active": "2026.12.02.1", "held": ""}',
-                                     b'{"format": 1, "active": [], "checked_at": 1' + b"0" * 400 + b"}",
+                                     b'{"format": 1, "active": null, "checked_at": 1' + b"0" * 400 + b"}",
                                      b'{"format": 1, "active": ' + b"[" * 50_000 + b"]" * 50_000 + b"}"],
                          ids=["empty", "cut", "list", "newer format", "path", "refusals", "held", "over",
                               "empty refusals", "empty held", "number", "nesting"])
@@ -769,8 +794,24 @@ def test_a_state_record_it_cannot_read_means_the_shipped_copy(store, github, con
     assert start(store, github).edition == edition_id(E2)
 
 
-@pytest.mark.parametrize("change", [lambda record: record.replace(b'"format": 1', b'"format": 2'), lambda record: record[:-9]],
-                         ids=["a newer version's", "damaged"])
+def _renamed(field: str) -> Callable[[bytes], bytes]:
+    def change(content: bytes) -> bytes:
+        record = json.loads(content)
+        if field == "refused":
+            record[field] = {"../../elsewhere": {"why": stores.DAMAGED}}
+        elif field == "held":
+            record[field]["edition"] = "../../elsewhere"
+        else:
+            record[field] = "../../elsewhere"
+        return json.dumps(record).encode()
+
+    return change
+
+
+@pytest.mark.parametrize("change", [
+    lambda record: record.replace(b'"format": 1', b'"format": 2'), lambda record: record[:-9],
+    *(_renamed(field) for field in ("active", "previous", "seen", "held", "refused")),
+], ids=["a newer version's", "damaged", "active", "previous", "seen", "held", "refused"])
 def test_a_state_record_it_cannot_read_costs_no_edition(store, github, change):
     """Its editions are in use again, and the one that waits still waits, once the record can be read."""
     two_editions(store, github)
@@ -890,8 +931,8 @@ def test_the_state_survives_being_written_and_read(store, github):
     kept = State(
         active=edition_id(E2), previous=edition_id(E1), seen=edition_id(E4), attempted_at=NOW + 2, checked_at=NOW + 1,
         rate_limited_until=NOW + 3, held=Held(edition_id(E4), ("atlas/rungs.csv: 9 removed",)),
-        refused={edition_id(E3): Refusal(stores.WITHDRAWN, "by edition " + E4),
-                 edition_id("2026.11.01.1"): Refusal(stores.CONTRACT, "a column is gone", CODE)})
+        refused={edition_id(E4): Refusal(stores.WITHDRAWN, "by edition 2026.12.05.1"),
+                 edition_id(E2): Refusal(stores.CONTRACT, "a column is gone", CODE)})
     assert all(getattr(kept, field.name) for field in fields(State)), "a new field joins this test"
     store.change(lambda state: kept)
     assert Store(store.root).state() == kept
