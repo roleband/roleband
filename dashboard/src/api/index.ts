@@ -136,6 +136,7 @@ export type {
   ApplicationCardInterview,
   ApplicationDetail,
   ApplicationDocument,
+  ApplicationCvNotes,
   ApplicationDocuments,
   ApplicationSubmission,
   DocumentKind,

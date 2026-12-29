@@ -1,0 +1,384 @@
+/* ---- a role's CV tab ------------------------------------------------------- */
+
+.app-cv-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+
+.app-cv-label {
+  margin: 0;
+  line-height: var(--app-control-sm);
+}
+
+.app-cv-turn {
+  display: grid;
+  gap: var(--app-space-3);
+  padding-bottom: var(--app-space-5);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-cv-questions,
+.app-cv-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-cv-questions {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.app-cv-questions li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--app-space-2);
+}
+
+.app-cv-questions svg {
+  margin-top: 3px;
+  color: var(--app-warning);
+}
+
+.app-cv-questions p {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--app-type-name);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app-cv-questions small {
+  display: block;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-cv-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.app-cv-acts time,
+.app-cv-side-head time {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+.app-cv-acts time {
+  margin-inline-start: var(--app-space-2);
+}
+
+.app-cv-back .ui-popover-inner {
+  display: grid;
+  gap: var(--app-space-3);
+  box-sizing: border-box;
+  width: 380px;
+  padding: var(--app-space-4);
+}
+
+.app-cv-back .ui-popover-inner > p,
+.app-cv-none {
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  line-height: 1.45;
+}
+
+.app-cv-none {
+  font-size: var(--app-type-body);
+}
+
+/* A group's name is held under the tabs while its points pass, as a posting's
+   headings are, on the page's own ground so no edge shows where it ends. */
+.app-cv-group {
+  position: sticky;
+  top: var(--jd-tabs-h);
+  z-index: 1;
+  padding-block: var(--app-space-1);
+  background-color: var(--app-canvas);
+  background-image: var(--app-ambient-image);
+  background-attachment: fixed, fixed;
+}
+
+.app-cv-points {
+  margin-bottom: var(--app-space-3);
+}
+
+.app-cv-point {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--app-space-2);
+  margin-inline: calc(-1 * var(--app-space-2));
+  padding: var(--app-space-2);
+  border-radius: var(--app-radius-md);
+}
+
+.app-cv-point + .app-cv-point::before {
+  position: absolute;
+  inset: 0 var(--app-space-2) auto 38px;
+  border-top: 1px solid var(--app-border);
+  content: "";
+}
+
+.app-cv-point:hover {
+  background: var(--app-surface-hover);
+}
+
+.app-cv-point[data-on] {
+  background: var(--app-chosen-wash);
+}
+
+.app-cv-point:is([data-on], :hover)::before,
+.app-cv-point:is([data-on], :hover) + .app-cv-point::before {
+  border-color: transparent;
+}
+
+/* Full, half and dashed: told apart by form, and each group says its name. */
+.app-cv-mark {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  margin: 3px 0 0 3px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: var(--app-text-muted);
+}
+
+.app-cv-mark[data-standing="strong"] {
+  background: currentColor;
+  color: var(--app-positive);
+}
+
+.app-cv-mark[data-standing="thin"] {
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+
+.app-cv-mark[data-standing="missing"] {
+  border: 1.5px dashed var(--app-decor);
+}
+
+/* The posting's words are the row's press, and the whole row takes it. */
+.app-cv-asks {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-text-muted);
+  font: inherit;
+  font-size: var(--app-type-meta);
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.app-cv-asks::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.app-cv-asks:focus-visible {
+  outline: none;
+}
+
+.app-cv-asks:focus-visible::after {
+  border-radius: var(--app-radius-md);
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: calc(-1 * var(--app-ring-offset));
+}
+
+.app-cv-asks > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-cv-point[data-on] .app-cv-asks > span {
+  white-space: normal;
+}
+
+.app-cv-line,
+.app-cv-note {
+  margin: 3px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.app-cv-line {
+  color: var(--app-text);
+  font-size: var(--app-type-name);
+}
+
+.app-cv-line small,
+.app-cv-note {
+  color: var(--app-text-muted);
+}
+
+/* Where a line stands goes to the next line whole. */
+.app-cv-line small {
+  display: inline-block;
+  font-size: var(--app-type-meta);
+}
+
+.app-cv-note {
+  font-size: var(--app-type-body);
+}
+
+/* ---- the CV beside them ---- */
+
+.app-cv-side {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.app-cv-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+}
+
+.app-cv-score {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.app-cv-score svg {
+  flex: none;
+}
+
+.app-cv-ring,
+.app-cv-ring-fill {
+  fill: none;
+  stroke-width: 5;
+}
+
+.app-cv-ring {
+  stroke: color-mix(in srgb, var(--app-text) 12%, transparent);
+}
+
+.app-cv-ring[data-none] {
+  stroke: var(--app-decor);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.app-cv-ring-fill {
+  stroke: var(--app-action);
+  stroke-linecap: round;
+}
+
+/* The figure keeps the ring's size, which no width step changes. */
+.app-cv-score text {
+  fill: var(--app-text);
+  font-size: 20px;
+  font-weight: var(--app-weight-name);
+}
+
+.app-cv-score p {
+  display: grid;
+  margin: 0;
+}
+
+.app-cv-score strong {
+  color: var(--app-text);
+  font-size: var(--app-type-name);
+  font-weight: var(--app-weight-name);
+  line-height: 1.4;
+}
+
+.app-cv-score span {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  line-height: 1.4;
+}
+
+.app-cv-pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-3);
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-cv-pages[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-cv-pages:focus-visible {
+  outline: var(--app-ring-width) solid var(--app-action);
+  outline-offset: var(--app-ring-offset);
+}
+
+.app-cv-leaf {
+  display: grid;
+  gap: var(--app-space-1);
+  align-content: start;
+}
+
+.app-cv-leaf small {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
+/* Paper is white in both themes, and so is what a marker leaves on it. */
+.app-cv-sheet {
+  --cv-paper: #ffffff;
+  --cv-mark: #ffd95a;
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1.414;
+  overflow: hidden;
+  border-radius: 2px;
+  outline: 1px solid var(--app-border);
+  background: var(--cv-paper);
+  box-shadow: var(--app-shadow);
+}
+
+.app-cv-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app-cv-sheet i {
+  position: absolute;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--cv-mark) 45%, transparent);
+  mix-blend-mode: multiply;
+}
+
+.app-cv-sheet i[data-on] {
+  background: var(--cv-mark);
+}
+
+.app-cv-file {
+  width: 96px;
+}
+
+.app-cv-soon {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: var(--app-space-4);
+  border: 1.5px dashed var(--app-border-strong);
+  border-radius: var(--app-radius-md);
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  text-align: center;
+}

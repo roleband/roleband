@@ -121,8 +121,8 @@
 }
 
 /* ---- tabs -----------------------------------------------------------------
-   A role in the pipeline reads in two tabs, its posting and the person's own
-   work on it. They are words on the hero's foot line, the chosen one marked
+   A role in the pipeline reads in tabs: its posting, the person's own work on
+   it, and the CV made for it. They are words on the hero's foot line, the chosen one marked
    on it, and once scrolled to they are held under the bar. What else is held
    (the description's headings, the side column) stops under them instead of
    under the bar. */

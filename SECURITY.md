@@ -77,7 +77,12 @@ RoleBand is a single-user application that runs on your own computer.
   waits until you choose it and is never sent before, only while you let
   assistants change your pipeline
   ([decision 0074](docs/decisions/0074-an-assistants-cv-waits-for-the-person.md)).
-  It can read them, and which reading of your
+  RoleBand reads the words of a CV an assistant put there to check what the
+  assistant quotes from it, and keeps none of them; it never reads a file of your
+  own. The assistant's notes on that CV, with what you told it, are in the database
+  and so in its backups
+  ([decision 0073](docs/decisions/0073-an-assistant-leaves-notes-on-a-cv.md)).
+  An assistant can read these files, and which reading of your
   background each was made from. Both need your pipeline and your background
   shared with assistants
   ([decision 0053](docs/decisions/0053-an-assistant-reads-what-a-role-sent.md)).

@@ -177,7 +177,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 
 | Kind of change | Commands |
 |---|---|
-| Tracking progress | `offer notes patch`, `pursuits draft-cv`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
+| Tracking progress | `offer notes patch`, `pursuits draft-cv`, `pursuits patch`, `pursuits propose`, `pursuits save`, `pursuits save-cv-notes`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
@@ -1090,6 +1090,18 @@ roleband picks switch [options]
 
 Saved and pursued roles.
 
+#### `roleband pursuits cv-notes`
+
+Read the notes on the CV for a pursuit: the open questions, what the person told, how each thing the posting asks stands in the CV, and the score.
+Operation `pursuits.cv_notes`. Reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits cv-notes OPPORTUNITY_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the CV is for.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
 #### `roleband pursuits document-file`
 
 Read the bytes of one of a pursuit's CVs or cover letters, in parts, with the file's hash.
@@ -1208,6 +1220,24 @@ roleband pursuits save OPPORTUNITY_ID [options]
 - `OPPORTUNITY_ID`: The opportunity to save.
 - `--if-revision IF_REVISION`: The revision you read (pursuits.get or pursuits.list); 0 when the role has no pursuit yet. Given, a pursuit that moved since is not changed (revision_conflict).
 - `--priority PRIORITY`: 5 Urgent, 4 High, 3 Medium, 2 Low, 1 No priority. A new pursuit has no priority chosen; an existing one keeps its own unless this is given.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
+#### `roleband pursuits save-cv-notes`
+
+Keep your notes on the CV for a pursuit, in place of the last. Every quote is checked against the posting and the draft, and one that is not there refuses them all.
+Operation `pursuits.save_cv_notes`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits save-cv-notes OPPORTUNITY_ID --if-revision IF_REVISION [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the CV is for. It must have a pursuit.
+- `--document-id DOCUMENT_ID`: The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.
+- `--if-revision IF_REVISION` (required): The revision pursuits.cv_notes gave; 0 for the first notes.
+- `--score SCORE`: How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.
+- `--told TOLD`: Each fact the person told you that their files do not hold, in their words. Repeat for more.
+- `--usual-score USUAL_SCORE`: The same reader's score of the CV the person had before.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 

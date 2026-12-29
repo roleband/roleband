@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from scripts.scenarios import documents as docs
-from scripts.scenarios.assistant import Assistant
+from scripts.scenarios.assistant import CV_NOTES, Assistant
 from scripts.scenarios.clock import StoryClock
 from scripts.scenarios.documents import File
 from scripts.scenarios.person import Beat, Person, Story, When
@@ -296,7 +296,8 @@ def beats_around(clock: StoryClock, assistant: Assistant) -> list[Beat]:
     life.on(-1, 9, assistant.chooses, stop_early=True, minute=30)
     life.on(-1, 18, assistant.is_refused)
     life.on(-1, 20, assistant.drafts_cv, "search-researching",
-            _cv("Robin Castellan CV, Osprelle", "Teams that ship controls people trust with their hands."))
+            _cv("Robin Castellan CV, Osprelle", "Teams that ship controls people trust with their hands.", long=True),
+            notes=CV_NOTES)
     life.on(0, 9, assistant.chooses, minute=30)
 
     # ---- the person, around the search ------------------------------------------------- #

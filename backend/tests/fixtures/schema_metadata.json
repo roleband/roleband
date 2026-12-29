@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 93,
+ "table_count": 94,
  "classes": {
   "AgentActivity": "agent_activity",
   "AgentCredential": "agent_credentials",
@@ -72,6 +72,7 @@
   "ProviderPressureState": "provider_pressure_state",
   "Pursuit": "pursuits",
   "PursuitComment": "pursuit_comments",
+  "PursuitCvNotes": "pursuit_cv_notes",
   "PursuitDocument": "pursuit_documents",
   "PursuitEvent": "pursuit_events",
   "PursuitInterview": "pursuit_interviews",
@@ -2169,6 +2170,37 @@
    "indexes": [
     "CREATE INDEX ix_pursuit_comments_created_at ON pursuit_comments (created_at)",
     "CREATE INDEX ix_pursuit_comments_pursuit_id ON pursuit_comments (pursuit_id)"
+   ],
+   "python_defaults": {},
+   "python_onupdate": {},
+   "comment": null,
+   "column_comments": {}
+  },
+  "pursuit_cv_notes": {
+   "create": [
+    "CREATE TABLE pursuit_cv_notes (",
+    "    pursuit_id INTEGER NOT NULL,",
+    "    revision INTEGER NOT NULL,",
+    "    about_draft BOOLEAN NOT NULL,",
+    "    document_id INTEGER,",
+    "    open_questions JSONB NOT NULL,",
+    "    told JSONB NOT NULL,",
+    "    points JSONB NOT NULL,",
+    "    score INTEGER,",
+    "    usual_score INTEGER,",
+    "    quotes_checked BOOLEAN NOT NULL,",
+    "    saved_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    PRIMARY KEY (pursuit_id),",
+    "    CONSTRAINT ck_pursuit_cv_notes_revision CHECK (revision >= 1),",
+    "    CONSTRAINT ck_pursuit_cv_notes_score CHECK (score BETWEEN 0 AND 100 AND score %% 5 = 0),",
+    "    CONSTRAINT ck_pursuit_cv_notes_usual_score CHECK (usual_score BETWEEN 0 AND 100 AND usual_score %% 5 = 0),",
+    "    CONSTRAINT ck_pursuit_cv_notes_about CHECK (about_draft OR (document_id IS NULL AND score IS NULL)),",
+    "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE,",
+    "    FOREIGN KEY(document_id) REFERENCES pursuit_documents (id) ON DELETE SET NULL",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_pursuit_cv_notes_document_id ON pursuit_cv_notes (document_id)"
    ],
    "python_defaults": {},
    "python_onupdate": {},

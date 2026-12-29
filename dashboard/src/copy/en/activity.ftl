@@ -136,6 +136,10 @@ activity-saved-role = Saved { $title } at { $company }
 activity-drafted-cv-role = Drafted your CV for { $title } at { $company }
 # kind=status note="The same, by an app the person does not share postings with, so no role is named"
 activity-drafted-cv = Drafted a CV for a role
+# kind=status note="The assistant saved what it noted about the CV it makes for the role: open questions, what the CV shows, a score"
+activity-noted-cv-role = Saved notes on your CV for { $title } at { $company }
+# kind=status note="The same, by an app the person does not share postings with, so no role is named"
+activity-noted-cv = Saved notes on a CV for a role
 # kind=status note="$stage is a stage of a role the person pursues, such as Interviewing"
 activity-moved-role = Moved { $title } at { $company } to { $stage }
 # kind=status
