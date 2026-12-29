@@ -377,6 +377,10 @@ A producer asks for its banner with `post_after_commit`
 made the row commits, and only for a row that write created: `deliver` says
 whether it did. The RoleBand app shows it; `opens` is the dashboard path a click on it leads to.
 
+Routine provider incidents appear in scan history and Coverage. The notification
+feed can still tell a person about an individual careers page confirmed gone,
+or a failure of the scan itself. [Provider recovery](decisions/0072-provider-recovery-stays-in-collection.md).
+
 **The daily digest** is one row per local day that has a new role
 (`backend/tracker/notifications/digest.py`). A scan writes it when it finishes,
 for today and for every day with a role saved since the last scan that finished,

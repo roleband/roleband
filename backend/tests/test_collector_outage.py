@@ -146,6 +146,17 @@ async def test_a_site_refusing_us_is_the_sites_and_never_asks(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ValueError("invalid listing"), httpx.PoolTimeout("local pool full")])
+async def test_local_parser_and_pool_errors_do_not_start_an_outage_probe(monkeypatch, error):
+    asked = _network(monkeypatch, False)
+
+    collections, _ = await _collect({"acme": _gh("acme")}, {"acme": error})
+
+    assert _outcome(collections["acme"]) is SourceOutcome.FAILED
+    assert asked == []
+
+
+@pytest.mark.asyncio
 async def test_the_rest_of_the_lane_waits_and_other_lanes_read_on(monkeypatch):
     """One host per shared lane: the companies behind a read the outage cut
     would fail the same way, so they wait for the next tick. Another lane

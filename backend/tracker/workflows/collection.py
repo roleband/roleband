@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import logging
 import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING
+
+import httpx
 
 from tracker.config import get_settings
 from tracker.connectors import (
@@ -51,14 +54,14 @@ from tracker.platform.clock import (
     bound_fired,
 )
 from tracker.platform.http import RetryDeadlineExceeded
-from tracker.platform.transport_tally import tally_transport
+from tracker.platform.transport_tally import active_tally, tally_transport
 from tracker.platform.util import describe_exception
 from tracker.provider_pacing import HostScope, pacing_for
 from tracker.schema import EnrichedJob, RawJob, WorkplaceType
 from tracker.scope.catalog_store import scanned_places
 from tracker.source_policy import CollectionPolicyDenied, collection_access
 from tracker.taxonomy.role_catalog import CatalogTallies, add_to_catalog, catalog_drop_reason
-from tracker.workflows import outage
+from tracker.workflows import outage, recovery
 from tracker.workflows.collection_types import (
     AskedCompany,
     RunLookups,
@@ -146,6 +149,8 @@ async def collect_source(
     """
     if lookups is None:
         lookups = SourceLookups()
+    if lookups.service_hold:
+        return deferred_collection(company, service_hold=lookups.service_hold)
     picks = picks_for(picks, company)
     started = time.monotonic()
     # Watches for the host going down underneath this source. Started next to
@@ -180,6 +185,37 @@ async def collect_source(
     cap_fired = False
     stalled = False
     bounded = False
+    connection_failed = False
+    parse_failed = False
+    recovery_plan = lookups.recovery
+    recovery_enabled = scan_mode is ScanMode.RECONCILE and max_list is None
+    primary_ids: dict[str, str] = {}
+    recovered_first = False
+    preferred = None
+    recovery_state: dict = {}
+    attempts: list[dict] = []
+
+    async def try_candidate(candidate: recovery.RecoveryRecipe) -> bool:
+        transport = active_tally()
+        scope_key = recovery_plan.previous.get("pacing_scope") if preferred == candidate else None
+        if transport and candidate.plan.domains[0] in transport.hosts and adapter is not None:
+            scope_key = adapter.pacing_scope()
+        remaining = deadline.remaining() if isinstance(deadline, SourceClock) else (
+            deadline - time.monotonic() if deadline is not None else recovery.PROBE_SECONDS
+        )
+        result = await recovery.read_candidate(
+            candidate, adapter_factory=adapter_factory, limiter_pool=limiter_pool,
+            breaker_pool=breaker_pool, seconds=remaining,
+            known=recovery_plan.identities, primary=primary_ids, pacing_scope=scope_key,
+        )
+        attempts.append({"revision": candidate.revision, "pacing_scope": scope_key, **result.evidence})
+        if not result.jobs:
+            return False
+        for raw in result.jobs:
+            if raw.dedupe_key() not in seen_keys:
+                stats["scanned"] += 1
+                await retain(raw, network=False, recovery_row=True)
+        return True
 
     async def read_detail(raw: RawJob, *, for_board: bool) -> bool:
         """One detail read of `raw` within this source's budget; False when
@@ -217,7 +253,7 @@ async def collect_source(
         raw.detail_payload = None
         count_structure(stats, raw.description_sections)
 
-    async def retain(raw, *, network: bool) -> None:
+    async def retain(raw, *, network: bool, recovery_row: bool = False) -> None:
         nonlocal catalog_unplaced, catalog_unsorted
         key = raw.dedupe_key()
         if key in seen_keys:
@@ -274,7 +310,8 @@ async def collect_source(
         ):
             read_for_scope = await read_detail(raw, for_board=board_needs_level)
             if read_for_scope:
-                structure_detail(raw)
+                if not recovery_row:
+                    structure_detail(raw)
                 ann = reread_level(raw, ann)
                 note_inventory()
                 in_scope = passes_filters(ann, scope)
@@ -301,7 +338,8 @@ async def collect_source(
             # was read: a listing can carry the description.
             if network and hydrate and key not in lookups.fresh_description_keys:
                 await read_detail(raw, for_board=in_scope or board_needs_level)
-            structure_detail(raw)
+            if not recovery_row:
+                structure_detail(raw)
         # The detail read can state the posting's base range, which names the
         # rung a bare title did not. The scope decision above read the
         # title alone, so a moved level is decided again: a row the range puts
@@ -331,10 +369,8 @@ async def collect_source(
             # and a healthy board is recorded stalled.
             deadline.progress()
 
-    try:
-        # Gate the requested provider before adapter construction. This also
-        # protects alternate factories and the direct daily/discovery paths.
-        collection_access(cfg["adapter"], company=company, consent=cfg.get("consent")).require()
+    async def read_primary() -> None:
+        nonlocal adapter, stalled, bounded, cap_fired
         adapter = adapter_factory(
             company,
             cfg["adapter"],
@@ -365,6 +401,8 @@ async def collect_source(
             # walled company is refused one layer down.
             consent=cfg.get("consent"),
         )
+        if recovery_enabled and recovery_plan.prefer_facets(recovery.utcnow()):
+            adapter.prefer_recovery_facets = True
         # Places already read for this company's open postings: an
         # adapter that places a posting only from its detail page reuses them.
         adapter.known_places = lookups.known_places
@@ -430,7 +468,18 @@ async def collect_source(
                 if max_list is not None and stats["scanned"] > max_list:
                     cap_fired = True
                     break
+                if recovery_enabled and recovery_plan.candidates:
+                    primary_ids[raw.req_id] = raw.url
                 await retain(raw, network=True)
+
+    try:
+        # A preferred recipe must pass the primary binding policy on every scan.
+        collection_access(cfg["adapter"], company=company, consent=cfg.get("consent")).require()
+        preferred = recovery_plan.preferred(recovery.utcnow()) if recovery_enabled else None
+        if preferred is not None:
+            recovered_first = await try_candidate(preferred)
+        if not recovered_first:
+            await read_primary()
     except CollectionPolicyDenied as exc:
         logger.info("collection skipped for %s: %s", company, exc)
         stats["unattempted"] = True
@@ -474,6 +523,8 @@ async def collect_source(
     except Exception as exc:  # noqa: BLE001 - one source must not kill the run
         logger.exception("adapter %s failed", company)
         stats["errors"].append(describe_exception(exc))
+        connection_failed = outage.connection_failed(exc)
+        parse_failed = isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError, httpx.DecodingError))
 
     if adapter is not None and not stats["unattempted"]:
         for raw in getattr(adapter, "drain_completed", lambda: ())():
@@ -498,7 +549,61 @@ async def collect_source(
         bounded=bounded,
         cap_fired=cap_fired,
         max_list=max_list,
+        connection_failed=connection_failed,
     )
+    transport = active_tally()
+    if transport and (transport.last_status in (401, 403, 429) or transport.last_status >= 500):
+        # A service error cannot confirm that the employer removed its board.
+        stats["board_missing"] = False
+    protected = bool(transport and (transport.throttled_or_refused or (
+        transport.retry_after_until and transport.retry_after_until > recovery.utcnow()
+    )))
+    if not listing_complete and not stats["unattempted"]:
+        if stats["blocked"] or protected:
+            stats["failure_scope"] = "service"
+        elif connection_failed or stalled or (transport and transport.service_error):
+            stats["failure_scope"] = "connection"
+        elif parse_failed or stats["listing_invalidated"]:
+            stats["failure_scope"] = "binding"
+
+    if recovery_enabled and (recovery_plan.candidates or cfg["adapter"] == "workday"):
+        now = recovery.utcnow()
+        if recovered_first and preferred is not None:
+            recovery_state = recovery_plan.status(now, selected=preferred.revision)
+        elif getattr(adapter, "recovered_by_facets", False):
+            recovery_state = recovery_plan.status(now, selected=recovery.NATIVE_FACETS)
+            attempts.append({"method": recovery.NATIVE_FACETS, "result": "verified"})
+        elif listing_complete or stats["empty_proven"]:
+            recovery_state = recovery_plan.status(now, primary_healthy=True)
+        elif recovery.may_recover(
+            stats, protected=protected, stalled=stalled, parse_failed=parse_failed,
+            connection_failed=connection_failed or bool(transport and transport.service_error),
+        ):
+            candidate = recovery_plan.next_route(now)
+            if preferred is None and candidate is not None:
+                if await try_candidate(candidate):
+                    recovery_state = recovery_plan.status(now, selected=candidate.revision)
+        elif recovery_plan.previous.get("selected") and not attempts:
+            # A local interruption or a provider pause supplies no new route evidence.
+            recovery_state = dict(recovery_plan.previous)
+        recovery_state.pop("used", None)
+        if recovery_state.get("selected") and (
+            recovered_first or getattr(adapter, "recovered_by_facets", False)
+            or (attempts and attempts[-1]["result"] == "verified")
+        ):
+            stats["listing_invalidated"] = True
+            stats["board_missing"] = False
+            listing_complete = False
+            recovery_state["used"] = True
+            if attempts and attempts[-1].get("pacing_scope"):
+                recovery_state["pacing_scope"] = attempts[-1]["pacing_scope"]
+        stats["recovery"] = {
+            **recovery_state, "board_token": cfg.get("board_token"), "attempts": attempts,
+            "scores": recovery_plan.scores(attempts),
+            "holds": recovery_plan.holds(attempts, now, get_settings().sync_provider_blocked_cooldown_seconds),
+        }
+        stats["duration_seconds"] = round(time.monotonic() - started, 1)
+
     drift = list(adapter.drift.alerts) if adapter is not None else []
     if adapter is not None:
         # Rows that named a requisition without being buildable into a posting.
@@ -538,6 +643,7 @@ async def _record_scan_end(
     bounded: bool,
     cap_fired: bool,
     max_list: int | None,
+    connection_failed: bool,
 ) -> bool:
     """Record in `stats` how a scan that has ended went, and answer whether its
     listing is complete.
@@ -568,7 +674,7 @@ async def _record_scan_end(
     # Asked only of a read that already failed: a network that
     # filters job sites answers like none at all, and must never stop a read.
     if (
-        stats["errors"]
+        connection_failed
         and not (stats["unattempted"] or stats["suspended"] or stats["blocked"])
         and not await outage.network_up()
     ):

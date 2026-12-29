@@ -57,6 +57,7 @@ from tracker.db.queries.binding_attention import (
     FollowedBinding,
     binding_attention,
     boards_gone,
+    flagged,
     followed_bindings,
 )
 from tracker.db.queries.jobs import run_new_roles_stmt
@@ -759,12 +760,7 @@ async def _start_plugin_work(session) -> None:
 
 
 def _coverage(item: dict) -> dict:
-    """One company's `coverage`: the report's facts, the Coverage notification's
-    ring decision and its words. The row on Settings > Companies reads these
-    rather than deciding or wording anything itself, so the bell and the row
-    say one thing. `rings` ignores the outage collapse: during an
-    outage the bell rings once for every stale company, and each row is still
-    one of them."""
+    """One company's coverage facts, wording and eligibility for a bell entry."""
     said = classify_coverage(item)
     return {
         **{key: item[key] for key in ("cause", "held_open", "days_since_full_scan")},
@@ -848,9 +844,11 @@ async def sync_targets(session: SessionDep) -> dict:
                 "automatic": bool(item["automatic"]) if item else False,
                 "last_outcome": outcome,
                 "retryable": slug in retryable,
-                # Only where the bell rings: a user-directed source is scanned
-                # when its user asks, and its row shows when instead.
-                "coverage": _coverage(item) if item and coverage_rings(item) else None,
+                "coverage": (
+                    _coverage(item)
+                    if item and item["automatic"] and item["empty_since"] is None and flagged(item)
+                    else None
+                ),
             }
         )
     return {"companies": companies, "freshness_max_hours": settings.freshness_max_hours}

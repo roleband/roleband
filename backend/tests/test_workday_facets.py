@@ -14,6 +14,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from tracker.agents.operations.search import SearchInput, search
 from tracker.company_store import ensure_builtins, record_consent
 from tracker.config import get_settings
 from tracker.connectors.listing import build_adapter, workday
@@ -189,6 +190,39 @@ async def test_an_uncapped_query_keeps_its_request_count_and_first_page_total(cx
     assert [query for query in cxs.queries if query.term == _TERM] == [Search(_TERM, (), 0), Search(_TERM, (), 2)]
     assert all(not query.facets for query in cxs.queries)
     assert complete(adapter, len(jobs))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("later_rows", [[], [posting(1), posting(2)]])
+async def test_an_uncapped_search_with_lost_pages_recovers_through_the_same_endpoint(cxs, later_rows):
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2, 5], us: [2, 3, 4]}
+    cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(200, json={
+        "jobPostings": later_rows,
+    })]
+    adapter = adapter_for(cxs)
+
+    jobs = await fetch(adapter)
+
+    assert sorted(job.req_id for job in jobs) == ["JR1", "JR2", "JR3", "JR4", "JR5"]
+    assert {query.facets for query in cxs.queries if query.term == _TERM} == {(), ca, us}
+    assert not complete(adapter, len(jobs)) and not adapter.truncated
+    assert adapter.drift.listing_invalidated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("declared", [5, _WINDOW])
+async def test_a_refused_page_does_not_trigger_facet_recovery(cxs, declared):
+    cxs.root = list(range(1, declared + 1))
+    cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(403)]
+    adapter = adapter_for(cxs)
+
+    jobs = await fetch(adapter)
+
+    assert [job.req_id for job in jobs] == ["JR1", "JR2"]
+    assert all(not query.facets for query in cxs.queries)
+    assert not complete(adapter, len(jobs))
 
 
 @pytest.mark.asyncio
@@ -385,6 +419,18 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     assert recovered.description_text and "Build new products" in recovered.description_text
     assert list(await db_session.scalars(select(JobObservation).where(JobObservation.job_id == recovered.id)))
     assert cxs.details.count("JR8") == 1 and "JR1" not in cxs.details
+
+    requests = len(cxs.queries), len(cxs.details)
+    answer = await search(db_session, SearchInput(company=["nvidia"]), workspace_id="workday-recovery")
+    assert {held.id, recovered.id} <= {row[0] for row in answer.page.rows}
+    assert (len(cxs.queries), len(cxs.details)) == requests
+
+    cxs.queries.clear()
+    preferred = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
+    assert preferred["per_source"]["nvidia"]["recovery"]["used"]
+    assert preferred["closed"] == 0
+    assert [query.offset for query in cxs.queries if query.term == _TERM and not query.facets] == [0]
+    assert any(query.facets for query in cxs.queries)
 
     cxs.queries.clear()
     result = await pipeline.run_pipeline(companies=["nvidia"], max_list=1, hydrate=False)

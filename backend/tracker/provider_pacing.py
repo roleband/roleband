@@ -342,6 +342,14 @@ PROVIDER_PACING: dict[str, ProviderPacing] = {
 WATCH_LANE = WatchLane(share=MAX_WATCH_SHARE, demand_seconds=15.0)
 
 
+def service_pressure_key(provider: str, board_token: str | None, company: str) -> str:
+    """Match the scheduler's cooldown to the service on tenant-hosted providers."""
+    if pacing_for(provider).host_scope is HostScope.SHARED:
+        return provider
+    host = (board_token or "").split("|", 1)[0].strip().lower()
+    return f"{provider}:{host or company}"[:128]
+
+
 def pacing_for(provider_key: str | None) -> ProviderPacing:
     """The policy for a provider, or the conservative default."""
     return PROVIDER_PACING.get(provider_key or "", DEFAULT)

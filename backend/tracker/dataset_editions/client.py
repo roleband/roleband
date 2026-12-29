@@ -65,7 +65,8 @@ class Result:
 
 def check(store: Store, trust: Trust | None, *, allowed: bool, manual: bool, bundled: EditionId | None,
           schemas: Mapping[str, str], code: str | None, now: float | None = None,
-          transport: httpx.BaseTransport | None = None, examine: Examine = examine.against) -> Result:
+          transport: httpx.BaseTransport | None = None, examine: Examine = examine.against,
+          asset_limits: Mapping[str, int] | None = None, tag_prefix: str = "edition-") -> Result:
     """Check once, as allowed, and take or hold what is new.
 
     `allowed` is the app's update switch. `schemas` is each dataset's table version in this
@@ -86,7 +87,7 @@ def check(store: Store, trust: Trust | None, *, allowed: bool, manual: bool, bun
             return Result("rate-limited", until=state.rate_limited_until)
         store.change(lambda state: replace(state, attempted_at=now))
         try:
-            result = _check(store, trust, bundled, schemas, code, now, transport, examine)
+            result = _check(store, trust, bundled, schemas, code, now, transport, examine, asset_limits or {}, tag_prefix)
         except RateLimited as limited:
             until = limited.until
             store.change(lambda state: replace(state, rate_limited_until=until))
@@ -99,21 +100,25 @@ def check(store: Store, trust: Trust | None, *, allowed: bool, manual: bool, bun
 
 
 def _check(store: Store, trust: Trust, bundled: EditionId | None, schemas: Mapping[str, str], code: str | None,
-           now: float, transport: httpx.BaseTransport | None, examine: Examine) -> Result:
+           now: float, transport: httpx.BaseTransport | None, examine: Examine,
+           asset_limits: Mapping[str, int], tag_prefix: str) -> Result:
     state = store.state()
     current = _newest(state.active, bundled)
     with store.staging() as folder, release_feed.open_client(transport) as client:
-        edition = _offered(release_feed.listing(client, trust.repository, LISTED, now), state, current, code)
+        offers = release_feed.listing(client, trust.repository, LISTED, now)
+        edition = _offered({
+            tag: files for tag, files in offers.items() if asset_limits.keys() <= files
+        }, state, current, code, tag_prefix=tag_prefix)
         if edition is None:
             return Result("up-to-date", current)
         if state.held is not None and state.held.edition == edition:
             return Result("held", edition, "; ".join(state.held.over))
 
         def read(name: str, limit: int) -> bytes:
-            return release_feed.asset(client, trust.repository, edition.tag, name, limit, now)
+            return release_feed.asset(client, trust.repository, tag_prefix + str(edition), name, limit, now)
 
         payload, signature = read(MANIFEST, MANIFEST_LIMIT), read(SIGNATURE, SIGNATURE_BYTES)
-        manifest = verify(trust, edition, payload, signature)
+        manifest = verify(trust, edition, payload, signature, datasets=store.datasets)
         # What a signed manifest withdraws counts whether or not the edition itself can be taken.
         store.change(lambda state: _witness(state, manifest))
         if manifest.expires <= datetime.fromtimestamp(now, UTC):
@@ -121,6 +126,11 @@ def _check(store: Store, trust: Trust, bundled: EditionId | None, schemas: Mappi
         if behind := [f"{name} {theirs}" for name, theirs in manifest.schema.items()
                       if theirs.split(".")[0] != schemas[name].split(".")[0]]:
             return _refuse(store, edition, f"this version does not read {', '.join(behind)}", code)
+        if asset_limits and (
+            {file.asset for file in manifest.files} != asset_limits.keys()
+            or any(file.size > asset_limits.get(file.asset, 0) for file in manifest.files)
+        ):
+            return _refuse(store, edition, "the edition's files exceed this catalog's limits", code)
         for file in manifest.files:
             content = read(file.asset, file.size)
             if len(content) != file.size or hashlib.sha256(content).hexdigest() != file.sha256:
@@ -151,9 +161,13 @@ def _newest(*editions: EditionId | None) -> EditionId | None:
 
 
 def _offered(listed: Mapping[str, set[str]], state: State, current: EditionId | None,
-             code: str | None) -> EditionId | None:
+             code: str | None, *, tag_prefix: str = "edition-") -> EditionId | None:
     """The newest listed edition this install may still take."""
-    editions = (EditionId.of_tag(tag) for tag, files in listed.items() if {MANIFEST, SIGNATURE} <= files)
+    editions = (
+        EditionId.of_tag("edition-" + tag.removeprefix(tag_prefix))
+        for tag, files in listed.items()
+        if tag.startswith(tag_prefix) and {MANIFEST, SIGNATURE} <= files
+    )
     return _newest(*(
         edition for edition in editions if edition is not None
         and (current is None or edition > current)

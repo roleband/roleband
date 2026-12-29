@@ -482,6 +482,28 @@ async def test_a_provider_that_says_retry_after_is_not_asked_again_before_then(s
 
 
 @pytest.mark.asyncio
+async def test_a_successful_board_does_not_clear_a_provider_requested_pause(scratch_scope):
+    from dataclasses import replace
+
+    from tracker.config import get_settings
+    from tracker.db.models import ProviderPressureState
+    from tracker.workflows import scheduler
+
+    work = (await scheduler.plan_due_work(NOW))[0]
+    requested = NOW + timedelta(hours=1)
+    async with scratch_scope() as session:
+        await scheduler.record_work_result(session, work, {
+            "outcome": "failed", "retry_after_until": requested.isoformat(),
+        }, NOW, get_settings())
+        await scheduler.record_work_result(session, replace(work, mode=ScanMode.DISCOVERY), {
+            "outcome": "ok", "list_complete": True,
+        }, NOW + timedelta(seconds=2), get_settings())
+        state = await session.get(ProviderPressureState, work.provider_key)
+        assert state.cooldown_until == requested
+        assert state.evidence["retry_after_until"] == requested.isoformat()
+
+
+@pytest.mark.asyncio
 async def test_a_run_counts_one_pressure_event_per_provider_however_many_companies_failed(scratch_scope):
     """A run is one look at a provider, so the companies that failed there in
     it are one answer. Counted per company, a provider with a hundred companies
@@ -499,7 +521,7 @@ async def test_a_run_counts_one_pressure_event_per_provider_however_many_compani
     first, *others = await scheduler.plan_due_work(NOW)
     provider = first.provider_key
     # Three of the run's companies read through one provider.
-    work = [first, *(replace(item, provider_key=provider) for item in others[:2])]
+    work = [first, *(replace(item, provider_key=provider, service_key=first.service_key) for item in others[:2])]
     backoff = timedelta(seconds=settings.sync_provider_backoff_seconds)
 
     async def scan(started: datetime, outcomes: list[str]) -> tuple[int, datetime | None]:

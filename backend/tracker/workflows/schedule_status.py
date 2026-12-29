@@ -48,6 +48,7 @@ from tracker.db.models import (
 )
 from tracker.db.queries.runs import stale_run_where
 from tracker.health import freshness
+from tracker.provider_pacing import service_pressure_key
 from tracker.source_policy import ON_REQUEST, USER_DIRECTED, collection_access, direction_wait
 from tracker.workflows.post_passes import POST_PASSES
 
@@ -86,6 +87,15 @@ def effective_provider_state(
     if collection_access(provider_key, settings=settings).denied:
         return "policy_denied"
     return pressure.state if pressure is not None else "ready"
+
+
+def binding_pressure(
+    pressure: dict[str, ProviderPressureState], provider: str, company: str, target: ScanTarget | None,
+) -> ProviderPressureState | None:
+    family = pressure.get(provider)
+    if family is not None and family.state in BLOCKED_PROVIDER_STATES:
+        return family
+    return pressure.get(service_pressure_key(provider, target.get("board_token") if target else None, company))
 
 
 #: `waits_for_user`'s answers, each also an `ExcludedBinding.reason` on the wire.
@@ -217,7 +227,7 @@ def schedule_payload(
         )
         provider_key = provider_key or binding.connector_id
         provider_counts[provider_key] = provider_counts.get(provider_key, 0) + 1
-        pressure = pressure_by_key.get(provider_key)
+        pressure = binding_pressure(pressure_by_key, provider_key, binding.company_slug, target)
         provider_state = effective_provider_state(provider_key, pressure, settings=settings)
         cooldown_until = pressure.cooldown_until if pressure is not None else None
 
@@ -511,7 +521,9 @@ async def scheduler_status(
     ) -> tuple[str, datetime | None, dict | None]:
         """The binding's provider state, its cooldown, and the hold it puts on
         the binding, or None when the provider lets it be read."""
-        provider = pressure_by_key.get(state.provider_key)
+        provider = binding_pressure(
+            pressure_by_key, state.provider_key, binding.company_slug, targets.get(binding.company_slug),
+        )
         provider_state = effective_provider_state(
             state.provider_key, provider, settings=settings
         )

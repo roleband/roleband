@@ -65,7 +65,7 @@ from tracker.platform.paths import DATA_DIR, PACING_DIR
 from tracker.platform.ratelimit import enable_shared_pacing
 from tracker.platform.util import describe_exception
 from tracker.plugins.reestimate import reestimate_when_idle
-from tracker.provider_pacing import pacing_for
+from tracker.provider_pacing import pacing_for, service_pressure_key
 from tracker.settings_store import SCHEDULE_REPEAT_CHOICES, get_schedule_plan_settings
 from tracker.source_policy import collection_access, company_directed_source, direction_wait
 from tracker.usage_stats.flush import flush_if_due
@@ -94,6 +94,11 @@ class DueWork:
     provider_key: str
     mode: ScanMode
     due_at: datetime
+    service_key: str | None = None
+
+    @property
+    def pressure_key(self) -> str:
+        return self.service_key or self.provider_key
 
 
 @dataclass(frozen=True)
@@ -112,6 +117,16 @@ class PressureTransition:
     state: str
     cooldown_until: datetime | None
     consecutive_events: int
+
+
+def work_eligible(item: DueWork, pressure: Mapping[str, PressureView], now: datetime) -> bool:
+    family = pressure.get(item.provider_key, PressureView())
+    if item.pressure_key == item.provider_key:
+        return family.eligible(now)
+    # The family row carries provider-wide policy. Cooldown belongs to the service.
+    return family.state not in {PAUSED, POLICY_DENIED} and pressure.get(
+        item.pressure_key, PressureView(),
+    ).eligible(now)
 
 
 def stable_offset_seconds(key: str, window_seconds: int) -> int:
@@ -170,7 +185,7 @@ def choose_due_work(
     queues: dict[str, list[DueWork]] = {}
     provider_order: list[str] = []
     for item in ordered:
-        if not pressure.get(item.provider_key, PressureView()).eligible(now):
+        if not work_eligible(item, pressure, now):
             continue
         if selected_mode is None:
             selected_mode = item.mode
@@ -230,7 +245,7 @@ def choose_manual_drain(
             for item in due
             if item.binding_id in queued
             and item.mode is ScanMode.RECONCILE
-            and pressure.get(item.provider_key, PressureView()).eligible(now)
+            and work_eligible(item, pressure, now)
         ),
         key=lambda item: (item.due_at, item.company_slug),
     )
@@ -502,18 +517,25 @@ async def _ensure_state(
             state.discovery_cadence_seconds = settings.sync_discovery_cadence_seconds
             state.reconcile_cadence_seconds = settings.sync_reconcile_cadence_seconds
 
-        pressure = await session.get(ProviderPressureState, provider)
+        key = service_pressure_key(provider, targets[binding.company_slug].get("board_token"), binding.company_slug)
+        pressure = await session.get(ProviderPressureState, key)
         denied = collection_access(provider, settings=settings).denied
         if pressure is None:
-            session.add(
-                ProviderPressureState(
-                    pressure_key=provider,
-                    state=POLICY_DENIED if denied else READY,
-                    evidence={"reason": "provider policy denies scheduled collection"}
-                    if denied
-                    else {},
-                )
+            pressure = ProviderPressureState(
+                pressure_key=key,
+                state=POLICY_DENIED if denied else READY,
+                evidence={"reason": "provider policy denies scheduled collection"} if denied else {},
             )
+            if key != provider and not denied:
+                family = await session.get(ProviderPressureState, provider)
+                if (
+                    family and family.cooldown_until and family.cooldown_until > now
+                    and (family.evidence or {}).get("company") == binding.company_slug
+                ):
+                    pressure.state = family.state
+                    pressure.cooldown_until = family.cooldown_until
+                    pressure.evidence = family.evidence
+            session.add(pressure)
         elif denied:
             pressure.state = POLICY_DENIED
             pressure.cooldown_until = None
@@ -661,6 +683,10 @@ async def _plan(session, now: datetime, settings: Settings, *, seed: bool) -> Ti
     due: list[DueWork] = []
     for row in rows:
         binding = bindings[row.binding_id]
+        target = targets.get(binding.company_slug)
+        if target is None:
+            continue
+        service = service_pressure_key(row.provider_key, target.get("board_token"), binding.company_slug)
         if row.next_reconcile_at <= now:
             due.append(
                 DueWork(
@@ -669,6 +695,7 @@ async def _plan(session, now: datetime, settings: Settings, *, seed: bool) -> Ti
                     row.provider_key,
                     ScanMode.RECONCILE,
                     row.next_reconcile_at,
+                    service,
                 )
             )
         elif row.discovery_enabled and row.next_discovery_at <= now:
@@ -679,6 +706,7 @@ async def _plan(session, now: datetime, settings: Settings, *, seed: bool) -> Ti
                     row.provider_key,
                     ScanMode.DISCOVERY,
                     row.next_discovery_at,
+                    service,
                 )
             )
     # Ensure no stale target survived a binding race.
@@ -725,7 +753,7 @@ async def _plan(session, now: datetime, settings: Settings, *, seed: bool) -> Ti
     if kind == schedule_plan.QUICK:
         quick = [
             DueWork(item.binding_id, item.company_slug, item.provider_key,
-                    ScanMode.DISCOVERY, item.due_at)
+                    ScanMode.DISCOVERY, item.due_at, item.service_key)
             for item in roster
             if rows_by_id[item.binding_id].discovery_enabled
         ]
@@ -837,6 +865,10 @@ def planned_roster(
             row.provider_key,
             ScanMode.RECONCILE,
             row.last_reconcile_at or now,
+            service_pressure_key(
+                row.provider_key, targets[bindings[row.binding_id].company_slug].get("board_token"),
+                bindings[row.binding_id].company_slug,
+            ),
         )
         for row in rows
         if bindings[row.binding_id].company_slug in targets
@@ -845,7 +877,7 @@ def planned_roster(
     last_read = {row.binding_id: row.last_reconcile_at for row in rows}
     return sorted(
         (item for item in items
-         if pressure.get(item.provider_key, PressureView()).eligible(now)),
+         if work_eligible(item, pressure, now)),
         key=lambda item: (last_read[item.binding_id] is not None, item.due_at, item.company_slug),
     )
 
@@ -874,8 +906,11 @@ async def queue_manual_reconciliation(
         binding.id
         for binding in bindings.values()
         if binding.company_slug in requested
-        and pressure.get(targets[binding.company_slug]["adapter"], READY)
-        not in {PAUSED, POLICY_DENIED}
+        and pressure.get(targets[binding.company_slug]["adapter"], READY) not in {PAUSED, POLICY_DENIED}
+        and pressure.get(service_pressure_key(
+            targets[binding.company_slug]["adapter"], targets[binding.company_slug].get("board_token"),
+            binding.company_slug,
+        ), READY) not in {PAUSED, POLICY_DENIED}
     ]
     if not binding_ids:
         return []
@@ -989,7 +1024,13 @@ async def reads_wait(
         return "refused"
     # A denial is the policy's, read above: `_ensure_state` makes a stored one
     # ready again once the policy allows the provider.
+    target = (await get_active_targets(session)).get(company)
+    key = service_pressure_key(provider, target.get("board_token") if target else None, company)
     pressure = await session.get(ProviderPressureState, provider)
+    if pressure is not None and pressure.state == PAUSED:
+        return "refused"
+    if key != provider:
+        pressure = await session.get(ProviderPressureState, key)
     if pressure is None:
         return None
     if pressure.state == PAUSED:
@@ -1027,7 +1068,7 @@ async def cancel_manual_reconciliation(session) -> list[str]:
 
 async def _mark_started(work: list[DueWork], now: datetime) -> None:
     async with session_scope() as session:
-        for provider in {item.provider_key for item in work}:
+        for provider in {item.pressure_key for item in work}:
             row = await session.get(ProviderPressureState, provider)
             if row is not None:
                 row.last_started_at = now
@@ -1061,6 +1102,20 @@ async def _record_result(
             if stats is None:
                 continue
             await record_work_result(session, item, stats, finished_at, settings)
+
+
+def corroborate_connection(
+    provider: ProviderPressureState, company: str, now: datetime, window_seconds: int,
+) -> bool:
+    evidence = provider.evidence or {}
+    previous = evidence.get("connection_evidence")
+    provider.evidence = {**evidence, "connection_evidence": {"company": company, "at": now.isoformat()}}
+    if not isinstance(previous, dict) or company == previous.get("company"):
+        return False
+    try:
+        return now - timedelta(seconds=window_seconds) <= datetime.fromisoformat(previous["at"]) <= now
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 async def record_work_result(
@@ -1111,6 +1166,14 @@ async def record_work_result(
             minute_of_day=schedule.discovery_anchor_minute,
             timezone=schedule.schedule_timezone,
         )
+    elif (stats.get("recovery") or {}).get("used"):
+        # A recovered sighting refreshes the feed and leaves authoritative freshness alone.
+        schedule.next_reconcile_at = anchored_deadline(
+            finished_at,
+            cadence_seconds=schedule.reconcile_cadence_seconds,
+            minute_of_day=schedule.reconcile_anchor_minute,
+            timezone=schedule.schedule_timezone,
+        )
     elif reconciliation_read_the_board(outcome, stats):
         schedule.last_reconcile_at = finished_at
         schedule.next_reconcile_at = anchored_deadline(
@@ -1153,13 +1216,18 @@ async def record_work_result(
         schedule.manual_requested_at = None
         schedule.manual_previous_reconcile_at = None
 
-    if gone:
-        # The company's board is gone, not the provider pushing back: backing
-        # off for it would hold every company on that provider back for one
-        # dead board. The provider's state is left as the others made it.
+    if gone or stats.get("failure_scope") == "binding" or (
+        (stats.get("recovery") or {}).get("used") and stats.get("failure_scope") is None
+    ):
+        # A board-specific failure leaves the service available to its peers.
         return
-    provider = await session.get(ProviderPressureState, item.provider_key)
+    provider = await session.get(ProviderPressureState, item.pressure_key)
     if provider is None or provider.state == POLICY_DENIED:
+        return
+    if (
+        item.pressure_key == item.provider_key and stats.get("failure_scope") == "connection"
+        and not corroborate_connection(provider, company, finished_at, settings.sync_provider_backoff_seconds)
+    ):
         return
     events = provider.consecutive_pressure_events
     if outcome in PRESSURE_OUTCOMES and counted_this_run(provider):
@@ -1175,7 +1243,11 @@ async def record_work_result(
         blocked_cooldown_seconds=settings.sync_provider_blocked_cooldown_seconds,
     )
     cooldown = transition.cooldown_until
-    asked = retry_after_cooldown(stats, finished_at, settings.sync_provider_blocked_cooldown_seconds)
+    requested = (
+        retry_after_cooldown(evidence, finished_at, settings.sync_provider_blocked_cooldown_seconds)
+        for evidence in (stats, provider.evidence or {})
+    )
+    asked = max((until for until in requested if until is not None), default=None)
     if asked is not None and (cooldown is None or asked > cooldown):
         cooldown = asked
     provider.state = transition.state
@@ -1188,6 +1260,8 @@ async def record_work_result(
         "scan_mode": item.mode.value,
         "errors": list(stats.get("errors") or [])[:5],
     }
+    if asked is not None:
+        provider.evidence["retry_after_until"] = asked.isoformat()
     if cooldown and schedule.next_reconcile_at < cooldown:
         schedule.next_reconcile_at = cooldown
     if cooldown and schedule.next_discovery_at < cooldown:
@@ -1374,7 +1448,9 @@ async def _joined_work(session, company: str, now: datetime) -> DueWork | None:
     row = await session.scalar(select(SyncScheduleState).where(SyncScheduleState.binding_id == binding.id))
     if row is None:
         return None
-    return DueWork(row.binding_id, company, row.provider_key, ScanMode.RECONCILE, now)
+    target = (await get_active_targets(session)).get(company)
+    key = service_pressure_key(row.provider_key, target.get("board_token") if target else None, company)
+    return DueWork(row.binding_id, company, row.provider_key, ScanMode.RECONCILE, now, key)
 
 
 async def _start_plan_run(tick: TickPlan, now: datetime) -> int | None:

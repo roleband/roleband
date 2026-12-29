@@ -68,12 +68,18 @@ class ExecutablePlan:
     fields: dict  # field_name -> field spec (dict)
     pagination: dict | None
     validation: dict = field(default_factory=dict)
+    pinned_route: bool = False
+    pacing_scope: str | None = None
 
     def host_allowed(self, url: str) -> bool:
         """Every URL the runner touches — start, pagination, extracted — is
         checked against the declared hosts. A recipe cannot introduce a new
         host implicitly."""
-        host = (urlparse(url).hostname or "").lower()
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if self.pinned_route:
+            start = urlparse(self.start_url)
+            return parsed.scheme == "https" and parsed.netloc == start.netloc
         return any(host == d or host.endswith("." + d) for d in self.domains)
 
 

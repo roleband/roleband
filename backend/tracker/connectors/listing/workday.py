@@ -33,6 +33,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import dataclass, field
 from functools import partial
 from typing import NamedTuple
 
@@ -189,6 +190,13 @@ class _Query(NamedTuple):
     facets: tuple[tuple[str, str], ...] = ()
 
 
+@dataclass
+class _QueryRead:
+    ids: set[str] = field(default_factory=set)
+    short_page: bool = False
+    request_failed: bool = False
+
+
 def _facet_dimensions(facets: object) -> Iterator[tuple[str, dict[str, int]]]:
     pending = list(facets) if isinstance(facets, list) else []
     while pending:
@@ -235,6 +243,7 @@ def _refine(query: _Query, facets: object) -> list[_Query]:
 
 
 class WorkdayAdapter(BaseAdapter):
+    recovered_by_facets = False
     name = "workday"
     posted_date = "published"  # the detail's `startDate`, else `postedOn`
     listing_scope = "windowed"  # refine capped location terms with their own facets
@@ -295,24 +304,21 @@ class WorkdayAdapter(BaseAdapter):
                 first = await read(query, 0)
                 if first is None:
                     continue
+                preferred = []
                 if query == root:
                     saturated = first.total is not None and first.total >= _WINDOW
                     if saturated:
                         self.truncated = True
+                    if (
+                        self.prefer_recovery_facets and not self._discovery and facet_requests_left
+                        and first.total is not None and first.total > _PAGE
+                    ):
+                        preferred = _refine(query, first.facets)
+                        if preferred:
+                            self.drift.invalidate_listing("reading the listing through its facets", term=term)
 
-                async def total(_: _Query, declared: int | None = first.total) -> int | None:
-                    return declared
-
-                children = (
-                    await expand_saturated(
-                        [query], declared_total=total, refine=partial(_refine, facets=first.facets),
-                        window=_WINDOW,
-                    )
-                    if saturated and not self._discovery and facet_requests_left else [query]
-                )
-                split = children != [query]
-                ids = parent_ids if query == root else None if split else facet_ids
-                async for item in self._query_rows(query, first, read, ids):
+                result = _QueryRead()
+                async for item in self._query_rows(query, first, read, result, head_only=bool(preferred)):
                     job = self._to_rawjob(item, board)
                     if job is None or job.req_id in seen:
                         continue
@@ -321,10 +327,32 @@ class WorkdayAdapter(BaseAdapter):
                     if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
                         await self.place_from_page(job, partial(self._read_places, board=board))
                     yield job
-                if split:
+
+                children = preferred or [query]
+                if not (preferred or self._discovery or result.request_failed) and facet_requests_left:
+                    if result.short_page and not saturated:
+                        fallback = _refine(query, first.facets)
+                        if fallback:
+                            self.drift.invalidate_listing("recovering a short jobs search with facets", term=term)
+                            children = fallback
+                    else:
+                        async def total(_: _Query, declared: int | None = first.total) -> int | None:
+                            return declared
+
+                        children = await expand_saturated(
+                            [query], declared_total=total, refine=partial(_refine, facets=first.facets),
+                            window=_WINDOW,
+                        )
+                if query == root:
+                    parent_ids = result.ids
+                elif children == [query]:
+                    facet_ids.update(result.ids)
+                if children != [query]:
                     pending.extend(reversed(children))
-            if saturated:
-                self._audit_partition(term, parent_ids, facet_ids)
+            if facet_ids:
+                self.recovered_by_facets |= bool(facet_ids - parent_ids)
+                if parent_ids and not self.prefer_recovery_facets:
+                    self._audit_partition(term, parent_ids, facet_ids)
 
         async for job in self.scan_location_queries(self.planned_location_terms(), fetch_term):
             yield job
@@ -359,10 +387,11 @@ class WorkdayAdapter(BaseAdapter):
         query: _Query,
         first: _Page,
         read: Callable[[_Query, int], Awaitable[_Page | None]],
-        audit_ids: set[str] | None,
+        result: _QueryRead,
+        *,
+        head_only: bool = False,
     ) -> AsyncIterator[dict]:
         total = first.total
-        query_ids: set[str] = set()
         unkeyed = 0
         page_ids: set[tuple[str, ...]] = set()
         saturated = total is not None and total >= _WINDOW
@@ -375,17 +404,21 @@ class WorkdayAdapter(BaseAdapter):
             page = first if index == 0 else await read(query, offset)
             if page is None:
                 read_stopped = True
+                result.request_failed = True
                 stop()
                 return []
             keys = tuple(sorted(posting_key(item) if isinstance(item, dict) else "" for item in page.postings))
             if keys and all(keys):
                 if keys in page_ids:
                     read_stopped = True
+                    result.short_page = True
                     self.drift.invalidate_listing("repeated jobs page", offset=offset, **context)
                     stop()
                     return []
                 page_ids.add(keys)
-            if total is None or offset + _PAGE >= min(total, _WINDOW):
+            if total is not None and not saturated and len(page.postings) < min(_PAGE, total - offset):
+                result.short_page = True
+            if head_only or total is None or offset + _PAGE >= min(total, _WINDOW):
                 stop()
             return page.postings
 
@@ -404,20 +437,18 @@ class WorkdayAdapter(BaseAdapter):
                 self.drift.drop_record("invalid posting row", **context)
                 continue
             if key := posting_key(item):
-                query_ids.add(key)
+                result.ids.add(key)
             else:
                 unkeyed += 1
             yield item
-        if audit_ids is not None:
-            audit_ids.update(query_ids)
         observation = self.query_observations[-1]
-        if query.facets or saturated or read_stopped or total is None:
+        if query.facets or head_only or saturated or read_stopped or total is None:
             # Only configured terms have stable keys. An inaccessible remainder
             # cannot teach a new pagination bound for them either.
             self.query_observations.pop()
         self.close_listing(
-            declared=total, unique=len(query_ids) + unkeyed,
-            query_cut=(saturated or read_stopped or
+            declared=total, unique=len(result.ids) + unkeyed,
+            query_cut=(head_only or saturated or read_stopped or
                        observation.stop_reason in (StopReason.CEILING, StopReason.FRONTIER)),
             term=query.term, facets=query.facets,
         )
