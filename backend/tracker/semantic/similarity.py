@@ -1,6 +1,6 @@
 """Semantic "similar positions" — precomputed neighbors + on-demand fallback.
 
-`rebuild_similarity` fills `job_similarity` with each job's top-K nearest neighbors by
+`refresh_similarity` fills `job_similarity` with each job's top-K nearest neighbors by
 embedding cosine distance (pgvector `<=>`), split into `within` (same company) and
 `cross` (other companies) scopes. Runs as the `similarity` post-pass every scrape
 (whole-corpus, so capped runs included); the CLI serves manual
@@ -19,10 +19,12 @@ a stamp on the row. The cache answers only when it holds `limit` valid eligible
 rows; otherwise the live query does, so a vacancy (a neighbour that closed, left
 scope or is hidden) is filled by a current neighbour, never by a stale score.
 
-`refresh_similarity` keeps the table current at the cost of what changed, not
-of the corpus: it recomputes a source only when its answer can have moved (see
-`refresh_similarity`), and the result is the table a full rebuild would write. A full rebuild still runs every `FULL_EVERY`, for the one change no
-row records: a closed posting that reopens is a valid neighbour again.
+It keeps the table current at the cost of what changed, not of the corpus: it
+recomputes a source only when its answer can have moved, and the result is the
+table a full rebuild would write. A full rebuild still runs every `FULL_EVERY`,
+for the one change no row records: a closed posting that reopens is a valid
+neighbour again. Both compare the vectors in memory (`semantic.nearest`) and
+commit in batches, so a run that is cut short keeps what it saved.
 """
 
 from __future__ import annotations
@@ -30,16 +32,21 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.config import get_settings
+from tracker.db.ids import among
 from tracker.db.models import Job, JobSimilarity
-from tracker.db.session import session_scope
+from tracker.db.session import commit_in_batches, session_scope
 from tracker.lineage.twins import TWIN_EFFECTIVE_SQL
-from tracker.settings_store import get_similarity_marks, record_similarity_refresh
+from tracker.semantic.nearest import VectorTable
+from tracker.settings_store import SimilarityMarks, get_similarity_marks, set_similarity_marks
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +91,12 @@ _SOURCE = "j.in_scope IS true AND j.embedding IS NOT NULL"
 #: How long the incremental refresh may run without a full rebuild.
 FULL_EVERY = timedelta(days=7)
 
+#: Sources recomputed in one transaction.
+_BATCH = 2000
+
+#: Vectors read from the database at a time.
+_READ = 4000
+
 
 async def _live_neighbors(
     session: AsyncSession,
@@ -91,14 +104,9 @@ async def _live_neighbors(
     scopes: list[str],
     limit: int,
     hidden: Sequence[str] = (),
-    *,
-    apart: bool = True,
 ) -> list[tuple[int, float]]:
-    """Run the ANN query directly for the given scopes and merge by score.
-    `apart` leaves out what the source's page already shows (`_APART`); the
-    cache is written without it."""
+    """Compare one source with every posting, for the given scopes, merged by score."""
     merged: list[tuple[int, float]] = []
-    grouped = f"AND {_APART}" if apart else ""
     for scope in scopes:
         op = _SCOPE_OP[scope]
         rows = (
@@ -110,7 +118,7 @@ async def _live_neighbors(
                     WHERE j.id = :job_id
                       AND j.embedding IS NOT NULL
                       AND {_ELIGIBLE}
-                      {grouped}
+                      AND {_APART}
                       AND n.company {op} j.company
                     ORDER BY n.embedding <=> j.embedding
                     LIMIT :k
@@ -155,20 +163,66 @@ async def _cached_neighbors(
     return [(r.nid, float(r.score)) for r in rows]
 
 
-async def _recompute(session: AsyncSession, ids: Iterable[int], k: int) -> int:
-    """Replace each source's rows with its current neighbours. Returns rows written."""
-    written = 0
-    for job_id in ids:
-        await session.execute(delete(JobSimilarity).where(JobSimilarity.job_id == job_id))
-        for scope in ("within", "cross"):
-            neighbors = await _live_neighbors(session, job_id, [scope], k, apart=False)
-            for rank, (nid, score) in enumerate(neighbors):
-                session.add(
-                    JobSimilarity(job_id=job_id, neighbor_job_id=nid, scope=scope, rank=rank, score=score)
-                )
-                written += 1
-    await session.flush()
-    return written
+async def _read_vectors(session: AsyncSession) -> VectorTable:
+    """Every source's vector. A posting that goes while this reads keeps an
+    empty one, and `_recompute` writes nothing for it."""
+    sources = (
+        await session.execute(
+            text(f"SELECT j.id, j.company, j.status = 'open' AS is_open FROM jobs j WHERE {_SOURCE}")
+        )
+    ).all()
+    ids = [row.id for row in sources]
+    size = get_settings().embedding_dim
+    vectors = VectorTable([(row.id, row.company, row.is_open) for row in sources], size)
+    # pgvector's binary form: a 4-byte header, then big-endian floats.
+    form = np.dtype([("header", "V4"), ("vector", ">f4", (size,))])
+    for start in range(0, len(ids), _READ):
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT id, vector_send(embedding) AS vector FROM jobs
+                    WHERE id = ANY(CAST(:ids AS bigint[])) AND embedding IS NOT NULL
+                    """
+                ),
+                {"ids": ids[start:start + _READ]},
+            )
+        ).all()
+        if rows:
+            read = np.frombuffer(b"".join(row.vector for row in rows), dtype=form)["vector"]
+            vectors.fill([row.id for row in rows], read.astype(np.float32))
+    return vectors
+
+
+async def _recompute(session: AsyncSession, vectors: VectorTable, ids: Collection[int], k: int) -> int:
+    """Replace each source's rows with its current neighbours. Returns rows written.
+
+    The database scores and ranks what `vectors` found: the cache compares a
+    stored score with the database's own cosine (`_SCORE_TOLERANCE`)."""
+    sources, neighbours = await asyncio.to_thread(vectors.nearest, ids, k)
+    await session.execute(delete(JobSimilarity).where(among(JobSimilarity.job_id, ids)))
+    written = await session.scalars(
+        text(
+            f"""
+            WITH scored AS (
+                SELECT j.id AS job_id, n.id AS neighbor_job_id,
+                       CASE WHEN n.company = j.company THEN 'within' ELSE 'cross' END AS scope,
+                       1 - (n.embedding <=> j.embedding) AS score
+                FROM unnest(CAST(:sources AS bigint[]), CAST(:neighbours AS bigint[])) AS found(job_id, neighbor_id)
+                JOIN jobs j ON j.id = found.job_id
+                JOIN jobs n ON n.id = found.neighbor_id
+                WHERE {_SOURCE} AND n.status = 'open' AND n.in_scope IS true AND n.embedding IS NOT NULL
+            )
+            INSERT INTO job_similarity (job_id, neighbor_job_id, scope, rank, score)
+            SELECT job_id, neighbor_job_id, scope,
+                   row_number() OVER (PARTITION BY job_id, scope ORDER BY score DESC, neighbor_job_id) - 1, score
+            FROM scored
+            RETURNING id
+            """
+        ),
+        {"sources": sources, "neighbours": neighbours},
+    )
+    return len(written.all())
 
 
 async def _new_sources(session: AsyncSession) -> set[int]:
@@ -212,34 +266,32 @@ async def _moved(session: AsyncSession, since: datetime) -> set[int]:
     return set(rows.all())
 
 
-async def _displaced(session: AsyncSession, arrivals: set[int], k: int) -> set[int]:
+async def _displaced(session: AsyncSession, vectors: VectorTable, arrivals: set[int], k: int) -> set[int]:
     """Sources an arrival now belongs among: a valid neighbour that is new or
     moved, nearer to the source than its farthest kept neighbour in that scope,
     or in a scope where the source keeps fewer than `k`. The nearest-neighbour
     relation is not symmetric, so this is read from every source, not from the
-    arrival's own list."""
+    arrival's own list.
+
+    A source that already lists the arrival is left out, so a refresh that was
+    cut short does not start its finished sources again."""
     if not arrivals:
         return set()
-    rows = await session.execute(
-        text(
-            f"""
-            WITH kept AS (
-                SELECT job_id, scope, count(*) AS n, min(score) AS floor
-                FROM job_similarity GROUP BY job_id, scope
-            )
-            SELECT DISTINCT j.id
-            FROM jobs j
-            JOIN jobs n ON n.id = ANY(CAST(:arrivals AS bigint[])) AND n.id <> j.id
-            LEFT JOIN kept ON kept.job_id = j.id
-                AND kept.scope = CASE WHEN n.company = j.company THEN 'within' ELSE 'cross' END
-            WHERE {_SOURCE}
-              AND n.status = 'open' AND n.in_scope IS true AND n.embedding IS NOT NULL
-              AND (coalesce(kept.n, 0) < :k OR 1 - (n.embedding <=> j.embedding) > kept.floor)
-            """
-        ),
-        {"arrivals": sorted(arrivals), "k": k},
+    full: dict[str, dict[int, float]] = {"within": {}, "cross": {}}
+    floors = await session.execute(
+        text("SELECT job_id, scope, min(score) AS floor FROM job_similarity GROUP BY job_id, scope HAVING count(*) >= :k"),
+        {"k": k},
     )
-    return {r[0] for r in rows}
+    for row in floors:
+        full[row.scope][row.job_id] = row.floor
+    listed = await session.execute(
+        text("SELECT job_id, neighbor_job_id FROM job_similarity WHERE neighbor_job_id = ANY(CAST(:arrivals AS bigint[]))"),
+        {"arrivals": sorted(arrivals)},
+    )
+    return await asyncio.to_thread(
+        vectors.displaced, arrivals, within=full["within"], cross=full["cross"],
+        listed=[(row.job_id, row.neighbor_job_id) for row in listed], tolerance=_SCORE_TOLERANCE,
+    )
 
 
 async def refresh_similarity(
@@ -247,37 +299,80 @@ async def refresh_similarity(
 ) -> int:
     """Bring the neighbour table up to date. Returns rows written.
 
-    Commit-free: the post-pass chain owns the transaction. A source that left
-    (out of scope, no vector) loses its rows first; then the sources whose own
-    rows no longer hold are recomputed, and after them every source one of
-    those arrivals (a source new to the table, or re-embedded since the last
-    refresh) now outranks a kept neighbour of. With `full`, an empty table, or
-    no full rebuild within `FULL_EVERY`, every source is recomputed."""
+    A source that left (out of scope, no vector) loses its rows first. Then come
+    the sources that an arrival (a source new to the table, or re-embedded since
+    the last refresh) now outranks a kept neighbour of, and after them the
+    arrivals and every source whose own rows no longer hold. With `full`, an
+    empty table, or no full rebuild within `FULL_EVERY`, every other source
+    follows.
+
+    Commits in batches on `session`, and each condition above is read from the
+    table, so a run that was cut short leaves the next one only the rest. That
+    is why the displaced come before the arrivals: an arrival that has rows is
+    no longer new, and nothing else tells whom it displaces. A full rebuild
+    keeps its place in the marks."""
     now = now or datetime.now(UTC)
     await session.execute(
         text(f"DELETE FROM job_similarity s USING jobs j WHERE j.id = s.job_id AND NOT ({_SOURCE})")
     )
-    last_full, last_refresh = await get_similarity_marks(session)
-    empty = (await session.scalar(select(JobSimilarity.id).limit(1))) is None
-    if full or empty or last_full is None or last_refresh is None or now - last_full >= FULL_EVERY:
-        ids = list(
-            (await session.scalars(select(Job.id).where(Job.in_scope.is_(True), Job.embedding.isnot(None)))).all()
+    marks = await get_similarity_marks(session)
+    written = 0
+    done: set[int] = set()
+    vectors: VectorTable | None = None
+
+    async def recompute(ids: Collection[int], what: str, *, rebuilding: SimilarityMarks | None = None) -> None:
+        nonlocal written, vectors
+        if not ids:
+            return
+        if vectors is None:
+            vectors = await _read_vectors(session)
+        held = vectors
+
+        async def work(chunk_session: AsyncSession, chunk: list[int]) -> int:
+            rows = await _recompute(chunk_session, held, chunk, k)
+            if rebuilding is not None:
+                await set_similarity_marks(chunk_session, replace(rebuilding, rebuilt_through=chunk[-1]))
+            return rows
+
+        written += await commit_in_batches(
+            sorted(ids), work, size=_BATCH, label=what, session=session,
+            report=lambda line: logger.info("similarity: %s", line),
         )
-        await session.execute(delete(JobSimilarity))
-        written = await _recompute(session, ids, k)
-        await record_similarity_refresh(session, now, full=True)
-        logger.info("similarity rebuilt: %d rows over %d jobs", written, len(ids))
+        done.update(ids)
+
+    empty = (await session.scalar(select(JobSimilarity.id).limit(1))) is None
+    changed = displaced = 0
+    if empty or marks.refreshed_at is None:
+        marks = SimilarityMarks(refreshed_at=now)
+    else:
+        arrivals = await _new_sources(session) | await _moved(session, marks.refreshed_at)
+        stale = arrivals | await _invalid_sources(session)
+        if arrivals:
+            vectors = await _read_vectors(session)
+            outranked = await _displaced(session, vectors, arrivals, k) - stale
+            displaced = len(outranked)
+            await recompute(outranked, "displaced jobs")
+        changed = len(stale)
+        await recompute(stale, "changed jobs")
+        marks = replace(marks, refreshed_at=now)
+    await set_similarity_marks(session, marks)
+    await session.commit()
+
+    if not (full or marks.full_at is None or marks.rebuilding_since or now - marks.full_at >= FULL_EVERY):
+        logger.info("similarity refreshed: %d rows over %d changed and %d displaced jobs", written, changed, displaced)
         return written
 
-    arrivals = await _new_sources(session) | await _moved(session, last_refresh)
-    stale = arrivals | await _invalid_sources(session)
-    written = await _recompute(session, sorted(stale), k)
-    displaced = await _displaced(session, arrivals, k) - stale
-    written += await _recompute(session, sorted(displaced), k)
-    await record_similarity_refresh(session, now, full=False)
-    logger.info(
-        "similarity refreshed: %d rows over %d changed and %d displaced jobs", written, len(stale), len(displaced)
+    if marks.rebuilding_since is None:
+        marks = replace(marks, rebuilding_since=now, rebuilt_through=0)
+    rest = await session.scalars(
+        select(Job.id).where(Job.in_scope.is_(True), Job.embedding.isnot(None), Job.id > marks.rebuilt_through)
     )
+    await recompute(set(rest.all()) - done, "jobs of a full rebuild", rebuilding=marks)
+    await set_similarity_marks(
+        session, replace(marks, full_at=marks.rebuilding_since, rebuilding_since=None, rebuilt_through=0)
+    )
+    await session.commit()
+    logger.info("similarity rebuilt: %d rows over %d jobs", written, len(done))
     return written
 
 
