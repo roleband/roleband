@@ -504,7 +504,7 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     print(f"by company {dict(Counter(row['company'] for row in rows).most_common())}")
     if target is not None:
         # The atlas's canonical form, so a rebuild diffs as data.
-        target.write_text(pay_bands_text(rows), encoding="utf-8")
+        target.write_text(pay_bands_text(rows), encoding="utf-8", newline="\n")
         print(f"wrote {target}")
     return 0
 

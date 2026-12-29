@@ -19,7 +19,14 @@ from pathlib import Path
 
 import pytest
 
-from scripts import data
+from scripts import (
+    bench_level_bands,
+    build_estimated_pay,
+    build_level_base,
+    build_posted_pay,
+    build_title_pay,
+    data,
+)
 from scripts.data import (
     DATASETS,
     REPO_FILES,
@@ -31,6 +38,7 @@ from scripts.data import (
     pin,
     read_lock,
 )
+from tracker.levels.atlas import LEVEL_BASE
 
 
 def test_the_app_s_copy_is_what_its_lock_names():
@@ -170,6 +178,52 @@ def test_a_build_writes_the_app_s_copy_until_it_is_pinned_then_a_data_checkout(t
         output_dir("benefits", tmp_path, pinned)
     with pytest.raises(DataError, match="pinned"):
         output_dir("atlas", app_atlas.parent, pinned)
+
+
+def _level_base(out: Path, monkeypatch, _tmp_path) -> int:
+    monkeypatch.setattr(build_level_base, "evidence_level_base", lambda: LEVEL_BASE.path.read_text(encoding="utf-8"))
+    return build_level_base.main(["--out", str(out)])
+
+
+def _estimated_pay(out: Path, _monkeypatch, tmp_path) -> int:
+    capture = tmp_path / "capture.json"
+    capture.write_text(json.dumps({"source": "survey", "families": {}, "rows": []}), encoding="utf-8")
+    return build_estimated_pay.main(["--capture", str(capture), "--out", str(out)])
+
+
+def _posted_pay(out: Path, monkeypatch, _tmp_path) -> int:
+    async def none_stored() -> list[dict]:
+        return []
+
+    monkeypatch.setattr(build_posted_pay, "_postings", none_stored)
+    return build_posted_pay.main(["--as-of", "2026-12-19", "--out", str(out)])
+
+
+def _title_pay(out: Path, _monkeypatch, tmp_path) -> int:
+    (tmp_path / "observations.csv").write_text("company\n", encoding="utf-8")
+    return build_title_pay.main(["--dir", str(tmp_path), "--out", str(out)])
+
+
+def _pay_bands(out: Path, monkeypatch, _tmp_path) -> int:
+    async def none_stored() -> tuple[list, list]:
+        return [], []
+
+    monkeypatch.setattr(bench_level_bands, "_corpus", none_stored)
+    return bench_level_bands.cmd_pay_bands(2026, write=True, out=out)
+
+
+@pytest.mark.parametrize(("file", "build"), [
+    ("level_base.csv", _level_base), ("estimated_pay.csv", _estimated_pay), ("posted_pay.csv", _posted_pay),
+    ("title_pay.csv", _title_pay), ("pay_bands.csv", _pay_bands),
+])
+def test_a_build_writes_the_bytes_a_pin_locks_on_every_platform(tmp_path, monkeypatch, file, build):
+    """The data repository keeps LF. A build that wrote Windows line endings would give the
+    pin the hash of bytes no other checkout has."""
+    out = tmp_path / "roleband-data"
+    (out / "atlas").mkdir(parents=True)
+    assert build(out, monkeypatch, tmp_path) == 0
+    written = (out / "atlas" / file).read_bytes()
+    assert written.endswith(b"\n") and b"\r" not in written
 
 
 # --------------------------------------------------------------------------- #

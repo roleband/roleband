@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         print("unchanged" if text == current else f"{target.name} would change")
         return 0 if text == current else 1
-    target.write_text(text, encoding="utf-8")
+    target.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {target}")
     return 0
 

@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         stale = current != text
         print(f"{target.name}: {'stale, run scripts.build_level_base' if stale else 'current'}")
         return 1 if stale else 0
-    target.write_text(text, encoding="utf-8")
+    target.write_text(text, encoding="utf-8", newline="\n")
     print(f"{target}: {text.count(chr(10)) - 1} rows")
     return 0
 

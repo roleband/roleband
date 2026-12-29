@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         unchanged = target.exists() and target.read_text(encoding="utf-8") == text
         print("unchanged" if unchanged else f"{target.name} would change")
         return 0 if unchanged else 1
-    target.write_text(text, encoding="utf-8")
+    target.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {target}")
     return 0
 

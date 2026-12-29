@@ -1,15 +1,11 @@
 {
   "repository": "https://github.com/roleband/roleband-data",
-  "commit": "2942b8a57f29a4632ce2e246f6d47aea591b52b6",
+  "commit": "dc633922250834500202bb8ed7aaf553a45d7713",
   "trial": false,
   "datasets": {
     "atlas": {
       "path": "tracker/levels/atlas",
       "files": {
-        "README.md": {
-          "sha256": "0b6d550ee8ee9c75be913723ec7012b9c0ecce4f7532a4f14418281136c46d29",
-          "size": 19343
-        },
         "companies.csv": {
           "sha256": "cd1dd01e6e74b338b1a1328a5992652f5adc73e279cbd2f328901288395ba6df",
           "size": 19070
@@ -35,8 +31,8 @@
           "size": 12362
         },
         "level_base.csv": {
-          "sha256": "93c9d6956f078cc54af000aa5a17269acc14362c337927e01c197877652d226a",
-          "size": 162271
+          "sha256": "021043000b4bd626c03b6548c8a3c7eb5dd5a5e4a6f361039ec63c3f41fd83e3",
+          "size": 316047
         },
         "pay_bands.csv": {
           "sha256": "d01a334b8c367130296fad29d252f810496adb950b7450d0a55eb1c7f3c974a5",
@@ -47,12 +43,16 @@
           "size": 4429
         },
         "posted_pay.csv": {
-          "sha256": "a945e2190b038ff6624ac302381feaf2905ac08bbe32f230db7cd9688c8c8962",
-          "size": 954288
+          "sha256": "dba1bdfc3a4a428170941eed4b4b312cbdaca09f132710b9d6013fcd7ecc76ae",
+          "size": 2342983
         },
         "printed.csv": {
           "sha256": "192da091bc6a1e858f91f160c9029b4a161a1397ce23fdf9342bb309655d07d8",
           "size": 1110
+        },
+        "README.md": {
+          "sha256": "0b6d550ee8ee9c75be913723ec7012b9c0ecce4f7532a4f14418281136c46d29",
+          "size": 19343
         },
         "rung_titles.csv": {
           "sha256": "b8212346321b9d9ce3ffe37a3acddf35188f130b2b9594a9cc9eb24a891ac61b",
@@ -71,13 +71,13 @@
     "benefits": {
       "path": "tracker/profiles/benefits_dataset",
       "files": {
-        "README.md": {
-          "sha256": "6c92e187352b67aad757bd1efba48812a13bdeebc84de617359799c2dbfe18c6",
-          "size": 6846
-        },
         "observations.jsonl": {
           "sha256": "0503ad0d56c99e3c39ccc06a55adaa8c68ac1f49497d62446a38188dd6683f77",
           "size": 859669
+        },
+        "README.md": {
+          "sha256": "6c92e187352b67aad757bd1efba48812a13bdeebc84de617359799c2dbfe18c6",
+          "size": 6846
         },
         "taxonomy.json": {
           "sha256": "ccc832caa76b12c0158999f971aa1d71ac8e921d67cb9cf3a32fd2be9f39244f",

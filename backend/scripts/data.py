@@ -152,7 +152,7 @@ def pin(checkout: Path, trial: bool = False, backend: Path = BACKEND, lock_path:
                 old.unlink()
         for file in files:
             shutil.copy2(source / file, target / file)
-    lock_path.write_text(lock_text(commit, trial, backend), encoding="utf-8")
+    lock_path.write_text(lock_text(commit, trial, backend), encoding="utf-8", newline="\n")
     return found
 
 
@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "lock":
             if LOCK.exists() and pinned():
                 raise DataError(f"{LOCK.name}: the copy is pinned to a data commit; edit the data there and pin it")
-            LOCK.write_text(lock_text(None, False), encoding="utf-8")
+            LOCK.write_text(lock_text(None, False), encoding="utf-8", newline="\n")
             print(f"{LOCK.name}: recorded the app's copy")
             return 0
         found = pin(args.checkout, trial=args.trial)
