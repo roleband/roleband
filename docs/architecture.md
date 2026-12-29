@@ -2120,7 +2120,7 @@ draft it takes the place of, so it names the one the person saw there
 (`replaces`), and a role holding another refuses it (`document-held`).
 `chosen_at` is the moment of the choice and of the step it ticked, so opening
 that step again takes back that choice alone
-([0072](decisions/0072-an-assistants-cv-waits-for-the-person.md)). A role's one CV
+([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). A role's one CV
 step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
 or choosing a CV ticks it. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,

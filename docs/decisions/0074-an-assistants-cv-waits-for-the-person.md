@@ -1,4 +1,4 @@
-# 0072: An assistant's CV waits for the person
+# 0074: An assistant's CV waits for the person
 
 An assistant may put a CV it made on a role, as a draft only the person can
 choose. What an assistant reads of a role's documents is

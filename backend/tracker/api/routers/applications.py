@@ -328,7 +328,7 @@ async def delete_step_ep(job_id: int, step_id: int, session: SessionDep) -> dict
 
 # --- the CV and cover letter kept with a role ----------------------------------------
 # The person's own acts. Their assistant's one write is a CV that waits for them
-# (docs/decisions/0072), through the agent routes.
+# (docs/decisions/0074), through the agent routes.
 
 
 async def _documents(session: SessionDep, job_id: int) -> dict:

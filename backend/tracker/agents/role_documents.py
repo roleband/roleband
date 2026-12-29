@@ -23,7 +23,7 @@ deletes it, and gives it back to a row that names it again.
 
 The person's own dashboard reads the files back (docs/decisions/0033), and an
 assistant reads them (docs/decisions/0053). The one agent write is `draft_cv`,
-a CV that waits (docs/decisions/0072); choosing, sending and discarding are the
+a CV that waits (docs/decisions/0074); choosing, sending and discarding are the
 person's.
 Nothing here commits: the caller owns the transaction.
 """

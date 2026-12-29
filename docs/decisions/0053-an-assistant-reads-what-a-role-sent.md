@@ -44,7 +44,7 @@ for the person's dashboard alone.
 - What a role sends is the person's: no operation keeps, replaces, chooses,
   sends, takes back or discards a document of theirs. An assistant may put a
   CV it made on a role, where it waits for them to choose it
-  ([0072](0072-an-assistants-cv-waits-for-the-person.md)). The file's stored
+  ([0074](0074-an-assistants-cv-waits-for-the-person.md)). The file's stored
   name and folder are never in an answer.
 
 ## Consequences
