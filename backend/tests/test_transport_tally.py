@@ -37,7 +37,7 @@ def test_both_retry_after_forms_read_as_seconds_from_now():
 
 
 @pytest.mark.asyncio
-async def test_a_retry_after_a_429_is_counted_exactly(monkeypatch):
+async def test_a_long_retry_after_preserves_the_deadline_without_an_inline_retry(monkeypatch):
     monkeypatch.setattr("asyncio.sleep", _no_sleep)
     client = _answers(
         httpx.Response(429, headers={"Retry-After": "7200"}, content=b"slow down"),
@@ -45,8 +45,8 @@ async def test_a_retry_after_a_429_is_counted_exactly(monkeypatch):
     )
     with tally_transport() as tally:
         response = await request_with_retry(client, "GET", "https://boards.example.test/acme", retry=NO_WAIT)
-    assert response.status_code == 200
-    assert (tally.requests, tally.retries, tally.bytes_received) == (2, 1, len(b"slow down") + len(b"<html>jobs</html>"))
+    assert response.status_code == 429
+    assert (tally.requests, tally.retries, tally.bytes_received) == (1, 0, len(b"slow down"))
     asked = tally.retry_after_until - datetime.now(UTC)
     assert timedelta(hours=1, minutes=59) < asked <= timedelta(hours=2)
 
@@ -63,7 +63,7 @@ async def test_a_streamed_body_counts_its_bytes_once_read():
 @pytest.mark.asyncio
 async def test_the_tls_tier_counts_the_same_way(monkeypatch):
     monkeypatch.setattr("asyncio.sleep", _no_sleep)
-    answers = [SimpleNamespace(status_code=503, headers={"Retry-After": "30"}, content=b"busy", url="u"),
+    answers = [SimpleNamespace(status_code=503, headers={"Retry-After": "0"}, content=b"busy", url="u"),
                SimpleNamespace(status_code=200, headers={}, content=b"<xml/>", url="u")]
 
     class Session:

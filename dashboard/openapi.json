@@ -47469,7 +47469,7 @@
    },
    "SyncTargetCoverage": {
     "additionalProperties": false,
-    "description": "Why a followed company has not been scanned in full lately, for its row\non Settings > Companies. The same facts as\n`/api/status.bindings_attention`, keyed by company; absent (`null`) when\nit was scanned in full within `coverage_stale_after_days` and its board lists roles.\n\n`rings` is the Coverage notification's own decision\n(`notifications/coverage.py::rings`), and `title` / `body` are that\nnotification's words (`events.classify_coverage`), so the bell and the row\ncannot disagree about whether a company is broken or say it differently.\n`say` is that notification's words as catalog keys, which the client says\nin the reader's language; `title` / `body` are its English.",
+    "description": "Why a followed company has not been scanned in full lately, for its row\non Settings > Companies. The same facts as\n`/api/status.bindings_attention`, keyed by company; absent (`null`) when\nit was scanned in full within `coverage_stale_after_days` and its board lists roles.\n\n`rings` says whether the company can generate a Coverage notification.\nA quiet provider incident can still have coverage details. `say` gives\nthe wording as catalog keys for the reader's language. `title` and `body`\ngive the English wording.",
     "properties": {
      "body": {
       "title": "Body",

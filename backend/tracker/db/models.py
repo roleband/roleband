@@ -883,8 +883,8 @@ class ProviderPressureState(Base):
 
     `RateLimiterPool` and `BreakerPool` still protect requests inside a run.
     This row prevents a fresh process from immediately re-entering a provider
-    that just blocked or failed. `pressure_key` is the adapter family
-    (`TrackedCompany.adapter`).
+    that just blocked or failed. `pressure_key` names a shared adapter service
+    or a tenant host on a provider with independent deployments.
     """
 
     __tablename__ = "provider_pressure_state"

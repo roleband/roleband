@@ -672,7 +672,7 @@ def test_sync_targets_reports_freshness_coverage_and_retryability():
     assert (meta["last_outcome"], meta["retryable"], meta["stale"]) == ("failed", True, True)
     assert meta["last_sync_at"] == now - timedelta(hours=40), "the last attempt, not the last full scan"
     assert meta["last_full_scan_at"] == now - timedelta(days=5)
-    assert meta["coverage"]["rings"] is True
+    assert meta["coverage"]["rings"] is False
     assert meta["coverage"]["title"] == "Couldn't scan Meta · 5 days"
     assert "health" not in meta
 

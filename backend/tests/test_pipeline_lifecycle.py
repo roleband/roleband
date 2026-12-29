@@ -397,7 +397,7 @@ SUMMARY_KEYS = {"run_id", "status", "seen", "new", "closed", "demand_slices", "p
         # A board that finishes under its cap is recorded `capped` too:
         # the outcome differs; the stored keys and their types do not.
         ("apple", (["one", "two"], "complete"), 10, "capped", {}, False),
-        ("apple", (["one"], "incomplete"), None, "degraded", {}, False),
+        ("apple", (["one"], "incomplete"), None, "degraded", {"failure_scope": (str,)}, False),
         ("apple", (["one"], "error"), None, "degraded", {}, False),
         # A denied provider is never attempted. The denial is applied here rather
         # than borrowed from the shipped policy, which denies no company, and
@@ -941,10 +941,8 @@ async def test_a_tick_beside_a_live_scan_closes_nothing(db_session, board):
 
 
 @pytest.mark.parametrize("retried", [True, False])
-async def test_a_retried_company_that_fails_again_leaves_the_feed_as_it_was(db_session, board, retried):
-    """The full read already said this company's read failed. Asked again
-    and failing again, the run marks its record a retry and writes nothing to
-    the feed; the same failure on a company not retried still speaks up."""
+async def test_a_provider_failure_stays_in_scan_history_on_both_attempts(db_session, board, retried):
+    """Both results reach scan history. The retry marker distinguishes them."""
     from tracker.db.models import Notification
 
     board.plans["apple"] = ([], "error")
@@ -961,7 +959,7 @@ async def test_a_retried_company_that_fails_again_leaves_the_feed_as_it_was(db_s
     )).one()
     assert bool(source_run.stats.get("retry")) is retried
     feed = (await db_session.scalars(select(Notification.category).where(Notification.run_id == run.id))).all()
-    assert (feed == []) is retried, feed
+    assert feed == []
 
 
 async def test_a_run_that_crashes_holds_no_job_site_back(db_session, board, monkeypatch):

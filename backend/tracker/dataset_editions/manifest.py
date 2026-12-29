@@ -156,14 +156,17 @@ def signed_message(edition: EditionId, manifest: bytes) -> bytes:
     return f"roleband-data-edition {edition}\n".encode() + manifest
 
 
-def verify(trust: Trust, edition: EditionId, manifest: bytes, signature: bytes) -> Manifest:
+def verify(
+    trust: Trust, edition: EditionId, manifest: bytes, signature: bytes, *,
+    datasets: tuple[str, ...] = tuple(SHIPPED),
+) -> Manifest:
     """The manifest of `edition`, when one of the trusted keys signed it as that edition."""
     if len(manifest) > MANIFEST_LIMIT or len(signature) != SIGNATURE_BYTES:
         raise ReleaseError("The edition's manifest or signature has the wrong size")
     message = signed_message(edition, manifest)
     if not any(_signed(key, signature, message) for key in (trust.release_key, trust.spare_key)):
         raise ReleaseError("The edition is not signed by a trusted key")
-    return _parse(trust, edition, manifest)
+    return _parse(trust, edition, manifest, datasets)
 
 
 def _signed(key: bytes, signature: bytes, message: bytes) -> bool:
@@ -174,7 +177,7 @@ def _signed(key: bytes, signature: bytes, message: bytes) -> bool:
     return True
 
 
-def _parse(trust: Trust, edition: EditionId, payload: bytes) -> Manifest:
+def _parse(trust: Trust, edition: EditionId, payload: bytes, datasets: tuple[str, ...]) -> Manifest:
     try:
         record = json.loads(payload)
     except (ValueError, RecursionError) as error:
@@ -189,7 +192,8 @@ def _parse(trust: Trust, edition: EditionId, payload: bytes) -> Manifest:
     cut_at, expires = _time(record.get("cut_at")), _time(record.get("expires"))
     if expires <= cut_at:
         raise ReleaseError("The edition expires before it was cut")
-    return Manifest(edition, commit, cut_at, expires, _schema(record.get("schema")), _files(record.get("datasets")),
+    return Manifest(edition, commit, cut_at, expires, _schema(record.get("schema"), datasets),
+                    _files(record.get("datasets"), datasets),
                     _reviewed(record.get("reviewed"), edition), _withdraws(record.get("withdraws"), edition))
 
 
@@ -203,18 +207,18 @@ def _time(value: object) -> datetime:
     return found.astimezone(UTC)
 
 
-def _schema(value: object) -> dict[str, str]:
+def _schema(value: object, datasets: tuple[str, ...]) -> dict[str, str]:
     if not isinstance(value, dict):
         raise ReleaseError("The manifest states no schema versions")
-    found = {name: value.get(name) for name in SHIPPED}
+    found = {name: value.get(name) for name in datasets}
     if not all(isinstance(version, str) and _SCHEMA.fullmatch(version) for version in found.values()):
         raise ReleaseError("The manifest states no schema version for a dataset")
     return {name: str(version) for name, version in found.items()}
 
 
-def _files(value: object) -> tuple[EditionFile, ...]:
+def _files(value: object, datasets: tuple[str, ...]) -> tuple[EditionFile, ...]:
     out: list[EditionFile] = []
-    for dataset in SHIPPED:
+    for dataset in datasets:
         entry = value.get(dataset) if isinstance(value, dict) else None
         files = entry.get("files") if isinstance(entry, dict) else None
         if not isinstance(files, dict) or not files:

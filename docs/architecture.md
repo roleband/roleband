@@ -1215,6 +1215,8 @@ is `ok`, `capped` or `empty`; `error` when none produced usable data; else
   `platform.paging.expand_saturated`, only on facets verified to fail closed.
   [Workday facet reads](decisions/0071-workday-facets-add-sightings-without-absence-evidence.md)
   extend a capped listing's sightings while its closure authority stays withheld.
+  [Provider recovery](decisions/0072-provider-recovery-stays-in-collection.md)
+  applies the same bounded Workday facets to incomplete pagination.
 - **Scope is not closure.** Leaving scope flips `jobs.in_scope`; it never closes,
   reopens or reposts a posting.
 - **One order for scope writes.** Everything that changes what `jobs.in_scope` is
@@ -1379,8 +1381,11 @@ of `roleband/roleband-data`, named in `backend/tracker/datasets.lock.json`
 holds every file to the app's rules. The pinned copy is the only one the app reads.
 [Decision 0050](decisions/0050-datasets-ship-in-signed-editions-under-local-changes.md)
 settles how signed editions and local changes will add to it. Local changes are not
-built. Editions have their store and client, `backend/tracker/dataset_editions/`, which
-nothing in the app calls yet:
+built. Editions have their store and client, `backend/tracker/dataset_editions/`. The
+app uses them for one thing, the recovery catalog of a packaged Mac release
+(`backend/tracker/workflows/recovery_catalog.py`,
+[decision 0072](decisions/0072-provider-recovery-stays-in-collection.md)); no dataset is
+read from an edition yet:
 
 - `manifest.py` verifies an edition: one Ed25519 signature, by a key the engine holds,
   over the edition's id and the manifest that lists every file's size and sha256.

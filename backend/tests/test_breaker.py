@@ -459,12 +459,15 @@ async def test_an_empty_retry_after_is_no_retry_after_on_every_path(
     identical 429s carrying one are a block. A value does both. The httpx tiers
     and the curl-backed TLS tier, buffered or streamed, read it the same way."""
     waits: list[float] = []
+    now = 0.0
 
     async def record_wait(seconds: float) -> None:
+        nonlocal now
         waits.append(seconds)
+        now += seconds
 
     monkeypatch.setattr("asyncio.sleep", record_wait)
-    breaker = CircuitBreaker(threshold=5, scope="acme", blocked_threshold=2)
+    breaker = CircuitBreaker(threshold=5, scope="acme", blocked_threshold=2, clock=lambda: now)
     retry = RetryPolicy(max_retries=1, max_backoff=30)
 
     async with _answering(path, 429, {"Retry-After": retry_after}) as client:
@@ -476,6 +479,7 @@ async def test_an_empty_retry_after_is_no_retry_after_on_every_path(
             else:
                 async with stream_with_retry(client, "GET", url, retry=retry, breaker=breaker) as response:
                     assert response.status_code == 429
+            now += wait
 
     assert waits == [wait, wait]  # one retry per request
     assert breaker.failures == 2

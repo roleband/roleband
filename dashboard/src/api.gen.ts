@@ -19893,12 +19893,10 @@ export interface components {
          *     `/api/status.bindings_attention`, keyed by company; absent (`null`) when
          *     it was scanned in full within `coverage_stale_after_days` and its board lists roles.
          *
-         *     `rings` is the Coverage notification's own decision
-         *     (`notifications/coverage.py::rings`), and `title` / `body` are that
-         *     notification's words (`events.classify_coverage`), so the bell and the row
-         *     cannot disagree about whether a company is broken or say it differently.
-         *     `say` is that notification's words as catalog keys, which the client says
-         *     in the reader's language; `title` / `body` are its English.
+         *     `rings` says whether the company can generate a Coverage notification.
+         *     A quiet provider incident can still have coverage details. `say` gives
+         *     the wording as catalog keys for the reader's language. `title` and `body`
+         *     give the English wording.
          */
         SyncTargetCoverage: {
             /** Body */

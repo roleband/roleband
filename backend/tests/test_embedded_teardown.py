@@ -39,7 +39,7 @@ import psutil  # noqa: E402 - a pgserver dependency, present whenever the wheel 
 
 from tests.conftest import posix_processes  # noqa: E402
 from tests.embedded_utils import account_folder, cluster_locale, destroy, running_clusters  # noqa: E402
-from tracker.platform.embedded_db import ensure_server, stop_server  # noqa: E402
+from tracker.platform.embedded_db import EmbeddedDbError, ensure_server, stop_server  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -160,8 +160,24 @@ class _ProbeSession:
             stop_server(pgdata)
 
 
+_MAC_ACCOUNT = sys.platform == "darwin" and os.geteuid() != 0
+
+
 class TestDestroy:
-    def test_stops_the_server_and_removes_the_cluster(self, tmp_path):
+    @pytest.mark.parametrize("unreadable_process", [
+        False,
+        pytest.param(True, marks=pytest.mark.skipif(not _MAC_ACCOUNT, reason="unprivileged macOS initdb")),
+    ])
+    def test_stops_the_server_and_removes_the_cluster(self, tmp_path, monkeypatch, unreadable_process):
+        if unreadable_process:
+            process_iter = psutil.process_iter
+
+            def refusing_bulk_arguments(attrs=None):
+                if attrs and "cmdline" in attrs:
+                    raise SystemError("proc_cmdline returned a result with an exception set") from PermissionError(13)
+                return process_iter(attrs)
+
+            monkeypatch.setattr(psutil, "process_iter", refusing_bulk_arguments)
         server = ensure_server(tmp_path / "db2", database="probe", locale=cluster_locale())
         pgdata = server.pgdata.resolve()
         pid = _postmaster_pid(pgdata)
@@ -179,6 +195,26 @@ class TestDestroy:
         finally:
             for leaked in running_clusters(tmp_path):
                 stop_server(leaked)
+
+
+@pytest.mark.skipif(not _MAC_ACCOUNT, reason="unprivileged macOS initdb")
+def test_initialization_refuses_a_directory_postgres_still_serves(tmp_path, monkeypatch):
+    pgdata = tmp_path / "db"
+
+    class Postmaster:
+        pid = 123
+        info = {"name": "postgres"}
+
+        def cmdline(self):
+            return ["postgres", "-D", str(pgdata)]
+
+        def cwd(self):
+            return str(pgdata)
+
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: iter([Postmaster()]))
+    with pytest.raises(EmbeddedDbError, match="Postgres still serves it"):
+        ensure_server(pgdata, database="probe", locale=cluster_locale())
+    assert not (pgdata / "PG_VERSION").exists()
 
 
 @pytest.mark.parametrize("workers", [0, 2], ids=["serial", "xdist"])

@@ -17,11 +17,20 @@ from __future__ import annotations
 
 import asyncio
 
+import httpx
+
 #: Independent job-site hosts: reaching any one means our network is up.
 PROBE_HOSTS = (
     "boards-api.greenhouse.io", "api.ashbyhq.com", "apply.workable.com",
     "api.lever.co", "careers.smartrecruiters.com",
 )
+
+
+def connection_failed(error: Exception) -> bool:
+    """Whether the failure happened on the wire and warrants an outage probe."""
+    return isinstance(error, (httpx.NetworkError, httpx.RemoteProtocolError, httpx.TimeoutException)) and not isinstance(
+        error, httpx.PoolTimeout
+    )
 
 
 async def _reach(host: str, timeout: float) -> bool:

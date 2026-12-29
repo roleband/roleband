@@ -193,10 +193,11 @@ def test_a_cause_the_copy_does_not_know_fails_loudly():
 
 
 def test_it_rings_only_for_what_a_person_loses():
-    assert rings(_item())
+    assert not rings(_item()), "a known provider incident is visible in Coverage"
+    assert rings(_item(cause="unknown"))
     assert not rings(_item(stale=False)), "scanned in full within 3 days"
     assert not rings(_item(automatic=False)), "Workday: scanned when its user asks"
-    assert not rings(_item(), outage=True), "one outage notice instead"
+    assert not rings(_item(cause="unknown"), outage=True), "one outage notice instead"
     assert not rings(_item(stale=False, empty_since=NOW, cause="empty_listing")), "lists no roles: not hiring"
     assert not rings(_item(empty_since=NOW - timedelta(days=30), cause="empty_listing")), (
         "an empty page stays quiet however long it lists nothing"
@@ -241,10 +242,9 @@ async def _scan(session, binding_id: int, slug: str, outcome: str, ago: timedelt
 async def _seed(session) -> None:
     global _RUN_IDS
     _RUN_IDS = iter(range(1, 10_000))
-    # Stalled: last full scan 4 days ago, a failed one since.
+    # Stalled: last full scan four days ago, no read recorded since.
     await _company(session, "stalled", binding_id=21)
     await _scan(session, 21, "stalled", "ok", timedelta(days=4))
-    await _scan(session, 21, "stalled", "failed", timedelta(hours=2), errors=["ReadError: "], scanned=0)
     # Fresh, and fresh by a lossy read: scanned in full within 3 days.
     await _company(session, "fresh", binding_id=22)
     await _scan(session, 22, "fresh", "ok", timedelta(hours=2))
@@ -285,10 +285,10 @@ async def test_one_row_per_company_that_ages_in_place_and_leaves_on_a_full_scan(
     await db_session.commit()
     rows = await _coverage_rows(db_session)
     assert [(r.source_type, r.source_id, r.title) for r in rows] == [
-        ("binding", 21, "Couldn't scan Stalled · 4 days"),
+        ("binding", 21, "Waiting to scan Stalled"),
     ], "fresh, lossy-fresh, unfollowed, Workday, followed-yesterday and empty companies do not ring"
     first = rows[0]
-    assert first.meta["cause"] == "unreachable" and first.meta["cause_message"] == "ReadError: "
+    assert first.meta["cause"] == "unknown"
     read_stamp = NOW + timedelta(minutes=5)
     first.read_at = read_stamp
     first.dismissed_at = read_stamp
@@ -300,7 +300,7 @@ async def test_one_row_per_company_that_ages_in_place_and_leaves_on_a_full_scan(
     await db_session.commit()
     rows = await _coverage_rows(db_session)
     assert rows[0].id == first.id
-    assert rows[0].title == "Couldn't scan Stalled · 5 days"
+    assert rows[0].meta["days"] == 5
     assert (rows[0].created_at, rows[0].read_at, rows[0].dismissed_at) == (NOW, read_stamp, read_stamp)
 
     # A full scan: the row goes.
@@ -311,6 +311,20 @@ async def test_one_row_per_company_that_ages_in_place_and_leaves_on_a_full_scan(
     assert await _coverage_rows(db_session) == []
     others = (await db_session.scalars(select(Notification).where(Notification.category == "pursuit_due"))).all()
     assert len(others) == 1, "another category sharing source_id 21 is untouched"
+
+
+@pytest.mark.asyncio
+async def test_persistent_provider_failures_stay_in_the_report_without_an_outage_notice(db_session):
+    for ident in range(31, 31 + OUTAGE_MIN):
+        slug = f"employer-{ident}"
+        await _company(db_session, slug, binding_id=ident)
+        await _scan(db_session, ident, slug, "ok", timedelta(days=5))
+        await _scan(db_session, ident, slug, "failed", timedelta(hours=1), errors=["ReadError: "], scanned=0)
+    assert await generate_coverage_notifications(db_session, now=NOW) == 0
+    items, outage = await coverage.coverage_report(db_session, NOW)
+    assert outage and len(items) == OUTAGE_MIN
+    assert all(item["stale"] and item["cause"] == "unreachable" for item in items)
+    assert await _coverage_rows(db_session) == []
 
 
 @pytest.mark.asyncio
@@ -326,7 +340,7 @@ async def test_a_lists_no_roles_notice_already_in_the_bell_goes_on_the_next_pass
     await generate_coverage_notifications(db_session, now=NOW)
     await db_session.commit()
     assert [(r.source_id, r.title) for r in await _coverage_rows(db_session)] == [
-        (21, "Couldn't scan Stalled · 4 days"),
+        (21, "Waiting to scan Stalled"),
     ]
 
 
@@ -386,7 +400,7 @@ async def test_an_outage_rings_once_and_its_companies_leave_when_scans_get_throu
     rows = await _coverage_rows(db_session)
     assert [(r.source_type, r.source_id) for r in rows] == [("outage", 0)]
     outage = rows[0]
-    assert outage.title == "Couldn't scan 5 companies"
+    assert outage.title == "Waiting to scan 5 companies"
     assert outage.meta["companies"] == ["fifthco", "fresh", "lossyco", "newco", "stalled"]
 
     # Scans get through for all but one: the outage ends, the one left rings alone.

@@ -18,7 +18,8 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from tests.factories import scope_filter
+from tests.factories import NoComp, scope_filter, scope_for
+from tracker.config import get_settings
 from tracker.connectors.listing.base import SchemaDriftDetector
 from tracker.connectors.recipes.outcome import (
     RESETS_ABSENCE,
@@ -26,6 +27,7 @@ from tracker.connectors.recipes.outcome import (
     classify_source_outcome,
 )
 from tracker.platform.breaker import CircuitOpenError
+from tracker.platform.http import RetryDeadlineExceeded
 from tracker.schema import RawJob
 from tracker.workflows import directory_sweep, outage
 from tracker.workflows.collection import collect_sources
@@ -143,6 +145,74 @@ async def test_a_site_refusing_us_is_the_sites_and_never_asks(monkeypatch):
     )
 
     assert _outcome(collections["acme"]) is SourceOutcome.BLOCKED and asked == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("up", [False, True])
+@pytest.mark.parametrize("ending", ["circuit", "stall"])
+async def test_a_read_that_ends_without_a_wire_error_still_asks(monkeypatch, up, ending):
+    """Lost detail reads are best effort, so a dropped connection can end a scan
+    as an open circuit, and one that hangs ends it as silence."""
+    asked = _network(monkeypatch, up)
+    now = [0.0]
+
+    class Silent(_Source):
+        async def fetch(self):
+            now[0] += 100
+            raise RetryDeadlineExceeded("no time left", attempted=True)
+            yield
+
+    source = Silent("acme") if ending == "stall" else _Source("acme", CircuitOpenError("greenhouse", 5))
+    collections = await collect_sources(
+        {"acme": _gh("acme")}, EMPTY_SCOPE, object(), max_list=None, hydrate=False, max_concurrent_sources=1,
+        source_stall_seconds=60, monotonic=lambda: now[0], adapter_factory=lambda *_a, **_kw: source,
+    )
+
+    assert asked == [up]
+    assert _outcome(collections["acme"]) is (SourceOutcome.FAILED if up else SourceOutcome.SUSPENDED)
+
+
+@pytest.mark.asyncio
+async def test_a_connection_lost_during_the_details_is_ours(monkeypatch):
+    """The real retry loop and circuit: the listing answers, then the wire goes."""
+    asked = _network(monkeypatch, False)
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    real_sleep = asyncio.sleep
+
+    async def no_wait(_seconds: float) -> None:
+        await real_sleep(0)
+
+    async def serve(_transport, request):
+        if request.method != "POST":
+            raise httpx.ConnectError("nodename nor servname provided", request=request)
+        return httpx.Response(200, request=request, json={"total": 8, "facets": [], "jobPostings": [
+            {"title": "Staff Product Manager", "externalPath": f"/job/Santa-Clara/Staff-Product-Manager_JR{ident}",
+             "bulletFields": [f"JR{ident}"], "locationsText": "Santa Clara, CA, USA"} for ident in range(8)
+        ]})
+
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", serve)
+    scope = scope_for(RawJob(company="acme", req_id="JR0", title="Staff Product Manager",
+                             url="https://example.test/1", locations=["Santa Clara, CA, USA"]))
+    target = {"adapter": "workday", "board_token": "acme.wd5.myworkdayjobs.com|acme|Careers", "consent": "agreed"}
+
+    acme = (await collect_sources(
+        {"acme": target}, scope, NoComp(), max_list=None, hydrate=True, max_concurrent_sources=1,
+    ))["acme"]
+
+    assert "circuit open" in acme.stats["errors"][0], "the case under test: no wire error ends the scan"
+    assert asked == [False] and _outcome(acme) is SourceOutcome.SUSPENDED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ValueError("invalid listing"), httpx.PoolTimeout("local pool full")])
+async def test_local_parser_and_pool_errors_do_not_start_an_outage_probe(monkeypatch, error):
+    asked = _network(monkeypatch, False)
+
+    collections, _ = await _collect({"acme": _gh("acme")}, {"acme": error})
+
+    assert _outcome(collections["acme"]) is SourceOutcome.FAILED
+    assert asked == []
 
 
 @pytest.mark.asyncio
