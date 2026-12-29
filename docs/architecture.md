@@ -1370,7 +1370,9 @@ board is not dead. A pasted careers URL is fetched through
 **Profiles** hang off the slug: `company_profile`, `company_comp_level` (per-level
 pay a plugin publishes), `company_benefit`, and `company_fact`, append-only
 claims. Fields resolve by trust then recency (`backend/tracker/profiles/sources.py`):
-a manual entry always wins, a plugin ranks at most 50. RoleBand's own benefits
+a manual entry always wins, a plugin ranks at most 50. Our own facts
+(`levels/atlas/company_identity.csv`) cover the directory as well as the named
+companies ([0073](decisions/0073-company-facts-cover-the-directory.md)). RoleBand's own benefits
 come from `backend/tracker/profiles/benefits_dataset/`: `observations.jsonl` is
 the dataset (one evidence record per line, never built; a benefit with no record
 is unknown) and `taxonomy.json` names the types. Both datasets are pinned copies

@@ -15,6 +15,8 @@ Never deletes, never overwrites a resolved value directly.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,8 +58,13 @@ def _identity_claims(identity: CompanyIdentity) -> list[tuple[str, object]]:
     return claims
 
 
-async def ensure_company_profile(session: AsyncSession, slug: str, display: str | None) -> bool:
+async def ensure_company_profile(
+    session: AsyncSession, slug: str, display: str | None, *, stated: Mapping[str, object] | None = None
+) -> bool:
     """Get-or-create one profile + record blueprint identity claims.
+
+    `stated` is what our dataset last claimed for this company, by field, where the
+    caller has read it for every company at once; None asks per claim.
 
     Returns True when anything changed (row created or a new claim recorded).
     """
@@ -71,7 +78,11 @@ async def ensure_company_profile(session: AsyncSession, slug: str, display: str 
 
     if (identity := identity_for(slug)) is not None:
         for field, value in _identity_claims(identity):
-            changed = await store.record_fact(session, slug, field, value, DATASET_SOURCE) or changed
+            if stated is None:
+                changed = await store.record_fact(session, slug, field, value, DATASET_SOURCE) or changed
+            elif field not in stated or stated[field] != value:
+                store.append_fact(session, slug, field, value, DATASET_SOURCE)
+                changed = True
 
     bp = BLUEPRINT.get(slug)
     if bp is not None:
@@ -143,7 +154,10 @@ async def _has_inferred_vehicle(session: AsyncSession, slug: str) -> bool:
 async def ensure_company_profiles(session: AsyncSession) -> list[str]:
     """Profile row per tracked company; returns the slugs that changed."""
     changed: list[str] = []
+    # One read for the whole roster: our dataset states facts for thousands of
+    # directory companies, and a query per fact would hold up every start.
+    stated = await store.latest_by_source(session, DATASET_SOURCE)
     for row in await get_tracked_companies(session):
-        if await ensure_company_profile(session, row.slug, row.display):
+        if await ensure_company_profile(session, row.slug, row.display, stated=stated.get(row.slug, {})):
             changed.append(row.slug)
     return changed
