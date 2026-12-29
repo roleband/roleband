@@ -99,9 +99,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="report what changed since a folder, a commit or tag of --root, or (no value) the app's copy")
     parser.add_argument("--reader", action="store_true", help="ask only whether this version of the app can read it")
     args = parser.parse_args(argv)
-    if args.reader:
-        return _read(args.root)
-    found = check(args.root)
+    try:
+        if args.reader:
+            return _read(args.root)
+        found = check(args.root)
+    except rules.Unfinished as error:
+        raise SystemExit(f"check_datasets: {error}") from error
     for line in found:
         print(line)
     where = args.root or "the app's copy"

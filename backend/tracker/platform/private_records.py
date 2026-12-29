@@ -36,7 +36,7 @@ def load(path: Path) -> dict[str, Any] | None:
             return None
     try:
         record = json.loads(path.read_bytes())
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return record if isinstance(record, dict) else None
 

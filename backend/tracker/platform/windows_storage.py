@@ -82,7 +82,7 @@ def read_json(path: Path, *, maximum: int = LIMIT) -> dict[str, Any]:
         if not isinstance(result, dict):
             raise ValueError("metadata must be an object")
         return result
-    except (ValueError, UnicodeError) as error:
+    except (ValueError, UnicodeError, RecursionError) as error:
         raise StorageCompatibilityError("Retained Windows metadata is damaged; preserve it for repair") from error
 
 

@@ -112,7 +112,11 @@ def listing(client: httpx.Client, feed: str, count: int, now: float) -> dict[str
         _rate_limit(response, now)
         if response.status_code != 200:
             raise ReleaseError("The update feed did not answer with its releases")
-        releases = json.loads(_read(response, LISTING_LIMIT))
+        body = _read(response, LISTING_LIMIT)
+    try:
+        releases = json.loads(body)
+    except RecursionError as error:
+        raise ReleaseError("The update feed did not answer with a list of releases") from error
     if not isinstance(releases, list):
         raise ReleaseError("The update feed did not answer with a list of releases")
     return dict(entry for release in releases if (entry := _published(release, feed)) is not None)

@@ -27,6 +27,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -212,8 +213,9 @@ class Store:
                 raise ReleaseError(f"Edition {edition} is not newer than the one in use")
             if (refusal := state.refused.get(edition)) is not None and refusal.why == WITHDRAWN:
                 raise ReleaseError(f"Edition {edition} was withdrawn")
-            _place(source, self.folder(edition))
-            before = next((e for e in (state.active, state.previous) if e and e not in state.refused), None)
+            if source != self.folder(edition):
+                _place(source, self.folder(edition))
+            before = next((e for e in (state.active, state.previous) if e and not state.refuses(e, code)), None)
             held = state.held if state.held is not None and state.held.edition > edition else None
             self._change(lambda state: replace(state, active=edition, previous=before, held=held))
             self._prune()
@@ -231,19 +233,29 @@ class Store:
             self._prune()
         logger.info("dataset edition %s is held: %s", edition, "; ".join(over))
 
-    def take_held(self, edition: EditionId) -> None:
-        """Say yes to the edition that is held."""
+    def take_held(self, edition: EditionId, trust: Trust, *, now: float) -> None:
+        """Say yes to the edition that is held. One that expired or was damaged while it waited no longer waits."""
         state = self.state()
         if state.held is None or state.held.edition != edition:
             raise ReleaseError(f"Edition {edition} is not waiting for an answer")
         folder = self.held_folder(edition)
+        if not folder.exists():
+            # An earlier yes stopped between the move and the state that names it.
+            folder = self.folder(edition)
+        try:
+            if read_edition(folder, edition, trust).expires <= datetime.fromtimestamp(now, UTC):
+                raise ReleaseError("it has expired")
+        except (ReleaseError, FileNotFoundError, NotADirectoryError) as error:
+            self.change(lambda state: replace(state, held=None) if state.held and state.held.edition == edition else state)
+            raise ReleaseError(f"Edition {edition} can no longer be taken: {error}") from error
         self.take(edition, folder, (load(folder / CHECKED) or {}).get("code"), compared_with=state.active)
 
     def _prune(self) -> None:
-        """Remove the editions nothing points at. The one a running engine reads is kept."""
+        """Remove the editions nothing points at. The one a running engine reads is kept, and one that is
+        held in either place: a yes that stopped halfway has moved it already."""
         state = self.state()
-        keep = {str(e) for e in (state.active, state.previous, self.running()) if e is not None}
         held = {str(state.held.edition)} if state.held is not None else set()
+        keep = {str(e) for e in (state.active, state.previous, self.running()) if e is not None} | held
         for parent, kept in ((self.root / "editions", keep), (self.root / "held", held)):
             if parent.is_dir():
                 for child in parent.iterdir():
@@ -292,7 +304,8 @@ class Store:
             logger.warning("dataset edition %s is refused (%s): %s", edition, refusal.why, refusal.detail)
             self._refuse(edition, refusal)
         if state.active is not None and self.state().refuses(state.active, code):
-            self._change(lambda state: replace(state, active=chosen.edition, previous=None))
+            # Also when the one before it could not be examined now: the next start asks again.
+            self._change(lambda state: replace(state, active=_usable(state, bundled, code), previous=None))
         return chosen
 
     def _refuse(self, edition: EditionId, refusal: Refusal) -> None:
@@ -311,6 +324,14 @@ class Store:
             return Refusal(CONTRACT, problems[0], code)
         save(folder / CHECKED, {"format": FORMAT, "code": code})
         return None
+
+
+def _usable(state: State, bundled: EditionId | None, code: str | None) -> EditionId | None:
+    """The edition to go back to: the one before, unless it is refused or the app ships as new a one."""
+    before = state.previous
+    if before is None or state.refuses(before, code) or (bundled is not None and before <= bundled):
+        return None
+    return before
 
 
 def read_edition(folder: Path, edition: EditionId, trust: Trust) -> Manifest:
@@ -400,18 +421,23 @@ def _edition(value: Any) -> EditionId | None:
 
 
 def _moment(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    try:
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    except OverflowError:
+        return None
 
 
 def _state(record: dict[str, Any] | None) -> State:
     """The kept state. A record this version cannot read is an empty one: the shipped copy is in use."""
     if record is None or record.get("format") != FORMAT:
         return State()
+    refusals, held = record.get("refused") or {}, record.get("held") or {}
+    if not isinstance(refusals, dict) or not isinstance(held, dict) or not isinstance(held.get("over", []), list):
+        return State()
     refused = {}
-    for name, entry in (record.get("refused") or {}).items():
+    for name, entry in refusals.items():
         if (edition := _edition(name)) is not None and isinstance(entry, dict):
             refused[edition] = Refusal(str(entry.get("why")), str(entry.get("detail", "")), entry.get("code"))
-    held = record.get("held") or {}
     waiting = _edition(held.get("edition"))
     return State(
         active=_edition(record.get("active")), previous=_edition(record.get("previous")),

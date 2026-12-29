@@ -52,6 +52,10 @@ _MAY_LINK = {(benefits_builtin.DATASET, "README.md")}
 PROCESS_SECONDS = 180
 
 
+class Unfinished(Exception):
+    """The process on a copy was stopped or ran out of time, which says nothing about the copy."""
+
+
 @dataclass(frozen=True)
 class Reading:
     """Whether this version can read a copy, and what it would pass over."""
@@ -152,7 +156,7 @@ def _unreviewed_phrases(directory: Path) -> list[str]:
 
 
 def _ask(question: str, root: Path | None) -> list[str]:
-    """The problems a process finds that reads `root` as its own data."""
+    """The problems a process finds that reads `root` as its own data. Raises `Unfinished`."""
     from tracker.dataset_contract import on_data
 
     if root is None:
@@ -161,8 +165,11 @@ def _ask(question: str, root: Path | None) -> list[str]:
     try:
         result = subprocess.run([sys.executable, "-m", on_data.__name__, question], cwd=BACKEND_DIR, env=env,  # noqa: S603
                                 capture_output=True, text=True, encoding="utf-8", timeout=PROCESS_SECONDS)
-    except subprocess.TimeoutExpired:
-        return [f"the app did not finish reading it in {PROCESS_SECONDS} seconds"]
+    except subprocess.TimeoutExpired as error:
+        raise Unfinished(f"the app did not finish reading it in {PROCESS_SECONDS} seconds") from error
+    # Python ends an uncaught error with 1. Any other code is a process something else ended.
+    if result.returncode not in (0, 1):
+        raise Unfinished(f"the app was stopped while reading it (exit {result.returncode})")
     if result.returncode != 0:
         said = result.stderr.strip().splitlines()
         return [f"the app does not start on it: {said[-1] if said else f'exit {result.returncode}'}"]

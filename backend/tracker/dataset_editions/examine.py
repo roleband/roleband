@@ -39,7 +39,7 @@ def contract(edition: Path) -> tuple[str, ...]:
 
 def against(edition: Path, current: Path | None) -> Report:
     """`edition` read by this version, and compared with `current` (None: the shipped copy)."""
-    return run(edition, ["--against", str(current)] if current is not None else ["--against-shipped"])
+    return run(edition, ["--against", str(current.resolve())] if current is not None else ["--against-shipped"])
 
 
 def run(edition: Path, comparison: list[str]) -> Report:
@@ -47,8 +47,8 @@ def run(edition: Path, comparison: list[str]) -> Report:
     env = {name: value for name, value in os.environ.items() if name != DATASET_DIR_ENV}
     env["PYTHONUTF8"] = "1"
     try:
-        result = subprocess.run([sys.executable, "-m", __name__, str(edition), *comparison], cwd=BACKEND_DIR,  # noqa: S603
-                                env=env, capture_output=True, text=True, encoding="utf-8", timeout=SECONDS)
+        result = subprocess.run([sys.executable, "-m", __name__, str(edition.resolve()), *comparison],  # noqa: S603
+                                cwd=BACKEND_DIR, env=env, capture_output=True, text=True, encoding="utf-8", timeout=SECONDS)
     except subprocess.TimeoutExpired as error:
         raise NotExamined(f"no answer in {SECONDS} seconds") from error
     try:

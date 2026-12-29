@@ -222,7 +222,7 @@ def _files(value: object) -> tuple[EditionFile, ...]:
         for name, stated in files.items():
             sha, size = (stated.get("sha256"), stated.get("size")) if isinstance(stated, dict) else (None, None)
             if (not _FILE.fullmatch(name) or _DEVICE.fullmatch(name) or not isinstance(sha, str)
-                    or not _HEX.fullmatch(sha) or type(size) is not int or not 0 < size <= FILE_LIMIT):
+                    or not _HEX.fullmatch(sha) or type(size) is not int or not 0 <= size <= FILE_LIMIT):
                 raise ReleaseError(f"The manifest lists a file of {dataset} this version cannot keep")
             out.append(EditionFile(dataset, name, sha, size))
         # Two names a case-insensitive disk keeps as one file.
