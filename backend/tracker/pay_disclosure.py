@@ -1329,9 +1329,10 @@ _PAY_MIX_RE = re.compile(
     r"|\b\d{2}%\s+base\b.{0,20}\b\d{2}%",
     re.I,
 )
-# A split of something else, unless the same words name a part of pay at target.
+# A split of something else, unless its own clause names a part of pay at target.
 _OTHER_SPLIT_RE = re.compile(
     r"\b(?:sign(?:ing|[-\s]on)|retention|relocation|stock|equity|bonus|hybrid|remote|office|on-?site)\b", re.I)
+_CLAUSE_RE = re.compile(r"[,;.](?=\s|$)|[()]")
 _PART_OF_PAY_RE = re.compile(r"\b(?:base|variable|commissions?)\b|\b" + _ON_TARGET, re.I)
 # Base pay leads straight into the amount: "Base $120,000", "the base salary range for this
 # role is $80,000". In "$80k base salary with $160k OTE" it names the amount before it.
@@ -1371,8 +1372,13 @@ def _affirmed(words: str) -> str:
 
 
 def _states_mix(words: str) -> bool:
-    return _PAY_MIX_RE.search(words) is not None and (
-        _OTHER_SPLIT_RE.search(words) is None or _PART_OF_PAY_RE.search(words) is not None)
+    for mix in _PAY_MIX_RE.finditer(words):
+        start = max((m.end() for m in _CLAUSE_RE.finditer(words, 0, mix.start())), default=0)
+        end = _CLAUSE_RE.search(words, mix.end())
+        clause = words[start : end.start() if end else len(words)]
+        if _OTHER_SPLIT_RE.search(clause) is None or _PART_OF_PAY_RE.search(clause):
+            return True
+    return False
 
 
 def basis_of_field(
@@ -1389,11 +1395,15 @@ def basis_of_field(
     $180K"). Tiers that disagree leave a band drawn from all of them `unclear`.
     `unmarked` is the basis where nobody says anything.
     """
+    text = description_text or ""
+    whole = [b for b in bounds if b is not None]
     read = set()
     for tier in tiers or (FieldWords(()),):
-        own = [a for a in tier.amounts if a is not None] or [b for b in bounds if b is not None]
+        own = [a for a in tier.amounts if a is not None] or whole
+        # The text may state the band as kept (a year's share of an amount for two
+        # years, the span of every tier) where the tier states its own.
         read.add(_labels_basis(tier.labels, own) or _note_basis(tier.note or "", own)
-                 or _text_basis(description_text or "", own) or unmarked)
+                 or _text_basis(text, own) or _text_basis(text, whole) or unmarked)
     return read.pop() if len(read) == 1 else PayBasis.unclear
 
 
@@ -1426,7 +1436,7 @@ def _label_basis(label: str, own: list[Amount]) -> PayBasis | None:
 
 def _note_basis(note: str, own: list[Amount]) -> PayBasis | None:
     statements = _STATEMENT_RE.split(note)
-    if any(_figures(one) and _names_own(one, own) for one in statements):
+    if any(_figures(one) and _names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
     if any(_names_own(one, own, _reaches_top) for one in statements if _figures(one)):
         return PayBasis.unclear
@@ -1441,14 +1451,22 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
         return None
     if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
         return PayBasis.base
+    said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
     statements = [
-        one for one in _STATEMENT_RE.split(basis_context(text, span))
-        if not _CONDITIONAL_RE.search(one) and _ON_TARGET_RE.search(one)
-        and (_figures(one) or _ABOUT_THE_AMOUNT_RE.search(one))
+        one for one in said
+        if _figures(one) or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))
     ]
-    if any(_names_own(one, own) for one in statements):
+    if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
     return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
+
+
+def _bundles_own(statement: str, own: list[Amount]) -> bool:
+    """Does `statement` give the amount `own`, and no other, as a sum: "Total
+    compensation range: $250,000 - $300,000"?"""
+    figures = _figures(statement)
+    return (bool(figures) and all(_is_all(figure, own) for figure in figures)
+            and _fires_unconditionally(_BUNDLED_RE, statement))
 
 
 def _calls_base(statement: str, own: list[Amount]) -> bool:

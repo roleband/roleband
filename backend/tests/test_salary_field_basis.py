@@ -113,6 +113,8 @@ def test_an_amount_the_employer_calls_on_target_is_total_pay_and_its_quote_says_
     _tier(note="Base salary. OTE is double."),
     _tier(note="Hybrid 60/40 split"),
     _tier(note="Equity 50/50 split"),
+    _tier(note="Signing bonus: 50/50 split between cash and stock, in addition to the base salary."),
+    _tier(note="Base salary range: $250,000 - $300,000. Total compensation range: $500,000 - $600,000"),
 ])
 def test_an_amount_beside_other_pay_stays_base(tier):
     band = _band(_payload(tier))
@@ -120,8 +122,13 @@ def test_an_amount_beside_other_pay_stays_base(tier):
     assert band.source_snippet == "$250K - $300K USD per year"
 
 
-def test_total_pay_the_employer_never_calls_on_target_is_not_quoted_as_such():
-    band = _band(_payload(_tier("Total compensation range")))
+@pytest.mark.parametrize("payload", [
+    _payload(_tier("Total compensation range")),
+    _payload(_tier(note="Total compensation range: $250,000 - $300,000")),
+    _payload(_tier(), text="Total compensation range: $250,000 - $300,000."),
+])
+def test_total_pay_the_employer_never_calls_on_target_is_not_quoted_as_such(payload):
+    band = _band(payload)
     assert (band.pay_basis, band.source_snippet) == ("total", "Total compensation: $250K - $300K USD per year")
 
 
@@ -138,6 +145,24 @@ UNSETTLED = [
 @pytest.mark.parametrize("tier", UNSETTLED)
 def test_an_amount_that_may_hold_more_than_base_pay_is_unclear(tier):
     assert _band(_payload(tier)).pay_basis == "unclear"
+
+
+def test_a_board_that_serves_no_tiers_is_read_from_its_summary():
+    payload = _payload(_tier(), text="The OTE for this role is $250,000 - $300,000.")
+    del payload["compensation"]["compensationTiers"]
+    assert _band(payload).pay_basis == "total"
+    payload["compensation"]["summaryComponents"][0]["summary"] = "Base Salary $250K – $300K"
+    assert _band(payload).pay_basis == "base"
+
+
+@pytest.mark.parametrize("text", ["$250,000 - $300,000 per 2 years", "$125,000 - $150,000 per year"])
+def test_an_amount_for_two_years_is_recognised_as_stated_and_as_a_year_s_share(text):
+    tier = _tier()
+    payload = _payload(tier, text=f"On-target earnings of {text}.")
+    for part in (tier["components"][1], payload["compensation"]["summaryComponents"][0]):
+        part["interval"] = "2 YEAR"
+    band = _band(payload)
+    assert (band.base_min, band.base_max, band.pay_basis) == (125_000, 150_000, "total")
 
 
 def _applied(payload: dict, *, title: str, family: str, **stored):
@@ -183,6 +208,9 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
     ("Compensation: $250-300K + OTE", "base"),
     ("Base salary: $110,000 - $130,000<br>OTE: $250,000 - $300,000", "total"),
     ("Pay: $250,000 - $300,000. This range is OTE.", "total"),
+    ("Pay: $250,000 - $300,000 (70/30 base/variable split).", "total"),
+    ("Pay: $250,000 - $300,000. Hybrid 60/40 split.", "base"),
+    ("Pay: $250,000 - $300,000. Total compensation range: $500,000 - $600,000.", "base"),
     ("Compensation: $250K–$300K+ OTE (uncapped)", "total"),
 ])
 def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
@@ -209,10 +237,10 @@ def test_openai_never_quotes_on_target_pay_as_a_base_range():
 # --------------------------------------------------------------------------- #
 
 
-def _stored(tier: dict) -> dict:
+def _stored(*parts: dict) -> dict:
     """A posting stored while its band still read as base."""
-    tiers = _tiers(_payload(tier)["compensation"])
-    facts = {"compensation": {"tiers": [
+    tiers = _tiers(_payload(*parts)["compensation"])
+    facts = {"provider": "ashby", "compensation": {"tiers": [
         {"title": t.title, "additional_information": t.additional_information,
          "components": [{"type": c.type, "min": c.min, "max": c.max, "source_text": c.source_text} for c in t.components]} for t in tiers
     ]}}
@@ -221,7 +249,7 @@ def _stored(tier: dict) -> dict:
         "family": "sales_business_development",
         "location_groups": ["united_states"], "disclosed_currency": "USD", "disclosed_pay_basis": "base",
         "disclosed_pay_period": "year", "disclosed_base_min": 250_000, "disclosed_base_max": 300_000,
-        "first_seen": datetime(2026, 2, 1, tzinfo=UTC), "source_facts": facts,
+        "disclosed_source": "connector", "first_seen": datetime(2026, 2, 1, tzinfo=UTC), "source_facts": facts,
     }
 
 
@@ -249,6 +277,22 @@ def test_the_dataset_does_not_take_our_own_quote_for_the_employer_s_word():
     assert len(_built(_tier(), **said, **engineer).rows) == 1
     said["description_text"] += "\n\nCompensation: $250,000 - $300,000 OTE + equity"
     assert _built(_tier(), **said, **engineer).rows == []
+
+
+def test_the_dataset_keeps_the_employer_s_own_sentence_as_evidence():
+    quote = "Base salary range: $250,000 - $300,000."
+    said = {"disclosed_snippet": quote, "description_text": f"Sell our product.\n\n{quote}"}
+    lever = {**_stored(_tier())["source_facts"], "provider": "lever"}
+    assert len(_built(_tier(), **said, source_facts=lever).rows) == 1
+    assert len(_built(_tier(), **said, disclosed_source="text").rows) == 1
+
+
+def test_the_dataset_asks_the_tier_that_states_the_stored_range():
+    base, target = _tier("Base Salary"), _tier("OTE", 500_000, 600_000)
+    both = _stored(base, target)
+    assert len(build([both], {"omni"}, "2026-12-29").rows) == 1
+    swapped = _stored(_tier("OTE"), _tier("Base Salary", 100_000, 150_000))
+    assert build([swapped], {"omni"}, "2026-12-29").rows == []
 
 
 def test_a_pay_observation_calls_a_range_base_only_where_its_words_do():

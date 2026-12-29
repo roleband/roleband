@@ -48,10 +48,14 @@ def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool
     stored basis is as old as the posting's last read, and its words are kept."""
     text = row.get("description_text") or ""
     may_sell = sells(row.get("family"), row.get("title")) is not False
-    if words := _salary_words(row.get("source_facts")):
-        # The stored text opens with the quote our reader wrote from the field
+    facts = row.get("source_facts")
+    if words := _salary_words(facts):
+        # The Ashby reader writes its own quote from the field into the stored text
         # ("Base salary range: $180K - $220K"), which is not the employer's word.
-        text = text.replace(row.get("disclosed_snippet") or "\0", " ")
+        if (facts or {}).get("provider") == "ashby" and row.get("disclosed_source") == "connector":
+            text = text.replace(row.get("disclosed_snippet") or "\0", " ")
+        # A band one tier states is that tier's, whatever another one holds.
+        words = [tier for tier in words if tier.amounts == tuple(bounds)] or words
         # Where they say nothing, a role that may sell may be stating on-target
         # earnings, as for any unmarked range.
         unmarked = PayBasis.unclear if may_sell else PayBasis.base

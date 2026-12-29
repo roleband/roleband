@@ -98,7 +98,7 @@ async def _posting_rows() -> list[dict]:
     cols = (Job.id, Job.company, Job.title, Job.locations, Job.location_cities, Job.location_groups,
             Job.disclosed_base_min, Job.disclosed_base_max, Job.disclosed_currency,
             Job.disclosed_pay_period, Job.disclosed_pay_basis, Job.first_seen, Job.last_seen,
-            Job.family, Job.source_facts, Job.disclosed_snippet, Job.description_text)
+            Job.family, Job.source_facts, Job.disclosed_source, Job.disclosed_snippet, Job.description_text)
     async with session_scope() as session:
         result = await session.execute(select(*cols).where(Job.disclosed_base_min.is_not(None)))
         return [dict(row._mapping) for row in result]

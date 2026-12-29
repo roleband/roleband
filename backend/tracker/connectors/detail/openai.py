@@ -33,8 +33,8 @@ def _has_equity(compensation: Mapping) -> bool:
     return False
 
 
-def _openai_compensation_text(compensation: Mapping, basis: PayBasis) -> str | None:
-    salary = _formatted_salary(compensation, label=_quote_label(compensation, basis, "Base salary range"))
+def _openai_compensation_text(compensation: Mapping, basis: PayBasis, text: str) -> str | None:
+    salary = _formatted_salary(compensation, label=_quote_label(compensation, basis, text, "Base salary range"))
     if not salary:
         return None
     lines = [salary]
@@ -56,8 +56,9 @@ class OpenAIDetailConnector(AshbyDetailConnector):
         result = self.parse_html(description if isinstance(description, str) else raw_html)
         compensation = payload.get("compensation")
         if isinstance(compensation, Mapping):
-            basis = _salary_basis(compensation, sections_to_text(result.sections) or "")
-            pay_text = _openai_compensation_text(compensation, basis)
+            text = sections_to_text(result.sections) or ""
+            basis = _salary_basis(compensation, text)
+            pay_text = _openai_compensation_text(compensation, basis, text)
             if pay_text:
                 pay = pay_section(pay_text)
                 sections = promote_section(result.sections, pay) if pay else result.sections

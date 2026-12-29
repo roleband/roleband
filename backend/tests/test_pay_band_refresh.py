@@ -26,15 +26,16 @@ def stored():
     range, posted in the measured year, at a company with no rung table."""
 
     def build(title: str, *, company: str = "acme",
-              base_min: int = 200_000, base_max: int = 300_000, pay_text: str | None = None) -> SimpleNamespace:
+              base_min: int = 200_000, base_max: int = 300_000,
+              pay_text: str | None = None, basis: str = "base") -> SimpleNamespace:
         return SimpleNamespace(
             id=abs(hash((company, title, base_min))) % 100_000, company=company, title=title,
             department=None, team=None, raw_level=None, description=None, status="open",
             disclosed_base_min=base_min, disclosed_base_max=base_max,
-            disclosed_currency="USD", disclosed_pay_basis="base", disclosed_pay_period="year",
+            disclosed_currency="USD", disclosed_pay_basis=basis, disclosed_pay_period="year",
             posted_at=datetime(2026, 6, 1, tzinfo=UTC), first_posted_at=None,
             first_seen=datetime(2026, 6, 1, tzinfo=UTC),
-            source_facts=None, disclosed_snippet=None, description_text=pay_text,
+            source_facts=None, disclosed_source="text", disclosed_snippet=None, description_text=pay_text,
         )
 
     return build
@@ -209,6 +210,16 @@ def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
 
     assert measured == []
     assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+
+
+def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
+    """The scan that corrects a job may run before the refresh does."""
+    jobs = [stored("Staff Engineer", basis="total"), stored("Staff Engineer, Core", basis="total")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+    assert merge_rows([row()], *(band_rows([*jobs, stored("Staff Engineer, Data")], 2026)[i] for i in (0, 2))) == [row()]
 
 
 def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):

@@ -108,8 +108,11 @@ def _ends(*raw: object) -> tuple[Amount | None, ...]:
 
 def _salary_words(compensation: Mapping) -> list[FieldWords]:
     """The employer's words around the Salary amount: the summary drops its label
-    ("OTE $350K – $400K"), so they are read from the tiers it is drawn from."""
-    tiers = compensation.get("compensationTiers")
+    ("OTE $350K – $400K"), so they are read from the tiers it is drawn from, and
+    from the summary only where the board serves no tiers."""
+    tiers = compensation.get("compensationTiers") or [{
+        "title": compensation.get("compensationTierSummary"), "components": compensation.get("summaryComponents"),
+    }]
     return [
         FieldWords(
             (_words(part.get("summary")), _words(tier.get("title"))), _words(tier.get("additionalInformation")),
@@ -124,17 +127,29 @@ def _salary_words(compensation: Mapping) -> list[FieldWords]:
 
 def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
     salary = _salary_component(compensation) or {}
-    bounds = _ends(salary.get("minValue"), salary.get("maxValue"))
+    years = _years(salary)
+    bounds = [end if end is None or years == 1 else exact(end / years)
+              for end in _ends(salary.get("minValue"), salary.get("maxValue"))]
     return basis_of_field(_salary_words(compensation), bounds, description_text)
 
 
-def _quote_label(compensation: Mapping, basis: PayBasis, base_label: str | None = None) -> str | None:
+def _years(salary: Mapping) -> int:
+    """How many years the amount is stated for: 2 for "2 YEAR", else 1."""
+    interval = _interval(salary.get("interval"))
+    return interval[0] if interval is not None and interval[1] == "YEAR" and interval[0] > 1 else 1
+
+
+def _quote_label(
+    compensation: Mapping, basis: PayBasis, description_text: str, base_label: str | None = None,
+) -> str | None:
     """The words the stored quote puts before the amount, so a reader of the text
     alone is told what the figure is."""
     if basis is PayBasis.total:
-        labels = [label for words in _salary_words(compensation) for label in words.labels if label]
-        total = any(basis_from_label(label) is PayBasis.total for label in labels)
-        return "Total compensation" if total and not any(map(says_on_target, labels)) else "On-target earnings"
+        said = [said for words in _salary_words(compensation) for said in (*words.labels, words.note) if said]
+        if any(map(says_on_target, said)):
+            return "On-target earnings"
+        summed = any(basis_from_label(one) is PayBasis.total for one in said)
+        return "Total compensation" if summed or not says_on_target(description_text) else "On-target earnings"
     # Said in the quote, or the convention for an unmarked range (`settle_band`) would
     # call an amount base pay whose own label says it may hold more.
     return base_label if basis is PayBasis.base else "Base pay or total compensation"
@@ -181,8 +196,7 @@ def _source_disclosed_comp_from_salary(
     # year's: the size rule alone would read "$180,000 per 2 years" as a
     # $180,000 salary. A year's share is the figure, as a yearly band; the
     # stored quote keeps the board's own words.
-    interval = _interval(salary.get("interval"))
-    years = interval[0] if interval is not None and interval[1] == "YEAR" and interval[0] > 1 else 1
+    years = _years(salary)
     if years > 1:
         low = low / years if isinstance(low, (int, float)) else low
         high = high / years if isinstance(high, (int, float)) else high
@@ -228,8 +242,9 @@ class AshbyDetailConnector(HtmlDetailConnector):
         expects_pay = display is True
         pay_text = None
         if isinstance(compensation, Mapping):
-            basis = _salary_basis(compensation, sections_to_text(result.sections) or "")
-            pay_text = _formatted_salary(compensation, label=_quote_label(compensation, basis))
+            text = sections_to_text(result.sections) or ""
+            basis = _salary_basis(compensation, text)
+            pay_text = _formatted_salary(compensation, label=_quote_label(compensation, basis, text))
         if pay_text:
             pay = pay_section(pay_text)
             sections = promote_section(result.sections, pay) if pay else result.sections

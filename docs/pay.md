@@ -95,9 +95,10 @@ and only reports what the posting literally says.
   convention for an unmarked range does not settle it. The dataset builds
   (`scripts.build_posted_pay`, `scripts.build_pay_observations`,
   `scripts.bench_level_bands pay-bands`) ask the same of the stored words
-  (`posted_pay.said_base`), without the quote our reader wrote, and do not take an
-  unmarked amount for base unless the role does not sell
-  ([0005](decisions/0005-unmarked-range-is-base-pay.md)).
+  (`posted_pay.said_base`), without the quote our reader wrote. They take an amount in
+  a salary field that nobody names for base only where the role does not sell
+  ([0005](decisions/0005-unmarked-range-is-base-pay.md)); a range read from text alone
+  stays base unless its text calls it more.
 - **One amount**: a figure the posting states once ("The base salary for this
   role is $150,000 per year", "Base Salary: $200,000", "$75,000 Annual
   Salary") bounds the band at that figure both ends, and every reader shows

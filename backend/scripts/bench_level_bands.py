@@ -179,6 +179,7 @@ _JOBS = """select id, company, title, department, team, raw_level,
  case when raw_level is null and company = any(:printing) then description_text end as description,
  case when :pay_words and disclosed_pay_basis = 'base' then source_facts end as source_facts,
  case when :pay_words and disclosed_pay_basis = 'base' then disclosed_snippet end as disclosed_snippet,
+ case when :pay_words then disclosed_source end as disclosed_source,
  case when :pay_words and disclosed_pay_basis = 'base' then description_text end as description_text
  from jobs"""
 _INVENTORY = """select id, company, title, department, team, raw_level,
@@ -420,6 +421,11 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
         if level_date(raw).year != year:
             continue
         if raw.source_disclosed_comp is None:
+            # A range a later scan has read as total pay is no silence either.
+            if (r.disclosed_pay_basis == "total" and r.disclosed_base_min and r.disclosed_base_max
+                    and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year"
+                    and (family := classify_family(raw)) is not None):
+                not_base.add((r.company, family, r.disclosed_base_min, r.disclosed_base_max))
             continue
         pay = (raw.source_disclosed_comp.base_min, raw.source_disclosed_comp.base_max)
         raw.source_disclosed_comp = None
@@ -427,7 +433,8 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
         if family is None:
             continue
         words = {"family": family, "title": r.title, "source_facts": r.source_facts,
-                 "disclosed_snippet": r.disclosed_snippet, "description_text": r.description_text}
+                 "disclosed_source": r.disclosed_source, "disclosed_snippet": r.disclosed_snippet,
+                 "description_text": r.description_text}
         if not said_base(words, pay):
             not_base.add((r.company, family, *pay))
             continue
