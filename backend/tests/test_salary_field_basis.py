@@ -113,6 +113,8 @@ def test_an_amount_the_employer_calls_on_target_is_total_pay_and_its_quote_says_
     _tier(note="Base salary. OTE is double."),
     _tier(note="Hybrid 60/40 split"),
     _tier(note="Equity 50/50 split"),
+    _tier(note="Signing bonus (50/50 split)"),
+    _tier(title="Signing bonus, 50/50 split"),
     _tier(note="Signing bonus: 50/50 split between cash and stock, in addition to the base salary."),
     _tier(note="Base salary range: $250,000 - $300,000. Total compensation range: $500,000 - $600,000"),
 ])
@@ -124,6 +126,7 @@ def test_an_amount_beside_other_pay_stays_base(tier):
 
 @pytest.mark.parametrize("payload", [
     _payload(_tier("Total compensation range")),
+    _payload(_tier("Total compensation range", note="OTE: $500K - $600K")),
     _payload(_tier(note="Total compensation range: $250,000 - $300,000")),
     _payload(_tier(), text="Total compensation range: $250,000 - $300,000."),
 ])
@@ -210,6 +213,8 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
     ("Pay: $250,000 - $300,000. This range is OTE.", "total"),
     ("Pay: $250,000 - $300,000 (70/30 base/variable split).", "total"),
     ("Pay: $250,000 - $300,000. Hybrid 60/40 split.", "base"),
+    ("Pay: $250,000 - $300,000 plus equity (70/30 split).", "total"),
+    ("The base salary range for this role is: $250,000-$300,000 USD with a 50/50 split for OTE.", "base"),
     ("Pay: $250,000 - $300,000. Total compensation range: $500,000 - $600,000.", "base"),
     ("Compensation: $250K–$300K+ OTE (uncapped)", "total"),
 ])
@@ -293,6 +298,14 @@ def test_the_dataset_asks_the_tier_that_states_the_stored_range():
     assert len(build([both], {"omni"}, "2026-12-29").rows) == 1
     swapped = _stored(_tier("OTE"), _tier("Base Salary", 100_000, 150_000))
     assert build([swapped], {"omni"}, "2026-12-29").rows == []
+
+
+def test_the_dataset_asks_every_tier_a_board_s_summary_was_drawn_from():
+    """The summary spans its tiers, so one that states the same ends is not alone in it."""
+    wide, within = _tier("Base Salary"), _tier("OTE", 260_000, 280_000)
+    assert build([_stored(wide, within)], {"omni"}, "2026-12-29").rows == []
+    from_text = {**_stored(wide, within), "disclosed_source": "text"}
+    assert len(build([from_text], {"omni"}, "2026-12-29").rows) == 1
 
 
 @pytest.mark.parametrize("near", [(249_999, 300_001), (240_000, 275_000)])

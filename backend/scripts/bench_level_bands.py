@@ -421,8 +421,11 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
         if level_date(raw).year != year:
             continue
         if raw.source_disclosed_comp is None:
-            # A range a later scan has read as total pay is no silence either.
-            if (r.disclosed_pay_basis == "total" and r.disclosed_base_min and r.disclosed_base_max
+            # A range a later scan has read as total pay is no silence either, nor one
+            # whose board names it two ways: an unmarked range in its field is base.
+            corrected = r.disclosed_pay_basis == "total" or (
+                r.disclosed_pay_basis == "unclear" and r.disclosed_source == "connector")
+            if (corrected and r.disclosed_base_min and r.disclosed_base_max
                     and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year"
                     and (family := classify_family(raw)) is not None):
                 not_base.add((r.company, family, r.disclosed_base_min, r.disclosed_base_max))

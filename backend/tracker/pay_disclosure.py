@@ -1373,10 +1373,18 @@ def _affirmed(words: str) -> str:
 
 def _states_mix(words: str) -> bool:
     for mix in _PAY_MIX_RE.finditer(words):
-        start = max((m.end() for m in _CLAUSE_RE.finditer(words, 0, mix.start())), default=0)
+        breaks = [(m.start(), m.end()) for m in _CLAUSE_RE.finditer(words, 0, mix.start())]
+        start = breaks[-1][1] if breaks else 0
         end = _CLAUSE_RE.search(words, mix.end())
         clause = words[start : end.start() if end else len(words)]
-        if _OTHER_SPLIT_RE.search(clause) is None or _PART_OF_PAY_RE.search(clause):
+        subject = clause
+        if breaks and not words[start : mix.start()].strip():
+            # The mix opens its clause, so the one before may name what is split:
+            # "Signing bonus (50/50 split)". Not one about the pay itself, "Salary plus equity".
+            before = words[breaks[-2][1] if len(breaks) > 1 else 0 : breaks[-1][0]]
+            if not _figures(before) and not _ABOUT_THE_AMOUNT_RE.search(before):
+                subject = before + " " + clause
+        if _OTHER_SPLIT_RE.search(subject) is None or _PART_OF_PAY_RE.search(clause):
             return True
     return False
 

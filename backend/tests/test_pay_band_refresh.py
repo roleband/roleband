@@ -222,6 +222,20 @@ def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
     assert merge_rows([row()], *(band_rows([*jobs, stored("Staff Engineer, Data")], 2026)[i] for i in (0, 2))) == [row()]
 
 
+def test_a_range_its_board_names_two_ways_leaves_the_table(stored):
+    """Base on one tier and on-target on another: the field is no longer base pay. A
+    range nobody names is unread, not contradicted, where only the text states it."""
+    def mixed(source):
+        jobs = [stored("Staff Engineer", basis="unclear"), stored("Staff Engineer, Core", basis="unclear")]
+        for job in jobs:
+            job.disclosed_source = source
+        measured, _, rejected = band_rows(jobs, 2026)
+        return merge_rows([row()], measured, rejected)
+
+    assert mixed("connector") == []
+    assert mixed("text") == [row()]
+
+
 def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):
     jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core")]
 

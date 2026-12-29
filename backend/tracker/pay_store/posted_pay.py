@@ -47,10 +47,13 @@ def _salary_words(source_facts: Mapping | None) -> list[FieldWords]:
     ]
 
 
-def _tiers_stating(words: list[FieldWords], bounds: tuple[Amount | None, Amount | None]) -> list[FieldWords]:
-    """The tiers a band speaks of, whatever another one holds: the one that states it,
-    else the ones it rounds, else the ones it shares money with (a band read from text
-    may split a tier; the span of every tier shares money with each). All, where none does."""
+def _tiers_stating(
+    words: list[FieldWords], bounds: tuple[Amount | None, Amount | None], *, summary: bool,
+) -> list[FieldWords]:
+    """The tiers a band speaks of, whatever another one holds. A board's own `summary`
+    is drawn from every tier inside it. A band read from text speaks of the tier that
+    states it, else the ones it rounds, else the ones it shares money with (it may
+    split a tier; the span of every tier shares money with each). All, where none does."""
     def ends(amounts: Iterable[Amount | None]) -> tuple[float, float] | None:
         stated = [float(a) for a in amounts if a is not None]
         return (min(stated), max(stated)) if stated else None
@@ -59,11 +62,12 @@ def _tiers_stating(words: list[FieldWords], bounds: tuple[Amount | None, Amount 
     ranges = [(tier, own) for tier in words if (own := ends(tier.amounts))]
     if band is None:
         return words
+    inside = [tier for tier, own in ranges if summary and band[0] <= own[0] and own[1] <= band[1]]
     stating = [tier for tier, own in ranges if own == band]
     rounded = [tier for tier, own in ranges
                if all(abs(a - b) <= _ROUNDING * b for a, b in zip(own, band, strict=True))]
     sharing = [tier for tier, own in ranges if own[0] < band[1] and band[0] < own[1]]
-    return stating or rounded or sharing or words
+    return inside or stating or rounded or sharing or words
 
 
 def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool:
@@ -77,7 +81,7 @@ def said_base(row: Mapping, bounds: tuple[Amount | None, Amount | None]) -> bool
         # ("Base salary range: $180K - $220K"), which is not the employer's word.
         if (facts or {}).get("provider") == "ashby" and row.get("disclosed_source") == "connector":
             text = text.replace(row.get("disclosed_snippet") or "\0", " ")
-        words = _tiers_stating(words, bounds)
+        words = _tiers_stating(words, bounds, summary=row.get("disclosed_source") == "connector")
         # Where they say nothing, a role that may sell may be stating on-target
         # earnings, as for any unmarked range.
         unmarked = PayBasis.unclear if may_sell else PayBasis.base

@@ -145,11 +145,15 @@ def _quote_label(
     """The words the stored quote puts before the amount, so a reader of the text
     alone is told what the figure is."""
     if basis is PayBasis.total:
-        said = [said for words in _salary_words(compensation) for said in (*words.labels, words.note) if said]
-        if any(map(says_on_target, said)):
-            return "On-target earnings"
-        summed = any(basis_from_label(one) is PayBasis.total for one in said)
-        return "Total compensation" if summed or not says_on_target(description_text) else "On-target earnings"
+        # As the basis is read: the amount's own names before a note, which may be
+        # about another figure, and the posting's text last.
+        words = _salary_words(compensation)
+        for said in ([label for one in words for label in one.labels if label], [one.note for one in words if one.note]):
+            if any(map(says_on_target, said)):
+                return "On-target earnings"
+            if any(basis_from_label(one) is PayBasis.total for one in said):
+                return "Total compensation"
+        return "On-target earnings" if says_on_target(description_text) else "Total compensation"
     # Said in the quote, or the convention for an unmarked range (`settle_band`) would
     # call an amount base pay whose own label says it may hold more.
     return base_label if basis is PayBasis.base else "Base pay or total compensation"
