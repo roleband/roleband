@@ -1767,6 +1767,8 @@ each new place; reduced motion and the quiet state hold all of it still.
 The light stands on both pictures' fields (`patterns/assistantInvite/FieldLight.tsx`, his small
 drawing), and the dots around his lantern shine. What he does is what the engine says:
 
+- All of him stays on the field: at a dot by its edge he stands as near as he can, and his light
+  reaches it.
 - Before setup he greets once, and goes where the person points in the field.
 - While the assistant asks, he stands with the lantern lit, and is glad when an answer is saved.
   In first setup he goes on first, to a company the answer leaves in reach and nearer the radar

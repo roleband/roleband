@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sheet from "../../ui/light-small.json";
 import type { Place, SmallStep } from "../../ui/smallLight";
-import { FieldWalk, LANTERN, type FieldWorld } from "./fieldWalk";
+import { FieldWalk, LANTERN, onField, type FieldWorld } from "./fieldWalk";
 
 const { clips } = sheet;
 const framesOf = (name: keyof typeof clips) => clips[name].frames.map(([frame]) => frame);
@@ -27,6 +27,25 @@ function onAField(first: FieldWorld) {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+describe("where all of him stands on the field", () => {
+  const field = { width: 370, height: 118 };
+
+  it("is the place wanted, wherever he fits", () => {
+    expect(onField({ x: 60, y: 45 }, field)).toEqual({ x: 60, y: 45 });
+    expect(onField({ x: 361, y: 3 }, field)).toEqual({ x: 361, y: 3 });
+  });
+
+  it("is the nearest one inside at each edge, with the dot still in his light", () => {
+    expect(onField({ x: 3, y: 45 }, field)).toEqual({ x: 32, y: 45 });
+    expect(onField({ x: 100, y: 115 }, field)).toEqual({ x: 100, y: 98 });
+    for (const dot of [{ x: 3, y: 3 }, { x: 3, y: 115 }, { x: 367, y: 3 }, { x: 367, y: 115 }]) {
+      const at = onField(dot, field);
+      // Bright within 54px of the lantern (fieldLight.css).
+      expect(Math.hypot(at.x - dot.x, at.y - dot.y)).toBeLessThan(40);
+    }
+  });
+});
 
 describe("the light on a field of dots", () => {
   it("is where the reading is before the next answer comes, however far that is", () => {
