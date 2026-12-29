@@ -18,22 +18,17 @@ from pathlib import Path
 
 import httpx
 
+from tracker.platform.release_feed import REDIRECT_LIMIT, USER_AGENT, ReleaseMissing
+from tracker.platform.releases import ReleaseError
 from tracker.platform.windows_release import (
     Identity,
     Offer,
-    ReleaseError,
     names,
     stable_version,
     verify_offer,
     verify_package,
 )
-from tracker.platform.windows_updates import (
-    REDIRECT_LIMIT,
-    USER_AGENT,
-    ReleaseMissing,
-    asset_url,
-    permitted,
-)
+from tracker.platform.windows_updates import asset_url, permitted
 
 
 class DownloadIncomplete(ReleaseError):

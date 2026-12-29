@@ -35,6 +35,8 @@ from tracker.platform.tables import Field, Table
 
 #: This dataset's name, as `platform.datasets` knows it.
 DATASET = "benefits"
+#: Semver of the record and taxonomy shapes: a major version is one older code cannot read.
+SCHEMA_VERSION = "1.0.0"
 #: The group for a provider row no alias maps.
 OTHER = "other"
 

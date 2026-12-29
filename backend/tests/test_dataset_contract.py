@@ -348,6 +348,22 @@ def test_a_table_over_its_limit_is_reported_and_fails_nothing(root, capsys, monk
         f"atlas/pay_bands.csv: {len(rows) - len(rows) // 2} removed ({len(rows)} -> {len(rows) // 2} rows); over the limit"]
 
 
+@pytest.mark.parametrize("ended", [subprocess.TimeoutExpired("python", 180), -9, 0xC0000005])
+def test_a_process_that_was_stopped_is_no_verdict_on_the_data(root, monkeypatch, ended):
+    """Neither a rule the copy breaks nor a copy this version can read."""
+
+    def run(command, **_options):
+        if isinstance(ended, Exception):
+            raise ended
+        return subprocess.CompletedProcess(command, ended, "", "")
+
+    monkeypatch.setattr(rules.subprocess, "run", run)
+    with pytest.raises(rules.Unfinished):
+        rules.read(root)
+    with pytest.raises(SystemExit, match="while reading it|did not finish"):
+        check_datasets.main(["--root", str(root), "--reader"])
+
+
 def test_the_reader_s_question_has_its_own_exit_code(root, capsys):
     _later(root)
     assert check_datasets.main(["--root", str(root), "--reader"]) == 0

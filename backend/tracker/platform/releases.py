@@ -1,4 +1,7 @@
-"""Installed release metadata from the checkout's version and changelog."""
+"""Installed release metadata from the checkout's version and changelog.
+
+Pure: the release tools import it with only the signing packages installed.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,10 @@ from pathlib import Path
 from tracker.platform.paths import REPO_ROOT, VERSION_FILE
 
 _VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", re.ASCII)
+
+
+class ReleaseError(ValueError):
+    """What a feed sent, or the files of a release, are not what this app accepts."""
 
 
 def validate_version(version: object) -> str:

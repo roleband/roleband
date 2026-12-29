@@ -14,7 +14,7 @@ import psutil
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from tracker.platform import windows_updates
+from tracker.platform import release_feed, windows_updates
 from tracker.platform.windows_release import (
     Identity,
     ReleaseError,
@@ -356,7 +356,7 @@ def test_an_exhausted_api_quota_waits_for_its_reset(state, identity, feed):
 
 @pytest.mark.parametrize("listing", [
     httpx.Response(301, headers={"Location": "https://evil.example/releases"}),
-    httpx.Response(200, content=b"[" * (windows_updates.LISTING_LIMIT + 1)),
+    httpx.Response(200, content=b"[" * (release_feed.LISTING_LIMIT + 1)),
     httpx.Response(200, content=b"not json"),
     httpx.Response(200, json=release("0.1.3")),
 ])

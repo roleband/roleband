@@ -1378,7 +1378,18 @@ of `roleband/roleband-data`, named in `backend/tracker/datasets.lock.json`
 ([development.md](development.md#7-change-a-dataset)); `scripts.check_datasets`
 holds every file to the app's rules. The pinned copy is the only one the app reads.
 [Decision 0050](decisions/0050-datasets-ship-in-signed-editions-under-local-changes.md)
-settles how signed editions and local changes will add to it; neither is built.
+settles how signed editions and local changes will add to it. Local changes are not
+built. Editions have their store and client, `backend/tracker/dataset_editions/`, which
+nothing in the app calls yet:
+
+- `manifest.py` verifies an edition: one Ed25519 signature, by a key the engine holds,
+  over the edition's id and the manifest that lists every file's size and sha256.
+- `client.py` checks the data repository's releases with the request rules the Windows
+  update check also uses (`platform/release_feed.py`), and takes, holds or refuses what
+  it finds. Without data keys it sends no request.
+- `examine.py` runs the data contract and the change limit in a process of its own.
+- `store.py` keeps the editions, and picks what an engine start reads: the edition in
+  use, else the one before it, else the shipped copy.
 
 ## Enrichment
 

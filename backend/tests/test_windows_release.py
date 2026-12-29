@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import subprocess
+import sys
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -208,3 +210,11 @@ def test_the_metadata_names_every_identity_fact(identity):
     record = manifest(identity, version="0.1.3", revision=2, commit=COMMIT, sha256="b" * 64, size=10)
     assert (record["package_name"], record["publisher"], record["feed"], record["platform"]) == (
         identity.package_name, identity.publisher, identity.feed, "windows")
+
+
+def test_the_signing_job_reads_a_release_with_only_the_signing_packages():
+    """The release workflow installs `cryptography` and what it needs, nothing else the engine uses."""
+    blocked = "import sys; sys.modules.update(dict.fromkeys(('httpx', 'sqlalchemy', 'pydantic')))"
+    found = subprocess.run([sys.executable, "-c", f"{blocked}; import tracker.platform.windows_release"],
+                           capture_output=True, text=True)
+    assert found.returncode == 0, found.stderr

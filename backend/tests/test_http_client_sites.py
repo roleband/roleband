@@ -46,10 +46,8 @@ ALLOWED = {
         "connects only to public addresses, for a URL a person or agent supplies",
     "tracker/platform/windows_packages.py::download":
         "the Windows update download: synchronous, no redirects, no environment proxy",
-    "tracker/platform/windows_updates.py::fetch_release":
-        "the Windows update feed: synchronous, no redirects, no environment proxy",
-    "tracker/platform/windows_updates.py::check":
-        "the Windows update feed: synchronous, no redirects, no environment proxy",
+    "tracker/platform/release_feed.py::open_client":
+        "the app's own release feeds: synchronous, no redirects, no environment proxy",
     "tracker/semantic/provision.py::_download":
         "the embedding-model download: a pinned revision, each file held to its pinned size and digest",
     "tracker/supervisor/api.py::ApiService._healthy": "the supervisor's probe of its own loopback API",
