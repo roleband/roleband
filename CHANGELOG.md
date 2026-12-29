@@ -14,10 +14,9 @@ work as it happens.
   rays show a scan, a Z shows that scans are paused or waiting, and an exclamation
   mark shows that something needs you. An offered update shows an arrow beside it.
 - **On Windows.** Start, the taskbar and the title bars show the light. By the
-  clock its shape says the state: calm when ready, lantern lit during a scan,
-  asleep while scans are paused or waiting. A sign beside it says more: an
-  exclamation mark when something needs you, a cross when scanning has stopped,
-  and an arrow when the light is calm and an update is offered.
+  clock it is the same solid shape as in the Mac menu bar, with the same signs:
+  rays, a Z or an exclamation mark. A cross shows that scanning has stopped, and
+  an arrow that the light is calm and an update is offered.
 - **In the top bar.** Now and then the light leaves its corner, walks and plays
   in the free part of the top bar, and goes home. News of a scan comes first.
   Right-click it to have it stand still or go back to being the icon; Settings
