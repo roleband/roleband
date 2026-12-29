@@ -3,14 +3,15 @@ import { usePrefersReducedMotion } from "../../hooks/reducedMotion";
 import { lightOnPage } from "../../ui/lightOnPage";
 import { zoomOf } from "../../ui/motionPlay";
 import { drawSmallLight, type Place } from "../../ui/smallLight";
-import { FieldWalk, LANTERN, type FieldMood } from "./fieldWalk";
+import { FieldWalk, LANTERN, onField, type FieldMood } from "./fieldWalk";
 import "../../ui/smallLight.css";
 import "./fieldLight.css";
 
 /* The light on an onboarding's field of dots (AssistantInvite, DotField). He stands with his lantern
  * at one dot, and the dots around it shine. Before setup begins he goes where the person points in
- * the field. Then his lantern is at the dot the screen names, and for a pick a sealed letter flies
- * from it to the card. He is decoration: the figure, the caption and the status line say the same.
+ * the field. Then his lantern is at the dot the screen names, or as near as he can stand with all of
+ * him on the field, and for a pick a sealed letter flies from it to the card. He is decoration: the
+ * figure, the caption and the status line say the same.
  *
  * First setup is magnified with CSS `zoom`: what is measured on the screen is divided by it before
  * he or a letter is placed. */
@@ -96,7 +97,8 @@ export function FieldLight({ mood, dot, answered, picks, card }: {
   useLayoutEffect(() => {
     const node = layer.current!;
     const place = () => {
-      const lantern = (mood === "waits" ? led.current : null) ?? dotAt(node, dot);
+      const wanted = (mood === "waits" ? led.current : null) ?? dotAt(node, dot);
+      const lantern = onField(wanted, { width: node.offsetWidth, height: node.offsetHeight });
       walk.current?.set({ mood, lantern, answered, picks, still: reduced });
     };
     if (mood !== "waits") led.current = null;
@@ -108,8 +110,7 @@ export function FieldLight({ mood, dot, answered, picks, card }: {
     const lead = (event: PointerEvent) => {
       const box = node.getBoundingClientRect();
       const zoom = zoomOf(node);
-      const inside = (value: number, most: number) => Math.max(0, Math.min(most, value)) / zoom;
-      led.current = { x: inside(event.clientX - box.left, box.width), y: inside(event.clientY - box.top, box.height) };
+      led.current = { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
       place();
     };
     const leads = mood === "waits" && !reduced;

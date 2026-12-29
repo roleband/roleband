@@ -23,6 +23,20 @@ export interface FieldWorld {
 /** From his middle and his floor to the middle of the lantern's glass while he carries it. */
 export const LANTERN: Place = { x: 21, y: 18 - FRAME.ground };
 
+/** How far he reaches from the middle of the glass: his side, the lantern's edge as it swings on a
+ *  walk, and his feet. Over him it is the first row's dot, whose middle is 3px down: only the tip of his
+ *  flame is higher. */
+const REACH = { left: 32, right: 6, top: 3, bottom: 21 };
+
+/** The place nearest to the one wanted where all of him stands on the field. His light is wide enough
+ *  to reach a dot at the edge from there. */
+export function onField({ x, y }: Place, field: { width: number; height: number }): Place {
+  return {
+    x: Math.max(REACH.left, Math.min(field.width - REACH.right, x)),
+    y: Math.max(REACH.top, Math.min(field.height - REACH.bottom, y)),
+  };
+}
+
 /** A longer way is walked faster, so he is where the reading is before it is read again. */
 const ARRIVES_IN = 24;
 /** While he is led by the pointer. */
