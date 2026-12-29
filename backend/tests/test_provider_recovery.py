@@ -12,13 +12,20 @@ from sqlalchemy import select
 
 from scripts.prepare_recovery_edition import prepare
 from tests.data_editions import Publisher
+from tests.factories import NoComp, scope_filter
 from tracker.agents.operations.search import SearchInput, search
 from tracker.config import get_settings
+from tracker.connectors.recipes.outcome import (
+    RESETS_ABSENCE,
+    SourceOutcome,
+    classify_source_outcome,
+)
 from tracker.dataset_editions.manifest import EditionId, Trust
 from tracker.dataset_editions.store import Store
 from tracker.db.models import Job, Notification, ProviderPressureState, TrackedCompany
 from tracker.settings_store import set_enabled_locations
 from tracker.workflows import pipeline, post_passes, recovery, recovery_catalog, scheduler
+from tracker.workflows.collection import collect_sources
 from tracker.workflows.collection_types import ScanMode
 
 _COMPANY = "sample-studio"
@@ -221,6 +228,62 @@ async def test_an_existing_install_recovers_via_a_new_recipe_and_keeps_canonical
     assert not held["per_source"][_COMPANY]["board_missing"]
     assert not any(host == _ALTERNATE for host, _ in seen)
     assert any("/healthy-studio/" in path for _, path in seen)
+
+
+@pytest.mark.asyncio
+async def test_a_requested_pause_defers_the_companies_it_kept_from_being_asked(monkeypatch):
+    """One long Retry-After: the company that got it failed, those behind it on
+    the host were never asked, and another host reads on."""
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    asked: list[str] = []
+
+    async def serve(_transport, request):
+        asked.append(request.url.path)
+        if request.url.host == _PRIMARY and "/two/" in request.url.path:
+            return httpx.Response(429, headers={"Retry-After": "3600"}, request=request)
+        row = job(1) if request.url.host == _PRIMARY else {
+            "id": "a1", "title": "Staff Product Manager", "location": "Santa Clara, CA, USA", "isListed": True,
+            "jobUrl": "https://jobs.ashbyhq.com/elsewhere/a1", "descriptionHtml": "<p>Build a platform.</p>",
+        }
+        return httpx.Response(200, json={"jobs": [row]}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", serve)
+    targets = {name: {"adapter": "greenhouse", "board_token": name} for name in ("one", "two", "three", "four")}
+    targets["elsewhere"] = {"adapter": "ashby", "board_token": "elsewhere"}
+    scope = scope_filter(bands=(), roles=(), tracks=(), locations=(), domains=())
+
+    read = await collect_sources(targets, scope, NoComp(), max_list=None, hydrate=False, max_concurrent_sources=2)
+
+    outcomes = {
+        name: classify_source_outcome({**found.stats, "list_complete": found.list_complete})
+        for name, found in read.items()
+    }
+    assert outcomes["one"] is outcomes["elsewhere"] is SourceOutcome.OK
+    assert outcomes["two"] is SourceOutcome.FAILED
+    for name in ("three", "four"):
+        assert not any(f"/{name}/" in path for path in asked)
+        assert outcomes[name] is SourceOutcome.UNATTEMPTED and outcomes[name] not in RESETS_ABSENCE
+        assert read[name].stats["deferred_reason"] and not read[name].stats["errors"]
+
+
+@pytest.mark.asyncio
+async def test_a_lifted_denial_frees_companies_on_tenant_hosts(db_session, scratch_scope, monkeypatch):
+    """The provider's own row holds every tenant, so lifting the policy must
+    clear it as well as the hosts' rows."""
+    now = datetime.now(UTC)
+    db_session.add(TrackedCompany(
+        slug="one-studio", board_token="one.fa.us2.oraclecloud.com|CX", display="One", adapter="oracle",
+    ))
+    db_session.add(ProviderPressureState(pressure_key="oracle", state="policy_denied", evidence={"reason": "policy"}))
+    await db_session.commit()
+
+    monkeypatch.setattr(get_settings(), "sync_policy_denied_providers", frozenset({"oracle"}))
+    assert "one-studio" not in {item.company_slug for item in (await scheduler.plan_tick(now)).work}
+    db_session.expire_all()
+    assert (await db_session.get(ProviderPressureState, "oracle")).state == "policy_denied"
+
+    monkeypatch.setattr(get_settings(), "sync_policy_denied_providers", frozenset())
+    assert "one-studio" in {item.company_slug for item in (await scheduler.plan_tick(now)).work}
 
 
 @pytest.mark.asyncio

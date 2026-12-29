@@ -477,6 +477,16 @@ async def _ensure_state(
     unscheduled = [b.id for b in bindings if b.id not in by_binding]
     last_read = await _last_full_reads(session, unscheduled) if unscheduled else {}
 
+    # A provider with tenant hosts keeps its cooldowns on the hosts' own rows. A
+    # denial on the provider's row still holds every company on it, so it is
+    # lifted here once the policy allows the provider again.
+    for family in await session.scalars(select(ProviderPressureState).where(
+        ProviderPressureState.pressure_key.in_({targets[binding.company_slug]["adapter"] for binding in bindings}),
+        ProviderPressureState.state == POLICY_DENIED,
+    )):
+        if not collection_access(family.pressure_key, settings=settings).denied:
+            family.state, family.cooldown_until, family.evidence = READY, None, {}
+
     for binding in bindings:
         provider = targets[binding.company_slug]["adapter"]
         state = by_binding.get(binding.id)

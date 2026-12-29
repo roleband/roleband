@@ -186,6 +186,7 @@ async def collect_source(
     stalled = False
     bounded = False
     connection_failed = False
+    circuit_open = False
     parse_failed = False
     recovery_plan = lookups.recovery
     recovery_enabled = scan_mode is ScanMode.RECONCILE and max_list is None
@@ -512,6 +513,12 @@ async def collect_source(
         stats["errors"].append(describe_exception(exc))
         stats["unattempted"] = True
     except CircuitOpenError as exc:
+        transport = active_tally()
+        if exc.retry_after and not stats["scanned"] and not (transport and transport.requests):
+            # The service asked another company's read to wait, and this one
+            # sent nothing. Nothing about its board is known, so its absence
+            # counts and schedule stay as they were.
+            return deferred_collection(company, service_hold="the service asked for a pause before this company started")
         # The breaker refused further sends. `blocked` (a WAF-style uniform
         # refusal) is recorded as its own flag so the outcome derivation can
         # name it: "the source is refusing us" and "the source errored" need
@@ -520,6 +527,9 @@ async def collect_source(
         logger.error("adapter %s stopped by its circuit breaker: %s", company, exc)
         stats["errors"].append(describe_exception(exc))
         stats["blocked"] = exc.blocked
+        # Details and pages fail one by one without ending a listing, so a
+        # connection lost underneath them shows up here as an open circuit.
+        circuit_open = not exc.blocked and not exc.retry_after
     except Exception as exc:  # noqa: BLE001 - one source must not kill the run
         logger.exception("adapter %s failed", company)
         stats["errors"].append(describe_exception(exc))
@@ -549,7 +559,7 @@ async def collect_source(
         bounded=bounded,
         cap_fired=cap_fired,
         max_list=max_list,
-        connection_failed=connection_failed,
+        unanswered=connection_failed or circuit_open or stalled,
     )
     transport = active_tally()
     if transport and (transport.last_status in (401, 403, 429) or transport.last_status >= 500):
@@ -643,13 +653,14 @@ async def _record_scan_end(
     bounded: bool,
     cap_fired: bool,
     max_list: int | None,
-    connection_failed: bool,
+    unanswered: bool,
 ) -> bool:
     """Record in `stats` how a scan that has ended went, and answer whether its
     listing is complete.
 
     `stalled`, `bounded` and `cap_fired` are how its loop stopped; `started` is
     the monotonic time it began, which `suspension` measured beside it.
+    `unanswered` says it ended in a way a lost connection of ours can cause.
     """
     if stalled:
         # An error, not a bound we chose: the source went silent on its own.
@@ -674,7 +685,7 @@ async def _record_scan_end(
     # Asked only of a read that already failed: a network that
     # filters job sites answers like none at all, and must never stop a read.
     if (
-        connection_failed
+        unanswered
         and not (stats["unattempted"] or stats["suspended"] or stats["blocked"])
         and not await outage.network_up()
     ):

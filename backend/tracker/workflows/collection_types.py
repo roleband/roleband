@@ -323,12 +323,14 @@ OFFLINE_ERROR = "NetworkUnreachable: no job site accepted a connection"
 
 
 def deferred_collection(company: str, *, service_hold: str | None = None) -> SourceCollection:
-    """A company its lane never started: the lane's last read failed while no
-    job site accepted a connection.
+    """A company that was never asked anything: its lane's last read failed while
+    no job site accepted a connection, or `service_hold` says why its service
+    must be left alone for now.
 
     `unattempted`, so health and provider pressure stay untouched and the next
     tick reads it. Recorded as a failure it would put the whole provider
-    into backoff for an outage on our side.
+    into backoff for an outage on our side, or start the absence counts again
+    for a board nobody read.
     """
     stats = empty_stats()
     stats["unattempted"] = True

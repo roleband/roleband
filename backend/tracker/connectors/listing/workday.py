@@ -242,6 +242,20 @@ def _refine(query: _Query, facets: object) -> list[_Query]:
     return [_Query(query.term, (*query.facets, (name, value))) for value in values[:_MAX_FACET_VALUES]]
 
 
+def _covers(children: list[_Query], facets: object, total: int, requests_left: int) -> bool:
+    """Whether the facet counts say `children` can list a whole search in the
+    requests left. Counts can be wrong, so the reader still compares what it got."""
+    if not children:
+        return False
+    name = children[0].facets[-1][0]
+    return any(
+        len(counts) == len(children)
+        and sum(counts.values()) >= total
+        and sum(-(-count // _PAGE) for count in counts.values()) <= requests_left
+        for found, counts in _facet_dimensions(facets) if found == name
+    )
+
+
 class WorkdayAdapter(BaseAdapter):
     recovered_by_facets = False
     name = "workday"
@@ -284,21 +298,40 @@ class WorkdayAdapter(BaseAdapter):
         board = self._resolve()
         jobs_url = board.cxs + "/jobs"
         facet_requests_left = _MAX_FACET_REQUESTS
+        failed_reads = 0
 
         async def read(query: _Query, offset: int) -> _Page | None:
-            nonlocal facet_requests_left
+            nonlocal facet_requests_left, failed_reads
             if query.facets:
                 if facet_requests_left == 0:
                     return None
                 facet_requests_left -= 1
-            return await self._read_listing_page(jobs_url, query, offset)
+            page = await self._read_listing_page(jobs_url, query, offset)
+            failed_reads += page is None
+            return page
 
         async def fetch_term(term: str, seen: set[str]) -> AsyncIterator[RawJob]:
             root = _Query(term)
             parent_ids: set[str] = set()
             facet_ids: set[str] = set()
+            read_ids: set[str] = set()
             pending = [root]
             saturated = False
+            shortcut: _Page | None = None
+            failed_before = failed_reads
+
+            async def rows(query: _Query, first: _Page, result: _QueryRead, *, head_only: bool = False) -> AsyncIterator[RawJob]:
+                async for item in self._query_rows(query, first, read, result, head_only=head_only):
+                    job = self._to_rawjob(item, board)
+                    if job is None or job.req_id in seen:
+                        continue
+                    seen.add(job.req_id)
+                    self.keep_held_places(job)
+                    if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
+                        await self.place_from_page(job, partial(self._read_places, board=board))
+                    yield job
+                read_ids.update(result.ids)
+
             while pending:
                 query = pending.pop()
                 first = await read(query, 0)
@@ -309,23 +342,14 @@ class WorkdayAdapter(BaseAdapter):
                     saturated = first.total is not None and first.total >= _WINDOW
                     if saturated:
                         self.truncated = True
-                    if (
-                        self.prefer_recovery_facets and not self._discovery and facet_requests_left
-                        and first.total is not None and first.total > _PAGE
-                    ):
-                        preferred = _refine(query, first.facets)
-                        if preferred:
+                    elif self.prefer_recovery_facets and not self._discovery and (first.total or 0) > _PAGE:
+                        children = _refine(query, first.facets)
+                        if _covers(children, first.facets, first.total or 0, facet_requests_left):
+                            preferred, shortcut = children, first
                             self.drift.invalidate_listing("reading the listing through its facets", term=term)
 
                 result = _QueryRead()
-                async for item in self._query_rows(query, first, read, result, head_only=bool(preferred)):
-                    job = self._to_rawjob(item, board)
-                    if job is None or job.req_id in seen:
-                        continue
-                    seen.add(job.req_id)
-                    self.keep_held_places(job)
-                    if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
-                        await self.place_from_page(job, partial(self._read_places, board=board))
+                async for job in rows(query, first, result, head_only=bool(preferred)):
                     yield job
 
                 children = preferred or [query]
@@ -349,6 +373,13 @@ class WorkdayAdapter(BaseAdapter):
                     facet_ids.update(result.ids)
                 if children != [query]:
                     pending.extend(reversed(children))
+            if shortcut is not None and failed_reads == failed_before and len(read_ids) < (shortcut.total or 0):
+                # The facets left out postings the search itself counts. After a
+                # failed request the rest waits for the next scan.
+                whole = _QueryRead()
+                async for job in rows(root, shortcut, whole):
+                    yield job
+                parent_ids = whole.ids
             if facet_ids:
                 self.recovered_by_facets |= bool(facet_ids - parent_ids)
                 if parent_ids and not self.prefer_recovery_facets:

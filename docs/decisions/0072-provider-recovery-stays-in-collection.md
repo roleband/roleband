@@ -11,10 +11,13 @@ and scan history can report which sources are current.
 
 - Honour the provider's requested pause. A delay within the inline allowance
   can be retried on the same transport. A longer delay releases the worker and
-  holds its transport scope. The scheduler records the pause for later scans
-  under the usual cooldown cap. A successful read cannot shorten that pause.
-- Probe the machine's network when a listing fails on the wire. A parser error
-  or a local client pool timeout supplies no evidence of an offline machine.
+  holds its transport scope. A company of the same run that had sent nothing
+  when the hold began is deferred: it records no failure and stays due. The
+  scheduler records the pause for later scans under the usual cooldown cap. A
+  successful read cannot shorten that pause.
+- Probe the machine's network when a listing fails on the wire, stalls, or ends
+  because failed requests opened the circuit. A parser error or a local client
+  pool timeout supplies no evidence of an offline machine.
 - If a valid Workday listing is short or repeats pages, use the facets in its
   first answer to recover sightings within the same request budget. Every
   child keeps the original query and route. An HTTP refusal or failed request
@@ -42,8 +45,11 @@ request, then response bytes and elapsed time among measured alternatives.
 It keeps a verified selection in the binding's existing source-run history
 and periodically tries the primary. Two clean primary reads confirm recovery.
 The Workday adapter also remembers a useful native facet read. It still reads
-the original first page before selecting facet queries so earlier sightings
-survive. Recovered listings keep closure authority withheld.
+the original first page. It goes straight to the facets only when their counts
+cover the search within the request budget, and it reads the rest of the
+original listing when the postings they return fall short of its count. A search
+at the result window always reads its reachable rows first. Recovered listings
+keep closure authority withheld.
 
 Cross-run service cooldown is keyed to the actual tenant host on a provider
 with independent hosts. A missing board or a malformed listing supplies
