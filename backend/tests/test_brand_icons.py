@@ -262,12 +262,13 @@ def apart(mark: set[tuple[int, int]], size: int) -> Apart:
     return him, enclosed(him, size), mark - him
 
 
-def assert_solid_with_two_eyes(name: str, him: set[tuple[int, int]], holes: set[tuple[int, int]], size: int, asleep: bool) -> None:
-    """As an outline he is too faint to find among the icons around him."""
+def assert_solid_with_two_eyes(name: str, him: set[tuple[int, int]], holes: set[tuple[int, int]], size: int, asleep: bool,
+                               narrowest: float) -> None:
+    """As an outline he is too faint to find among the icons around him. `narrowest` is a share of the square."""
     wide = max(x for x, _ in him) + 1 - min(x for x, _ in him)
     tall = max(y for _, y in him) + 1 - min(y for _, y in him)
     assert len(holes) <= 0.25 * len(him), f"{name} is not solid"
-    assert wide >= 0.65 * size and tall >= (0.6 if asleep else 0.9) * size, f"{name} is small"
+    assert wide >= narrowest * size and tall >= (0.6 if asleep else 0.9) * size, f"{name} is small"
     eyes = pieces(holes)
     assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1]), f"{name} has {len(eyes)} holes"
     assert len(holes) >= (0.02 if asleep else 0.09) * len(him), f"the eyes of {name} are too small to see"
@@ -298,7 +299,7 @@ def menu_bar(suffix: str) -> dict[str, Apart]:
 @pytest.mark.parametrize("suffix", ["", "@2x"])
 def test_in_the_menu_bar_he_is_solid_with_two_eyes_cut_out(suffix):
     for name, (him, holes, _) in menu_bar(suffix).items():
-        assert_solid_with_two_eyes(name, him, holes, 36 if suffix else 18, name.startswith("asleep"))
+        assert_solid_with_two_eyes(name, him, holes, 36 if suffix else 18, name.startswith("asleep"), narrowest=0.7)
 
 
 @pytest.mark.parametrize("suffix", ["", "@2x"])
@@ -456,10 +457,13 @@ def test_no_two_tray_states_can_be_mistaken_for_each_other(size):
 def test_a_tray_sign_stands_clear_of_him_and_says_what_it_should(size):
     """A sign that touched him would read as a part of him."""
     square = {40: 2, 48: 2}.get(size, 1)
+    signs = {}
+    for state in TRAY_STATES:
+        him, _, signs[state] = apart(tray("dark", state)[size], size)
+        near = {(x + dx * square, y + dy * square) for x, y in signs[state] for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        assert signs[state] and not near & him, f"the {state} sign is missing or touches him"
     for state in ("attention", "stopped", "update"):
-        him, _, sign = apart(tray("dark", state)[size], size)
-        near = {(x + dx * square, y + dy * square) for x, y in sign for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
-        assert sign and not near & him, f"the {state} sign touches him"
+        sign = signs[state]
         rows = sorted({y for _, y in sign})
         gap = rows != list(range(rows[0], rows[-1] + 1))
         assert gap == (state == "attention"), f"{state}: only the exclamation mark has a dot apart"
@@ -488,7 +492,7 @@ def test_by_the_windows_clock_he_is_solid_and_keeps_his_place(size):
     marks = {state: apart(tray("dark", state)[size], size) for state in TRAY_STATES}
     for state, (him, holes, _) in marks.items():
         # At 28 pixels it is the drawing of 24 with a margin round it.
-        assert_solid_with_two_eyes(state, him, holes, 24 if size == 28 else size, state == "paused")
+        assert_solid_with_two_eyes(state, him, holes, 24 if size == 28 else size, state == "paused", narrowest=0.65)
     assert_he_keeps_his_place(marks, "ready", "paused")
     awake = {state: holes for state, (_, holes, _) in marks.items() if state != "paused"}
     assert [state for state, eyes in awake.items() if eyes != awake["ready"]] == ["scanning"], "only looking turns his eyes"
