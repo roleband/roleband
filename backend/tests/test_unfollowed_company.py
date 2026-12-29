@@ -140,6 +140,10 @@ async def test_the_company_card_and_profile_count_what_the_board_shows(api_clien
             "Europe/Stockholm", datetime(2026, 12, 29, 11, 0, tzinfo=UTC), date(2026, 12, 29),
             id="midday-on-one-date",
         ),
+        pytest.param(
+            "Europe/Stockholm", datetime(2026, 10, 25, 22, 30, tzinfo=UTC), date(2026, 10, 25),
+            id="last-hour-of-a-25-hour-day",
+        ),
     ],
 )
 async def test_the_digest_announces_only_what_the_board_shows(
@@ -149,9 +153,8 @@ async def test_the_digest_announces_only_what_the_board_shows(
     display") must read the hidden list, or a hidden company's new roles reach
     it as an unfollowed one's would. The day is the person's own, at any hour.
 
-    The clock and the zone are pinned together: a day taken from the system
-    clock is another day than the digest's near midnight wherever the engine's
-    zone is not the C runtime's, as on Windows with no zone named."""
+    The clock and the zone are pinned together, because the system clock's day
+    and the digest's can differ, as on Windows with no zone named."""
 
     class _Clock(datetime):
         @classmethod
