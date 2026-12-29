@@ -431,7 +431,8 @@ def _state(record: dict[str, Any] | None) -> State:
     """The kept state. A record this version cannot read is an empty one: the shipped copy is in use."""
     if record is None or record.get("format") != FORMAT:
         return State()
-    refusals, held = record.get("refused") or {}, record.get("held") or {}
+    refusals, held = record.get("refused", {}), record.get("held")
+    held = {} if held is None else held
     if not isinstance(refusals, dict) or not isinstance(held, dict) or not isinstance(held.get("over", []), list):
         return State()
     refused = {}

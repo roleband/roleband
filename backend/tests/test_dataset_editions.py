@@ -719,9 +719,12 @@ def test_what_an_interrupted_download_left_is_cleared(store, github, monkeypatch
                                      b'{"format": 1, "active": "2026.12.02.1", "refused": [1]}',
                                      b'{"format": 1, "active": "2026.12.02.1", "held": "2026.12.03.1"}',
                                      b'{"format": 1, "active": "2026.12.02.1", "held": {"over": 5}}',
+                                     b'{"format": 1, "active": "2026.12.02.1", "refused": []}',
+                                     b'{"format": 1, "active": "2026.12.02.1", "held": ""}',
                                      b'{"format": 1, "active": [], "checked_at": 1' + b"0" * 400 + b"}",
                                      b'{"format": 1, "active": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"],
-                         ids=["empty", "cut", "list", "newer format", "path", "refusals", "held", "over", "number", "nesting"])
+                         ids=["empty", "cut", "list", "newer format", "path", "refusals", "held", "over",
+                              "empty refusals", "empty held", "number", "nesting"])
 def test_a_state_record_it_cannot_read_means_the_shipped_copy(store, github, content):
     two_editions(store, github)
     (store.root / "state.json").write_bytes(content)
