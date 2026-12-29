@@ -181,10 +181,12 @@ prints its module docstring. A doc names a script and what it is for; the usage
 stays in the script, next to the code it describes.
 
 When a screen shown in the README changes visibly, regenerate its screenshots:
-`npm run screenshots` in `dashboard/` builds the app, seeds the synthetic dataset into a
-throwaway database (never the one `ROLEBAND_PGDATA` normally names), and writes
-the role page pictures, `docs/images/job-detail*.webp`. The Radar and ranking pictures
-are captures of a real install, retaken by hand. Every image there must be referenced
+`npm run screenshots` in `dashboard/` fills throwaway databases (never the one
+`ROLEBAND_PGDATA` normally names) with made-up data and writes the pictures:
+`-- --radar` the Radar, `docs/images/board-*.webp`, from the
+[scenario workspace](testing.md#the-scenario-workspace), and `-- --role` the role page,
+`docs/images/job-detail*.webp`, from the synthetic dataset. The ranking picture
+is a capture of a real install, retaken by hand. Every image there must be referenced
 by Markdown and stay under 300 KB (`backend/tests/test_docs_closed_set.py`); history
 keeps every replaced copy, so regenerate only when the picture changes.
 

@@ -1,8 +1,8 @@
 """Write every icon file, and the sheet of his movements, from the drawing.
 
-A file goes where the app that shows it reads it. `brand/icons/` holds the rest: the logo, which
-the README shows and the Mac install guide copies, and the icon set the Mac app's build turns into
-its icon.
+A file goes where the app that shows it reads it. `brand/icons/` holds the rest: him on a clear
+background, which the README shows, the logo on its tile, which the Mac install guide copies, and
+the icon set the Mac app's build turns into its icon.
 
 Usage (from anywhere):
     python brand/write_icons.py
@@ -210,20 +210,47 @@ def tab_ink(size: int) -> set[drawing.Square]:
     return {(x - left + margin, y - top + margin) for x, y in drawing.mark()}
 
 
-def logo() -> bytes:
-    """The app icon as a vector file: one rectangle for each run of squares of a colour."""
-    left, top, view = drawing.VIEW
-    picture = drawing.picture()
-    ground = drawing.GROUND_ROW
+def _fill(colour: str) -> str:
+    """A colour as an SVG fill. The part that shows through is an opacity, which every viewer reads."""
+    *_, alpha = rgba(colour)
+    return f'fill="{colour[:7]}"' + (f' fill-opacity="{alpha / 255:.3f}"' if alpha < 255 else "")
+
+
+def _runs(picture: drawing.Picture, left: int, top: int, width: int, height: int) -> list[str]:
+    """A part of a picture as vectors: one rectangle for each run of squares of a colour."""
     runs = []
-    for y in range(top, top + view):
+    for y in range(top, top + height):
         x = left
-        while x < left + view:
+        while x < left + width:
             start, colour = x, picture.get((x, y))
-            while x < left + view and picture.get((x, y)) == colour:
+            while x < left + width and picture.get((x, y)) == colour:
                 x += 1
             if colour:
-                runs.append(f'    <rect x="{start}" y="{y}" width="{x - start}" height="1" fill="{colour}"/>')
+                runs.append(f'    <rect x="{start}" y="{y}" width="{x - start}" height="1" {_fill(colour)}/>')
+    return runs
+
+
+def light() -> bytes:
+    """Him as he stands in the app icon, with no tile: only his glow, which lets any page through."""
+    picture = drawing.figure(drawing.ICON, drawing.ICON_MIDDLE)
+    columns, rows = {x for x, _ in picture}, {y for _, y in picture}
+    left, top = min(columns), min(rows)
+    width, height = max(columns) + 1 - left, max(rows) + 1 - top
+    return "\n".join([
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{2 * width}" height="{2 * height}" '
+        f'viewBox="{left} {top} {width} {height}" role="img" aria-label="RoleBand">',
+        '  <g shape-rendering="crispEdges">',
+        *_runs(picture, left, top, width, height),
+        "  </g>",
+        "</svg>",
+        "",
+    ]).encode()
+
+
+def logo() -> bytes:
+    """The app icon as a vector file."""
+    left, top, view = drawing.VIEW
+    ground = drawing.GROUND_ROW
     box = f'x="{left}" y="{top}" width="{view}" height="{view}"'
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90" viewBox="{left} {top} {view} {view}" '
@@ -232,7 +259,7 @@ def logo() -> bytes:
         '  <g clip-path="url(#tile)" shape-rendering="crispEdges">',
         f'    <rect {box} fill="{drawing.NIGHT}"/>',
         f'    <rect x="{left}" y="{ground}" width="{view}" height="{top + view - ground}" fill="{drawing.GROUND}"/>',
-        *runs,
+        *_runs(drawing.picture(), left, top, view, view),
         "  </g>",
         "</svg>",
         "",
@@ -306,6 +333,7 @@ def files() -> dict[str, bytes]:
     for name, size, scale, round_corners in DASHBOARD:
         out[f"{DASHBOARD_PUBLIC}/{name}.png"] = app_icon(size, scale, round_corners=round_corners)
     out[f"{ICONS}/logo.svg"] = logo()
+    out[f"{ICONS}/light.svg"] = light()
     return out | windows_files() | moving_files()
 
 
