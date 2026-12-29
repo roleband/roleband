@@ -62,6 +62,8 @@ EMBED_PASS_KEY = "embed_pass_measurements"
 #: When the similarity table was last rebuilt in full, and last refreshed
 #: (`semantic.similarity`).
 SIMILARITY_FULL_KEY = "similarity_refresh"
+#: The last lifecycle event a digest pass read (`notifications.digest`).
+DIGEST_READ_KEY = "digest_read"
 APPLE_FM_KEY = "apple_fm"
 AI_EGRESS_KEY = "ai_egress"
 #: The schedule plan's choices: `SchedulePlanSettings`.
@@ -776,6 +778,17 @@ async def record_similarity_refresh(session: AsyncSession, at: datetime, *, full
     full_at, _ = await get_similarity_marks(session)
     value = {"full_at": (at if full else full_at or at).isoformat(), "refreshed_at": at.isoformat()}
     await set_setting_dict(session, SIMILARITY_FULL_KEY, value)
+
+
+async def get_digest_read_through(session: AsyncSession) -> int:
+    """The id of the last lifecycle event a digest pass read, 0 before the first pass."""
+    value = await get_setting_dict(session, DIGEST_READ_KEY) or {}
+    event_id = value.get("event_id")
+    return event_id if isinstance(event_id, int) else 0
+
+
+async def record_digest_read_through(session: AsyncSession, event_id: int) -> None:
+    await set_setting_dict(session, DIGEST_READ_KEY, {"event_id": event_id})
 
 
 async def record_embed_measurement(

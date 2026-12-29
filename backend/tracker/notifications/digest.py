@@ -14,6 +14,11 @@ Idempotent by construction. Every run recomputes the whole day from
 `job_lifecycle_events` and rewrites that day's single row, so every run of a
 day converges on one accurate digest instead of appending partial ones, and a
 re-run after a failure repairs the row rather than duplicating it.
+
+Only a run that finishes writes digests, and not every role is saved by one: a
+killed or stopped scan leaves the roles it saved, and a scope change admits
+postings under no run. So a finishing run covers the days of every role saved
+since the last pass, whoever saved it (`generate_due_digests`).
 """
 
 from __future__ import annotations
@@ -23,9 +28,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.analytics.posting_reality import NEW_LISTING_WINDOW
 from tracker.company_store import off_board_company_slugs
 from tracker.db.models import Job, JobFeedback, JobLifecycleEvent
 from tracker.db.queries.companies import display_names
@@ -40,7 +46,11 @@ from tracker.search import fit as fit_scale
 from tracker.search.fit import fit_expr
 from tracker.semantic.aim import aim_vector
 from tracker.semantic.intent import build_intent_vector
-from tracker.settings_store import get_top_picks_settings
+from tracker.settings_store import (
+    get_digest_read_through,
+    get_top_picks_settings,
+    record_digest_read_through,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +64,10 @@ DIGEST_TOP_N = 5
 #: counted over every candidate once the sample reaches the ceiling
 #: (`_digest_totals`).
 _DIGEST_SCAN_LIMIT = 500
+
+
+#: The events that store a role: `opened` by a scan, `added` by a scope change.
+_CREATION_EVENTS = ("opened", ADDED_FROM_INVENTORY)
 
 
 # Run health has no notification of its own: it would name the same error
@@ -159,7 +173,7 @@ def local_today() -> date:
 
 
 def digest_days(moments: Iterable[datetime | None]) -> list[date]:
-    """Every local calendar day a run touched, today always included.
+    """Every local calendar day `moments` fall on, today always included.
 
     The scheduler runs through the night, so a scrape spanning local midnight is
     a nightly occurrence, not an edge case. Its events land on BOTH sides of the
@@ -195,8 +209,8 @@ def _candidate_stmt(day: date, tracked: set[int], off_board: Sequence[str] = ())
 
     Five exclusions, each load-bearing:
 
-    * a creation event (`opened` by a scan, `added` by a scope change) -- a
-      change or a closure is not a discovery.
+    * a creation event (`_CREATION_EVENTS`) -- a change or a closure is not a
+      discovery.
     * not listed recently (`listed_recently_clause`) -- a posting that was
       on the board long before we stored it, or that only a company's first
       read dates, is not news.
@@ -214,7 +228,7 @@ def _candidate_stmt(day: date, tracked: set[int], off_board: Sequence[str] = ())
     """
     start, end = _day_bounds(day)
     conds = [
-        JobLifecycleEvent.event_type.in_(("opened", ADDED_FROM_INVENTORY)),
+        JobLifecycleEvent.event_type.in_(_CREATION_EVENTS),
         JobLifecycleEvent.created_at >= start,
         JobLifecycleEvent.created_at < end,
         listed_recently_clause(end),
@@ -314,11 +328,13 @@ async def generate_daily_digest(
 
     # Refresh, not do-nothing: the day's row is a live recomputation. `created_at`
     # is NOT refreshable, so the digest holds its place in the feed instead of
-    # jumping to the top on every scrape.
+    # jumping to the top on every scrape. A digest first written after its day
+    # ended is dated that day's last second: its title says "today".
+    _start, end = _day_bounds(target)
     await deliver(
         session,
         {
-            "created_at": datetime.now(UTC),
+            "created_at": min(datetime.now(UTC), end - timedelta(seconds=1)),
             "priority": classified.priority,
             "category": classified.category,
             "title": classified.title,
@@ -332,3 +348,48 @@ async def generate_daily_digest(
         refresh=("title", "body", "meta", "priority"),
     )
     return 1
+
+
+async def generate_due_digests(
+    session: AsyncSession, run_id: int, tracked: set[int], *, names: dict[str, str] | None = None
+) -> int:
+    """The digest pass of a finishing run. Returns rows written.
+
+    It covers today, each day the run's own events fall on, and each day of a
+    role saved since the last pass. The last event read is stored in the
+    transaction that writes the digests, so a pass that rolls back is made
+    again by the next run. A day with nothing saved since is not recomputed:
+    saving, hiding or unhiding its roles later neither rewrites its digest nor
+    writes one for a day that had nothing to say. A pass while Top picks is on
+    counts too, so turning the mode off brings no digest for the days it answered.
+
+    It looks back `NEW_LISTING_WINDOW`: a role saved before that is no longer
+    new anywhere in RoleBand, and without the bound a scheduler that was off for
+    a month would ring once for every day of it.
+
+    A day's bounds are those of the zone the computer is in at the pass. After a
+    move west, a role told on one day can belong to the day before, which is not
+    written for it: the role has rung once, and that day would ring it again.
+    """
+    read_through = await get_digest_read_through(session)
+    events = (
+        await session.execute(
+            select(JobLifecycleEvent.id, JobLifecycleEvent.created_at).where(
+                or_(
+                    JobLifecycleEvent.run_id == run_id,
+                    and_(
+                        JobLifecycleEvent.id > read_through,
+                        JobLifecycleEvent.event_type.in_(_CREATION_EVENTS),
+                        JobLifecycleEvent.created_at > datetime.now(UTC) - NEW_LISTING_WINDOW,
+                    ),
+                )
+            )
+        )
+    ).all()
+    written = 0
+    for day in digest_days(created_at for _id, created_at in events):
+        written += await generate_daily_digest(session, tracked, day=day, names=names)
+    last_read = max((event_id for event_id, _at in events), default=read_through)
+    if last_read > read_through:
+        await record_digest_read_through(session, last_read)
+    return written
