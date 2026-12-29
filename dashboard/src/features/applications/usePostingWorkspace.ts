@@ -214,11 +214,17 @@ export function usePostingWorkspace(
     (step: ApplicationStep) => {
       if (jobId == null) return Promise.resolve(false);
       return stepWrite(
-        () => api.updateStep(jobId, step.id, { done: false }),
-        () => paintDetail((current) => stepReopened(current, step)),
+        async () => {
+          const { step: opened } = await api.updateStep(jobId, step.id, { done: false });
+          paintDetail((current) => (current.application.job_id === jobId ? stepReopened(current, opened) : current));
+        },
+        () => paintSteps(
+          (current) => withStep(current, { ...step, done_at: null }),
+          (done) => done.filter((one) => one.id !== step.id),
+        ),
       );
     },
-    [jobId, stepWrite, paintDetail],
+    [jobId, stepWrite, paintSteps, paintDetail],
   );
 
   /** A step is done: it moves to the done steps, latest first, and its toast
@@ -235,9 +241,11 @@ export function usePostingWorkspace(
       send: () => writeRole(card, () => (cv
         ? api.chooseDraft(card.job_id, cv.id, { replaces: null })
         : api.updateStep(card.job_id, step.id, { done: true }))),
-      undo: () => writeRole(card, () => (cv
-        ? api.unchooseDraft(card.job_id, cv.id)
-        : api.updateStep(card.job_id, step.id, { done: false }))),
+      undo: () => writeRole(card, async () => {
+        if (!cv) return api.updateStep(card.job_id, step.id, { done: false });
+        const { documents } = await api.unchooseDraft(card.job_id, cv.id);
+        paintDetail((current) => (current.application.job_id === card.job_id ? cvUnchosen(current, documents, step.id) : current));
+      }),
       text: applicationsUpnextDone({ step: stepWords(step) }),
     });
   }, [card, detail, change, writeRole, paintDetail]);

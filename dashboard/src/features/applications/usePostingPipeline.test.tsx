@@ -972,6 +972,22 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     expect(api.updateStep, "a tick alone would choose whichever draft waits").not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
     await waitFor(() => expect(api.unchooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6));
+    expect(await steps().findByRole("button", { name: REVIEW })).toBeInTheDocument();
+    expect(screen.getByTestId("cv")).toHaveTextContent("review");
+  });
+
+  it("shows the CV waiting again as its finished review step is opened again", async () => {
+    detail = { ...applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3), steps: [] }),
+    }), documents: { drafts: [doc(6)], for_review: [], submissions: [] }, done_steps: [{ ...step, done_at: daysAgo(0) }] };
+    vi.mocked(api.updateStep).mockResolvedValue({ step: { ...step, done_at: null } });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("ready"));
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    await userEvent.click(steps().getByRole("button", { name: new RegExp(msg("applications-ws-next-done-fold", { count: 1 })) }));
+    await userEvent.click(await steps().findByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }), pressed: true }));
+    await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
+    expect(steps().getByRole("button", { name: REVIEW })).toBeInTheDocument();
   });
 
   it("chooses nothing when another draft took the place of the one on the page", async () => {

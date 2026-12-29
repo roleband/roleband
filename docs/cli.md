@@ -1646,8 +1646,9 @@ themself is kept and reported as `kept_edited`. `capabilities`, `picks
 status` and `radar status`, the first calls the skills make, bring a folder installed at an
 older version up to this client's the same way (`refresh_installed_skills`),
 so a new version reaches the host without a second `connect`; they also add a
-file new in this version, leave out one the person deleted, and never install
-a skill `connect` has not installed there. Each answers a `skill_updated` or
+file new in this version, leave out one the person deleted, leave alone a skill
+whose every file they deleted, and never install a skill `connect` has not
+installed there. Each answers a `skill_updated` or
 `skill_outdated` warning when it does. Neither touches a folder whose sidecar
 names this client's version or a newer one, so two clients on one computer
 never trade the files back and forth.
