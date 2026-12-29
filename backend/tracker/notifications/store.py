@@ -17,7 +17,7 @@ from tracker.lineage.moved import moved_to
 from tracker.lineage.place_sets import PlaceSetReads, relisted_in_place, still_listed_elsewhere
 from tracker.notifications.channels import deliver
 from tracker.notifications.coverage import generate_coverage_notifications
-from tracker.notifications.digest import digest_days, generate_daily_digest
+from tracker.notifications.digest import generate_due_digests
 from tracker.notifications.events import classify_event
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 from tracker.notifications.run_result import classify_sync_result, classify_sync_started
@@ -352,7 +352,7 @@ async def generate_notifications(
 
     * **Tracked** -- per-role events for saved/pursued roles only. Interrupts,
       because the user committed to these. Gated by `tracked_job_ids`.
-    * **Discovery** -- one fit-ranked digest row for the day. Ambient, because
+    * **Discovery** -- one fit-ranked digest row per day. Ambient, because
       browsing has a daily rhythm, not a per-scrape one.
     * **Operations** -- the run's own outcome, and only when it was not clean,
       and whether the Top picks checks fell behind.
@@ -374,19 +374,12 @@ async def generate_notifications(
     attempted = await _notify_events(
         session, JobLifecycleEvent.run_id == run.id, tracked=tracked, names=names, run_id=run.id
     )
-    # Every event's time, tracked or not: the digest covers each local day the
-    # run touched.
-    touched_at = (
-        await session.scalars(select(JobLifecycleEvent.created_at).where(JobLifecycleEvent.run_id == run.id))
-    ).all()
 
     # Discovery. Recomputed from the whole day, so this converges rather than
-    # accumulating across the scheduler's runs of a day, and for every
-    # local day this run actually touched, not just today: the scheduler runs
-    # through the night, and a scrape spanning local midnight otherwise leaves
-    # the roles it found before midnight in no digest at all.
-    for target in digest_days(touched_at):
-        attempted += await generate_daily_digest(session, tracked, day=target, names=names)
+    # accumulating across the scheduler's runs of a day, and for every local
+    # day with roles no digest pass has read, not just today: a scan can span
+    # local midnight, or be killed before it.
+    attempted += await generate_due_digests(session, run.id, tracked, names=names)
 
     # The follow-ups the user owes. Independent of what this run scraped, but
     # reconciled here because a scrape is the reliable heartbeat this tool has.

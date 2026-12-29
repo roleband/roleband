@@ -13,18 +13,23 @@ from datetime import UTC, datetime, time, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from tests.factories import add_pursuit
+from tests.factories import add_pursuit, record_whole_read
 from tracker.connectors.recipes.outcome import classify_source_outcome
+from tracker.db import job_store, repo
+from tracker.db.inventory_store import write_inventory
 from tracker.db.models import (
     Favorite,
     Job,
     JobLifecycleEvent,
     JobLineage,
     Notification,
+    PostingInventory,
     Pursuit,
     ScrapeRun,
     TrackedCompany,
 )
+from tracker.enrich.enricher import annotate
+from tracker.enrich.inventory import inventory_row
 from tracker.notifications import (
     announce_run_events,
     generate_notifications,
@@ -33,7 +38,11 @@ from tracker.notifications import (
     overdue_pursuit_clause,
     tracked_job_ids,
 )
+from tracker.notifications import digest as digest_module
+from tracker.notifications import store as store_module
 from tracker.platform.local_zone import local_zone
+from tracker.schema import Arrival, RawJob
+from tracker.settings_store import update_top_picks_settings
 from tracker.workflows.collection_types import empty_stats
 
 pytestmark = pytest.mark.asyncio
@@ -251,8 +260,6 @@ async def test_a_run_reads_whole_rows_only_for_the_roles_it_tracks(db_session):
 async def test_a_day_past_the_ranking_ceiling_still_counts_every_role_and_company(db_session, monkeypatch):
     """Ranking reads a capped sample; the count and the companies it names do
     not stop at the cap."""
-    from tracker.notifications import digest as digest_module
-
     monkeypatch.setattr(digest_module, "_DIGEST_SCAN_LIMIT", 2)
     run = await _run(db_session)
     for i, company in enumerate(("google", "google", "openai")):
@@ -712,3 +719,228 @@ async def test_a_run_crossing_local_midnight_reconciles_both_days(db_session):
         "the run reconciled only one calendar day, so the roles discovered on the "
         "other side of local midnight appear in no digest"
     )
+
+
+# --------------------------------------------------------------------------
+# New roles no finishing scan reported
+# --------------------------------------------------------------------------
+
+#: 23:40 on 17 November in Stockholm, and 00:30 on the 18th. UTC is on the 17th at both.
+BEFORE_MIDNIGHT = datetime(2026, 11, 17, 22, 40, tzinfo=UTC)
+AFTER_MIDNIGHT = datetime(2026, 11, 17, 23, 30, tzinfo=UTC)
+SCAN_GROUP = 48_213
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Call it with a moment to set the digest's clock there, for a person in Stockholm."""
+    monkeypatch.setenv("TZ", "Europe/Stockholm")
+
+    def at(moment: datetime) -> None:
+        class _Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+        monkeypatch.setattr(digest_module, "datetime", _Clock)
+
+    return at
+
+
+async def _opened(session, title: str, at: datetime, run: ScrapeRun | None = None) -> Job:
+    """A role a scan saved at `at`. Without `run`, by a scan that ended there and reported nothing."""
+    if run is None:
+        run = await _run(session, status="partial")
+    job = await _job(session, title=title)
+    await _event(session, run, job, "opened", at=at)
+    return job
+
+
+async def _finish(session, clock, at: datetime, *opened: str) -> None:
+    """A scan saves the `opened` roles and finishes at `at`."""
+    clock(at)
+    run = await _run(session)
+    for title in opened:
+        await _opened(session, title, at - timedelta(minutes=5), run)
+    await generate_notifications(session, run, include_run=False)
+    await session.commit()
+
+
+async def _digest_rows(session) -> dict[str, Notification]:
+    rows = await session.scalars(
+        select(Notification).where(Notification.category == "daily_digest").execution_options(populate_existing=True)
+    )
+    return {row.meta["day"]: row for row in rows}
+
+
+async def _told(session) -> dict[str, list[str]]:
+    """The roles each day's digest names."""
+    return {day: sorted(role["title"] for role in row.meta["top"]) for day, row in (await _digest_rows(session)).items()}
+
+
+async def _found_stale(_api_client, session, run) -> None:
+    run.started_at -= timedelta(hours=3)
+    await session.commit()
+    assert await repo.reconcile_stale_runs(session, older_than_minutes=90) == 1
+
+
+async def _found_at_start(_api_client, session, _run) -> None:
+    assert await repo.close_runs_left_running(session) == 1
+
+
+async def _stopped_by_the_person(api_client, session, run) -> None:
+    from tracker.api import scan_requests
+
+    await job_store.ring(session, "scan", requested_by=scan_requests.SYNC, args={"manual": True})
+    _request, supervised = await job_store.claim(session, "scan")
+    await job_store.mark_running(session, supervised.id, pid=SCAN_GROUP, pgid=SCAN_GROUP, proc_started_at=None)
+    await session.commit()
+    response = await api_client.post("/api/sync/cancel")
+    assert response.json()["run_id"] == run.id, response.text
+
+
+@pytest.mark.parametrize("ended", [_found_stale, _found_at_start, _stopped_by_the_person])
+async def test_roles_saved_by_a_scan_that_never_finished_reach_their_own_day(
+    no_escape, db_session, api_client, clock, monkeypatch, ended,
+):
+    """A killed or stopped scan writes no digest, and the roles it saved before
+    local midnight are not on the day the next scan finishes in."""
+    from tracker.api import scan_requests
+
+    monkeypatch.setattr(scan_requests, "STOP_WAIT_SECONDS", 0)
+    now = datetime.now(UTC)
+    cut_short = ScrapeRun(status="running", started_at=now, heartbeat_at=now, process_group=SCAN_GROUP,
+                          per_source={}, drift_alerts=[], jobs_seen=0, jobs_new=0, jobs_closed=0)
+    db_session.add(cut_short)
+    await db_session.flush()
+    await _opened(db_session, "Night Role", BEFORE_MIDNIGHT, cut_short)
+    await db_session.commit()
+    await ended(api_client, db_session, cut_short)
+    await db_session.commit()
+    assert await _told(db_session) == {}
+
+    await _finish(db_session, clock, AFTER_MIDNIGHT, "Morning Role")
+
+    assert await _told(db_session) == {"2026-11-17": ["Night Role"], "2026-11-18": ["Morning Role"]}
+
+
+async def test_a_posting_a_scope_change_admitted_reaches_its_own_day(db_session, clock, monkeypatch):
+    """Its event names no run, so no run's own events hold its day."""
+    # The company was already read whole when the posting appeared, so the sighting dates it.
+    await record_whole_read(db_session, "google", BEFORE_MIDNIGHT - timedelta(days=7))
+    raw = RawJob(company="google", req_id="held", title="Staff Product Manager", locations=["London, UK"],
+                 url="https://careers.example.test/held")
+    await write_inventory(
+        db_session, run_id=(await _run(db_session)).id, company="google", binding_id=None,
+        rows={raw.dedupe_key(): inventory_row(raw, annotate(raw))}, seen_keys={raw.dedupe_key()},
+        authoritative=False, now=BEFORE_MIDNIGHT - timedelta(hours=6), touch_hours=12,
+    )
+    monkeypatch.setattr(repo, "_now", lambda: BEFORE_MIDNIGHT)
+    [admitted] = await repo.admit_from_inventory(db_session, (await db_session.scalars(select(PostingInventory))).all())
+    assert admitted.arrival == Arrival.SIGHTED_EARLIER
+    await db_session.commit()
+
+    await _finish(db_session, clock, AFTER_MIDNIGHT)
+
+    assert await _told(db_session) == {"2026-11-17": ["Staff Product Manager"]}
+
+
+async def test_a_late_role_joins_a_digest_already_read_without_ringing_again(db_session, clock):
+    await _finish(db_session, clock, BEFORE_MIDNIGHT - timedelta(hours=2), "Evening Role")
+    row = (await _digest_rows(db_session))["2026-11-17"]
+    row.read_at = BEFORE_MIDNIGHT
+    written = (row.id, row.created_at, row.read_at)
+    await _opened(db_session, "Night Role", BEFORE_MIDNIGHT)
+    await db_session.commit()
+
+    await _finish(db_session, clock, AFTER_MIDNIGHT)
+
+    assert await _told(db_session) == {"2026-11-17": ["Evening Role", "Night Role"]}
+    row = (await _digest_rows(db_session))["2026-11-17"]
+    assert (row.id, row.created_at, row.read_at) == written
+
+
+async def test_a_day_already_told_is_left_as_it_was_written(db_session, clock):
+    """Nothing was saved since its digest, so what the person does with its roles the
+    day after neither rewrites it nor rings for a day that had nothing to say."""
+    clock(BEFORE_MIDNIGHT)
+    kept = await _opened(db_session, "Kept Role", BEFORE_MIDNIGHT - timedelta(minutes=9))
+    only = await _opened(db_session, "Only Role", BEFORE_MIDNIGHT - timedelta(days=1))
+    favorite = Favorite(job_id=only.id)
+    db_session.add(favorite)
+    await _finish(db_session, clock, BEFORE_MIDNIGHT, "Evening Role")
+    assert await _told(db_session) == {"2026-11-17": ["Evening Role", "Kept Role"]}
+
+    await db_session.delete(favorite)
+    db_session.add(Favorite(job_id=kept.id))
+    await db_session.commit()
+    await _finish(db_session, clock, AFTER_MIDNIGHT, "Morning Role")
+
+    assert await _told(db_session) == {"2026-11-17": ["Evening Role", "Kept Role"], "2026-11-18": ["Morning Role"]}
+
+
+async def test_a_long_gap_brings_back_only_the_days_whose_roles_can_still_be_new(db_session, clock):
+    for days in (30, 10, 4, 2, 1):
+        await _opened(db_session, f"{days} Days Ago", AFTER_MIDNIGHT - timedelta(days=days))
+    await db_session.commit()
+
+    await _finish(db_session, clock, AFTER_MIDNIGHT, "Morning Role")
+
+    told = {"2026-11-16": ["2 Days Ago"], "2026-11-17": ["1 Days Ago"], "2026-11-18": ["Morning Role"]}
+    assert await _told(db_session) == told
+    await _finish(db_session, clock, AFTER_MIDNIGHT + timedelta(hours=1))
+    assert await _told(db_session) == told, "a later scan does not go back for the days left out"
+
+
+async def test_a_role_still_new_four_dates_later_reaches_its_day(db_session, clock):
+    """The clocks went forward in between, so 23:40 on 28 March is under three days
+    before 00:30 on 1 April. A look-back counted in dates would leave the role out."""
+    await _opened(db_session, "Night Role", datetime(2026, 3, 28, 22, 40, tzinfo=UTC))
+    await db_session.commit()
+
+    await _finish(db_session, clock, datetime(2026, 3, 31, 22, 30, tzinfo=UTC))
+
+    assert await _told(db_session) == {"2026-03-28": ["Night Role"]}
+
+
+async def test_a_late_digest_is_dated_the_day_it_is_about(db_session, clock):
+    """Its words say "today", which the date beside them has to make true."""
+    await _opened(db_session, "Night Role", BEFORE_MIDNIGHT)
+    await _finish(db_session, clock, AFTER_MIDNIGHT, "Morning Role")
+
+    rows = await _digest_rows(db_session)
+    assert rows["2026-11-17"].title == "1 new role on your radar today"
+    assert rows["2026-11-17"].created_at.astimezone(local_zone()).date().isoformat() == "2026-11-17"
+    assert rows["2026-11-18"].created_at == AFTER_MIDNIGHT
+
+
+async def test_the_days_top_picks_answered_bring_no_digest_once_it_is_off(db_session, clock):
+    await update_top_picks_settings(db_session, state="on", enabled_at=BEFORE_MIDNIGHT - timedelta(days=3))
+    await _opened(db_session, "Night Role", BEFORE_MIDNIGHT - timedelta(days=1))
+    await _finish(db_session, clock, BEFORE_MIDNIGHT, "Evening Role")
+    assert await _told(db_session) == {}
+
+    await update_top_picks_settings(db_session, state="off")
+    await _finish(db_session, clock, AFTER_MIDNIGHT, "Morning Role")
+
+    assert await _told(db_session) == {"2026-11-18": ["Morning Role"]}
+
+
+async def test_a_digest_pass_that_was_rolled_back_told_nothing(db_session, clock, monkeypatch):
+    """A failure after the digest takes the pass back whole, so the next scan makes it."""
+    await _opened(db_session, "Night Role", BEFORE_MIDNIGHT - timedelta(minutes=30))
+    await db_session.commit()
+
+    async def fails(_session):
+        raise RuntimeError("coverage")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(store_module, "generate_coverage_notifications", fails)
+        with pytest.raises(RuntimeError, match="coverage"):
+            await _finish(db_session, clock, BEFORE_MIDNIGHT)
+    await db_session.rollback()
+    assert await _told(db_session) == {}
+
+    await _finish(db_session, clock, AFTER_MIDNIGHT)
+
+    assert await _told(db_session) == {"2026-11-17": ["Night Role"]}

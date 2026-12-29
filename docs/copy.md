@@ -377,6 +377,17 @@ A producer asks for its banner with `post_after_commit`
 made the row commits, and only for a row that write created: `deliver` says
 whether it did. The RoleBand app shows it; `opens` is the dashboard path a click on it leads to.
 
+**The daily digest** is one row per local day that has a new role
+(`backend/tracker/notifications/digest.py`). A scan writes it when it finishes,
+for today and for every day with a role saved since the last scan that finished,
+so a role saved by a scan that was killed or stopped, or by a wider scope, is
+told by the next one. It looks back only as long as a role stays new
+([architecture.md](architecture.md), "New"), so a long gap does not ring once
+for every day of it. A row rings once: a role that joins a day already written
+updates it in place, and an earlier day with nothing saved since is left as it
+is. A digest first written after its day is dated that day, since its title says
+"today".
+
 **Top picks** rings in two kinds. A `top_pick` opens its posting in full, over
 Top picks, so closing the posting lands where the pick's reasons are; one whose
 posting is gone, and a `picks_stalled`, open Top picks itself:
