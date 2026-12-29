@@ -19,7 +19,7 @@ import {
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
 import { withStep, withoutStep, type StepFields } from "./board";
-import { chosenByTick, cvChosen, cvUnchosen, documentDiscarded, reviewStep, stepReopened, stepTicked } from "./cvStep";
+import { chosenByTick, cvChosen, cvUnchosen, documentDiscarded, stepDone, stepReopened } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
@@ -232,7 +232,8 @@ export function usePostingWorkspace(
 
   /** A step is done: it moves to the done steps, latest first, and its toast
    *  opens it again. Review your CV is done by choosing the CV this page
-   *  shows, by its id: the engine refuses one another draft has replaced.
+   *  shows, by its id: the engine refuses one another draft has replaced, and
+   *  says which step the choice finished, so that one shows once it landed.
    *  Any other tick chooses nothing, whatever has landed since the role was
    *  read. */
   const finishStep = useCallback((step: ApplicationStep) => {
@@ -241,10 +242,12 @@ export function usePostingWorkspace(
     void change({
       jobId: card.job_id,
       title: card.title,
-      paint: () => paintDetail((current) => stepTicked(current, step, new Date().toISOString())),
-      send: () => writeRole(card, () => (cv
-        ? api.chooseDraft(card.job_id, cv.id, { replaces: null })
-        : api.updateStep(card.job_id, step.id, { done: true }))),
+      paint: cv ? undefined : () => paintDetail((current) => stepDone(current, step, new Date().toISOString())),
+      send: () => writeRole(card, async () => {
+        if (!cv) return api.updateStep(card.job_id, step.id, { done: true });
+        const { documents, step: finished } = await api.chooseDraft(card.job_id, cv.id, { replaces: null });
+        paintDetail((current) => (current.application.job_id === card.job_id ? cvChosen(current, documents, finished) : current));
+      }),
       undo: () => writeRole(card, async () => {
         if (!cv) return api.updateStep(card.job_id, step.id, { done: false });
         const { documents } = await api.unchooseDraft(card.job_id, cv.id);
@@ -479,11 +482,10 @@ export function usePostingWorkspace(
       if (!card) return false;
       try {
         await writeRole(card, async () => {
-          const { documents } = await api.chooseDraft(card.job_id, doc.id, { replaces });
-          const step = reviewStep(card.steps);
+          const { documents, step } = await api.chooseDraft(card.job_id, doc.id, { replaces });
           if (step) finished.current.set(doc.id, step.id);
           else finished.current.delete(doc.id);
-          paintRole(card.job_id, (current) => cvChosen(current, documents, new Date().toISOString()));
+          paintRole(card.job_id, (current) => cvChosen(current, documents, step));
         });
       } catch (caught) {
         if (caught instanceof ApiError && caught.code === "document-held") return "held";

@@ -67,6 +67,7 @@ from tracker.api.schemas.applications import (
     ApplicationDeleted,
     ApplicationDetailResponse,
     ApplicationDocumentsResponse,
+    ApplicationDraftChosen,
     ApplicationInterviewResponse,
     ApplicationProposalResponse,
     ApplicationStepResponse,
@@ -305,8 +306,11 @@ async def update_step_ep(job_id: int, step_id: int, payload: StepUpdate, session
         _, step = await update_step(session, job_id, step_id, payload, actor="user")
     except LookupError as err:
         raise api_error(404, ErrorCode.STEP_NOT_FOUND, str(err)) from err
+    # Read under the role's lock, which the commit lets go: a draft that landed
+    # in between would stand beside a step that does not know of it.
+    answer = {"step": public_step(step), **await _documents(session, job_id)}
     await session.commit()
-    return {"step": public_step(step), **await _documents(session, job_id)}
+    return answer
 
 
 @router.delete("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationDeleted)
@@ -385,7 +389,7 @@ async def discard_draft_ep(job_id: int, document_id: int, session: SessionDep) -
     return await _documents(session, job_id)
 
 
-@router.put("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDocumentsResponse)
+@router.put("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDraftChosen)
 async def choose_draft_ep(job_id: int, document_id: int, payload: DraftChoice, session: SessionDep) -> dict:
     """The person chooses the draft their assistant made: it is the one to
     send, in place of the one `replaces` names, and the role's CV step is
@@ -393,15 +397,16 @@ async def choose_draft_ep(job_id: int, document_id: int, payload: DraftChoice, s
     `document-held`), since the choice deletes that file. A draft chosen
     already stays so."""
     try:
-        await choose_draft(session, job_id, document_id, replaces=payload.replaces)
+        step = await choose_draft(session, job_id, document_id, replaces=payload.replaces)
     except LookupError as err:
         raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
     except DocumentSent as err:
         raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
     except DocumentHeld as err:
         raise api_error(409, ErrorCode.DOCUMENT_HELD, str(err)) from err
+    answer = {"step": None if step is None else public_step(step), **await _documents(session, job_id)}
     await session.commit()
-    return await _documents(session, job_id)
+    return answer
 
 
 @router.delete("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDocumentsResponse)

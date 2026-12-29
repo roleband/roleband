@@ -1944,7 +1944,8 @@ the way, offered at the end of the read and by the Workspace's step.
   follows the CV: *Tailor your CV for this role* opens the hand-off to the
   person's assistant, *Review your CV* opens a draft it put on the role, and
   *Your CV is ready*, ticked, opens the one they chose and leaves Apply as the
-  lit step. Apply saves the role first; opening the hand-off writes nothing, and
+  lit step. While the role could not be read, a press on that card reads it
+  first, and offers a new CV only once it is known that none waits. Apply saves the role first; opening the hand-off writes nothing, and
   taking its sentence starts the CV. *Saves the role to your pipeline* shows
   while it is unsaved; a role already saved takes no second write. A role
   already applied ends on nothing, and the bar's Apply leaves with the steps.
@@ -2025,7 +2026,9 @@ the way, offered at the end of the read and by the Workspace's step.
   reader, which never turns to a draft the person has not read. The Workspace's CV step reads in
   the person's language from its kind: *Tailor your CV* opens the hand-off at the
   step, and *Review your CV* opens the draft. Ticking *Review your CV* chooses the draft on
-  the page, and one that replaced it since is refused. The open role is read again
+  the page, and one that replaced it since is refused. Where the role has a chosen CV already,
+  the tick finishes the step and chooses nothing: the draft takes that CV's place only in the
+  reader, which asks first. The open role is read again
   every 15 seconds while it is on screen, so an assistant's draft shows without
   opening the role again.
 - **The Workspace's side column is drawn in one go** (`usePostingPipeline`):

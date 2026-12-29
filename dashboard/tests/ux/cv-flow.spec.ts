@@ -86,11 +86,12 @@ async function installRole(page: Page, start: Partial<Role> = {}): Promise<Role>
     if (request.method() === "PUT" && held && held.id !== (request.postDataJSON() as { replaces: number | null }).replaces) {
       return route.fulfill({ status: 409, json: { detail: { code: "document-held" } } });
     }
+    const reviewed = step().find((one) => one.kind === "review_cv");
     role.documents = request.method() === "PUT"
       ? { ...role.documents, drafts: [doc], for_review: [] }
       : { ...role.documents, drafts: [], for_review: [doc] };
     role.writes.push(request.method() === "PUT" ? `choose ${id}` : `unchoose ${id}`);
-    return route.fulfill({ json: { documents: role.documents } });
+    return route.fulfill({ json: { documents: role.documents, ...(request.method() === "PUT" ? { step: reviewed ? { ...reviewed, done_at: new Date().toISOString() } : null } : {}) } });
   });
   return role;
 }
@@ -246,6 +247,22 @@ test("a drafted CV is reviewed from the posting, chosen there, and leaves Apply 
   await expect(steps.nth(0)).not.toHaveAttribute("data-next", "");
   await expect(steps.nth(1)).toHaveAttribute("data-next", "");
   await expect(detail(page).locator(".jd-aside")).not.toContainText(msg("applications-step-review-cv"));
+});
+
+test("a role that could not be read is read again by a press on its CV step, which then opens the draft that waits", async ({ page }) => {
+  const role = await installRole(page, { saved: true, stage: "researching", documents: { drafts: [], for_review: [cv(6, "Robin CV, OpenAI.pdf")], submissions: [] } });
+  await assistants(page, ["codex"]);
+  let down = true;
+  await mockGet(page, `/api/applications/${ID}`, (route) => (down ? route.fulfill({ status: 500, json: { detail: { code: "internal" } } }) : route.fallback()));
+  await page.goto(URL_OF);
+  await card(page, TAILOR).click();
+  await expect(page.getByText(msg("applications-cv-read-failed"))).toBeVisible();
+  await expect(handOff(page), "no new CV is offered").toHaveCount(0);
+
+  down = false;
+  await card(page, TAILOR).click();
+  await expect(page.getByRole("dialog", { name: "Robin CV, OpenAI.pdf" })).toBeVisible();
+  expect(role.writes).toEqual([]);
 });
 
 test("the Workspace names the draft and the step to review it, which opens it and leaves once it is chosen", async ({ page, isMobile }) => {

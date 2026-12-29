@@ -5682,6 +5682,15 @@ export interface components {
         ApplicationDocumentsResponse: {
             documents: components["schemas"]["ApplicationDocuments"];
         };
+        /**
+         * ApplicationDraftChosen
+         * @description The role's documents once a draft is chosen, and the CV step the choice
+         *     finished: null where it finished none.
+         */
+        ApplicationDraftChosen: {
+            documents: components["schemas"]["ApplicationDocuments"];
+            step: components["schemas"]["ApplicationStep"] | null;
+        };
         /** ApplicationEvent */
         ApplicationEvent: {
             /**
@@ -26850,7 +26859,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
+                    "application/json": components["schemas"]["ApplicationDraftChosen"];
                 };
             };
             /** @description Validation Error */

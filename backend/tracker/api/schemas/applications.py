@@ -257,6 +257,13 @@ class ApplicationDocumentsResponse(Built):
     documents: ApplicationDocuments
 
 
+class ApplicationDraftChosen(ApplicationDocumentsResponse):
+    """The role's documents once a draft is chosen, and the CV step the choice
+    finished: null where it finished none."""
+
+    step: ApplicationStep | None
+
+
 class ApplicationComment(Built):
     kind: Literal["comment"] = "comment"
     id: int

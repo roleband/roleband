@@ -1597,6 +1597,31 @@
     "title": "ApplicationDocumentsResponse",
     "type": "object"
    },
+   "ApplicationDraftChosen": {
+    "additionalProperties": false,
+    "description": "The role's documents once a draft is chosen, and the CV step the choice\nfinished: null where it finished none.",
+    "properties": {
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
+     },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "documents",
+     "step"
+    ],
+    "title": "ApplicationDraftChosen",
+    "type": "object"
+   },
    "ApplicationEvent": {
     "additionalProperties": false,
     "properties": {
@@ -61822,7 +61847,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+         "$ref": "#/components/schemas/ApplicationDraftChosen"
         }
        }
       },

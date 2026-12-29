@@ -1411,7 +1411,7 @@
   {
    "method": "PUT",
    "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice",
-   "response_schema": "ApplicationDocumentsResponse"
+   "response_schema": "ApplicationDraftChosen"
   },
   {
    "method": "PUT",

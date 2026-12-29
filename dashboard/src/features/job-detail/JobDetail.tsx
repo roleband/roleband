@@ -127,10 +127,14 @@ export type UsePostingPipeline = (
   /** The main column while the Workspace tab is on screen. */
   workspace: ReactNode;
   /** The CV made for the role: none, one that waits for the person since
-   *  `when`, or one they chose to send. */
-  cv: { state: "none" } | { state: "review"; when: string } | { state: "ready" };
+   *  `when`, one they chose to send, or not known while the role could not be
+   *  read. */
+  cv: { state: "none" | "unread" | "ready" } | { state: "review"; when: string };
   /** Opens that CV to read. */
   openCv: () => void;
+  /** Reads the role whose CV is not known and opens the CV it has; true when
+   *  it has none. */
+  readCv: () => Promise<boolean>;
   /** Starting the CV would move the role to Researching. */
   cvMoves: boolean;
   /** The person took the CV to their assistant. */
@@ -761,11 +765,14 @@ export function JobDetail({
                         <span className="jd-next-text">
                           <Button variant="link" className="jd-next-title" aria-haspopup="dialog"
                                   onClick={(event) => {
-                                    if (cv.state === "none") startTailor(event.currentTarget.closest("li") ?? event.currentTarget);
+                                    const at = event.currentTarget.closest("li") ?? event.currentTarget;
+                                    // A new CV is offered only once it is known that none waits.
+                                    if (cv.state === "unread") void pipeline.readCv().then((none) => { if (none) startTailor(at); });
+                                    else if (cv.state === "none") startTailor(at);
                                     else pipeline.openCv();
                                   }}>
-                            {cv.state === "none" ? roleJobDetailNextTailorTitle()
-                              : cv.state === "review" ? roleJobDetailNextReviewTitle() : roleJobDetailNextReadyTitle()}
+                            {cv.state === "review" ? roleJobDetailNextReviewTitle()
+                              : cv.state === "ready" ? roleJobDetailNextReadyTitle() : roleJobDetailNextTailorTitle()}
                           </Button>
                           {cv.state !== "ready" && (
                             <span className="jd-next-meta">

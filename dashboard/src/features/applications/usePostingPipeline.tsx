@@ -1,9 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApplicationInterview, InterviewWrite, Job } from "../../api";
 import { useViewChoicesAnswered } from "../../hooks/viewChoices";
-import { applicationsWsLoadFailed } from "../../copy/gen/applications";
+import { errorText } from "../../api/errorText";
+import { applicationsCvReadFailed, applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
-import { AsyncBoundary } from "../../ui";
+import { AsyncBoundary, useToast } from "../../ui";
 import { CvReader, DocumentsSection, currentCv } from "./DocumentsSection";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage, type StageMenuAt } from "./PostingStage";
@@ -42,10 +43,14 @@ export interface PostingPipeline {
   /** The Workspace, the main column's while its tab is on screen. */
   workspace: ReactNode;
   /** The CV made for the role: none to speak of, one the person's assistant
-   *  made that waits for them since `when`, or one they chose to send. */
-  cv: { state: "none" } | { state: "review"; when: string } | { state: "ready" };
+   *  made that waits for them since `when`, one they chose to send, or not
+   *  known while the role could not be read. */
+  cv: { state: "none" | "unread" | "ready" } | { state: "review"; when: string };
   /** Opens that CV to read, over the posting or the Workspace. */
   openCv: () => void;
+  /** Reads the role whose CV is not known, and opens the CV it has. True when
+   *  it has none; a read that failed says so, and the next press asks again. */
+  readCv: () => Promise<boolean>;
   /** Starting the CV would move the role to Researching. */
   cvMoves: boolean;
   /** The person took the CV to their assistant: the role is being prepared. */
@@ -170,6 +175,19 @@ export function usePostingPipeline(
   const [asking, setAsking] = useStateForJob<Asking>(jobId);
   const [readingCv, setReadingCv] = useStateForJob<true>(jobId);
   const openCv = useCallback(() => setReadingCv(true), [setReadingCv]);
+  const { toast } = useToast();
+  const { readNow } = application;
+  const readCv = useCallback(async () => {
+    try {
+      const read = await readNow();
+      if (read === undefined) return false;
+      if (!read || !currentCv(read.documents)) return true;
+      openCv();
+    } catch (error) {
+      toast({ key: "applications", tone: "error", text: errorText(error, applicationsCvReadFailed()) });
+    }
+    return false;
+  }, [readNow, openCv, toast]);
   const closeCv = () => {
     setReadingCv(null);
     // The step a choice ticked has left the list, and the keyboard with it:
@@ -329,8 +347,9 @@ export function usePostingPipeline(
     applied: card != null && !BEFORE_APPLYING.has(card.stage),
     tab,
     workspace: workspace || null,
-    cv: !cv ? { state: "none" } : cv.waiting ? { state: "review", when: recordMoment(cv.doc.attached_at, now) } : { state: "ready" },
+    cv: !cv ? { state: application.unread ? "unread" : "none" } : cv.waiting ? { state: "review", when: recordMoment(cv.doc.attached_at, now) } : { state: "ready" },
     openCv,
+    readCv,
     cvMoves: application.unprepared,
     startCv: application.prepare,
   };

@@ -30,6 +30,7 @@ from tracker.agents import role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
+from tracker.api.routers import applications as applications_router
 from tracker.db.models import AgentActivity, CommandReceipt, Job, PursuitDocument
 from tracker.picks.lock import lock_picks
 from tracker.settings_store import TAILOR_CV_STEP_CHOICE
@@ -407,6 +408,44 @@ async def test_a_tick_that_does_not_name_the_draft_leaves_it_waiting(api_client,
     await _tick(api_client, role, step, done=True)
     assert await _held(api_client, role) == {"drafts": [], "for_review": [draft], "sent": []}
     assert await _steps(api_client, role) == []
+
+
+async def test_a_steps_answer_is_one_moment_of_the_role(api_client, role, monkeypatch):
+    """A draft that lands as a step's change is answered waits for that change,
+    so the step and the documents beside it never tell of two moments."""
+    await _move(api_client, role, "researching")
+    step = await _step_id(api_client, role)
+    read = applications_router.documents_of_role
+    landing: list[asyncio.Task] = []
+
+    async def as_a_draft_lands(session, job_id):
+        landing.append(asyncio.create_task(_draft(api_client, role)))
+        await asyncio.wait(landing, timeout=0.5)
+        return await read(session, job_id)
+
+    monkeypatch.setattr(applications_router, "documents_of_role", as_a_draft_lands)
+    answer = (await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"text": "Tailor it"})).json()
+    assert (answer["step"]["kind"], answer["documents"]["for_review"]) == (None, [])
+    assert (await asyncio.wait_for(landing[0], 10)).status_code == 200
+
+
+async def test_a_choice_answers_the_step_it_finished_and_none_it_did_not(api_client, role):
+    """Another window chose the draft, had a newer one, and opened the step
+    again: chosen here once more, the draft stays chosen and the step open."""
+    await _move(api_client, role, "researching")
+    first = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    chosen = (await _choice(api_client, "PUT", role, first)).json()
+    assert (chosen["step"]["id"], chosen["step"]["done_at"] is not None) == (step, True)
+    again = (await _choice(api_client, "PUT", role, first)).json()
+    assert again["step"] == chosen["step"], "asked twice, as after an answer that was lost"
+
+    later = (await _drafted(api_client, role, SECOND))["document_id"]
+    await _tick(api_client, role, step, done=False)
+    stale = (await _choice(api_client, "PUT", role, first)).json()
+    assert stale["step"] is None
+    assert await _held(api_client, role) == {"drafts": [first], "for_review": [later], "sent": []}
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
 
 
 async def test_only_a_tick_chooses(api_client, role):

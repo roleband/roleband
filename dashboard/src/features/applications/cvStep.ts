@@ -6,7 +6,7 @@ import { withoutStep, withStep } from "./board";
    CV never disagree on the page while the role is read again. */
 
 /** The step is done: from the open steps to the done ones, the latest first. */
-function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
+export function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
   return {
     ...detail,
     application: { ...detail.application, ...withoutStep(detail.application, step.id) },
@@ -15,12 +15,13 @@ function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string):
 }
 
 /** The open step to review the role's CV. */
-export const reviewStep = (steps: readonly ApplicationStep[]) => steps.find((one) => one.kind === "review_cv");
+const reviewStep = (steps: readonly ApplicationStep[]) => steps.find((one) => one.kind === "review_cv");
 
-/** The CV that waited is chosen: the step to review it is done. */
-export function cvChosen(detail: ApplicationDetail, documents: ApplicationDocuments, at: string): ApplicationDetail {
-  const step = reviewStep(detail.application.steps);
-  return step ? stepDone({ ...detail, documents }, step, at) : { ...detail, documents };
+/** The CV that waited is chosen, and the step the engine says that finished is
+ *  done. It may say none: another window chose this CV before, and the step
+ *  open here is about a draft that came since. */
+export function cvChosen(detail: ApplicationDetail, documents: ApplicationDocuments, step: ApplicationStep | null): ApplicationDetail {
+  return step?.done_at ? stepDone({ ...detail, documents }, step, step.done_at) : { ...detail, documents };
 }
 
 /** The choice is taken back: the step it finished (`finished`, null where it
@@ -65,20 +66,4 @@ export function stepReopened(detail: ApplicationDetail, step: ApplicationStep, d
 export function chosenByTick(documents: ApplicationDocuments, step: ApplicationStep): ApplicationDocument | null {
   if (step.kind !== "review_cv" || documents.drafts.some((doc) => doc.kind === "cv")) return null;
   return documents.for_review.find((doc) => doc.kind === "cv") ?? null;
-}
-
-/** The person ticks a step. Review your CV chooses the CV it names. */
-export function stepTicked(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
-  const done = stepDone(detail, step, at);
-  const { drafts, for_review } = detail.documents;
-  const waiting = chosenByTick(detail.documents, step);
-  if (!waiting) return done;
-  return {
-    ...done,
-    documents: {
-      ...detail.documents,
-      drafts: [waiting, ...drafts],
-      for_review: for_review.filter((doc) => doc.id !== waiting.id),
-    },
-  };
 }

@@ -682,19 +682,26 @@ async def turn_cv_step(
     return written.pursuit
 
 
+async def cv_step_done_at(session: AsyncSession, job_id: int, moment: datetime) -> PursuitStep | None:
+    """The role's CV step that was done at `moment`, which is how a choice
+    names the step it ticked (`PursuitDocument.chosen_at`). None where it
+    ticked none, or the step was opened again since."""
+    return await session.scalar(
+        select(PursuitStep)
+        .join(Pursuit, Pursuit.id == PursuitStep.pursuit_id)
+        .where(Pursuit.job_id == job_id, PursuitStep.kind.in_(STEP_WORDS), PursuitStep.done_at == moment)
+        .order_by(PursuitStep.id.desc())
+        .limit(1)
+    )
+
+
 async def reopen_review_step(
     session: AsyncSession, job_id: int, *, chosen_at: datetime, documents: list[DocumentChange],
 ) -> Pursuit:
     """Open the CV step again that the choice made at `chosen_at` ticked,
     where it ticked one: the person put the draft back to review."""
     async def reopen(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
-        step = await session.scalar(
-            select(PursuitStep)
-            .join(Pursuit, Pursuit.id == PursuitStep.pursuit_id)
-            .where(Pursuit.job_id == job_id, PursuitStep.kind.in_(STEP_WORDS), PursuitStep.done_at == chosen_at)
-            .order_by(PursuitStep.id.desc())
-            .limit(1)
-        )
+        step = await cv_step_done_at(session, job_id, chosen_at)
         if step is None or plan.open_cv_step() is not None:
             return None
         return plan.turn(plan.change(step, {"done": False}), REVIEW_CV)

@@ -120,6 +120,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
     return () => { redraw = () => undefined; };
   }, []);
   const [column, setColumn] = useState<HTMLElement | null>(null);
+  const [offered, setOffered] = useState(false);
   const showSaved = useCallback((on: boolean) => setJob((prev) => prev && { ...prev, is_favorite: on }), []);
   const paintPosting = useCallback(
     (stage: PursuitStage) =>
@@ -154,6 +155,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
         <button type="button" onClick={() => setTab("workspace")}>Tab: workspace</button>
         <button type="button" onClick={pipeline.startCv}>Start the CV</button>
         <button type="button" onClick={pipeline.openCv}>Open the CV</button>
+        <button type="button" onClick={() => void pipeline.readCv().then((none) => setOffered(none))}>Press the CV step</button>
       </nav>
       <p data-testid="tab">{pipeline.tab ?? "no tabs"}</p>
       <p data-testid="notes">{job?.pursuit?.notes ?? ""}</p>
@@ -161,6 +163,7 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
       <main aria-label="Main column">{pipeline.tab === "workspace" ? pipeline.workspace : "The posting"}</main>
       <aside aria-label="Side column" ref={setColumn}>{pipeline.section}</aside>
       <p>{pipeline.applied ? "View posting" : "View & apply"}</p>
+      <p data-testid="offered">{offered ? "a new CV is offered" : "nothing is offered"}</p>
       <p data-testid="cv">{pipeline.cv.state}{pipeline.cvMoves ? ", starting moves the role" : ""}</p>
     </>
   );
@@ -767,7 +770,7 @@ describe("starting the CV", () => {
   it("moves a role in Considering to Researching, and Undo moves it back", async () => {
     detail = at("saved");
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }));
-    expect(cv()).toBe("none, starting moves the role");
+    await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
     await start();
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledExactlyOnceWith(101, { stage: "researching" }));
     await userEvent.click(await undo());
@@ -892,6 +895,31 @@ describe("the CV the posting speaks of", () => {
     await waitFor(() => expect(cv()).toBe("none"));
   });
 
+  it("is not known while the role cannot be read: a press reads it again, and offers a new CV only where there is none", async () => {
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }));
+    await waitFor(() => expect(api.application).toHaveBeenCalled());
+    expect(cv()).toBe("unread");
+    const press = () => userEvent.click(screen.getByRole("button", { name: "Press the CV step" }));
+    await press();
+    expect(await screen.findByText(msg("applications-cv-read-failed"))).toBeInTheDocument();
+    expect(screen.getByTestId("offered")).toHaveTextContent("nothing is offered");
+
+    const read = (documents: NonNullable<typeof detail>["documents"]) => ({ ...applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3) }),
+    }), documents });
+    vi.mocked(api.application).mockResolvedValue(read({ drafts: [], for_review: [doc(6)], submissions: [] }));
+    await press();
+    expect(await screen.findByRole("dialog", { name: "cv 6.pdf" })).toBeInTheDocument();
+    expect(cv()).toBe("review");
+    expect(screen.getByTestId("offered")).toHaveTextContent("nothing is offered");
+
+    vi.mocked(api.application).mockResolvedValue(read({ drafts: [], for_review: [], submissions: [] }));
+    await userEvent.keyboard("{Escape}");
+    await press();
+    await waitFor(() => expect(screen.getByTestId("offered")).toHaveTextContent("a new CV is offered"));
+  });
+
   it("is the draft that landed while the person was with their assistant, once they come back", async () => {
     withDocuments({ drafts: [], for_review: [], submissions: [] });
     await waitFor(() => expect(cv()).toBe("none"));
@@ -914,7 +942,7 @@ describe("the CV the posting speaks of", () => {
     vi.mocked(api.chooseDraft).mockImplementation(async () => {
       const documents = { drafts: [doc(6)], for_review: [], submissions: [] };
       if (detail) detail = { ...detail, documents };
-      return { documents };
+      return { documents, step: null };
     });
     await waitFor(() => expect(cv()).toBe("review"));
     await userEvent.click(screen.getByRole("button", { name: "Open the CV" }));
@@ -930,6 +958,7 @@ describe("the CV the posting speaks of", () => {
 describe("the CV step beside the role's CVs, when the role is not read again", () => {
   const doc = (id: number) => ({ id, kind: "cv" as const, filename: `cv ${id}.pdf`, media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0) });
   const step = stepFixture({ id: 31, kind: "review_cv", text: "Review your CV" });
+  const finished = { ...step, done_at: daysAgo(0) };
   const REVIEW = msg("applications-step-review-cv");
   const steps = () => within(screen.getByRole("main", { name: "Main column" }));
   const open = async () => {
@@ -944,7 +973,7 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
   };
 
   it("opens the review step again as a choice is taken back", async () => {
-    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] }, step: finished });
     vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
     await userEvent.click(await open());
     const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
@@ -956,7 +985,7 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
   });
 
   it("leaves a review step done for an earlier CV as it is when a later choice is taken back", async () => {
-    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] }, step: null });
     vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
     detail = { ...applicationDetailFixture({
       application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3), steps: [] }),
@@ -985,7 +1014,7 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
   const tick = () => userEvent.click(steps().getByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }) }));
 
   it("chooses the CV on the page, by its id, as the person ticks the step", async () => {
-    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] } });
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: { drafts: [doc(6)], for_review: [], submissions: [] }, step: finished });
     vi.mocked(api.unchooseDraft).mockResolvedValue({ documents: { drafts: [], for_review: [doc(6)], submissions: [] } });
     await open();
     await tick();
@@ -1013,6 +1042,17 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     await userEvent.click(await steps().findByRole("button", { name: msg("applications-upnext-done-label", { step: REVIEW }), pressed: true }));
     await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
     expect(steps().getByRole("button", { name: REVIEW })).toBeInTheDocument();
+  });
+
+  it("leaves the step open when the CV was chosen before, and the step is about one that came since", async () => {
+    const now = { drafts: [doc(6)], for_review: [doc(7)], submissions: [] };
+    vi.mocked(api.chooseDraft).mockResolvedValue({ documents: now, step: null });
+    await open();
+    await tick();
+    await waitFor(() => expect(api.chooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6, { replaces: null }));
+    await screen.findByRole("button", { name: msg("applications-move-undo") });
+    await userEvent.click(steps().getByRole("button", { name: REVIEW }));
+    expect(await screen.findByRole("dialog", { name: "cv 7.pdf" })).toBeInTheDocument();
   });
 
   it("chooses nothing when another draft took the place of the one on the page", async () => {

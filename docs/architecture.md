@@ -2084,9 +2084,10 @@ A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
 (`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so
 a role applied to first never gets it), while the view choice `pipeline.tailor-cv-step`
-is on and the role holds no CV. `_write_pursuit` adds it with the stage move,
-and ticks it when the role reaches Applied or later; rewording it clears the
-kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
+is on and the role holds no CV the person chose or sent. Where a draft waits for
+their review by then, the step it adds is `review_cv`, to review it. `_write_pursuit`
+adds the step with the stage move, and ticks it when the role reaches Applied or
+later; rewording it clears the kind ([0034](decisions/0034-a-role-keeps-the-cv-sent-with-it.md)).
 A role keeps a CV and a cover letter (`tracker/agents/role_documents.py`):
 `pursuit_documents` rows of kind `cv` or `letter`, each file in the data
 folder's `role-documents` directory. A row with no `submission_id` that does not

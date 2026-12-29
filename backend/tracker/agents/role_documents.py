@@ -52,6 +52,7 @@ from tracker.agents.pursuits import (
     TAILOR_CV,
     DocumentChange,
     DocumentKind,
+    cv_step_done_at,
     lock_role_writes,
     record_document_change,
     reopen_review_step,
@@ -59,7 +60,7 @@ from tracker.agents.pursuits import (
     tick_cv_step,
     turn_cv_step,
 )
-from tracker.db.models import Pursuit, PursuitDocument, PursuitSubmission
+from tracker.db.models import Pursuit, PursuitDocument, PursuitStep, PursuitSubmission
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.picks.background import newest as newest_reading
 from tracker.picks.lock import lock_picks
@@ -455,19 +456,20 @@ async def draft_cv(
 
 async def choose_draft(
     session: AsyncSession, job_id: int, document_id: int, *, replaces: int | None, directory: Path | None = None,
-) -> None:
+) -> PursuitStep | None:
     """The person chooses the draft that waits: it is the one to send, in
     place of the one `replaces` names, whose file goes, and their CV step is
     done. A role holding a chosen file that `replaces` does not name is
     `DocumentHeld`: the person has not seen that it would go. A draft already
     chosen stays so, and nothing is told; a copy that was sent is
-    `DocumentSent`."""
+    `DocumentSent`. Answers the step this choice finished, as long as it is
+    done: one opened again since is about another draft."""
     await _lock_writes(session, job_id)
     row = await document_on(session, job_id, document_id)
     if row.submission_id is not None:
         raise DocumentSent("the document went with an application")
     if not row.awaiting_review:
-        return
+        return None if row.chosen_at is None else await cv_step_done_at(session, job_id, row.chosen_at)
     held = await _draft_of(session, row.pursuit_id, row.kind)
     if held is not None:
         if held.id != replaces:
@@ -476,6 +478,7 @@ async def choose_draft(
     row.awaiting_review = False
     await session.flush()
     await tick_cv_step(session, job_id, actor="user", documents=[_change(row, "chosen")], chosen=row)
+    return None if row.chosen_at is None else await cv_step_done_at(session, job_id, row.chosen_at)
 
 
 async def unchoose_draft(session: AsyncSession, job_id: int, document_id: int) -> None:
