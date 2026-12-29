@@ -184,6 +184,8 @@ class InstallerGuideTests(unittest.TestCase):
             logos = [image for image in parser.images if image.endswith(".svg")]
             self.assertEqual(logos, ["assets/logo.svg"] * 2)
             self.assertEqual((assets / "logo.svg").read_bytes(), (ICONS / "logo.svg").read_bytes())
+            tab = ICONS.parents[1] / "dashboard/public/tab-32.png"
+            self.assertEqual((assets / "tab.png").read_bytes(), tab.read_bytes())
 
     def test_the_image_wears_the_app_icon(self):
         app = Path("/staging/RoleBand.app")

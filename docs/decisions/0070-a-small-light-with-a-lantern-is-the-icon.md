@@ -29,7 +29,8 @@ the others.
   the icons around him, and the lantern is too small to read.
 - **In a browser's tab he is in his colours,** as tall as the square, with no lantern and no tile. A tab
   sits among other sites' coloured icons on a strip of any colour, and one picture reads on all of them.
-  The menu bar mark's two sparks stand beside his tip, in the orange of his edge, which holds on white.
+  The menu bar mark's two sparks stand beside his tip, both in the orange
+  of his edge: on a white strip they are faint, but a yellow one is all but lost.
 - **The menu bar mark says the state with its shape.** Calm at rest; looking, with short rays
   by his tip, while a scan runs; asleep, lower and with closed eyes, while scans are
   paused or waiting; and an exclamation mark beside him when something needs the person.

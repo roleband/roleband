@@ -1024,9 +1024,9 @@ TILE = {14: _TILE_14, 18: _TILE_18, 22: _TILE_22, 26: _TILE_26}
 
 # --- a browser's tab, 32 and 16 pixels ---
 
-# He is in colour with nothing behind him, so one picture holds on a tab strip of any colour: his
-# orange edge parts him from a dark strip, and his eyes and coral tip from a white one. The two sparks
-# of the menu bar mark are here too, both in that orange: a yellow one is lost on white.
+# He is in colour with nothing behind him, so one picture serves a tab strip of any colour: his body
+# is far brighter than a dark strip, and his eyes far darker than a light one. The two sparks of the
+# menu bar mark are here too, both in the orange of his edge, which shows better on white than yellow.
 
 _TAB_32 = """
 ...............rrr..............

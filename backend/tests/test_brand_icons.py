@@ -321,7 +321,7 @@ GLASS_SIDE, METAL, EDGE_SHADE = (0xE3, 0xC0, 0x6A), (0x4B, 0x5B, 0x70), (0xF4, 0
 
 
 @pytest.mark.parametrize("path", COLOUR_ICONS, ids=lambda path: path.stem)
-def test_every_colour_icon_shows_him_whole_with_his_lantern_lit(path):
+def test_every_icon_on_a_tile_shows_him_whole_with_his_lantern_lit(path):
     places: dict[tuple[int, ...], list[tuple[int, int]]] = {}
     for place, (*rgb, alpha) in pixels(path).items():
         if alpha == 255:
@@ -340,20 +340,24 @@ def test_in_a_browser_tab_he_is_in_his_colours_and_as_tall_as_the_square_with_tw
     shown = {place: tuple(rgb) for place, (*rgb, alpha) in pixels(DASHBOARD / f"tab-{size}.png").items() if alpha}
     assert {alpha for *_, alpha in pixels(DASHBOARD / f"tab-{size}.png").values()} == {0, 255}, "a tile, a glow or a blurred edge"
     colours = set(shown.values())
-    assert {CORAL, EDGE, EDGE_SHADE, FACE, EYE, CHEEK} <= colours
+    assert {CORAL, EDGE, EDGE_SHADE, FACE, EYE, CHEEK, (255, 255, 255)} <= colours, "a part or the light in his eyes is missing"
     assert not {GLASS, POLE, METAL, NIGHT} & colours, "there is no room for the lantern or a tile"
     him, *sparks = pieces(set(shown))
     assert {y for _, y in him} == set(range(size)), "he is shorter than the square"
     assert max(x for x, _ in him) + 1 - min(x for x, _ in him) >= 0.75 * size, "the sparks took his room"
+    assert not enclosed(him, size), "the strip shows through him"
     near, far = sparks
     assert len(near) > len(far), "each spark is smaller than the last"
+    for spark in (near, far):
+        wide, tall = (max(line) + 1 - min(line) for line in zip(*spark, strict=True))
+        assert wide * tall == len(spark) and wide == tall, "a spark is cut off"
     assert min(x for x, _ in far) > max(x for x, _ in near) and max(y for _, y in far) < min(y for _, y in near), "they rise to his right"
-    # A paler spark is lost on a white strip.
+    # A yellow spark is all but lost on a white strip.
     assert {shown[place] for place in near | far} == {EDGE}
     for x, y in near | far:
         assert x > max(column for column, row in him if row == y), "a spark lies over him"
     columns = {x for x, _ in shown}
-    assert abs(min(columns) - (size - 1 - max(columns))) <= size / 16, "the picture is off the middle"
+    assert abs(min(columns) - (size - 1 - max(columns))) <= 1, "the picture is off the middle"
     eyes = pieces({place for place, colour in shown.items() if colour == EYE})
     assert len(eyes) == 2 and len(eyes[0]) == len(eyes[1])
 
@@ -370,8 +374,8 @@ def seen_on(mark: Pixels, strip: tuple[int, int, int]) -> float:
 @pytest.mark.parametrize("strip", TAB_STRIPS, ids=lambda strip: "{:02X}{:02X}{:02X}".format(*strip))
 @pytest.mark.parametrize("size", [16, 32, 48])
 def test_one_tab_icon_can_be_seen_on_a_strip_of_any_colour(size, strip):
-    """On a dark strip all of him is brighter than it. On a light one his orange differs in colour more
-    than in brightness, so his eyes and his coral tip have to stand out there."""
+    """On a dark strip his body stands out. On a light one his orange differs in colour more than in
+    brightness, so his eyes have to be large enough to find him by."""
     needed = 0.08 if luminance(strip) > 0.5 else 0.35
     assert seen_on(pixels(DASHBOARD / f"tab-{size}.png"), strip) >= needed
 

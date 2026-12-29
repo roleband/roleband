@@ -312,6 +312,19 @@ def test_the_build_tier_watches_the_backend_files_the_runtime_lock_check_reads()
     assert not [path for path in read if not covered(path, native)]
 
 
+def test_the_build_tier_watches_the_pictures_the_install_guide_copies():
+    """Named inside Python too, and one belongs to the dashboard."""
+    path = REPO / "launcher" / "macos" / "Tools" / "install_guide.py"
+    spec = importlib.util.spec_from_file_location("install_guide", path)
+    assert spec and spec.loader
+    guide = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guide)
+    copied = [source.relative_to(REPO).as_posix() for source in guide.ICON_FILES.values()]
+    assert any(source.startswith("dashboard/") for source in copied)
+    _, native, _ = _mac_tiers()
+    assert not [source for source in copied if not covered(source, native)]
+
+
 #: A Swift test that names a file off its own source path: `URL(fileURLWithPath: #filePath)`
 #: and the chain of path steps after it, which may run over several lines.
 SWIFT_FILE_PATH = re.compile(
