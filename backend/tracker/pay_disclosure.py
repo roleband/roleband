@@ -1360,10 +1360,24 @@ class FieldWords(NamedTuple):
     amounts: tuple[Amount | None, ...] = ()
 
 
-def says_on_target(words: str) -> bool:
-    """Do an employer's words about one amount call it a seller's pay at target, by
-    name or by its mix? "Total compensation" is total pay and says neither."""
-    return _ON_TARGET_RE.search(_affirmed(words)) is not None or _states_mix(words)
+def says_on_target(words: str, own: list[Amount]) -> bool:
+    """Do an employer's words beside the amount `own` call it a seller's pay at
+    target, by name or by its mix? "Total compensation" is total pay and says neither,
+    and a name beside another figure is that figure's."""
+    return any(_names_own(one, own, _is_within) for one in _STATEMENT_RE.split(words))
+
+
+def says_total(words: str) -> bool:
+    """Do an employer's words call an amount a sum by name: "Total compensation"? Pay
+    at target is one too, and has a name of its own (`says_on_target`)."""
+    return _fires_unconditionally(_BUNDLED_RE, words)
+
+
+def text_says_on_target(text: str, own: list[Amount]) -> bool:
+    """Does the posting's text call the amount `own`, where it states it, a seller's
+    pay at target?"""
+    span = locate_pay_span(text, own) if own else None
+    return span is not None and any(_names_own(one, own) for one in _statements_about(text, span))
 
 
 def _affirmed(words: str) -> str:
@@ -1459,14 +1473,18 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
         return None
     if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
         return PayBasis.base
-    said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
-    statements = [
-        one for one in said
-        if _figures(one) or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))
-    ]
+    statements = _statements_about(text, span)
     if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
     return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
+
+
+def _statements_about(text: str, span: tuple[int, int]) -> list[str]:
+    """The unconditional statements around the amount at `span` that give a figure, or
+    say the amount is pay at target: "This range is OTE.", not "Our sellers beat OTE."."""
+    said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
+    return [one for one in said
+            if _figures(one) or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))]
 
 
 def _bundles_own(statement: str, own: list[Amount]) -> bool:

@@ -16,9 +16,10 @@ from tracker.connectors.detail.base import (
 from tracker.pay_disclosure import (
     FieldWords,
     PayBasis,
-    basis_from_label,
     basis_of_field,
     says_on_target,
+    says_total,
+    text_says_on_target,
 )
 from tracker.pay_numbers import Amount, exact, explicit_amount
 from tracker.pay_period import PayPeriod, decide_period, size_classes
@@ -126,11 +127,15 @@ def _salary_words(compensation: Mapping) -> list[FieldWords]:
 
 
 def _salary_basis(compensation: Mapping, description_text: str) -> PayBasis:
+    return basis_of_field(_salary_words(compensation), _year_bounds(compensation), description_text)
+
+
+def _year_bounds(compensation: Mapping) -> list[Amount | None]:
+    """The summary's ends as stored: a year's share of an amount for several years."""
     salary = _salary_component(compensation) or {}
     years = _years(salary)
-    bounds = [end if end is None or years == 1 else exact(end / years)
-              for end in _ends(salary.get("minValue"), salary.get("maxValue"))]
-    return basis_of_field(_salary_words(compensation), bounds, description_text)
+    return [end if end is None or years == 1 else exact(end / years)
+            for end in _ends(salary.get("minValue"), salary.get("maxValue"))]
 
 
 def _years(salary: Mapping) -> int:
@@ -147,13 +152,17 @@ def _quote_label(
     if basis is PayBasis.total:
         # As the basis is read: the amount's own names before a note, which may be
         # about another figure, and the posting's text last.
-        words = _salary_words(compensation)
-        for said in ([label for one in words for label in one.labels if label], [one.note for one in words if one.note]):
-            if any(map(says_on_target, said)):
+        whole = [end for end in _year_bounds(compensation) if end is not None]
+        tiers = [(words, [end for end in words.amounts if end is not None] or whole)
+                 for words in _salary_words(compensation)]
+        for said in ([(label, own) for words, own in tiers for label in words.labels if label],
+                     [(words.note, own) for words, own in tiers if words.note]):
+            if any(says_on_target(one, own) for one, own in said):
                 return "On-target earnings"
-            if any(basis_from_label(one) is PayBasis.total for one in said):
+            if any(says_total(one) for one, _ in said):
                 return "Total compensation"
-        return "On-target earnings" if says_on_target(description_text) else "Total compensation"
+        named = any(text_says_on_target(description_text, own) for own in (*(own for _, own in tiers), whole))
+        return "On-target earnings" if named else "Total compensation"
     # Said in the quote, or the convention for an unmarked range (`settle_band`) would
     # call an amount base pay whose own label says it may hold more.
     return base_label if basis is PayBasis.base else "Base pay or total compensation"

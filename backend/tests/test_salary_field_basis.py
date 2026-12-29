@@ -128,11 +128,23 @@ def test_an_amount_beside_other_pay_stays_base(tier):
     _payload(_tier("Total compensation range")),
     _payload(_tier("Total compensation range", note="OTE: $500K - $600K")),
     _payload(_tier(note="Total compensation range: $250,000 - $300,000")),
+    _payload(_tier(note="Total compensation range: $250,000 - $300,000. OTE: $500K - $600K")),
     _payload(_tier(), text="Total compensation range: $250,000 - $300,000."),
+    _payload(_tier(), text="Total compensation range: $250,000 - $300,000. OTE: $500K - $600K."),
+    _payload(_tier(), text="Total compensation range: $250,000 - $300,000. Our sellers beat OTE every quarter."),
 ])
 def test_total_pay_the_employer_never_calls_on_target_is_not_quoted_as_such(payload):
     band = _band(payload)
     assert (band.pay_basis, band.source_snippet) == ("total", "Total compensation: $250K - $300K USD per year")
+
+
+def test_a_label_in_a_unit_the_reader_does_not_know_still_names_pay_at_target():
+    tier = _tier("OTE \u20b960L \u2013 \u20b980L", 6_000_000, 8_000_000, note="80/20 split")
+    payload = _payload(tier)
+    for part in (tier["components"][1], payload["compensation"]["summaryComponents"][0]):
+        part["currencyCode"] = "INR"
+    band = _band(payload)
+    assert band.pay_basis == "total" and band.source_snippet.startswith("On-target earnings: ")
 
 
 UNSETTLED = [
