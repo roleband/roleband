@@ -6,6 +6,7 @@ import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, job
 import type { ApplicationStep } from "../../src/api";
 import { installBoardRoutes, installJobDetailRoutes } from "./boardHarness";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads, type Page } from "./fixtures";
+import { showsThrough } from "./paint";
 import { mainRail, openPipelineView, pipelineStar } from "./pipelineRail";
 
 /* The application pipeline in a browser: every move reachable from the
@@ -121,7 +122,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     await route.fulfill({ json: { pursuit: {
       id: jobId, stage: card.stage, priority: card.priority, notes: null, next_action: card.next_action,
       next_action_due: card.next_action_due, updated_at: "2026-11-04T12:00:00Z",
-    } } });
+    }, submission_id: null, ticked_step_id: null } });
   });
   await mockApi(page, "POST", "/api/jobs/*/pursuit/interviews", async (route, request) => {
     const interview = request.postDataJSON() as InterviewWrite;
@@ -1400,6 +1401,28 @@ test("a move the server refuses glides the card back from its new place to its o
   expect(back.length, "and is drawn on its way over several frames").toBeGreaterThan(3);
   expect(Math.hypot(back.at(-1)!.x - home.x, back.at(-1)!.y - home.y), "and rests at home").toBeLessThan(1);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the message that a move failed lets nothing of the page through it, in ${theme}`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await installPipeline(page);
+    await mockApi(page, "PUT", "/api/jobs/*/pursuit", (route) => route.fulfill({ status: 500, json: { detail: "refused" } }));
+    await page.goto("/pipeline/board");
+    await menuButton(page, cards[0].title).click();
+    await menu(page, cards[0].title).getByRole("button", { name: msg("taxonomy-stage-researching") }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const failed = page.getByRole("alert").filter({ hasText: msg("applications-move-failed", { title: cards[0].title }) });
+    await expect(failed).toBeVisible();
+    await expect(menu(page, cards[0].title)).toHaveCount(0);
+    expect(await showsThrough(page, failed)).toBe(0);
+    // Still the danger tone: its words and its edge are one colour, which the plain toast's are not.
+    const { ink, edge } = await failed.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { ink: style.color, edge: style.borderTopColor };
+    });
+    expect(edge).toBe(ink);
+  });
+}
 
 test("a move refused while the card is still on its way turns back from where the card is drawn, with no jump", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "The pipeline has no phone layout; a touch moves cards from the menu.");

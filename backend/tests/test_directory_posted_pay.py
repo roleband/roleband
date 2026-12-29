@@ -22,6 +22,7 @@ from tracker.db.models import Job
 from tracker.enrich import level_pay
 from tracker.enrich.builtin_pay import BuiltinPayProvider, build_rows, index_rows
 from tracker.levels import atlas
+from tracker.levels.pay import bonus_ratio_for
 from tracker.pay_store.posted_pay import build
 from tracker.platform import datasets
 from tracker.schema import LevelBand
@@ -125,27 +126,36 @@ def _add_posted(copy, rows: list[dict]) -> None:
     level_pay.level_bases.cache_clear()
 
 
+def _unpriced_directory_company() -> str:
+    """One the data holds no pay and no bonus policy for. Which companies those are changes
+    with every data commit."""
+    priced = {company for company, _, _ in level_pay.level_bases()}
+    posted = {row["company"] for row in atlas.read_rows(atlas.POSTED_PAY)}
+    unpriced = set(directory()) - named_companies() - priced - posted
+    return min(slug for slug in unpriced if bonus_ratio_for(slug, LevelBand.SENIOR) is None)
+
+
 @pytest.mark.asyncio
 async def test_a_directory_company_gets_an_estimate_and_named_figures_do_not_move(atlas_copy):
     before = level_pay.level_bases()
-    assert not any(company == "relativity-space" for company, _, _ in before)  # no evidence yet
+    company = _unpriced_directory_company()
     provider = BuiltinPayProvider(index_rows(build_rows()))
-    ctx = CompContext(company="relativity-space", band=LevelBand.SENIOR, family=SWE, location_group=None,
+    ctx = CompContext(company=company, band=LevelBand.SENIOR, family=SWE, location_group=None,
                       country="US", title="Senior Software Engineer")
     assert await provider.lookup(ctx) is None
 
-    postings = [_posting("relativity-space", "Senior Software Engineer", 180_000, 230_000, id=1),
-                _posting("relativity-space", "Senior Software Engineer, Avionics", 200_000, 250_000, id=2)]
+    postings = [_posting(company, "Senior Software Engineer", 180_000, 230_000, id=1),
+                _posting(company, "Senior Software Engineer, Avionics", 200_000, 250_000, id=2)]
     _add_posted(atlas_copy, build(postings, posted_pay_companies(), "2026-12-19").rows)
 
     after = level_pay.level_bases()
-    found = after[("relativity-space", SWE, LevelBand.SENIOR)]
+    found = after[(company, SWE, LevelBand.SENIOR)]
     assert found.posted is not None and found.filed is None
     assert (found.posted.base_min, found.posted.base_max, found.posted.ranges) == (180_000, 230_000, 2)
-    assert {k: v for k, v in after.items() if k[0] != "relativity-space"} == before
+    assert {k: v for k, v in after.items() if k[0] != company} == before
 
     est = await BuiltinPayProvider(index_rows(build_rows())).lookup(ctx)
     assert est is not None and est.component == "base"
     assert est.base_median == found.base
-    # No company policy states Relativity Space's bonus, so the estimate names a base and no total.
+    # No company policy states its bonus, so the estimate names a base and no total.
     assert est.median is None

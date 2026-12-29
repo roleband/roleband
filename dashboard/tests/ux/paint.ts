@@ -104,6 +104,34 @@ function decodePng(png: Buffer): { at: (x: number, y: number) => number[] } {
   return { at: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
 }
 
+/** How far an element's own ground changes with what stands behind it: the
+ *  largest channel difference between its paint over a white page and over a
+ *  black one, read just inside its corners, clear of its words. Zero for an
+ *  opaque ground. */
+export async function showsThrough(page: Page, element: Locator): Promise<number> {
+  const box = (await element.boundingBox())!;
+  const points = [
+    [box.x + 6, box.y + box.height / 2],
+    [box.x + box.width / 2, box.y + 3],
+    [box.x + box.width / 2, box.y + box.height - 4],
+  ].map(([x, y]) => [Math.round(x), Math.round(y)] as const);
+  const over = async (ground: string) => {
+    await page.evaluate((colour) => {
+      const sheet = document.querySelector<HTMLElement>("[data-test-ground]") ?? document.body.appendChild(document.createElement("div"));
+      sheet.dataset.testGround = "";
+      // Over every screen and under the toast layer (ui/Overlay.css).
+      sheet.style.cssText = `position: fixed; inset: 0; z-index: 105; background: ${colour};`;
+    }, ground);
+    const shot = decodePng(await page.screenshot({ scale: "css", animations: "disabled" }));
+    // Clear of the element's shadow the sheet itself is read, so the measure is known to stand behind it.
+    return { beside: shot.at(points[1][0], Math.round(box.y - 100)), inside: points.map(([x, y]) => shot.at(x, y)) };
+  };
+  const [white, black] = [await over("#fff"), await over("#000")];
+  await page.evaluate(() => document.querySelector("[data-test-ground]")?.remove());
+  expect([white.beside, black.beside], "the test's ground is what stands behind the element").toEqual([[255, 255, 255], [0, 0, 0]]);
+  return Math.max(...white.inside.flatMap((pixel, at) => pixel.map((value, channel) => Math.abs(value - black.inside[at][channel]))));
+}
+
 /** How far an element that imitates the page's ground strays from it: the
  *  largest channel difference between its paint and the page's just above it,
  *  read at points along its empty right end. An element that paints the

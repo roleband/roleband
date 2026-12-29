@@ -259,7 +259,6 @@ anthropic,software_engineering,405000,485000,2026,staff,"Staff+ Software Enginee
 anthropic,software_engineering,405000,625000,2026,staff,"Staff+ Software Engineer, Developer Productivity",2
 anyscale,software_engineering,240000,270000,2026,staff,"Staff Software Engineer, Ray Core",2
 apex-technology-inc,hardware_engineering,165000,226000,2026,staff,"Staff Electric Propulsion Engineer, Cathodes",2
-apex-technology-inc,sales_business_development,175000,600000,2026,director_plus,"Business Development Director, US Government Markets",3
 apex-technology-inc,software_engineering,170000,225000,2026,staff,Staff Materials Engineer (Inorganics),2
 apollo-io,software_engineering,211600,264500,2026,staff,"Staff Engineer, Detection and Response",2
 appian-corporation,infrastructure_sre,175000,325000,2026,principal,Principal ML Platform Engineer,2
@@ -327,7 +326,6 @@ aurora,software_engineering,189000,303000,2026,staff,Staff Security Software Eng
 authentic-brands-group,marketing_communications,100000,120000,2026,director_plus,"Director, Social Media - Dunkman",2
 avepoint,security_engineering,180000,270000,2026,principal,"Principal Security Architect, Active Directory & Entra ID Backup and Recovery",3
 avery-dennison,software_engineering,120000,180000,2026,principal,Principal Software Engineer - Digital Media,2
-axios,sales_business_development,66000,87000,2026,director_plus,"Associate Director, Client Partnerships",2
 axle,data_science,90000,100000,2026,director_plus,Data Science Fellow — Organoid Biochemistry,3
 axleinsure,sales_business_development,130000,160000,2026,director_plus,"Enterprise Sales Director, Automotive",3
 axon,finance_accounting,176580,282528,2026,director_plus,"Director, Accounting Strategy & Financial Reporting",2
@@ -336,7 +334,6 @@ axon,product_management,166950,267120,2026,director_plus,"Director, Product Fina
 axon,software_engineering,168750,270000,2026,staff,Staff Software Engineer,2
 babylist,software_engineering,233500,290700,2026,staff,Staff Software Engineer,2
 bain-company,solutions_sales_eng,168500,206000,2026,principal,"Principal Solution Architect, Cyber Security",2
-bastion,sales_business_development,175000,225000,2026,director_plus,"Senior Director, Business Development",2
 batoncorporation,software_engineering,500000,1500000,2026,principal,Senior Staff Full Stack Engineer ($500k - $1.5m salary),2
 beacon-biosignals,software_engineering,170000,190000,2026,staff,Staff Software Engineer,2
 beeline-medicines,legal_policy,242000,313500,2026,director_plus,"Senior Director, Regulatory Affairs CMC – Biologics",2
@@ -452,7 +449,6 @@ digitalocean,ml_ai_research,230400,288000,2026,principal,"Principal Engineer, AI
 digitalocean,operations_facilities,186400,233000,2026,director_plus,Director of Data Center Operations,2
 digitalocean,product_management,186400,279600,2026,staff,"Staff Product Manager, Compute Platform",5
 digitalocean,software_engineering,249600,312000,2026,principal,"Principal Engineer, Inference Memory and Storage Systems",3
-dlc-inc,sales_business_development,125000,175000,2026,director_plus,Business Development Director,2
 doordash,business_operations_strategy,197200,290000,2026,director_plus,"Director, Strategy & Operations (DashOS)",3
 doordash,data_science,255000,375000,2026,director_plus,"Director, Analytics, Commerce Platform",2
 doordash,infrastructure_sre,193800,285000,2026,staff,"Staff Software Engineer, Traffic",3
@@ -492,7 +488,6 @@ fanduel,ml_ai_research,159000,208950,2026,staff,Staff Machine Learning Engineer 
 faraday-future,sales_business_development,200000,240000,2026,director_plus,Regional Sales Director,3
 fastly,infrastructure_sre,211370,253644,2026,staff,"Staff Software Engineer, Compute Platform",2
 fastly,product_management,211370,253644,2026,staff,"Staff Product Manager, Compliance",3
-fireblocks,sales_business_development,280000,390000,2026,director_plus,"Sales Director, Payments",3
 five9,sales_business_development,86800,168300,2026,director_plus,Mid-Market Sales Director,2
 flagship-pioneering-inc,ml_ai_research,208000,286000,2026,principal,"Principal Scientist, Machine Learning",3
 flip,product_management,150000,265000,2026,staff,Staff Product Manager,2
@@ -511,7 +506,6 @@ fortinet,software_engineering,179000,219000,2026,staff,Staff Software Engineer �
 fortitude-re,finance_accounting,110000,140000,2026,director_plus,"Assistant Vice President, Investment Accounting",2
 fortitude-re,finance_accounting,120000,140000,2026,director_plus,"Assistant Vice President, Insurance and Operational Accounting",2
 fortitude-re,finance_accounting,145000,165000,2026,director_plus,"Assistant Vice President, Investment Accounting",3
-fuse,sales_business_development,150000,225000,2026,director_plus,"Director, Defense Prime Partnerships",2
 gamechanger,software_engineering,169000,185000,2026,staff,"Staff Software Engineer, Video Enablement",2
 gen-digital,solutions_sales_eng,200000,247000,2026,principal,Principal Solutions Engineer,2
 genius-sports,product_management,230000,270000,2026,principal,"Principal Product Manager, American Football Products",2
@@ -525,7 +519,6 @@ goguardian,software_engineering,190000,220000,2026,staff,Staff Software Engineer
 goteleport,software_engineering,222000,342000,2026,staff,Staff Backend Engineer - Performance - US,3
 gradial,software_engineering,175000,265000,2026,staff,"Staff Software Engineer, Backend",2
 hadrian-automation,software_engineering,300000,415000,2026,director_plus,"Director of Software Engineering, New Programs",2
-hadrian-automation,solutions_sales_eng,300000,415000,2026,director_plus,"Sr. Director, Forward Deployed Engineering",5
 handshake,design_ux,225000,250000,2026,staff,"Staff Product Designer (Visual Design & Systems), Autonomous Recruiting",2
 harvey,customer_success,276000,325000,2026,director_plus,"Head of Customer Success, Enterprise",2
 harvey,design_ux,146600,219800,2026,staff,Staff Web Designer,2
@@ -586,7 +579,6 @@ kalepa,software_engineering,246000,314000,2026,staff,Staff Backend Software Engi
 kapitus,product_management,157100,252000,2026,director_plus,"Director, Product Management - Merchant Acquisition & Growth",2
 kepler-group,data_science,140000,160000,2026,director_plus,"Director, Data Strategy & Analytics, Retail",3
 kobold-metals,ml_ai_research,125000,235000,2026,staff,Staff Applied Scientist - Hyperpod,2
-kong,solutions_sales_eng,220000,250000,2026,staff,Staff Solutions Engineer - Central,3
 kpmg,product_management,198000,368000,2026,principal,"Director, Platform Product Management",2
 kpmg,security_engineering,169005,370530,2026,principal,"Director, OT Cybersecurity",2
 kpmg,solutions_sales_eng,171000,311000,2026,principal,"Director, Forward Deployed Engineering",2
@@ -717,9 +709,7 @@ muon-space,software_engineering,228000,252000,2026,staff,"Staff Software Enginee
 nagarro,software_engineering,120000,135000,2026,staff,Staff Engineer - Fullstack .NET Developer,2
 nbcuniversal,data_science,130000,200000,2026,director_plus,"Director, Content Insights & Analytics",2
 nbcuniversal,product_management,160000,205000,2026,director_plus,"Director, Product",2
-neara,customer_success,180000,250000,2026,director_plus,"Director, Customer Success",5
 neural-earth,product_management,220000,295000,2026,director_plus,"Head of Product, Property Insurance",2
-nightfall-ai,sales_business_development,320000,340000,2026,director_plus,Regional Sales Director - SouthEast,2
 northbeam,software_engineering,190000,220000,2026,staff,"Staff Software Engineer, Python",3
 nuro,program_management,176400,264600,2026,staff,Staff Autonomy Program Manager,2
 nvidia,hardware_engineering,272000,431250,2026,principal,Principal Firmware Engineer – Server Manageability and Observability,2
@@ -867,7 +857,6 @@ ripple,product_management,248000,310000,2026,director_plus,"Director, Product Op
 ripple,security_engineering,224000,300000,2026,principal,"Senior Staff Security Engineer, Product Security",2
 ripple,solutions_sales_eng,180000,225000,2026,staff,Staff Solutions Consultant,2
 ripple,solutions_sales_eng,208000,260000,2026,principal,Senior Staff Partner Engineer,2
-riveron,sales_business_development,150000,300000,2026,director_plus,Business Development - Director,2
 rivianvw-tech,hardware_engineering,213000,292950,2026,principal,Sr. Staff Hardware Systems Architect - Infotainment/Skunkworks,2
 rivianvw-tech,infrastructure_sre,171100,235300,2026,staff,Staff Systems Engineer - Power Modes,2
 rivianvw-tech,infrastructure_sre,218200,300100,2026,principal,Sr. Staff Systems Engineer,2
@@ -948,10 +937,6 @@ servicenow,software_engineering,221200,387100,2026,principal,Principal Software 
 servicenow,solutions_sales_eng,173200,303100,2026,principal,"Senior Principal Solution Architect, Security and Risk",3
 servicenow,technical_program_management,190900,334100,2026,principal,Senior Staff Technical Program Manager - Moveworks,2
 shepherd,software_engineering,225000,400000,2026,staff,Staff Software Engineer,2
-sierra,sales_business_development,280000,315000,2026,director_plus,Enterprise Sales Director,4
-sierra,sales_business_development,300000,345000,2026,director_plus,Enterprise Sales Director - Majors,2
-sierra,sales_business_development,315000,325000,2026,director_plus,Enterprise Sales Director - Majors,4
-sierra,sales_business_development,315000,355000,2026,director_plus,"Enterprise Sales Director - Majors, Healthcare",2
 sigma-computing,ml_ai_research,270000,305000,2026,staff,Staff AI/ML Engineer,2
 sigma-computing,software_engineering,240000,270000,2026,staff,Staff Software Engineer - Backend,6
 sila,software_engineering,151000,191000,2026,staff,"Staff Engineer, Manufacturing Equipment Design",3
@@ -966,7 +951,6 @@ snowflake,software_engineering,304000,437000,2026,principal,Principal Software E
 sobi,data_science,156000,180000,2026,director_plus,Associate Director Commercial Analytics (Immunology),2
 socure,data_science,191000,230000,2026,staff,Staff Data Scientist - Fraud & Risk,4
 socure,data_science,250000,300000,2026,director_plus,Head of Data Science - Core Insights,3
-socure,sales_business_development,160000,185000,2026,director_plus,"Account Executive Director, Finserv",2
 spacex,hardware_engineering,210000,340000,2026,principal,Principal RFIC Engineer (Starshield Silicon),4
 spacex,security_engineering,225000,340000,2026,principal,Principal Cybersecurity Engineer (Starshield),2
 spacex,software_engineering,180000,275000,2026,principal,Principal Operations Engineer (Application Software),2
@@ -993,7 +977,6 @@ suno,security_engineering,276960,363510,2026,staff,"Staff Software Engineer, Det
 taskrabbit,ml_ai_research,175000,230000,2026,staff,Staff Machine Learning Engineer - Ranking System,2
 taskrabbit,software_engineering,160000,215000,2026,staff,Staff Software Engineer - Authentication,2
 tatari,product_management,175000,225000,2026,principal,"Principal Product Manager, Reporting and Measurement",3
-telus-digital,sales_business_development,100000,190000,2026,director_plus,"Sales Director - TMT, Public Sector",2
 teneo-external-feed-for-linkedin,marketing_communications,130000,150000,2026,director_plus,"Vice President, Corporate Communications",2
 teneo-external-feed-for-linkedin,marketing_communications,175000,230000,2026,director_plus,"Senior Vice President, Corporate Communications",2
 terran-orbital-corporation,hardware_engineering,175000,230000,2026,principal,Principal FPGA Design Engineer,2
@@ -1020,7 +1003,6 @@ tsmc,software_engineering,166800,223050,2026,principal,"Principal Technical Lead
 tubi,software_engineering,227200,324500,2026,staff,"Staff Software Engineer, Internal Tools",2
 turion-space,software_engineering,175000,225000,2026,staff,Staff Mission Operations Engineer,2
 twenty,product_management,161000,389000,2026,staff,"Staff Product Manager, Autonomous Cyber",2
-twenty,product_management,184000,389000,2026,staff,"Staff Product Manager, Data & Platform Infrastructure",3
 twilio,product_management,188240,235300,2026,staff,Staff Product Manager,2
 twilio,security_engineering,155520,194400,2026,staff,"Staff Enterprise Security Engineer, AI Security",2
 twilio,solutions_sales_eng,138872,173590,2026,principal,Principal Presales Engineer,3

@@ -36,8 +36,17 @@ letter goes with an application as the CV does.
 - What sends is 0034's rule, now for both kinds: the person's own move that
   applies sends the drafts on that move, and Mark as sent in the reader sends
   them once the role is applied to (`POST .../submissions`, `nothing-to-send`
-  with no draft). Only a CV ticks the Tailor your CV step; a role that holds a
-  CV, draft or sent, gets no step.
+  with no draft). The write that moves the role answers the submission it made
+  (`submission_id`) and the CV step it ticked (`ticked_step_id`),
+  and Undo of that move, wherever the dashboard offers it, takes that send
+  back, opens that step again and then moves the role back: the person says
+  the application did not happen. A step ticked before the move stays ticked.
+  A take-back that is refused leaves the role where the move put it, and when
+  the move back is refused the dashboard sends the drafts and ticks the step
+  again. These are separate writes, so an engine that stops between them can
+  leave a role applied to with its drafts not sent. A move back into an applied
+  stage sends nothing: a send it makes is taken back. Only a CV ticks the Tailor
+  your CV step; a role that holds a CV, draft or sent, gets no step.
 - The routes are the person's dashboard's, and the bytes go back only to it:
   `POST /api/jobs/{job_id}/pursuit/documents`, `GET` and `DELETE` on
   `.../documents/{id}`, `POST .../submissions` and `DELETE .../submissions/{id}`.
@@ -59,6 +68,8 @@ letter goes with an application as the CV does.
 - `backend/tests/test_role_documents_db.py` holds the drafts, the sends, the
   refusals, a failed write leaving no row and no file, and the upgrade from
   0034's rows; `test_tailor_cv_step_db.py` keeps the step's rules.
+  `ApplicationsScreen.test.tsx` and `usePostingPipeline.test.tsx` hold Undo of
+  a move that sent.
   `dashboard/src/features/applications/DocumentsSection.test.tsx` and
   `tests/ux/job-detail.spec.ts` hold the screen.
 - 0034's other rules stand: the step, the reader, the files' place and

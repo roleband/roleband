@@ -21,7 +21,7 @@ from tracker.agents.pursuits import (
     StepNeedsWords,
     list_pursuits,
     public_pursuit,
-    upsert_pursuit,
+    write_pursuit,
 )
 from tracker.api.deps import SessionDep
 from tracker.api.errors import ErrorCode, api_error
@@ -285,7 +285,7 @@ async def set_pursuit_ep(
     notes_was = fields.pop("notes_was", None)
     put_back = bool(fields.pop("notes_put_back", None))
     try:
-        pursuit = await upsert_pursuit(
+        written = await write_pursuit(
             session, job_id, PursuitUpdate.model_validate(fields), actor="user", notes_was=notes_was,
             new_notes_session=put_back,
         )
@@ -296,7 +296,11 @@ async def set_pursuit_ep(
     except StepNeedsWords as err:
         raise api_error(422, ErrorCode.INVALID_INPUT, str(err)) from err
     # Notes the person cleared leave no copy in an assistant's records.
-    if "notes" in fields and not (pursuit.notes or "").strip():
+    if "notes" in fields and not (written.pursuit.notes or "").strip():
         await forgetting.forget_notes(session, job_id)
     await session.commit()
-    return {"pursuit": public_pursuit(pursuit)}
+    return {
+        "pursuit": public_pursuit(written.pursuit),
+        "submission_id": written.submission_id,
+        "ticked_step_id": written.ticked_step_id,
+    }

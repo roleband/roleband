@@ -101,6 +101,35 @@ async def _switch(api_client, on: bool) -> None:
 # --- the step -------------------------------------------------------------------
 
 
+async def test_a_move_names_the_step_it_ticked_so_an_undo_opens_that_step_alone(api_client, db_session, roles, folder):
+    """The dashboard's Undo of a move that applied opens the step the move
+    named. A step the person ticked before the move is not the move's."""
+    job, other = roles
+
+    async def move(job_id: int, stage: str) -> int | None:
+        response = await api_client.put(f"/api/jobs/{job_id}/pursuit", json={"stage": stage})
+        assert response.status_code == 200, response.text
+        return response.json()["ticked_step_id"]
+
+    async def tick(job_id: int, step_id: int, done: bool) -> None:
+        response = await api_client.patch(f"/api/jobs/{job_id}/pursuit/steps/{step_id}", json={"done": done})
+        assert response.status_code == 200, response.text
+
+    assert await move(job, "researching") is None, "the move that adds the step ticks none"
+    [step] = await _open_steps(api_client, job)
+    assert await move(job, "applied") == step["id"]
+    assert await _open_steps(api_client, job) == []
+    await tick(job, step["id"], done=False)
+    assert await move(job, "researching") is None
+    assert await _open_steps(api_client, job) == [step], "the one step, as it was"
+    assert (await _detail(api_client, job))["done_steps"] == []
+
+    await move(other, "researching")
+    [own] = await _open_steps(api_client, other)
+    await tick(other, own["id"], done=True)
+    assert await move(other, "applied") is None
+
+
 async def test_reaching_researching_adds_one_undated_tailor_step(api_client, db_session, roles, folder):
     job, other = roles
     await _move(api_client, job, "saved")

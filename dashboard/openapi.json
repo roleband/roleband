@@ -38955,10 +38955,34 @@
     "properties": {
      "pursuit": {
       "$ref": "#/components/schemas/JobPursuit"
+     },
+     "submission_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Submission Id"
+     },
+     "ticked_step_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticked Step Id"
      }
     },
     "required": [
-     "pursuit"
+     "pursuit",
+     "submission_id",
+     "ticked_step_id"
     ],
     "title": "PursuitWriteResponse",
     "type": "object"

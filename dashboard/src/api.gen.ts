@@ -17065,6 +17065,10 @@ export interface components {
          */
         PursuitWriteResponse: {
             pursuit: components["schemas"]["JobPursuit"];
+            /** Submission Id */
+            submission_id: number | null;
+            /** Ticked Step Id */
+            ticked_step_id: number | null;
         };
         /**
          * Quote

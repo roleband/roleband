@@ -14,7 +14,7 @@ import {
   applicationsUndoFailed,
 } from "../../copy/gen/applications";
 import { boardStage, movedCard } from "./board";
-import { useRoleWrite, type RoleWrite } from "./useRoleWrite";
+import { useRoleWrite, type PostingPursuit, type RoleWrite } from "./useRoleWrite";
 import { useStageMove, type PursuitWrite } from "./useStageMove";
 
 /** Whether the board shows the role, from what the posting knows: starred, or
@@ -116,13 +116,17 @@ export interface PostingApplication {
  * page this posting covers re-read it, and so does this: the application's
  * read has this one owner, the announcement of a write that landed. The posting's own star and pursuit are
  * kept in step through `showSaved` and `paintPosting`: the card falls back to
- * them while the application loads, and after it leaves the board.
+ * them while the application loads, and after it leaves the board. A role
+ * starred alone has no pursuit until its first pursuit write, whose answer
+ * `startPursuit` hands to the posting.
  */
 export function usePostingApplication(
   job: Job | null,
-  { showSaved, paintPosting, rereadPosting }: {
+  { showSaved, paintPosting, startPursuit, rereadPosting }: {
     showSaved: (on: boolean) => void;
     paintPosting: (stage: StageSlug) => void;
+    /** Gives the posting the pursuit a write left, when it has none of its own. */
+    startPursuit?: (pursuit: PostingPursuit) => void;
     /** Reads the posting again, its stage and star as the server holds them. */
     rereadPosting: () => void;
   },
@@ -204,7 +208,7 @@ export function usePostingApplication(
     },
     [rereadPosting, reread],
   );
-  const { writeRole, write } = useRoleWrite({ show, failed });
+  const { writeRole, write } = useRoleWrite({ show, failed, wrote: startPursuit });
   const move = useStageMove({ paint, refresh: reread, write });
 
   const title = card?.title ?? "";

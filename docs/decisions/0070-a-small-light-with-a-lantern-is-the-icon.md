@@ -23,10 +23,14 @@ the others.
   rise from it, each smaller than the last. In the app icon night blue is behind him. He has
   no mouth.
   A size too small for the sparks leaves them out; the lantern stays in every size, and only
-  the Mac menu bar and the Windows notification area show him without it.
-- **In both of those he is one solid shape, alone,** with his eyes cut out as holes, and as tall
+  the Mac menu bar, the Windows notification area and a browser's tab show him without it.
+- **In the menu bar and the notification area he is one solid shape, alone,** with his eyes cut out as holes, and as tall
   as the square. Beside a lantern there he is a third of the square and an outline, fainter than
   the icons around him, and the lantern is too small to read.
+- **In a browser's tab he is in his colours,** as tall as the square, with no lantern and no tile. A tab
+  sits among other sites' coloured icons on a strip of any colour, and one picture reads on all of them.
+  The menu bar mark's two sparks stand beside his tip, both in the orange
+  of his edge: on a white strip they are faint, but a yellow one is all but lost.
 - **The menu bar mark says the state with its shape.** Calm at rest; looking, with short rays
   by his tip, while a scan runs; asleep, lower and with closed eyes, while scans are
   paused or waiting; and an exclamation mark beside him when something needs the person.
@@ -68,7 +72,7 @@ the others.
   in `brand/icons/`.
 - A person who asked for less motion sees the frame each clip names for that.
 - `backend/tests/test_brand_icons.py` draws every file again and fails when a committed one
-  differs. It also holds the sizes, the single ink, the lantern in every picture but those two,
+  differs. It also holds the sizes, the single ink, the lantern in every picture but those three,
   that he is solid there, the difference between states, and that he keeps his place from frame to
   frame.
 
@@ -77,10 +81,14 @@ the others.
 - **Keep the radar mark.** Nothing to change, but it says little about the state and nothing
   about the product that another dial does not.
 - **The light without his lantern, everywhere.** Simpler at small sizes, but a glowing drop with a
-  face is a common figure, and the lantern is what makes him this one. The Mac menu bar and
-  the Windows notification area are the exceptions: there being seen comes first.
-- **The lantern kept in those two, with him filled in or held close.** Filled in, he stays small.
+  face is a common figure, and the lantern is what makes him this one. The Mac menu bar,
+  the Windows notification area and a browser's tab are the exceptions: there being seen comes first.
+- **The lantern kept in those marks, with him filled in or held close.** Filled in, he stays small.
   Held close, the mark is wider than the square and the lantern still does not read.
+- **One ink in a browser's tab,** dark or white by the browser's setting. A strip that goes against the
+  setting, such as a dark theme on a light system, hides it, and in white with two holes he reads as a ghost.
+- **The app icon in a browser's tab.** Night blue sinks into a dark strip, and beside his lantern he is
+  a third of the square.
 - **Shrink one drawing to every size.** No small drawings to keep, but at 16 or 18 pixels
   his eyes and the lantern blur into a smudge.
 - **A window of night around him on a light page.** His glow is stronger in it, but it is the

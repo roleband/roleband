@@ -341,27 +341,3 @@ def letter(width: int, height: int, lean: int = 0) -> Picture:
 def background(row: int) -> str:
     """The colour of an empty square: the ground from its first row down, the night above it."""
     return GROUND if row >= GROUND_ROW else NIGHT
-
-
-#: Neighbours that make a square part of the one-colour outline.
-_OUTLINE = ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, -1), (-1, 1), (1, 1))
-
-
-def mark() -> set[Square]:
-    """The one-colour mark: his outline and solid eyes, the pole, the lantern's frame and two sparks.
-
-    The third spark is a single square, which reads as dirt in one colour, so it is left out."""
-    middle, top = ICON_MIDDLE, WAIST - TIP_ROWS
-    body = _body_squares()
-    ink = {(middle + x, top + y) for x, y in body if any((x + dx, y + dy) not in body for dx, dy in _OUTLINE)}
-    solid: Picture = {}
-    for x in (middle - 6, middle + 2):
-        rect(solid, x + 1, WAIST - 4, 2, 8, EYE)
-        rect(solid, x, WAIST - 3, 4, 6, EYE)
-    column, row = middle + ICON.lantern[0], ICON.lantern[1]
-    _draw_pole(solid, middle, ICON)
-    _draw_lantern(solid, column, row, ICON.glass)
-    rect(solid, column - 4, row + 4, 8, 7, "")
-    for x, y, side in ((middle + 5, top - 6, 3), (middle + 9, top - 11, 2)):
-        rect(solid, x, y, side, side, SPARK)
-    return ink | {square for square, colour in solid.items() if colour}

@@ -46,6 +46,7 @@ jobs:
             brand/**
             dashboard/package.json
             dashboard/package-lock.json
+            dashboard/public/tab-32.png
             backend/tracker/__init__.py
             backend/tracker/platform/**
             backend/tracker/supervisor/prepare.py

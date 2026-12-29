@@ -19,7 +19,14 @@ from pathlib import Path
 
 import pytest
 
-from scripts import data
+from scripts import (
+    bench_level_bands,
+    build_estimated_pay,
+    build_level_base,
+    build_posted_pay,
+    build_title_pay,
+    data,
+)
 from scripts.data import (
     DATASETS,
     REPO_FILES,
@@ -31,6 +38,7 @@ from scripts.data import (
     pin,
     read_lock,
 )
+from tracker.dataset_contract import on_data
 
 
 def test_the_app_s_copy_is_what_its_lock_names():
@@ -65,6 +73,12 @@ def test_an_edited_an_added_and_a_removed_file_are_each_named(backend):
         "tracker/levels/atlas/printed.csv: differs from the lock",
         "tracker/profiles/benefits_dataset/taxonomy.json: missing",
     ]
+
+
+def test_the_lock_lists_files_in_one_order_on_every_platform():
+    for entry in read_lock()["datasets"].values():
+        assert list(entry["files"]) == sorted(entry["files"])
+        assert list(data._files(data.BACKEND / entry["path"])) == list(entry["files"])
 
 
 def test_a_desktop_s_dotfile_is_not_a_dataset_file(backend):
@@ -107,7 +121,7 @@ def _change_a_rung_note(checkout: Path) -> None:
     rungs = checkout / "atlas" / "rungs.csv"
     text = rungs.read_text(encoding="utf-8")
     line = next(line for line in text.splitlines() if line.startswith("google,company,L5,") and line.endswith(","))
-    rungs.write_text(text.replace(line, line + "edited in the data repository", 1), encoding="utf-8")
+    rungs.write_text(text.replace(line, line + "edited in the data repository", 1), encoding="utf-8", newline="\n")
 
 
 def test_a_pin_copies_a_pushed_commit_and_locks_it(backend, checkout):
@@ -136,11 +150,26 @@ def test_a_pin_refuses_uncommitted_and_unpushed_data(backend, checkout):
     assert (backend / "lock.json").read_text(encoding="utf-8") == before
 
 
+def test_a_pin_refuses_a_windows_copy_git_calls_unchanged(backend, checkout):
+    before = (backend / "lock.json").read_text(encoding="utf-8")
+    (checkout / ".gitattributes").write_text("* text=auto eol=lf\n", encoding="utf-8", newline="\n")
+    _git(checkout, "add", ".gitattributes")
+    _git(checkout, "commit", "-q", "-m", "attributes")
+    _git(checkout, "push", "-q", "origin", "main")
+    rungs = checkout / "atlas" / "rungs.csv"
+    rungs.write_bytes(rungs.read_bytes().replace(b"\n", b"\r\n"))
+    _git(checkout, "add", "atlas/rungs.csv")
+    assert _git(checkout, "status", "--porcelain") == ""
+    with pytest.raises(DataError, match=r"Windows line endings in atlas/rungs\.csv;"):
+        pin(checkout, backend=backend, lock_path=backend / "lock.json")
+    assert (backend / "lock.json").read_text(encoding="utf-8") == before
+
+
 def test_a_pin_refuses_data_the_check_finds_broken_and_a_trial_copies_it(backend, checkout):
     observations = checkout / "benefits" / "observations.jsonl"
     lines = observations.read_text(encoding="utf-8").splitlines()
     lines[0] = json.dumps({**json.loads(lines[0]), "benefit_type": "moon_base"})
-    observations.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    observations.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     _git(checkout, "commit", "-q", "-am", "broken")
     _git(checkout, "push", "-q", "origin", "main")
     with pytest.raises(DataError, match="1 problem"):
@@ -170,6 +199,68 @@ def test_a_build_writes_the_app_s_copy_until_it_is_pinned_then_a_data_checkout(t
         output_dir("benefits", tmp_path, pinned)
     with pytest.raises(DataError, match="pinned"):
         output_dir("atlas", app_atlas.parent, pinned)
+
+
+def _level_base(out: Path, monkeypatch, _tmp_path, *flags: str) -> int:
+    monkeypatch.setattr(on_data, "level_bases", dict)
+    return build_level_base.main(["--out", str(out), *flags])
+
+
+def _estimated_pay(out: Path, _monkeypatch, tmp_path, *flags: str) -> int:
+    capture = tmp_path / "capture.json"
+    capture.write_text(json.dumps({"source": "survey", "families": {}, "rows": []}), encoding="utf-8")
+    return build_estimated_pay.main(["--capture", str(capture), "--out", str(out), *flags])
+
+
+def _posted_pay(out: Path, monkeypatch, _tmp_path, *flags: str) -> int:
+    async def none_stored() -> list[dict]:
+        return []
+
+    monkeypatch.setattr(build_posted_pay, "_postings", none_stored)
+    return build_posted_pay.main(["--as-of", "2026-12-19", "--out", str(out), *flags])
+
+
+def _title_pay(out: Path, _monkeypatch, tmp_path, *flags: str) -> int:
+    (tmp_path / "observations.csv").write_text("company\n", encoding="utf-8")
+    return build_title_pay.main(["--dir", str(tmp_path), "--out", str(out), *flags])
+
+
+def _pay_bands(out: Path, monkeypatch, _tmp_path) -> int:
+    async def none_stored() -> tuple[list, list]:
+        return [], []
+
+    monkeypatch.setattr(bench_level_bands, "_corpus", none_stored)
+    return bench_level_bands.cmd_pay_bands(2026, write=True, out=out)
+
+
+@pytest.mark.parametrize(("file", "build"), [
+    ("level_base.csv", _level_base), ("estimated_pay.csv", _estimated_pay), ("posted_pay.csv", _posted_pay),
+    ("title_pay.csv", _title_pay), ("pay_bands.csv", _pay_bands),
+])
+def test_a_build_writes_the_bytes_a_pin_locks_on_every_platform(tmp_path, monkeypatch, file, build):
+    """The data repository keeps LF. A build that wrote Windows line endings would give the
+    pin the hash of bytes no other checkout has."""
+    out = tmp_path / "roleband-data"
+    (out / "atlas").mkdir(parents=True)
+    assert build(out, monkeypatch, tmp_path) == 0
+    written = (out / "atlas" / file).read_bytes()
+    assert written.endswith(b"\n") and b"\r" not in written
+
+
+@pytest.mark.parametrize(("file", "build"), [
+    ("level_base.csv", _level_base), ("estimated_pay.csv", _estimated_pay), ("posted_pay.csv", _posted_pay),
+    ("title_pay.csv", _title_pay),
+])
+def test_a_build_s_check_passes_only_the_bytes_the_build_writes(tmp_path, monkeypatch, file, build):
+    """The same rows under Windows line endings are another file to the lock."""
+    out = tmp_path / "roleband-data"
+    (out / "atlas").mkdir(parents=True)
+    assert build(out, monkeypatch, tmp_path, "--check") == 1, "there is no file yet"
+    assert build(out, monkeypatch, tmp_path) == 0
+    assert build(out, monkeypatch, tmp_path, "--check") == 0
+    target = out / "atlas" / file
+    target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+    assert build(out, monkeypatch, tmp_path, "--check") == 1
 
 
 # --------------------------------------------------------------------------- #
