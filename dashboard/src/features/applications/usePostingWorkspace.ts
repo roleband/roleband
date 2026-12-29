@@ -10,6 +10,7 @@ import {
   applicationsCvAddFailed,
   applicationsCvDiscardFailed,
   applicationsCvUnsentFailed,
+  applicationsCvUseFailed,
   applicationsDocumentsSentFailed,
   applicationsInterviewDeleteFailed,
   applicationsLetterAddFailed,
@@ -62,6 +63,10 @@ export interface PostingWorkspaceActions {
   /** Takes a send back: its copies are the role's drafts again. */
   takeBack: (submission: ApplicationSubmission) => Promise<boolean>;
   discardDraft: (doc: ApplicationDocument) => Promise<boolean>;
+  /** The CV the person's assistant made is the one to send. */
+  chooseDraft: (doc: ApplicationDocument) => Promise<boolean>;
+  /** It waits for the person again. */
+  unchooseDraft: (doc: ApplicationDocument) => Promise<boolean>;
 }
 
 /** The largest file the engine keeps as a CV or letter; a larger one is
@@ -433,6 +438,35 @@ export function usePostingWorkspace(
     [send, paintDocuments],
   );
 
+  /** The step to review it is done with the choice, and leaves at once: one
+   *  that stood until the role was read again would take the keyboard back
+   *  from the closing reader, and go with it. */
+  const chooseDraft = useCallback(
+    (doc: ApplicationDocument) =>
+      send(async (job) => {
+        const { documents } = await api.chooseDraft(job, doc.id);
+        paintDetail((current) => {
+          if (current.application.job_id !== job) return current;
+          const step = current.application.steps.find((one) => one.kind === "review_cv");
+          if (!step) return { ...current, documents };
+          return {
+            ...current,
+            documents,
+            application: { ...current.application, ...withoutStep(current.application, step.id) },
+            done_steps: [{ ...step, done_at: new Date().toISOString() }, ...current.done_steps],
+          };
+        });
+      }, applicationsCvUseFailed()),
+    [send, paintDetail],
+  );
+  const unchooseDraft = useCallback(
+    (doc: ApplicationDocument) =>
+      send(async (job) => {
+        paintDocuments(job, (await api.unchooseDraft(job, doc.id)).documents);
+      }, applicationsCvUnsentFailed()),
+    [send, paintDocuments],
+  );
+
   return {
     activity: feed.data?.items ?? NO_ACTIVITY,
     // The first read lands in `error`, or in `refreshError` when the
@@ -460,5 +494,7 @@ export function usePostingWorkspace(
     sendDrafts,
     takeBack,
     discardDraft,
+    chooseDraft,
+    unchooseDraft,
   };
 }

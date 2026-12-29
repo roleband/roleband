@@ -403,6 +403,21 @@ async def pursuit_documents(
     return op.ok(await documents.documents_of(session, wanted))
 
 
+@router.post(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/documents/cv-draft",
+    response_model=Envelope[documents.CvDrafted],
+    openapi_extra=operation_route(documents.PURSUITS_DRAFT_CV),
+)
+async def pursuit_draft_cv(
+    op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DRAFT_CV))],
+) -> Envelope[Any]:
+    params = op.input_as(documents.DraftCvInput)
+    return await op.write(
+        lambda: documents.draft_cv(op.session, params),
+        described=documents.CvDraftActivity(params.opportunity_id, op.shares("public_posting")),
+    )
+
+
 @router.get(
     f"{PREFIX}/pursuits/{{opportunity_id}}/documents/{{document_id}}/file",
     response_model=Envelope[documents.DocumentFile],

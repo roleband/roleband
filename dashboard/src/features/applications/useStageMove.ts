@@ -33,7 +33,8 @@ const moved = (title: string, stage: StageSlug) => applicationsMoved({ title, st
  * An interview the move asks for is saved first, while its form is still
  * open: if it fails nothing has changed, and the form keeps what was typed
  * and says so. The card moves once the interview is in. Resolves true when
- * the move landed.
+ * the move landed. `back` is the Undo of a move that did more than change the
+ * stage, in place of the move back.
  *
  * A move that landed is announced by `write` (the save command), and every
  * reader of the role reads it again; `refresh` is only for what no
@@ -49,7 +50,7 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
   const { toast } = useToast();
 
   return useCallback(
-    async (card: ApplicationCard, stage: StageSlug, interview?: InterviewWrite): Promise<boolean> => {
+    async (card: ApplicationCard, stage: StageSlug, interview?: InterviewWrite, back?: () => Promise<unknown>): Promise<boolean> => {
       // Networking shows as Researching, so picking Researching changes nothing.
       if (boardStage(card.stage) === stage) return true;
       const from = card.stage;
@@ -85,10 +86,10 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
         action: {
           label: applicationsMoveUndo(),
           onClick: () => {
-            paint(card.job_id, from);
+            if (!back) paint(card.job_id, from);
             // The interview goes only once the move back has landed; a move
             // back that failed rejects, and the interview stays.
-            void write(card, { stage: from })
+            void (back ? back() : write(card, { stage: from }))
               .then(async () => {
                 if (added == null) return;
                 await api.deleteInterview(card.job_id, added);

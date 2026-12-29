@@ -108,10 +108,24 @@ role-job-detail-next-tailor-meta = Your assistant drafts it from your background
 role-job-detail-next-apply-title = Apply on { $company }'s site
 # kind=heading
 role-job-detail-tailor-heading = Tailor your CV for this role
-# kind=sentence
-role-job-detail-tailor-say = Say this to Claude Code or Codex. It reads the posting and your background, and drafts the CV.
+# kind=sentence note="Under the heading of the Tailor CV popover: what comes of it. $adds is no when the person's settings let no assistant app make changes, so it cannot put the file on the role"
+role-job-detail-tailor-back = { $adds ->
+        [no] Your assistant can't add files here, so it gives you the CV to add yourself.
+       *[yes] The draft comes back to this role for you to review.
+    }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it read this posting through the roleband command"
 role-job-detail-tailor-sentence = Use the roleband command to tailor my CV for role { $id }: { $title } at { $company }.
+# kind=status note="At the foot of the Tailor CV popover, for a role not past Considering: starting the CV moves it. $ways is either when a button that opens the assistant stands over the sentence to copy, copy when there is only the sentence. $stage is taxonomy-stage-researching"
+role-job-detail-tailor-moves = { $ways ->
+        [copy] Copying it moves the role to { $stage }.
+       *[either] Either one moves the role to { $stage }.
+    }
+# kind=link note="Step 1 at the end of a posting while a CV the person's assistant made waits for them: opens it to read"
+role-job-detail-next-review-title = Review your CV
+# kind=status note="Under step 1 while a drafted CV waits; $when is the day and time it came"
+role-job-detail-next-review-meta = Drafted { $when }
+# kind=link note="Step 1 at the end of a posting once the person has a CV for the role: opens it to read"
+role-job-detail-next-ready-title = Your CV is ready
 # kind=sentence note="Shown in place of the sentence when no assistant is set up"
 role-job-detail-tailor-connect = Connect Claude Code or Codex first. It reads the posting and your background, and drafts the CV.
 # kind=link note="Opens Settings, AI, where an assistant is connected"

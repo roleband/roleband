@@ -75,6 +75,13 @@ export interface PostingApplication {
   move: ReturnType<typeof useStageMove>;
   /** Takes the role out of the pipeline at any stage, with Undo. */
   remove: () => void;
+  /** Starting to prepare the role would move it to Researching: it is in
+   *  Considering, or not in the pipeline. */
+  unprepared: boolean;
+  /** Starts preparing the role: one still in Considering, or outside the
+   *  pipeline, moves to Researching, and Undo puts it back where it was. A
+   *  role further on stays where it is. */
+  prepare: () => void;
   /** The application as read, once it has loaded; null before and off the board. */
   detail: ApplicationDetail | null;
   /** The read of `detail`, for a screen that says it is loading or failed and
@@ -226,6 +233,28 @@ export function usePostingApplication(
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
   }, [card?.starred, jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
 
+  const place = useCallback((target: number, on: boolean, at: StageSlug) => {
+    if (openJob.current !== target) return;
+    paintPosting(on ? at : "saved");
+    showSaved(on);
+  }, [paintPosting, showSaved]);
+  const unprepared = job != null && (!onBoard || stage === "saved");
+  const prepare = useCallback(() => {
+    if (!job || !unprepared) return;
+    if (card && onBoard) {
+      void move(card, "researching");
+      return;
+    }
+    // Outside the pipeline the move saves the role too, so Undo takes it out
+    // again: moved back alone, it would stay as a role the person never saved.
+    void move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () =>
+      saveRole({
+        jobId: job.id, was: true, next: false,
+        show: (on) => place(job.id, on, "researching"),
+        send: () => api.setFavorite(job.id, false),
+      }));
+  }, [card, job, move, onBoard, place, saveRole, unprepared]);
+
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),
     [loaded],
@@ -242,6 +271,8 @@ export function usePostingApplication(
     history,
     move,
     remove,
+    unprepared,
+    prepare,
     detail: onBoard ? loaded : null,
     load: { data: onBoard ? loaded : null, error: detail.error, loading: detail.loading, retry: detail.retry },
     paintDetail,

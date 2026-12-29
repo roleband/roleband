@@ -422,6 +422,9 @@ applications-feed-cv-sent = 简历已标记为已发送：{ $file }
 applications-feed-cv-unsent = 简历已标记为未发送：{ $file }
 applications-feed-cv-discarded = 已丢弃简历：{ $file }
 applications-feed-cv-replaced = 已替换简历：{ $file }
+applications-feed-cv-drafted = 已起草简历：{ $file }
+applications-feed-cv-chosen = 已选定简历：{ $file }
+applications-feed-cv-unchosen = 简历重新待查看：{ $file }
 applications-feed-letter-added = 已添加求职信：{ $file }
 applications-feed-letter-replaced = 已替换求职信：{ $file }
 applications-feed-letter-sent = 求职信已标记为已发送：{ $file }
@@ -631,6 +634,7 @@ applications-comment-submit = 发表评论
 
 ## “定制你的简历”这一步，以及随职位保存的简历，位于侧栏“求职进展”下方
 applications-step-tailor-cv = 定制你的简历
+applications-step-review-cv = 查看你的简历
 applications-documents-title = 简历和求职信
 applications-cv-name = 简历
 applications-letter-name = 求职信
@@ -638,6 +642,15 @@ applications-cv-add = 添加你自己做的简历
 applications-cv-empty = 拖入你的简历
 applications-cv-drop = 松开即可添加
 applications-cv-open = 打开简历
+applications-cv-draft = 简历草稿
+applications-cv-draft-waits = 等你查看
+applications-cv-draft-open = 打开简历草稿
+applications-cv-use = 使用这份简历
+applications-cv-use-confirm = 用这份替换你之前选定的简历？那一份会被永久删除。
+applications-cv-use-failed = 无法使用这份简历，请重试。
+applications-cv-ask-changes = 要求修改
+applications-cv-changes-say = 告诉你的助手要改什么。新草稿会取代这一份。
+applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的 { $title }。
 applications-cv-download = 下载
 applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送
@@ -686,6 +699,7 @@ applications-documents-history-sent = { $held ->
     }
 applications-documents-history-letter = 求职信
 applications-documents-history-ready = 待发送：{ $file }
+applications-documents-history-review = 待查看：{ $file }
 applications-documents-sent-failed = 无法将它们标记为已发送。请重试。
 
 applications-week-loading = 正在加载本周…

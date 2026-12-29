@@ -1,5 +1,9 @@
 # 0053: An assistant reads what a role sent, and what it was made from
 
+[Decision 0072](0072-an-assistants-cv-waits-for-the-person.md) replaces the last
+point below: an assistant may put a CV it made on a role, where it waits for the
+person to choose it.
+
 ## Context
 
 A person tailors a CV and a cover letter for a role from what they told

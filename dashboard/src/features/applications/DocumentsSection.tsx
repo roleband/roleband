@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
   api,
   isNotFound,
+  type ApplicationCard,
   type ApplicationDocument,
   type ApplicationDocuments,
   type ApplicationSubmission,
@@ -11,12 +12,18 @@ import {
 import { date as formatDate } from "../../copy/format";
 import {
   applicationsCvAdd,
+  applicationsCvAskChanges,
+  applicationsCvChangesSay,
+  applicationsCvChangesSentence,
   applicationsCvAddFailed,
   applicationsCvClose,
   applicationsCvDiscard,
   applicationsCvDiscardConfirm,
   applicationsCvDiscardLabel,
   applicationsCvDownload,
+  applicationsCvDraft,
+  applicationsCvDraftOpen,
+  applicationsCvDraftWaits,
   applicationsCvDownloadFailed,
   applicationsCvDownloadLabel,
   applicationsCvDrop,
@@ -28,9 +35,12 @@ import {
   applicationsCvOpen,
   applicationsCvReadFailed,
   applicationsCvReady,
+  applicationsCvUse,
+  applicationsCvUseConfirm,
   applicationsDocumentReplace,
   applicationsDocumentsHistoryLetter,
   applicationsDocumentsHistoryReady,
+  applicationsDocumentsHistoryReview,
   applicationsDocumentsHistorySent,
   applicationsDocumentsHistoryTitle,
   applicationsDocumentsLastSent,
@@ -53,6 +63,8 @@ import {
 import { errorDocumentNotFound } from "../../copy/gen/errors";
 import { Button, Dialog, FileDrop, FilePage, Icon, Msg, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
 import { errorText } from "../../api/errorText";
+import { companyName } from "../../format";
+import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { recordDay, recordMoment } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
 
@@ -107,15 +119,16 @@ const WORDS: Record<DocumentKind, {
 /** What a document's state reads as on its page's mark and in the reader's
  *  head: ready to send since the moment it was kept, or sent at the moment of
  *  its application. */
-function documentState(doc: ApplicationDocument, sentAt: string | null, now: Date): { state: string; when: string } {
+function documentState(doc: ApplicationDocument, sentAt: string | null, waiting: boolean, now: Date): { state: string; when: string } {
+  if (waiting) return { state: applicationsCvDraft(), when: recordMoment(doc.attached_at, now) };
   return sentAt
     ? { state: applicationsDocumentsSent(), when: recordMoment(sentAt, now) }
     : { state: applicationsCvReady(), when: recordMoment(doc.attached_at, now) };
 }
 
 /** The role's documents as a history: each application sent, with the copies
- *  that went together, and each draft waiting to go, from the moment it was
- *  kept. A copy's name opens it. */
+ *  that went together, and each draft waiting to go or to be read, from the
+ *  moment it was kept. A copy's name opens it. */
 function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationDocument) => void): RecordLine[] {
   const link = (doc: ApplicationDocument, words: string) => (
     <Button variant="link" size="sm" title={doc.filename} onClick={() => open(doc)}>{words}</Button>
@@ -128,6 +141,15 @@ function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationD
       at: doc.attached_at,
       text: <Msg of={applicationsDocumentsHistoryReady} elems={{ file: link(doc, name) }} />,
       words: applicationsDocumentsHistoryReady({ file: name }),
+    };
+  });
+  const waiting = documents.for_review.map((doc): RecordLine => {
+    const name = names[doc.kind];
+    return {
+      key: `review-${doc.id}`,
+      at: doc.attached_at,
+      text: <Msg of={applicationsDocumentsHistoryReview} elems={{ file: link(doc, name) }} />,
+      words: applicationsDocumentsHistoryReview({ file: name }),
     };
   });
   const sends = documents.submissions.map((submission): RecordLine => {
@@ -147,7 +169,7 @@ function documentLines(documents: ApplicationDocuments, open: (doc: ApplicationD
       words: applicationsDocumentsHistorySent({ held, ...names }),
     };
   });
-  return [...drafts, ...sends];
+  return [...waiting, ...drafts, ...sends];
 }
 
 /** Which drafts a send takes: every one the role holds. */
@@ -200,13 +222,25 @@ function useDocumentFile(jobId: number, doc: ApplicationDocument) {
   return { file, error: read.error, retry: read.retry };
 }
 
+/** The role a document is for, as the sentence to the assistant names it. */
+export type DocumentRole = Pick<ApplicationCard, "title" | "company">;
+
 /** A CV or letter open to read, in the app's dialog: its state in the head;
- *  for a draft, Mark as sent once the role is applied to, Replace and the
- *  bin; Download and Close for every one; the file below. A copy that was
- *  sent is read only. The bin asks first. */
-function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, now, onClose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
+ *  for a draft to send, Mark as sent once the role is applied to, Replace and
+ *  the bin; Download and Close for every one; the file below. A CV the
+ *  person's assistant made that waits for them offers Use this CV and Ask for
+ *  changes in place of those. A copy that was sent is read only. The bin
+ *  asks first, and so does a choice that deletes the CV chosen before. */
+function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied, pending, settling, held, now, onClose, onChoose, onUnchoose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
   jobId: number;
+  role: DocumentRole;
   doc: ApplicationDocument;
+  /** The person has not chosen it yet: their assistant put it here. */
+  waiting: boolean;
+  /** Choosing it takes the place of a CV the person chose before. */
+  displaces: boolean;
+  onChoose: () => Promise<boolean>;
+  onUnchoose: () => Promise<boolean>;
   /** The day the application it went with was sent; null for a draft. */
   sentAt: string | null;
   applied: boolean;
@@ -245,16 +279,45 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, 
   };
   const chooser = useRef<HTMLInputElement>(null);
   const bin = useRef<HTMLButtonElement>(null);
+  const use = useRef<HTMLButtonElement>(null);
+  const saver = useRef<HTMLButtonElement>(null);
+  // Chosen here, Use this CV stays in its place as Undo, as Mark as sent
+  // does: whether it is chosen is the document's to say, so the one control
+  // stands through the write and the keyboard stays on it. A choice that
+  // deleted another CV has no way back, so none is offered.
+  const [takesBack, setTakesBack] = useState(waiting);
+  const chosen = takesBack && !waiting;
+  const [below, setBelow] = useState<"displace" | "changes" | null>(null);
+  const choosing = useRef(false);
+  const choose = async (on: boolean) => {
+    if (choosing.current) return;
+    choosing.current = true;
+    const deletes = on && displaces;
+    if (on) setTakesBack(!deletes);
+    try {
+      if (!(await (on ? onChoose() : onUnchoose()))) return;
+      setBelow(null);
+      if (deletes) saver.current?.focus();
+    } finally {
+      choosing.current = false;
+    }
+  };
+  const leaveBelow = () => {
+    setBelow(null);
+    use.current?.focus();
+  };
+  const assistants = useAssistants(below === "changes");
   const keep = () => {
     setConfirming(false);
     bin.current?.focus();
   };
-  const { state, when } = documentState(doc, sentAt, now);
-  const draft = sentAt === null;
+  const { state, when } = documentState(doc, sentAt, waiting, now);
+  const draft = sentAt === null && !waiting;
   // The question is about a draft: once the copy is sent it no longer stands.
-  const asking = confirming && draft && !said;
+  const asking = confirming && (draft || waiting) && !said;
   // While the question is open, Escape leaves just that.
   useEscapeLayer(asking, keep);
+  useEscapeLayer(waiting && below !== null, leaveBelow);
   return (
     <Dialog isOpen onClose={onClose} label={doc.filename} width={720} surface="solid" className="app-overlay app-cv-reader">
       <div className="app-cv-reader-head">
@@ -262,13 +325,42 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, 
           <span className="app-cv-state">{state}</span>
           <span className="app-cv-when">{when}</span>
         </p>
+        {(waiting || chosen) && (
+          <Button
+            ref={use}
+            variant={chosen ? "ghost" : "primary"}
+            size="sm"
+            onClick={() => {
+              setConfirming(false);
+              if (chosen) void choose(false);
+              else if (displaces) setBelow("displace");
+              else void choose(true);
+            }}
+          >
+            {chosen && <Icon name="undo" size={16} />}
+            {chosen ? applicationsCvMarkSentUndo() : applicationsCvUse()}
+          </Button>
+        )}
+        {waiting && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={below === "changes"}
+            onClick={() => {
+              setConfirming(false);
+              setBelow(below === "changes" ? null : "changes");
+            }}
+          >
+            {applicationsCvAskChanges()}
+          </Button>
+        )}
         {applied && (said !== null || draft) && (
           <Button variant="ghost" size="sm" disabled={settling} onClick={() => void mark()}>
             <Icon name={said ? "undo" : "send"} size={16} />
             {said ? applicationsCvMarkSentUndo() : applicationsDocumentsMarkSent({ held })}
           </Button>
         )}
-        {draft && !said && (
+        {draft && !said && !chosen && (
           <>
             <Button variant="ghost" size="sm" disabled={pending} onClick={() => chooser.current?.click()}>
               <Icon name="upload" size={16} />
@@ -287,12 +379,22 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, 
             />
           </>
         )}
-        <Button variant="ghost" size="sm" disabled={!file} onClick={() => file && saveFile(file.blob, doc.filename)}>
+        <Button ref={saver} variant="ghost" size="sm" disabled={!file} onClick={() => file && saveFile(file.blob, doc.filename)}>
           <Icon name="download" size={16} />
           {applicationsCvDownload()}
         </Button>
-        {draft && !said && (
-          <Button ref={bin} variant="icon" size="sm" disabled={pending} aria-label={words.discardLabel()} onClick={() => setConfirming(true)}>
+        {(draft || waiting) && !said && (
+          <Button
+            ref={bin}
+            variant="icon"
+            size="sm"
+            disabled={pending}
+            aria-label={words.discardLabel()}
+            onClick={() => {
+              setBelow(null);
+              setConfirming(true);
+            }}
+          >
             <Icon name="trash" size={16} />
           </Button>
         )}
@@ -306,6 +408,23 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, 
           <span>{words.discardConfirm()}</span>
           <Button variant="ghost" size="sm" onClick={keep}>{applicationsInterviewCancel()}</Button>
           <Button variant="danger" size="sm" onClick={onDiscard}>{applicationsCvDiscard()}</Button>
+        </div>
+      )}
+      {waiting && below === "displace" && (
+        <div className="app-comment-confirm app-cv-reader-confirm" role="group" aria-label={applicationsCvUseConfirm()}>
+          <span>{applicationsCvUseConfirm()}</span>
+          <Button variant="ghost" size="sm" onClick={leaveBelow}>{applicationsInterviewCancel()}</Button>
+          <Button variant="danger" size="sm" onClick={() => void choose(true)}>{applicationsCvUse()}</Button>
+        </div>
+      )}
+      {waiting && below === "changes" && (
+        <div className="app-cv-reader-changes" role="group" aria-label={applicationsCvAskChanges()}>
+          <p>{applicationsCvChangesSay()}</p>
+          <HandOff
+            aside
+            sentence={applicationsCvChangesSentence({ id: jobId, title: role.title, company: companyName(role.company) })}
+            hosts={assistants?.hosts ?? []}
+          />
         </div>
       )}
       <div className="app-cv-reader-body" data-shown={file?.shown.kind}>
@@ -323,16 +442,18 @@ function DocumentReader({ jobId, doc, sentAt, applied, pending, settling, held, 
   );
 }
 
-/** Where a document stands in the role's documents: its row, and the
- *  application it went with, or none for a draft. */
-type Placed = { doc: ApplicationDocument; submission: ApplicationSubmission | null };
+/** Where a document stands in the role's documents: its row, the application
+ *  it went with, or none for a draft, and whether it waits for the person. */
+type Placed = { doc: ApplicationDocument; submission: ApplicationSubmission | null; waiting: boolean };
 
 function place(documents: ApplicationDocuments, id: number): Placed | null {
   const draft = documents.drafts.find((d) => d.id === id);
-  if (draft) return { doc: draft, submission: null };
+  if (draft) return { doc: draft, submission: null, waiting: false };
+  const waiting = documents.for_review.find((d) => d.id === id);
+  if (waiting) return { doc: waiting, submission: null, waiting: true };
   for (const submission of documents.submissions) {
     const doc = submission.documents.find((d) => d.id === id);
-    if (doc) return { doc, submission };
+    if (doc) return { doc, submission, waiting: false };
   }
   return null;
 }
@@ -344,12 +465,80 @@ function shownIn(documents: ApplicationDocuments, reading: { id: number; kind: D
   const found = place(documents, reading.id);
   if (found) return found;
   const draft = documents.drafts.find((d) => d.kind === reading.kind);
-  return draft ? { doc: draft, submission: null } : null;
+  return draft ? { doc: draft, submission: null, waiting: false } : null;
+}
+
+/** The CV the role's step and its posting speak of: the one that waits for the
+ *  person, or else the one they chose and have not sent. */
+export function currentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; waiting: boolean } | null {
+  const waiting = documents.for_review.find((d) => d.kind === "cv");
+  if (waiting) return { doc: waiting, waiting: true };
+  const chosen = documents.drafts.find((d) => d.kind === "cv");
+  return chosen ? { doc: chosen, waiting: false } : null;
+}
+
+/** The writes a reader makes. Each resolves true once it has landed. */
+export interface DocumentWrites {
+  onKeep: (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => Promise<boolean>;
+  onSend: () => Promise<boolean>;
+  onTakeBack: (submission: ApplicationSubmission) => Promise<boolean>;
+  onDiscard: (doc: ApplicationDocument) => Promise<boolean>;
+  onChoose: (doc: ApplicationDocument) => Promise<boolean>;
+  onUnchoose: (doc: ApplicationDocument) => Promise<boolean>;
+}
+
+/** The role's current CV open to read, from the step or the posting's end,
+ *  where no page of it is on screen. It stays on the CV it opened on. */
+export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep, onSend, onTakeBack, onDiscard, onChoose, onUnchoose }: DocumentWrites & {
+  jobId: number;
+  role: DocumentRole;
+  documents: ApplicationDocuments;
+  applied: boolean;
+  now: Date;
+  onClose: () => void;
+}) {
+  const [openedOn] = useState(() => currentCv(documents)?.doc.id ?? null);
+  const [busy, setBusy] = useState(false);
+  const opened = openedOn === null ? null : shownIn(documents, { id: openedOn, kind: "cv" });
+  if (!opened) return null;
+  return (
+    <DocumentReader
+      jobId={jobId}
+      role={role}
+      doc={opened.doc}
+      sentAt={opened.submission?.sent_at ?? null}
+      waiting={opened.waiting}
+      displaces={documents.drafts.some((d) => d.kind === opened.doc.kind && d.id !== opened.doc.id)}
+      applied={applied}
+      pending={busy}
+      settling={busy}
+      held={heldOf(documents.drafts)}
+      now={now}
+      onClose={onClose}
+      onChoose={() => onChoose(opened.doc)}
+      onUnchoose={() => onUnchoose(opened.doc)}
+      onMarkSent={onSend}
+      onUndoSent={async () => {
+        const sent = place(documents, opened.doc.id)?.submission;
+        return sent ? onTakeBack(sent) : false;
+      }}
+      onReplace={(file) => {
+        setBusy(true);
+        void onKeep(opened.doc.kind, file, opened.doc).finally(() => setBusy(false));
+      }}
+      onDiscard={() => {
+        onClose();
+        void onDiscard(opened.doc);
+      }}
+    />
+  );
 }
 
 /**
  * The CV and cover letter kept with the role, under Pipeline in the side
- * column. While the role is prepared or applied to, two pages side by side
+ * column. A CV the person's assistant made waits beside the one they chose,
+ * named CV draft with no mark, at any stage; while one waits and none is
+ * chosen, its page stands where the empty one would. While the role is prepared or applied to, two pages side by side
  * hold the drafts to send next: an empty one takes a file the person made,
  * dropped on it or chosen. Once the role's application is sent, by the
  * person's move that applies or Mark as sent, the pages show the copies that
@@ -360,8 +549,9 @@ function shownIn(documents: ApplicationDocuments, reading: { id: number; kind: D
  * the newest first. A page opens its file to read; pointed at, it offers
  * Download in its corner.
  */
-export function DocumentsSection({ jobId, documents, preparing, applied, now, column, onKeep, onSend, onTakeBack, onDiscard }: {
+export function DocumentsSection({ jobId, role, documents, preparing, applied, now, column, onKeep, onSend, onTakeBack, onDiscard, onChoose, onUnchoose }: DocumentWrites & {
   jobId: number;
+  role: DocumentRole;
   documents: ApplicationDocuments;
   /** The role is being prepared for an application: the empty pages take files. */
   preparing: boolean;
@@ -371,14 +561,9 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
   now: Date;
   /** The side column the history opens across. */
   column: HTMLElement | null;
-  /** Keeps a file as the role's draft of its kind, in place of `replaces`. */
-  onKeep: (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => Promise<boolean>;
-  onSend: () => Promise<boolean>;
-  onTakeBack: (submission: ApplicationSubmission) => Promise<boolean>;
-  onDiscard: (doc: ApplicationDocument) => Promise<boolean>;
 }) {
   const { toast } = useToast();
-  const { drafts, submissions } = documents;
+  const { drafts, submissions, for_review: waiting } = documents;
   // The kinds whose file is on its way: a CV and a letter can be sent at once.
   const [busy, setBusy] = useState<ReadonlySet<DocumentKind>>(() => new Set());
   const [adding, setAdding] = useState(false);
@@ -399,7 +584,7 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
   // request waits for its own page to change, so a CV landing first leaves a
   // letter's request for the letter's page.
   const refocus = useRef(new Map<DocumentKind, string>());
-  const pageOf = (kind: DocumentKind) => `${drafts.find((d) => d.kind === kind)?.id ?? "-"}:${adding}`;
+  const pageOf = (kind: DocumentKind) => `${[...drafts, ...waiting].filter((d) => d.kind === kind).map((d) => d.id).join() || "-"}:${adding}`;
   const awaitPage = (kind: DocumentKind) => refocus.current.set(kind, pageOf(kind));
   const focusPage = (kind: DocumentKind) => {
     // The person may have moved on while the file was on its way: the
@@ -440,8 +625,10 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
     if (openedId !== undefined && reading && openedId !== reading.id) setReading({ id: openedId, kind: reading.kind });
   }, [openedId, reading]);
 
-  const showDrafts = drafts.length > 0 || adding || (!latest && (preparing || applied));
-  if (!showDrafts && !latest) return null;
+  // The stages an empty page takes a file at.
+  const takes = preparing || applied;
+  const showDrafts = drafts.length > 0 || adding || (!latest && takes);
+  if (!showDrafts && !latest && waiting.length === 0) return null;
 
   const download = async (doc: ApplicationDocument) => {
     try {
@@ -466,11 +653,24 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
       });
     }
   };
+  const waitingPage = (doc: ApplicationDocument) => (
+    <div className="app-docs-slot" data-kind={doc.kind} data-waiting="" key={doc.id}>
+      <FilePage
+        label={applicationsCvDraftOpen()}
+        note={applicationsCvDraftWaits()}
+        onOpen={() => open(doc)}
+        corner={{ label: WORDS[doc.kind].downloadLabel(), onPress: () => void download(doc) }}
+      />
+      <p className="app-cv-text">
+        <span className="app-cv-state">{applicationsCvDraft()}</span>
+      </p>
+    </div>
+  );
   const page = (doc: ApplicationDocument, sentAt: string | null) => (
     <div className="app-docs-slot" data-kind={doc.kind} key={doc.id}>
       <FilePage
         label={WORDS[doc.kind].open()}
-        note={documentState(doc, sentAt, now).state}
+        note={documentState(doc, sentAt, false, now).state}
         onOpen={() => open(doc)}
         mark={sentAt ? "sent" : "ready"}
         corner={{ label: WORDS[doc.kind].downloadLabel(), onPress: () => void download(doc) }}
@@ -486,27 +686,35 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
       <div className="section-title">{applicationsDocumentsTitle()}</div>
       <div className="app-docs" ref={box}>
         <div className="app-docs-pages">
-          {showDrafts
-            ? KINDS.map((kind) => {
-              const draft = drafts.find((d) => d.kind === kind);
-              return draft ? page(draft, null) : (
-                <div className="app-docs-slot" data-kind={kind} key={kind}>
-                  <FileDrop
-                    description={WORDS[kind].add()}
-                    dropText={applicationsCvDrop()}
-                    accept={DOCUMENT_ACCEPT}
-                    busy={busy.has(kind)}
-                    onFile={(file) => void keep(kind, file, null)}
-                  >
-                    {WORDS[kind].empty()}
-                  </FileDrop>
-                  <p className="app-cv-text">
-                    <span className="app-cv-state">{WORDS[kind].name()}</span>
-                  </p>
-                </div>
-              );
-            })
-            : latest!.documents.map((doc) => page(doc, latest!.sent_at))}
+          {KINDS.map((kind) => {
+            const waits = waiting.filter((d) => d.kind === kind);
+            const draft = drafts.find((d) => d.kind === kind);
+            const sent = showDrafts ? undefined : latest?.documents.find((d) => d.kind === kind);
+            const empty = showDrafts && !draft && waits.length === 0;
+            return (
+              <Fragment key={kind}>
+                {draft && page(draft, null)}
+                {sent && page(sent, latest!.sent_at)}
+                {empty && (
+                  <div className="app-docs-slot" data-kind={kind}>
+                    <FileDrop
+                      description={WORDS[kind].add()}
+                      dropText={applicationsCvDrop()}
+                      accept={DOCUMENT_ACCEPT}
+                      busy={busy.has(kind)}
+                      onFile={(file) => void keep(kind, file, null)}
+                    >
+                      {WORDS[kind].empty()}
+                    </FileDrop>
+                    <p className="app-cv-text">
+                      <span className="app-cv-state">{WORDS[kind].name()}</span>
+                    </p>
+                  </div>
+                )}
+                {waits.map(waitingPage)}
+              </Fragment>
+            );
+          })}
         </div>
         {latest && (
           <dl className="kv app-docs-facts">
@@ -543,8 +751,13 @@ export function DocumentsSection({ jobId, documents, preparing, applied, now, co
         <DocumentReader
           key={opened.doc.id}
           jobId={jobId}
+          role={role}
           doc={opened.doc}
           sentAt={opened.submission?.sent_at ?? null}
+          waiting={opened.waiting}
+          displaces={drafts.some((d) => d.kind === opened.doc.kind && d.id !== opened.doc.id)}
+          onChoose={() => onChoose(opened.doc)}
+          onUnchoose={() => onUnchoose(opened.doc)}
           applied={applied}
           pending={busy.has(opened.doc.kind)}
           settling={busy.size > 0}

@@ -177,7 +177,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 
 | Kind of change | Commands |
 |---|---|
-| Tracking progress | `offer notes patch`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
+| Tracking progress | `offer notes patch`, `pursuits draft-cv`, `pursuits patch`, `pursuits propose`, `pursuits save`, `steps add`, `steps done`, `steps edit`, `steps undo` |
 | Keeping findings | — |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
@@ -1119,6 +1119,20 @@ roleband pursuits documents OPPORTUNITY_ID [options]
 
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
+#### `roleband pursuits draft-cv`
+
+Put a CV you made for a pursuit on the role, where it waits for the person to review it. It takes the place of your last draft and never of a CV the person chose. The command reads it with --file.
+Operation `pursuits.draft_cv`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Profile**.
+
+```
+roleband pursuits draft-cv OPPORTUNITY_ID --file PATH [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the CV is for. It must have a pursuit.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--file PATH` (required): the file to send, read from this computer as it is.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
 #### `roleband pursuits get`
 

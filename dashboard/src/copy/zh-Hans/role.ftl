@@ -46,9 +46,19 @@ role-job-detail-next-kicker = 后续步骤
 role-job-detail-next-saves = 会将该职位保存到你的管道
 role-job-detail-next-tailor-title = 为该职位定制简历
 role-job-detail-next-tailor-meta = 你的助手会根据你的背景和这则职位信息起草。
+role-job-detail-next-review-title = 查看你的简历
+role-job-detail-next-review-meta = 起草于 { $when }
+role-job-detail-next-ready-title = 你的简历已准备好
 role-job-detail-next-apply-title = 在 { $company } 的网站上申请
 role-job-detail-tailor-heading = 为该职位定制简历
-role-job-detail-tailor-say = 把这句话告诉 Claude Code 或 Codex。它会阅读职位信息和你的背景，并起草简历。
+role-job-detail-tailor-back = { $adds ->
+        [no] 你的助手不能在这里添加文件，会把简历交给你，由你自己添加。
+       *[yes] 草稿会放回这个职位，供你查看。
+    }
+role-job-detail-tailor-moves = { $ways ->
+        [copy] 复制后，该职位会移至“{ $stage }”。
+       *[either] 无论用哪种方式，该职位都会移至“{ $stage }”。
+    }
 role-job-detail-tailor-sentence = 用 roleband 命令为职位 { $id } 定制我的简历：{ $company } 的 { $title }。
 role-job-detail-tailor-connect = 请先连接 Claude Code 或 Codex。它会阅读职位信息和你的背景，并起草简历。
 role-job-detail-tailor-connect-link = 连接助手

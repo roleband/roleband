@@ -1940,12 +1940,23 @@ the way, offered at the end of the read and by the Workspace's step.
   around it and `j` / `k` do nothing on it; the way to another role is Back
   to the list, or a link on the posting.
 - **A posting ends on its next steps** (`.jd-end`), under the employer's
-  text, however it was opened: 1 Tailor your CV, which opens the hand-off to
-  the person's assistant, then 2 Apply on the company's site, which opens the
-  posting there. Each is a clickable card. Both save the role first, and
-  *Saves the role to your pipeline* shows while it is unsaved; a role already
-  saved takes no second write. A role already applied ends on nothing, and the
-  bar's Apply leaves with the steps.
+  text, however it was opened: 1 the role's CV, then 2 Apply on the company's
+  site, which opens the posting there. Each is a clickable card. The first
+  follows the CV: *Tailor your CV for this role* opens the hand-off to the
+  person's assistant, *Review your CV* opens a draft it put on the role, and
+  *Your CV is ready*, ticked, opens the one they chose and leaves Apply as the
+  lit step. Apply saves the role first; opening the hand-off writes nothing, and
+  taking its sentence starts the CV. *Saves the role to your pipeline* shows
+  while it is unsaved; a role already saved takes no second write. A role
+  already applied ends on nothing, and the bar's Apply leaves with the steps.
+- **The hand-off** (`TailorCv.tsx`, over `patterns/assistantInvite/HandOff.tsx`)
+  offers a button for each connected assistant that opens it with one sentence
+  typed in, over that sentence to copy for any other. Either way starts the CV:
+  a role in Considering or outside the pipeline moves to Researching, said
+  beforehand in the hand-off's last line and after in a message whose Undo puts
+  it back where it was. Where the person's settings let no assistant make the
+  change, it says the assistant gives them the file, never that a draft comes
+  back.
 - **A role's Interviews block shows what is to come** (`WorkspaceInterviews.tsx`).
   Changes to the rounds proposed from mail or the calendar wait over them. A
   round behind the person with no outcome asks *How did it go?* (`OutcomeAsk`)
@@ -2002,8 +2013,15 @@ the way, offered at the end of the read and by the Workspace's step.
   kind is on its way, Mark as sent, Replace and the bin wait for it, and a
   reader closed after following a replacement gives the keyboard to the page
   in its place. Pointed at, the page's corner offers Download.
-  The Workspace's Tailor your CV step reads in the person's language from its
-  kind, and its words open the Tailor CV hand-off at the step.
+- **A CV the person's assistant made waits for them** as a page named *CV draft*,
+  with no mark, in the empty page's place or beside the CV they chose, at any
+  stage. Its reader offers *Use this CV*, which turns into Undo in its place, and
+  *Ask for changes*, which opens the hand-off with a sentence about this draft
+  under the head, the draft still in view. Where another CV was chosen before,
+  *Use this CV* asks first, since that file is deleted, and offers no Undo.
+  Replace and Mark as sent come with the choice. The Workspace's CV step reads in
+  the person's language from its kind: *Tailor your CV* opens the hand-off at the
+  step, and *Review your CV* opens the draft.
 - **The Workspace's side column is drawn in one go** (`usePostingPipeline`):
   the blocks that lead it, then the Pipeline section and the documents under
   them. While the role, the saved arrangement or the Workspace's own code is on
@@ -2358,6 +2376,7 @@ Unit gates (`npm run test:unit`) are under `dashboard/src/`; UX specs
 | Visible primaries counted | `job-detail.spec.ts`, `profile.spec.ts` |
 | The posting's side column stays in view with no scroll of its own and keeps its first rows, folds More like this, and follows the description in one column; the pay panel's small copy grows with the scroll; a section's heading sticks; the bar carries the role; a posting opened from a list has no way to step to another row; the posting ends on two numbered next steps, Tailor your CV then Apply, which save the role first and leave once it is applied; Tailor CV hands over one sentence in the copy control, offers to connect an assistant when none is set up, and offers both when the engine cannot say; the Tailor your CV step opens the hand-off at the step, and the CV under Pipeline, beside the cover letter's page, is added, opened, downloaded and discarded after a question; an application sent twice keeps each send's CV and letter, a replaced draft leaves what went alone, and every send is in Document history, newest first, each under its day and one row at its time, its file names whole at the narrowest side column, and a file that went opens read only; the bar's actions end on the text's right edge on a wide window; the next posting turns in place, in one cover, with no loading line | `job-detail.spec.ts` |
 | A message on a posting ends on Apply's edge inside the side column, stays readable where the column is narrow beside the rail and follows Apply as the rail folds, spans a phone, and is back at the window's corner on the next screen and on the comparison over the posting | `job-detail.spec.ts`, `applications.spec.ts`, `compare.spec.ts` |
+| A CV from a posting to ready to send: the hand-off writes nothing until its sentence is taken, then moves the role with an Undo that puts it back where it was; a draft is reviewed from the posting or the step, chosen, and leaves Apply as the lit step; the reader's head keeps one line | `cv-flow.spec.ts`, `features/applications/DocumentsSection.test.tsx`, `features/applications/usePostingPipeline.test.tsx` |
 | On a short, a column-tall and a long text, from the Radar and the Pipeline, with motion on and under reduced motion, the side column folds More like this with the scroll once it is held, after every row has been seen whole, holds at its stop line, shows the pay copy whole whenever it shows, and a short page reaches the end of the pay hand-over | `job-detail-scroll.spec.ts` |
 | A posting steps by its box's width alone: frame, columns and type together, the text across its column, the bar, menus and pop-ups at their size, nothing zoomed | `job-detail-steps.spec.ts` |
 | The Pipeline block's Stage and Priority read as plain words at rest and frame themselves under the pointer, on focus and while open; the Stage row opens the star's stage menu and moves as it does; a long stage name wraps inside the column; the stage menu has one shape wherever it opens: no heading, no date, group names for a screen reader, names on one edge, keys after them as plain characters, rows standing inside the glass by the corners' difference | `ui/Menu.test.tsx`, `features/applications/StageMenu.test.tsx`, `features/applications/usePostingPipeline.test.tsx`, `applications.spec.ts` |

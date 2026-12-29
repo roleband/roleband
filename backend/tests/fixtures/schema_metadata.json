@@ -2188,10 +2188,12 @@
     "    sha256 VARCHAR(64) NOT NULL,",
     "    stored_name VARCHAR(96) NOT NULL,",
     "    attached_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,",
+    "    awaiting_review BOOLEAN DEFAULT false NOT NULL,",
     "    background_version INTEGER,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT fk_pursuit_document_submission FOREIGN KEY(submission_id, pursuit_id) REFERENCES pursuit_submissions (id, pursuit_id),",
     "    CONSTRAINT uq_pursuit_document_submission_kind UNIQUE (submission_id, kind),",
+    "    CONSTRAINT ck_pursuit_document_review CHECK (NOT (awaiting_review AND submission_id IS NOT NULL)),",
     "    CONSTRAINT ck_pursuit_document_kind CHECK (kind IN ('cv', 'letter')),",
     "    CONSTRAINT ck_pursuit_document_sha256 CHECK (sha256 ~ '^[0-9a-f]{64}$'),",
     "    CONSTRAINT ck_pursuit_document_size CHECK (size_bytes >= 0),",
@@ -2201,9 +2203,12 @@
     ")"
    ],
    "indexes": [
-    "CREATE UNIQUE INDEX uq_pursuit_document_draft ON pursuit_documents (pursuit_id, kind) WHERE submission_id IS NULL"
+    "CREATE UNIQUE INDEX uq_pursuit_document_draft ON pursuit_documents (pursuit_id, kind) WHERE submission_id IS NULL AND NOT awaiting_review",
+    "CREATE UNIQUE INDEX uq_pursuit_document_review ON pursuit_documents (pursuit_id, kind) WHERE awaiting_review"
    ],
-   "python_defaults": {},
+   "python_defaults": {
+    "awaiting_review": "False"
+   },
    "python_onupdate": {},
    "comment": null,
    "column_comments": {}
@@ -2366,7 +2371,7 @@
     "    done_at TIMESTAMP WITH TIME ZONE,",
     "    PRIMARY KEY (id),",
     "    CONSTRAINT ck_pursuit_step_text CHECK (text <> ''),",
-    "    CONSTRAINT ck_pursuit_step_kind CHECK (kind IN ('tailor_cv')),",
+    "    CONSTRAINT ck_pursuit_step_kind CHECK (kind IN ('tailor_cv', 'review_cv')),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
     ")"
    ],

@@ -100,6 +100,10 @@
   {
    "operation": "pursuits.propose",
    "why": "No dashboard route proposes: the person answers proposals on the role's page. An assistant proposes a change to a role's interview rounds from a recruiter's mail it read, for the person to accept or dismiss there."
+  },
+  {
+   "operation": "pursuits.draft_cv",
+   "why": "The dashboard keeps a file the person made and chose (POST /api/jobs/{job_id}/pursuit/documents), which is person_only: an assistant's CV is another act, a draft that waits for the person and is never sent until they choose it."
   }
  ],
  "rows": [
@@ -141,7 +145,13 @@
    "method": "DELETE",
    "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}",
    "excluded": "person_only",
-   "reason": "Deletes a draft CV or cover letter the person keeps with a role; which files a role keeps is the person's choice, and no operation writes one."
+   "reason": "Deletes a draft CV or cover letter the person keeps with a role; which files a role keeps is the person's choice."
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice",
+   "excluded": "person_only",
+   "reason": "Takes back the person's choice of a drafted CV, which waits for their review again; only the person chooses."
   },
   {
    "method": "DELETE",
@@ -1180,6 +1190,12 @@
    "method": "PUT",
    "path": "/api/jobs/{job_id}/pursuit/comments/{comment_id}",
    "operation": "comments.correct"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice",
+   "excluded": "person_only",
+   "reason": "The person chooses the CV their assistant drafted as the one to send; an assistant drafts (pursuits.draft_cv) and never chooses."
   },
   {
    "method": "PUT",

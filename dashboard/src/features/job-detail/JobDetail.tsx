@@ -50,6 +50,9 @@ import {
   roleJobDetailNextApplyTitle,
   roleJobDetailNextKicker,
   roleJobDetailNextSaves,
+  roleJobDetailNextReadyTitle,
+  roleJobDetailNextReviewMeta,
+  roleJobDetailNextReviewTitle,
   roleJobDetailNextTailorMeta,
   roleJobDetailNextTailorTitle,
   roleJobDetailCompare,
@@ -121,6 +124,15 @@ export type UsePostingPipeline = (
   tab: PostingTab | null;
   /** The main column while the Workspace tab is on screen. */
   workspace: ReactNode;
+  /** The CV made for the role: none, one that waits for the person since
+   *  `when`, or one they chose to send. */
+  cv: { state: "none" } | { state: "review"; when: string } | { state: "ready" };
+  /** Opens that CV to read. */
+  openCv: () => void;
+  /** Starting the CV would move the role to Researching. */
+  cvMoves: boolean;
+  /** The person took the CV to their assistant. */
+  startCv: () => void;
 };
 
 /** A role in the pipeline reads in two tabs: the posting, and the person's
@@ -269,15 +281,15 @@ export function JobDetail({
   };
   /** Tailor CV, from the end of the read or the Workspace's Tailor your CV
    *  step: hands the role to the person's assistant in a popover under the
-   *  control that asked. Like Apply, it saves the role first. */
-  const [tailorAt, setTailorAt] = useState<HTMLElement | null>(null);
+   *  control that asked. Opening it writes nothing; what it says of the move
+   *  to come stays as it was at the press, so the line is not pulled from
+   *  under the pointer as the role moves. */
+  const [tailor, setTailor] = useState<{ at: HTMLElement; moves: boolean } | null>(null);
   // A popover asked for on one posting does not follow to the next.
   const shownId = job?.id;
-  useEffect(() => setTailorAt(null), [shownId]);
-  const startTailor = (at: HTMLElement) => {
-    if (job && !job.is_favorite) void saveFav();
-    setTailorAt(at);
-  };
+  useEffect(() => setTailor(null), [shownId]);
+  const cvMoves = useRef(false);
+  const startTailor = (at: HTMLElement) => setTailor({ at, moves: cvMoves.current });
   /** Apply, in the bar or at the end: the employer's form opens at the click,
    *  in a new tab, and the role is saved behind it, so the pipeline holds what
    *  the person applied to. */
@@ -331,7 +343,8 @@ export function JobDetail({
     showSaved, paintPosting, paintNotes, rereadPosting, onSave: saveFav, now, column: aside, beside, tab: askedTab, onTab: showTab,
     onTailor: (at) => startTailor(at.closest("li") ?? at),
   });
-  const { applied, tab } = pipeline;
+  const { applied, tab, cv } = pipeline;
+  cvMoves.current = pipeline.cvMoves;
   // A moved role's old posting is closed too, but the role may be up on the
   // company's new careers page.
   const gone = job != null && "moved" in job && job.status === "closed" && !job.moved;
@@ -570,7 +583,15 @@ export function JobDetail({
             </a>
           </>
         )}
-        {job && <TailorCvPopover job={job} anchor={tailorAt} onClose={() => setTailorAt(null)} />}
+        {job && (
+          <TailorCvPopover
+            job={job}
+            anchor={tailor?.at ?? null}
+            moves={tailor?.moves ?? false}
+            onStart={pipeline.startCv}
+            onClose={() => setTailor(null)}
+          />
+        )}
         </div>
         {/* The next posting is still on its way: a line along the bar's foot,
             drawn only once the wait outlasts a quick load. */}
@@ -693,10 +714,11 @@ export function JobDetail({
                 )}
 
                 <div className="section-title">{roleJobDetailDescription()}</div>
-                {/* Held under the tabs when there are tabs: its headings
-                    measure where they stick once, as they arrive. */}
+                {/* The same text as the tabs come and go, never one built
+                    anew: a page that is short for a moment loses the person's
+                    place in Safari. */}
                 <JobDescription
-                  key={tab ? "tabbed" : "plain"}
+                  underTabs={tab != null}
                   sections={job.description_sections}
                   fallback={job.description_text}
                   read={textRead}
@@ -707,8 +729,9 @@ export function JobDetail({
 
                 {/* The read ends on the way on: two steps in the order they
                     are done, each a raised row the whole of which is its one
-                    control (docs/ui.md, a clickable card). Once applied there
-                    is nothing to suggest. */}
+                    control (docs/ui.md, a clickable card). The first follows
+                    the role's CV: to make, to review, or ready, when applying
+                    leads. Once applied there is nothing to suggest. */}
                 {!applied && (
                   <footer className="jd-end">
                     <div className="jd-next-head">
@@ -716,18 +739,28 @@ export function JobDetail({
                       {!job.is_favorite && <span className="jd-next-note">{roleJobDetailNextSaves()}</span>}
                     </div>
                     <ol className="jd-next-steps">
-                      <li className="jd-next" data-next="">
-                        <span className="jd-next-mark" aria-hidden="true">1</span>
+                      <li className="jd-next" data-next={cv.state === "ready" ? undefined : ""} data-done={cv.state === "ready" ? "" : undefined}>
+                        <span className="jd-next-mark" aria-hidden="true">
+                          {cv.state === "ready" ? <Icon name="check" size={14} /> : 1}
+                        </span>
                         <span className="jd-next-text">
                           <Button variant="link" className="jd-next-title" aria-haspopup="dialog"
-                                  onClick={(event) => startTailor(event.currentTarget.closest("li") ?? event.currentTarget)}>
-                            {roleJobDetailNextTailorTitle()}
+                                  onClick={(event) => {
+                                    if (cv.state === "none") startTailor(event.currentTarget.closest("li") ?? event.currentTarget);
+                                    else pipeline.openCv();
+                                  }}>
+                            {cv.state === "none" ? roleJobDetailNextTailorTitle()
+                              : cv.state === "review" ? roleJobDetailNextReviewTitle() : roleJobDetailNextReadyTitle()}
                           </Button>
-                          <span className="jd-next-meta">{roleJobDetailNextTailorMeta()}</span>
+                          {cv.state !== "ready" && (
+                            <span className="jd-next-meta">
+                              {cv.state === "review" ? roleJobDetailNextReviewMeta({ when: cv.when }) : roleJobDetailNextTailorMeta()}
+                            </span>
+                          )}
                         </span>
                         <span className="jd-next-go" aria-hidden="true"><Icon name="arrowRight" size={17} /></span>
                       </li>
-                      <li className="jd-next">
+                      <li className="jd-next" data-next={cv.state === "ready" ? "" : undefined}>
                         <span className="jd-next-mark" aria-hidden="true">2</span>
                         <span className="jd-next-text">
                           <a className="jd-next-title" href={job.url} target="_blank" rel="noreferrer"

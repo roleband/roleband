@@ -48,11 +48,13 @@ from tracker.agents.role_documents import (
     DraftHeld,
     NothingToSend,
     attach_document,
+    choose_draft,
     discard_draft,
     documents_of_role,
     read_document,
     send_drafts,
     take_back,
+    unchoose_draft,
 )
 from tracker.api.deps import Offset, SessionDep
 from tracker.api.errors import ErrorCode, api_error
@@ -319,7 +321,8 @@ async def delete_step_ep(job_id: int, step_id: int, session: SessionDep) -> dict
 
 
 # --- the CV and cover letter kept with a role ----------------------------------------
-# The person's own: no agent operation reads or writes the files (docs/decisions/0033).
+# The person's own acts. Their assistant's one write is a CV that waits for them
+# (docs/decisions/0072), through the agent routes.
 
 
 async def _documents(session: SessionDep, job_id: int) -> dict:
@@ -376,6 +379,37 @@ async def discard_draft_ep(job_id: int, document_id: int, session: SessionDep) -
         raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
     except DocumentSent as err:
         raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
+    await session.commit()
+    return await _documents(session, job_id)
+
+
+@router.put("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDocumentsResponse)
+async def choose_draft_ep(job_id: int, document_id: int, session: SessionDep) -> dict:
+    """The person chooses the draft their assistant made: it is the one to
+    send, in place of the one that was, and the role's CV step is done. A
+    draft chosen already stays so."""
+    try:
+        await choose_draft(session, job_id, document_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
+    except DocumentSent as err:
+        raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
+    await session.commit()
+    return await _documents(session, job_id)
+
+
+@router.delete("/api/jobs/{job_id}/pursuit/documents/{document_id}/choice", response_model=ApplicationDocumentsResponse)
+async def unchoose_draft_ep(job_id: int, document_id: int, session: SessionDep) -> dict:
+    """The person takes the choice back: the draft waits for them again. A
+    newer draft that waits refuses it (409 `draft-held`)."""
+    try:
+        await unchoose_draft(session, job_id, document_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
+    except DocumentSent as err:
+        raise api_error(409, ErrorCode.DOCUMENT_SENT, str(err)) from err
+    except DraftHeld as err:
+        raise api_error(409, ErrorCode.DRAFT_HELD, str(err)) from err
     await session.commit()
     return await _documents(session, job_id)
 

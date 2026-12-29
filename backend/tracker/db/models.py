@@ -1746,7 +1746,7 @@ class PursuitStep(Base):
 
     __table_args__ = (
         CheckConstraint("text <> ''", name="ck_pursuit_step_text"),
-        CheckConstraint("kind IN ('tailor_cv')", name="ck_pursuit_step_kind"),
+        CheckConstraint("kind IN ('tailor_cv', 'review_cv')", name="ck_pursuit_step_kind"),
     )
 
 
@@ -1782,6 +1782,9 @@ class PursuitDocument(Base):
     holds no CV. A document with no `submission_id` is the role's draft of
     its kind, at most one each; one with a submission is the copy that went
     with that application, at most one of each kind per submission.
+    `awaiting_review` marks a draft the person's assistant made and the person
+    has not chosen: it stands beside the draft to send, at most one of each
+    kind, and is never sent.
     `background_version` is the evidence it was made from: the reading of the
     person's background that stood when they kept it. It moves with the row
     into its submission, so each copy that went names its own.
@@ -1803,6 +1806,7 @@ class PursuitDocument(Base):
     attached_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    awaiting_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"), default=False)
     #: Null when no reading stood, the file was kept before readings were
     #: linked, or the person removed their background.
     background_version: Mapped[int | None] = mapped_column(
@@ -1817,9 +1821,14 @@ class PursuitDocument(Base):
         ),
         Index(
             "uq_pursuit_document_draft", "pursuit_id", "kind",
-            unique=True, postgresql_where=text("submission_id IS NULL"),
+            unique=True, postgresql_where=text("submission_id IS NULL AND NOT awaiting_review"),
+        ),
+        Index(
+            "uq_pursuit_document_review", "pursuit_id", "kind",
+            unique=True, postgresql_where=text("awaiting_review"),
         ),
         UniqueConstraint("submission_id", "kind", name="uq_pursuit_document_submission_kind"),
+        CheckConstraint("NOT (awaiting_review AND submission_id IS NOT NULL)", name="ck_pursuit_document_review"),
         CheckConstraint("kind IN ('cv', 'letter')", name="ck_pursuit_document_kind"),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_pursuit_document_sha256"),
         CheckConstraint("size_bytes >= 0", name="ck_pursuit_document_size"),

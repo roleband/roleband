@@ -1551,13 +1551,20 @@
    },
    "ApplicationDocuments": {
     "additionalProperties": false,
-    "description": "The role's drafts, the next to send, the CV first; and every\napplication it sent, the latest first.",
+    "description": "The role's drafts, the next to send, the CV first; those the person's\nassistant made that wait for them, never sent until chosen; and every\napplication it sent, the latest first.",
     "properties": {
      "drafts": {
       "items": {
        "$ref": "#/components/schemas/ApplicationDocument"
       },
       "title": "Drafts",
+      "type": "array"
+     },
+     "for_review": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationDocument"
+      },
+      "title": "For Review",
       "type": "array"
      },
      "submissions": {
@@ -1570,6 +1577,7 @@
     },
     "required": [
      "drafts",
+     "for_review",
      "submissions"
     ],
     "title": "ApplicationDocuments",
@@ -2263,7 +2271,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -4013,7 +4024,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -4063,7 +4077,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -7977,6 +7994,35 @@
     "title": "Criterion",
     "type": "object"
    },
+   "CvDrafted": {
+    "additionalProperties": false,
+    "properties": {
+     "chosen_cv_kept": {
+      "title": "Chosen Cv Kept",
+      "type": "boolean"
+     },
+     "document_id": {
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "replaced_draft": {
+      "title": "Replaced Draft",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "document_id",
+     "replaced_draft",
+     "chosen_cv_kept"
+    ],
+    "title": "CvDrafted",
+    "type": "object"
+   },
    "DecideResult": {
     "additionalProperties": false,
     "properties": {
@@ -11873,6 +11919,84 @@
      "error"
     ],
     "title": "Envelope[CredentialRegistered]",
+    "type": "object"
+   },
+   "Envelope_CvDrafted_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CvDrafted"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CvDrafted]",
     "type": "object"
    },
    "Envelope_DecideResult_": {
@@ -16671,7 +16795,10 @@
        "replaced",
        "sent",
        "unsent",
-       "discarded"
+       "discarded",
+       "drafted",
+       "chosen",
+       "unchosen"
       ],
       "title": "Action",
       "type": "string"
@@ -16780,7 +16907,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -38437,7 +38567,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -40879,6 +41012,13 @@
       "title": "Drafts",
       "type": "array"
      },
+     "for_review": {
+      "items": {
+       "$ref": "#/components/schemas/RoleDocument"
+      },
+      "title": "For Review",
+      "type": "array"
+     },
      "opportunity_id": {
       "title": "Opportunity Id",
       "type": "integer"
@@ -40894,6 +41034,7 @@
     "required": [
      "opportunity_id",
      "drafts",
+     "for_review",
      "submissions"
     ],
     "title": "RoleDocuments",
@@ -49762,7 +49903,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -55594,6 +55738,82 @@
      "agent"
     ],
     "x-operation": "pursuits.documents"
+   }
+  },
+  "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft": {
+   "post": {
+    "operationId": "pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post",
+    "parameters": [
+     {
+      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "content_base64": {
+          "description": "The file's bytes, in base64.",
+          "maxLength": 13981021,
+          "minLength": 1,
+          "title": "Content Base64",
+          "type": "string"
+         },
+         "filename": {
+          "description": "The file's name, with its extension, as the person would send it.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string",
+          "x-text": "content"
+         }
+        },
+        "required": [
+         "filename",
+         "content_base64"
+        ],
+        "title": "DraftCvInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CvDrafted_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Draft Cv",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.draft_cv"
    }
   },
   "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file": {
@@ -61439,6 +61659,102 @@
      }
     },
     "summary": "Read Document Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice": {
+   "delete": {
+    "description": "The person takes the choice back: the draft waits for them again. A\nnewer draft that waits refuses it (409 `draft-held`).",
+    "operationId": "unchoose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "title": "Document Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Unchoose Draft Ep"
+   },
+   "put": {
+    "description": "The person chooses the draft their assistant made: it is the one to\nsend, in place of the one that was, and the role's CV step is done. A\ndraft chosen already stays so.",
+    "operationId": "choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "title": "Document Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Choose Draft Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/interviews": {

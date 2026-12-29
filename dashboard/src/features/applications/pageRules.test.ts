@@ -92,7 +92,7 @@ describe("the feed", () => {
       eventChanges(event(1, { changed: ["documents"], documents: [{ kind, action, filename: "Acme.pdf" }], ...over }));
     const file = { file: "Acme.pdf" };
     const actions = ["added", "replaced", "sent", "unsent", "discarded"] as const;
-    const said: Record<Kind, Record<Action, string>> = {
+    const said: Record<Kind, Record<(typeof actions)[number], string>> = {
       cv: {
         added: msg("applications-feed-cv-added", file),
         replaced: msg("applications-feed-cv-replaced", file),
@@ -116,6 +116,10 @@ describe("the feed", () => {
     const read = actions.flatMap((action) => [told("cv", action)[0], told("letter", action)[0]]);
     expect(read).not.toContain(msg("applications-feed-updated"));
     expect(new Set(read).size).toBe(10);
+    // A CV the person's assistant made is told by what became of it.
+    expect((["drafted", "chosen", "unchosen"] as const).map((action) => told("cv", action))).toEqual([
+      [msg("applications-feed-cv-drafted", file)], [msg("applications-feed-cv-chosen", file)], [msg("applications-feed-cv-unchosen", file)],
+    ]);
     // A send of both tells both, the CV first, after the move that sent them.
     const both = eventChanges(event(1, {
       from_stage: "researching", to_stage: "applied", changed: ["documents", "stage"],

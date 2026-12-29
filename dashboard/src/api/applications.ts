@@ -136,6 +136,12 @@ export const applicationsApi = {
     getBlob(`/api/jobs/${jobId}/pursuit/documents/${documentId}`, signal),
   discardDraft: (jobId: number, documentId: number) =>
     deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}`),
+  /** The person chooses the CV their assistant made: it is the one to send. */
+  chooseDraft: (jobId: number, documentId: number) =>
+    putJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`, {}),
+  /** The choice is taken back: the CV waits for the person again. */
+  unchooseDraft: (jobId: number, documentId: number) =>
+    deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`),
   /** The role's drafts went with an application: they become its sent copies. */
   sendDrafts: (jobId: number) =>
     postJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/submissions`),

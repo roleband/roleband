@@ -2104,12 +2104,17 @@ person's background that stood when it was kept (`background_version`, null
 when none did), and keeps it when sent. An assistant reads the drafts, the
 sends and that evidence (`pursuits.documents`) and a file's bytes in parts
 (`pursuits.document_file`) while the person shares both `private_pursuit` and
-`candidate`; no operation writes one
-([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). Keeping
-a CV ticks the `tailor_cv` step. Each application sent is a
+`candidate` ([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). The one
+operation that writes one, `pursuits.draft_cv`, puts a CV the assistant made on
+the role with `awaiting_review` set: it stands beside the draft to send, at most
+one, is never sent, and becomes that draft only when the person chooses it
+(`PUT .../documents/{id}/choice`, `DELETE` to take it back)
+([0072](decisions/0072-an-assistants-cv-waits-for-the-person.md)). A role's one CV
+step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
+or choosing a CV ticks it. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,
 Researching or Networking to Applied or later), or Mark as sent in the reader
-(`POST .../submissions`), moves every draft onto a new submission, where it
+(`POST .../submissions`), moves every draft to send onto a new submission, where it
 never changes; a copy that was sent is refused replace and discard
 (`document-sent`). Taking a send back (`DELETE .../submissions/{id}`) returns
 its copies to drafts. An assistant's move, a later move, a return from an
@@ -2117,13 +2122,14 @@ ending, or a draft kept after applying sends nothing
 ([0047](decisions/0047-a-role-keeps-every-cv-and-letter-it-sent.md)).
 Every change to a document is a `pursuit_events` row whose `detail.documents`
 names each kind, what was done (`added`, `replaced`, `sent`, `unsent`,
-`discarded`) and the file's name, so History tells it: kept with the role,
+`discarded`; `drafted`, `chosen`, `unchosen` for an assistant's CV) and the
+file's name, so History tells it: kept with the role,
 replaced, sent by the person or by their move that applies (on the move's own
 event), the send taken back, discarded. An event from before letters were
 kept tells one CV change as `detail.cv` and reads the same way. Reading or
 downloading a file, or sending with nothing to send, records nothing;
-`backend/tests/test_tailor_cv_step_db.py` and `test_role_documents_db.py` hold
-them.
+`backend/tests/test_tailor_cv_step_db.py`, `test_role_documents_db.py` and
+`test_cv_draft_review_db.py` hold them.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into

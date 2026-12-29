@@ -110,16 +110,17 @@ function StepForm({ id, draft, initial = NOTHING_TYPED, now, placeholder, label,
 
 /** One open step: a tick to finish it, its words, its day and the button
  *  that changes it. Long words wrap in their own column; the tick, the day and
- *  the button stay level with the first line. The Tailor your CV step's words
- *  are the way to start it: pressed, they hand the role to the person's
- *  assistant. */
-function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
+ *  the button stay level with the first line. The CV step's words are the way
+ *  to do it: Tailor your CV hands the role to the person's assistant, and
+ *  Review your CV opens the CV it made. */
+function StepRow({ step, now, editRef, onFinish, onEdit, onTailor, onReview }: {
   step: ApplicationStep;
   now: Date;
   editRef: RefObject<HTMLButtonElement | null>;
   onFinish: () => void;
   onEdit: () => void;
   onTailor?: (at: HTMLElement) => void;
+  onReview?: () => void;
 }) {
   const due = dueOfStep(step);
   const words = stepWords(step);
@@ -138,6 +139,8 @@ function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
       <span className="app-ws-step-words">
         {step.kind === "tailor_cv" && onTailor ? (
           <Button variant="link" aria-haspopup="dialog" onClick={(event) => onTailor(event.currentTarget)}>{words}</Button>
+        ) : step.kind === "review_cv" && onReview ? (
+          <Button variant="link" aria-haspopup="dialog" onClick={onReview}>{words}</Button>
         ) : <Content text={words} />}
       </span>
       {due && <span className="app-ws-step-due"><DueBadge due={due} now={now} /></span>}
@@ -156,7 +159,7 @@ function StepRow({ step, now, editRef, onFinish, onEdit, onTailor }: {
 }
 
 /** One open step: its row, or the form that changes it in place. */
-function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, onTailor, outside }: {
+function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, onTailor, onReview, outside }: {
   jobId: number;
   step: ApplicationStep;
   now: Date;
@@ -168,6 +171,7 @@ function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, 
   onFinish: () => void;
   onRemove: () => void;
   onTailor?: (at: HTMLElement) => void;
+  onReview?: () => void;
   /** Where the keyboard goes when the step has left the list as its edit closes. */
   outside: () => HTMLElement | null;
 }) {
@@ -187,6 +191,7 @@ function OpenStep({ jobId, step, now, open, onOpen, onEdit, onFinish, onRemove, 
         onFinish={onFinish}
         onEdit={() => onOpen(true)}
         onTailor={onTailor}
+        onReview={onReview}
       />
     );
   }
@@ -339,7 +344,7 @@ function DoneSteps({ done, now, onReopen, onRemove, outside, motion, openRow }: 
  *  yet stays open beside it. The line under the last is where the next one is
  *  typed. A ticked step moves to the done steps folded under
  *  it, where its tick opens it again and its delete takes it off for good. */
-export function NextSteps({ jobId, steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove, onTailor }: {
+export function NextSteps({ jobId, steps, done, now, onAdd, onEdit, onFinish, onReopen, onRemove, onTailor, onReview }: {
   /** The role: a step typed and not saved waits under it. */
   jobId: number;
   steps: readonly ApplicationStep[];
@@ -352,6 +357,8 @@ export function NextSteps({ jobId, steps, done, now, onAdd, onEdit, onFinish, on
   onRemove: (step: ApplicationStep) => Promise<boolean>;
   /** Hands the role to the person's assistant, from the Tailor your CV step. */
   onTailor?: (at: HTMLElement) => void;
+  /** Opens the CV the person's assistant made, from the Review your CV step. */
+  onReview?: () => void;
 }) {
   const adding = useUnsavedWords<StepDraft>(`step:${jobId}`);
   // The step whose edit the person opened last.
@@ -410,6 +417,7 @@ export function NextSteps({ jobId, steps, done, now, onAdd, onEdit, onFinish, on
                   if (await onRemove(step)) dropUnsavedWords(editField(jobId, step));
                 }}
                 onTailor={onTailor}
+                onReview={onReview}
                 outside={addField}
               />
             </li>

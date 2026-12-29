@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from tracker.agents.pursuits import DocumentAction, DocumentKind, StepAction
+from tracker.agents.pursuits import DocumentAction, DocumentKind, StepAction, StepKind
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import PursuitStage
 from tracker.api.schemas.text_class import text
@@ -46,9 +46,10 @@ class ApplicationStep(Built):
     id: int
     text: str = Field(json_schema_extra=text("content"))
     #: `tailor_cv` for the step a role is given when it first reaches
-    #: Researching, which the dashboard words in the person's language; null
-    #: for the person's own steps.
-    kind: Literal["tailor_cv"] | None
+    #: Researching, and `review_cv` for the same step while a CV their
+    #: assistant made waits for them, which the dashboard words in the
+    #: person's language; null for the person's own steps.
+    kind: StepKind | None
     #: The day it is due by; none for a step with no day.
     due: datetime | None
     created_at: datetime
@@ -175,10 +176,12 @@ class ApplicationSubmission(Built):
 
 
 class ApplicationDocuments(Built):
-    """The role's drafts, the next to send, the CV first; and every
+    """The role's drafts, the next to send, the CV first; those the person's
+    assistant made that wait for them, never sent until chosen; and every
     application it sent, the latest first."""
 
     drafts: list[ApplicationDocument]
+    for_review: list[ApplicationDocument]
     submissions: list[ApplicationSubmission]
 
 
@@ -262,7 +265,7 @@ class EventStep(Built):
     #: The step's words and day after the write; before it, for a removed step.
     text: str = Field(json_schema_extra=text("content"))
     #: As `ApplicationStep.kind`.
-    kind: Literal["tailor_cv"] | None
+    kind: StepKind | None
     due: datetime | None
 
 
@@ -370,7 +373,7 @@ class CalendarStep(Built):
     at: datetime
     step: str = Field(json_schema_extra=text("content"))
     #: As `ApplicationStep.kind`.
-    step_kind: Literal["tailor_cv"] | None
+    step_kind: StepKind | None
 
 
 CalendarItem = Annotated[CalendarInterview | CalendarStep, Field(discriminator="kind")]

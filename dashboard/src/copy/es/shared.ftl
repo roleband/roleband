@@ -129,3 +129,6 @@ shared-onboard-steps = Pasos
 shared-copy-text = Copiar “{ $text }”
 shared-copied = Copiado
 shared-copy-failed = No se pudo copiar. Copia tú el texto seleccionado.
+shared-hand-off-open = Abrir en { $app }
+shared-hand-off-copy = O copia esto para otro asistente.
+shared-hand-off-say = Dile esto a tu asistente.

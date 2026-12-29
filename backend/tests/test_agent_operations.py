@@ -228,8 +228,8 @@ def _text_fields(schema: dict) -> list[tuple[str, dict]]:
 
 def test_the_text_class_walk_reads_every_result_schema():
     found = {descriptor.id: _text_fields(descriptor.result.model_json_schema()) for descriptor in REGISTERED}
-    # Only a result made of counts may have no text field.
-    assert [operation for operation, fields in found.items() if not fields] == ["radar.summary"]
+    # Only a result made of counts, or of ids and yes or no, may have no text field.
+    assert sorted(operation for operation, fields in found.items() if not fields) == ["pursuits.draft_cv", "radar.summary"]
 
 
 def test_a_formatted_string_other_than_a_date_or_time_is_still_text():

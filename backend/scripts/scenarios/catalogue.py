@@ -381,6 +381,12 @@ SCENARIOS: tuple[Scenario, ...] = (
              workspace("search-drafting", "two drafts", lambda d: {one["filename"].rsplit(".", 1)[1]
                                                                    for one in d["documents"]["drafts"]} == {"pdf", "docx"}),
              ("CV and cover letter",)),
+    Scenario("cv-to-review", "Documents", "A CV your assistant drafted", "{search-researching}?tab=workspace",
+             "The step says Review your CV and opens the draft. Use this CV makes it ready to send.",
+             workspace("search-researching", "one draft waiting, its step to review it", lambda d: (
+                 [one["kind"] for one in d["documents"]["for_review"]] == ["cv"] and d["documents"]["drafts"] == []
+                 and [s["kind"] for s in d["application"]["steps"] if s["kind"]] == ["review_cv"])),
+             ("CV draft", "Review your CV")),
     Scenario("sent-twice", "Documents", "Two applications and a newer draft", "{search-applied-twice}?tab=workspace",
              "What went each time, newest first, and a third CV not sent yet.",
              workspace("search-applied-twice", "two sends and a draft",

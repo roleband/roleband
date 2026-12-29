@@ -72,10 +72,14 @@ RoleBand is a single-user application that runs on your own computer.
 - A CV or cover letter you keep with a role in the pipeline, and each copy
   sent with an application, is stored as the file came, in the
   `role-documents` folder of RoleBand's data folder, created readable by your
-  account only. Only your own dashboard adds, replaces, sends or discards
-  them. An assistant you connect can read them, and which reading of your
-  background each was made from, only while you share both your pipeline and
-  your background with assistants
+  account only. Only your own dashboard keeps one as yours, sends it or
+  discards it. An assistant you connect can put a CV it made on a role, where it
+  waits until you choose it and is never sent before, only while you let
+  assistants change your pipeline
+  ([decision 0072](docs/decisions/0072-an-assistants-cv-waits-for-the-person.md)).
+  It can read them, and which reading of your
+  background each was made from. Both need your pipeline and your background
+  shared with assistants
   ([decision 0053](docs/decisions/0053-an-assistant-reads-what-a-role-sent.md)).
   Discard deletes a draft's file; a copy that
   went with an application stays until you take that send back and discard it.

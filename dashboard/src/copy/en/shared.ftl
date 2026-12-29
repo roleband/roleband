@@ -189,3 +189,11 @@ shared-copy-text = Copy “{ $text }”
 shared-copied = Copied
 # kind=error next=none note="The browser refused the clipboard; the text is selected for the person instead. The message is itself the instruction"
 shared-copy-failed = Couldn't copy. Copy the selected text yourself.
+
+## Handing work to the person's assistant (patterns/assistantInvite/HandOff.tsx)
+# kind=link note="Opens the person's assistant app with the sentence below typed in, for them to send; $app is the app's name, Claude Code or Codex"
+shared-hand-off-open = Open in { $app }
+# kind=sentence note="Between the button that opens the assistant and the sentence to copy"
+shared-hand-off-copy = Or copy this for another assistant.
+# kind=sentence note="Over the sentence to copy when RoleBand cannot tell which assistant the person uses"
+shared-hand-off-say = Say this to your assistant.
