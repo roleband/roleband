@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -64,7 +64,9 @@ it("asked again after sharing, the given answer wears no ring on open, and the f
   const asked = await question();
   const happy = within(asked).getByRole("button", { name: msg("privacy-happy-to-help") });
   expect(happy).toHaveAttribute("aria-current", "true");
-  expect(asked).toHaveFocus();
+  // Opened by the read's answer, not by a press: React runs the effect that
+  // moves the focus in a task of its own, after the question is in the page.
+  await waitFor(() => expect(asked).toHaveFocus());
   await userEvent.tab();
   expect(happy).toHaveFocus();
 });
