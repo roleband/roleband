@@ -254,6 +254,14 @@ async def collect_source(
         raw.detail_payload = None
         count_structure(stats, raw.description_sections)
 
+    def keep(enriched: EnrichedJob) -> None:
+        enriched_jobs.append(enriched)
+        if on_row is not None:
+            try:
+                on_row(enriched)
+            except Exception:  # noqa: BLE001 - the row is still in the collection
+                logger.debug("row hand-off failed for %s", company, exc_info=True)
+
     async def retain(raw, *, network: bool, recovery_row: bool = False) -> None:
         nonlocal catalog_unplaced, catalog_unsorted
         key = raw.dedupe_key()
@@ -264,6 +272,12 @@ async def collect_source(
         if held is not None:
             raw.held_first_posted_at, raw.held_first_seen = held
         ann = annotate(raw)
+        if raw.sighting_only and held is not None:
+            # What is stored came from the posting's own board and decided its
+            # scope. A row that may state less than the board does changes neither.
+            stats["kept"] += 1
+            keep(await build_enriched(raw, ann, None))
+            return
 
         def note_inventory() -> None:
             # Every posting read, with the level the scan decided on: written
@@ -357,12 +371,7 @@ async def collect_source(
                     held_reads[key] = inventory_row(raw, ann)
                 return
         enriched = await build_enriched(raw, ann, resolver if network and in_scope else None)
-        enriched_jobs.append(enriched)
-        if on_row is not None:
-            try:
-                on_row(enriched)
-            except Exception:  # noqa: BLE001 - the row is still in the collection
-                logger.debug("row hand-off failed for %s", company, exc_info=True)
+        keep(enriched)
         if network and isinstance(deadline, SourceClock):
             # A comp lookup is OUR wait: every lane queues on the provider's one
             # cache-miss lock. A deliberate wait is followed by progress (the
@@ -591,8 +600,12 @@ async def collect_source(
         ):
             candidate = recovery_plan.next_route(now)
             if preferred is None and candidate is not None:
-                if await try_candidate(candidate):
-                    recovery_state = recovery_plan.status(now, selected=candidate.revision)
+                try:
+                    if await try_candidate(candidate):
+                        recovery_state = recovery_plan.status(now, selected=candidate.revision)
+                except Exception as exc:  # noqa: BLE001 - retain source isolation
+                    logger.exception("keeping the recovered rows of %s failed", company)
+                    stats["errors"].append(describe_exception(exc))
         elif recovery_plan.previous.get("selected") and not attempts:
             # A local interruption or a provider pause supplies no new route evidence.
             recovery_state = dict(recovery_plan.previous)

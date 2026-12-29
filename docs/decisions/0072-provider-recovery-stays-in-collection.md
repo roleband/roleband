@@ -18,7 +18,8 @@ and scan history can report which sources are current.
 - Probe the machine's network when a listing fails on the wire, stalls, or ends
   because failed requests opened the circuit. A parser error or a local client
   pool timeout supplies no evidence of an offline machine.
-- If a valid Workday listing is short or repeats pages, use the facets in its
+- If a valid Workday listing repeats pages, or is short by more than the noise a
+  long walk over a moving board leaves, use the facets in its
   first answer to recover sightings within the same request budget. Every
   child keeps the original query and route. An HTTP refusal or failed request
   leaves further attempts to the transport and scheduler. An incomplete parent
@@ -36,7 +37,9 @@ and JSON listings. The catalog constrains each candidate to one HTTPS host and
 listing path. Paged candidates share that path and stay within the recovery
 page budget. Source policy applies to the primary binding and the recipe's
 robots rules apply on every use. Shared pacing continues on the same host.
-Any fallback yields sightings through the existing canonical posting writer.
+Any fallback yields sightings through the existing canonical posting writer. A
+recipe can state less than the posting's own board does, so for a posting
+already held it records only that it was seen. A new posting is stored from it.
 
 A candidate must corroborate its source against known requisition identities.
 An empty, incomplete, mismatched, or ambiguous recipe read cannot take over.
@@ -54,7 +57,10 @@ keep closure authority withheld.
 Cross-run service cooldown is keyed to the actual tenant host on a provider
 with independent hosts. A missing board or a malformed listing supplies
 binding evidence. Shared providers require two independent bindings to agree
-on ambiguous failures before those failures are treated as service pressure.
+on ambiguous failures before those failures are treated as service pressure. A
+provider with one followed company has no second binding, so its own failures
+count. A read that Workday's own facets completed ends the host's backoff, and a
+read a recipe completed on another host leaves it as it was.
 Explicit service refusals and requested pauses keep their existing precedence.
 
 A packaged Mac release trusts recovery data signed by its data edition keys.

@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 
 from tracker.company_store import (
     ScanTarget,
@@ -49,7 +49,9 @@ from tracker.db.models import (
     ScrapeSourceRun,
     SourceBinding,
     SyncScheduleState,
+    TrackedCompany,
 )
+from tracker.db.queries.companies import is_followed
 from tracker.db.repo import close_runs_left_running
 from tracker.db.session import session_scope
 from tracker.health import RunScope
@@ -74,6 +76,7 @@ from tracker.workflows import schedule_plan
 from tracker.workflows.collection_types import ScanMode
 from tracker.workflows.launcher_status import ScanSchedule
 from tracker.workflows.pipeline import run_pipeline
+from tracker.workflows.recovery import NATIVE_FACETS
 from tracker.workflows.retention import retention_when_idle
 from tracker.workflows.schedule_status import stable_bindings, waits_for_user
 
@@ -1128,6 +1131,15 @@ def corroborate_connection(
         return False
 
 
+async def _has_peer(session, item: DueWork) -> bool:
+    """Whether another followed company reads the same provider, and so can
+    confirm a failure one of them met."""
+    return bool(await session.scalar(select(exists().where(
+        SourceBinding.company_slug == TrackedCompany.slug, SourceBinding.status == "stable",
+        SourceBinding.id != item.binding_id, TrackedCompany.adapter == item.provider_key, is_followed(),
+    ))))
+
+
 async def record_work_result(
     session, item: DueWork, stats: dict, finished_at: datetime, settings
 ) -> None:
@@ -1145,6 +1157,14 @@ async def record_work_result(
         # company would leave the drain and wait for the small shards.
         # A policy refusal is `unattempted` too and does record: it is the
         # answer for that company until the policy changes.
+        # A retry was held past the full read it belongs to before it started
+        # (`_hold_retries`), so it is made due again after the usual delay.
+        if stats.get("retry"):
+            await session.execute(
+                update(SyncScheduleState)
+                .where(SyncScheduleState.binding_id == item.binding_id)
+                .values(next_reconcile_at=finished_at + timedelta(seconds=settings.sync_provider_backoff_seconds))
+            )
         return
     company = item.company_slug
     outcome = SourceOutcome(stats["outcome"])
@@ -1226,17 +1246,21 @@ async def record_work_result(
         schedule.manual_requested_at = None
         schedule.manual_previous_reconcile_at = None
 
-    if gone or stats.get("failure_scope") == "binding" or (
-        (stats.get("recovery") or {}).get("used") and stats.get("failure_scope") is None
-    ):
+    failure = stats.get("failure_scope")
+    recovered = stats.get("recovery") or {}
+    # Facets are the service's own answers, so a read they completed found it
+    # working, whatever the listing itself left out.
+    answered = failure in (None, "binding") and recovered.get("used") and recovered.get("selected") == NATIVE_FACETS
+    if gone or (not answered and (failure == "binding" or (recovered.get("used") and failure is None))):
         # A board-specific failure leaves the service available to its peers.
         return
     provider = await session.get(ProviderPressureState, item.pressure_key)
     if provider is None or provider.state == POLICY_DENIED:
         return
     if (
-        item.pressure_key == item.provider_key and stats.get("failure_scope") == "connection"
+        item.pressure_key == item.provider_key and failure == "connection"
         and not corroborate_connection(provider, company, finished_at, settings.sync_provider_backoff_seconds)
+        and await _has_peer(session, item)
     ):
         return
     events = provider.consecutive_pressure_events
@@ -1246,7 +1270,7 @@ async def record_work_result(
         # would count, so it renews the state and cooldown without counting.
         events -= 1
     transition = pressure_transition(
-        outcome,
+        SourceOutcome.TRUNCATED if answered else outcome,
         now=finished_at,
         consecutive_events=events,
         backoff_seconds=settings.sync_provider_backoff_seconds,

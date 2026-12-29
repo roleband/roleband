@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,6 +96,15 @@ def binding_pressure(
     if family is not None and family.state in BLOCKED_PROVIDER_STATES:
         return family
     return pressure.get(service_pressure_key(provider, target.get("board_token") if target else None, company))
+
+
+def freest_pressure(rows: Sequence[ProviderPressureState]) -> ProviderPressureState | None:
+    """The row that speaks for a whole provider: with tenant hosts, that of the
+    host read soonest, since the provider holds work only while every host does."""
+    return min(
+        rows, default=None,
+        key=lambda row: (row.cooldown_until or datetime.min.replace(tzinfo=UTC), row.state != "ready"),
+    )
 
 
 #: `waits_for_user`'s answers, each also an `ExcludedBinding.reason` on the wire.
@@ -216,6 +225,7 @@ def schedule_payload(
     state_by_binding = {row.binding_id: row for row in states}
     pressure_by_key = {row.pressure_key: row for row in pressure_rows}
     provider_counts: dict[str, int] = {}
+    services: dict[str, list[ProviderPressureState]] = {}
     rows: list[dict] = []
 
     for binding in sorted(bindings, key=lambda item: item.company_slug):
@@ -228,6 +238,8 @@ def schedule_payload(
         provider_key = provider_key or binding.connector_id
         provider_counts[provider_key] = provider_counts.get(provider_key, 0) + 1
         pressure = binding_pressure(pressure_by_key, provider_key, binding.company_slug, target)
+        if pressure is not None:
+            services.setdefault(provider_key, []).append(pressure)
         provider_state = effective_provider_state(provider_key, pressure, settings=settings)
         cooldown_until = pressure.cooldown_until if pressure is not None else None
 
@@ -312,7 +324,7 @@ def schedule_payload(
     provider_keys = sorted(provider_counts)
     providers: list[dict] = []
     for provider_key in provider_keys:
-        pressure = pressure_by_key.get(provider_key)
+        pressure = freest_pressure(services.get(provider_key, ()))
         # Not `state`: that name is bound above to the SyncScheduleState row, and
         # this is the provider's string verdict.
         provider_verdict = effective_provider_state(provider_key, pressure, settings=settings)
@@ -473,6 +485,13 @@ async def scheduler_status(
     }
     pressure = list((await session.scalars(select(ProviderPressureState))).all())
     pressure_by_key = {row.pressure_key: row for row in pressure}
+    services: dict[str, list[ProviderPressureState]] = {row.provider_key: [] for row in state_by_binding.values()}
+    for binding in bindings:
+        if (scheduled := state_by_binding.get(binding.id)) is not None and (row := binding_pressure(
+            pressure_by_key, scheduled.provider_key, binding.company_slug, targets.get(binding.company_slug),
+        )) is not None:
+            services[scheduled.provider_key].append(row)
+    speaks_for = {provider: freest_pressure(rows) for provider, rows in services.items()}
     cutoff = now - timedelta(hours=settings.sync_authoritative_stale_hours)
     overdue: list[dict] = []
     unread: list[dict] = []
@@ -655,28 +674,16 @@ async def scheduler_status(
         # question this list answers is "why is work not moving". Built from the
         # bindings rather than from the rows, because a policy-denied provider
         # whose first tick has not run has no row and is exactly such a reason.
-        "providers": sorted(
-            (
-                {
-                    "provider": key,
-                    "state": effective_provider_state(
-                        key, pressure_by_key.get(key), settings=settings
-                    ),
-                    "cooldown_until": (
-                        pressure_by_key[key].cooldown_until if key in pressure_by_key else None
-                    ),
-                    "last_outcome": (
-                        pressure_by_key[key].last_outcome if key in pressure_by_key else None
-                    ),
-                }
-                for key in {
-                    row.provider_key for row in state_by_binding.values()
-                }
-                if effective_provider_state(key, pressure_by_key.get(key), settings=settings)
-                != "ready"
-                or (key in pressure_by_key and pressure_by_key[key].cooldown_until is not None)
-            ),
-            key=lambda row: row["provider"],
-        ),
+        "providers": [
+            {
+                "provider": key,
+                "state": effective_provider_state(key, row, settings=settings),
+                "cooldown_until": row.cooldown_until if row is not None else None,
+                "last_outcome": row.last_outcome if row is not None else None,
+            }
+            for key, row in sorted(speaks_for.items())
+            if effective_provider_state(key, row, settings=settings) != "ready"
+            or (row is not None and row.cooldown_until is not None)
+        ],
     }
 

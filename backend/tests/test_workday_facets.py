@@ -18,6 +18,7 @@ from tracker.agents.operations.search import SearchInput, search
 from tracker.company_store import ensure_builtins, record_consent
 from tracker.config import get_settings
 from tracker.connectors.listing import build_adapter, workday
+from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
 from tracker.db.models import Job, JobObservation, TrackedCompany
 from tracker.platform.breaker import BreakerPool
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
@@ -293,6 +294,31 @@ async def test_facet_budget_is_shared_by_terms_and_keeps_each_terms_parent_windo
         assert [query.offset for query in cxs.queries if query.term == term and not query.facets] == [0, 2, 4]
     assert {f"JR{ident}" for ident in range(1, 7)} <= {job.req_id for job in jobs}
     assert adapter.truncated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("missing", "outcome"), [(1, SourceOutcome.LOSSY), (6, SourceOutcome.DEGRADED)])
+async def test_a_posting_taken_down_during_a_long_walk_is_not_a_lost_page(missing, outcome):
+    """500 postings over 25 pages: one row short is a moving board, which costs
+    no facet requests and no absence count. Past the noise ratio it is a loss."""
+    board = CXS(page_size=20, window=2000)
+    board.root = list(range(1, 501))
+    ca, us = _COUNTRIES
+    board.children = {ca: board.root[:250], us: board.root[250:]}
+    board.facets[()] = _by_country(250, 250)
+    board.responses[Search(_TERM, (), 480)] = [httpx.Response(200, json={
+        "jobPostings": [posting(ident) for ident in range(481, 501 - missing)],
+    })]
+    adapter = adapter_for(board)
+
+    jobs = await fetch(adapter)
+
+    stats = empty_stats()
+    stats["scanned"] = len(jobs)
+    stats["list_complete"] = judge_listing(stats, adapter, cut=False)
+    assert classify_source_outcome(stats) is outcome and not stats["list_complete"]
+    assert any(query.facets for query in board.queries) is (missing > 1)
+    assert len(jobs) == (499 if missing == 1 else 500)
 
 
 def _by_country(ca: int, us: int) -> list[dict]:

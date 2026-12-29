@@ -38,6 +38,7 @@ from functools import partial
 from typing import NamedTuple
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap, country_manifest
+from tracker.connectors.recipes.outcome import loss_is_negligible
 from tracker.platform.paging import StopReason, expand_saturated
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import RawJob, WorkplaceType
@@ -194,7 +195,14 @@ class _Query(NamedTuple):
 class _QueryRead:
     ids: set[str] = field(default_factory=set)
     short_page: bool = False
+    repeated_page: bool = False
     request_failed: bool = False
+    missing: int = 0
+
+    def lost_rows(self, total: int | None) -> bool:
+        """Whether its pages left out more than a posting or two taken down
+        while they were read, which `close_listing` counts and forgives."""
+        return self.repeated_page or (self.short_page and not loss_is_negligible(self.missing, total or 0))
 
 
 def _facet_dimensions(facets: object) -> Iterator[tuple[str, dict[str, int]]]:
@@ -354,7 +362,7 @@ class WorkdayAdapter(BaseAdapter):
 
                 children = preferred or [query]
                 if not (preferred or self._discovery or result.request_failed) and facet_requests_left:
-                    if result.short_page and not saturated:
+                    if result.lost_rows(first.total) and not saturated:
                         fallback = _refine(query, first.facets)
                         if fallback:
                             self.drift.invalidate_listing("recovering a short jobs search with facets", term=term)
@@ -442,7 +450,7 @@ class WorkdayAdapter(BaseAdapter):
             if keys and all(keys):
                 if keys in page_ids:
                     read_stopped = True
-                    result.short_page = True
+                    result.repeated_page = True
                     self.drift.invalidate_listing("repeated jobs page", offset=offset, **context)
                     stop()
                     return []
@@ -472,6 +480,7 @@ class WorkdayAdapter(BaseAdapter):
             else:
                 unkeyed += 1
             yield item
+        result.missing = max(0, (total or 0) - len(result.ids) - unkeyed)
         observation = self.query_observations[-1]
         if query.facets or head_only or saturated or read_stopped or total is None:
             # Only configured terms have stable keys. An inaccessible remainder

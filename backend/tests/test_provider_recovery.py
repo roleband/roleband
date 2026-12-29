@@ -20,13 +20,29 @@ from tracker.connectors.recipes.outcome import (
     SourceOutcome,
     classify_source_outcome,
 )
+from tracker.connectors.recipes.recovery import compile_catalog
 from tracker.dataset_editions.manifest import EditionId, Trust
 from tracker.dataset_editions.store import Store
-from tracker.db.models import Job, Notification, ProviderPressureState, TrackedCompany
+from tracker.db.models import (
+    Job,
+    Notification,
+    ProviderPressureState,
+    SyncScheduleState,
+    TrackedCompany,
+)
+from tracker.provider_pacing import service_pressure_key
 from tracker.settings_store import set_enabled_locations
-from tracker.workflows import pipeline, post_passes, recovery, recovery_catalog, scheduler
+from tracker.workflows import (
+    collection,
+    pipeline,
+    post_passes,
+    recovery,
+    recovery_catalog,
+    scheduler,
+)
 from tracker.workflows.collection import collect_sources
-from tracker.workflows.collection_types import ScanMode
+from tracker.workflows.collection_types import RunLookups, ScanMode
+from tracker.workflows.schedule_status import schedule_payload, scheduler_status
 
 _COMPANY = "sample-studio"
 _PRIMARY = "boards-api.greenhouse.io"
@@ -229,6 +245,184 @@ async def test_an_existing_install_recovers_via_a_new_recipe_and_keeps_canonical
     assert not held["per_source"][_COMPANY]["board_missing"]
     assert not any(host == _ALTERNATE for host, _ in seen)
     assert any("/healthy-studio/" in path for _, path in seen)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("closed", [False, True])
+async def test_a_recipe_that_states_less_only_records_that_a_held_posting_was_seen(
+    db_session, scratch_scope, monkeypatch, closed,
+):
+    """The recipe has no department and names one place of two, outside the
+    scope. The held posting keeps what its own board said and stays visible."""
+    monkeypatch.setattr(pipeline, "installed_snapshot", lambda: compile_catalog(json.dumps(catalog("openings")).encode()))
+    monkeypatch.setattr(post_passes, "POST_PASSES", ())
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    await set_enabled_locations(db_session, ["silicon_valley"])
+    healthy = True
+
+    async def serve(_transport, request):
+        if request.url.host == _PRIMARY:
+            rows = [{
+                **job(ident), "departments": [{"name": "Product Management"}],
+                "location": {"name": "New York, NY, USA; Santa Clara, CA, USA"},
+            } for ident in (101, 109)]
+            return httpx.Response(200, json={"jobs": rows} if healthy else {"schema": "changed"}, request=request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404, request=request)
+        thin = [{**job(ident), "title": "Product Manager", "location": {"name": "New York, NY, USA"}} for ident in (101, 109)]
+        return httpx.Response(200, json={"openings": [*thin, job(110)]}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", serve)
+    db_session.add(TrackedCompany(slug=_COMPANY, board_token=_COMPANY, display=_COMPANY, adapter="greenhouse"))
+    await db_session.commit()
+    await pipeline.run_pipeline(companies=[_COMPANY], hydrate=False)
+
+    def stated(row):
+        return row.title, row.department, row.locations, row.location_groups, row.workplace_type, row.level_band, row.in_scope
+
+    held = {row.req_id: row for row in await db_session.scalars(select(Job).where(Job.company == _COMPANY))}
+    before = {req_id: stated(row) for req_id, row in held.items()}
+    assert set(before) == {"101", "109"} and before["101"][1] == "Product Management" and before["101"][-1]
+    if closed:
+        held["109"].status, held["109"].closed_at = "closed", datetime.now(UTC)
+    seen = held["109"].last_seen
+    await db_session.commit()
+
+    healthy = False
+    result = await pipeline.run_pipeline(companies=[_COMPANY], hydrate=False)
+
+    assert result["per_source"][_COMPANY]["recovery"]["used"]
+    db_session.expire_all()
+    after = {row.req_id: row for row in await db_session.scalars(select(Job).where(Job.company == _COMPANY))}
+    assert {req_id: stated(after[req_id]) for req_id in before} == before
+    assert after["109"].status == "open" and after["109"].last_seen > seen
+    assert after["110"].in_scope and after["110"].locations == ["Santa Clara, CA, USA"], "a new posting is stored from the recipe"
+    answer = await search(db_session, SearchInput(company=[_COMPANY]), workspace_id="recovery-fields")
+    assert {row[0] for row in answer.page.rows} == {row.id for row in after.values()}
+
+
+@pytest.mark.asyncio
+async def test_a_recovered_row_that_cannot_be_kept_fails_its_company_alone(monkeypatch):
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    annotate = collection.annotate
+
+    def refusing(raw, *args, **kwargs):
+        if raw.req_id == "666":
+            raise ValueError("this row cannot be read")
+        return annotate(raw, *args, **kwargs)
+
+    async def serve(_transport, request):
+        if request.url.host == _PRIMARY:
+            broken = f"/{_COMPANY}/" in request.url.path
+            return httpx.Response(200, json={"schema": "changed"} if broken else {"jobs": [job(201)]}, request=request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404, request=request)
+        return httpx.Response(200, json={"openings": [job(101), job(666)]}, request=request)
+
+    monkeypatch.setattr(collection, "annotate", refusing)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", serve)
+    plan = recovery.RecoveryPlan(
+        candidates=compile_catalog(json.dumps(catalog("openings")).encode()), identities=(("101", job(101)["absolute_url"]),),
+    )
+    read = await collect_sources(
+        {name: {"adapter": "greenhouse", "board_token": name} for name in (_COMPANY, "peer-one", "peer-two")},
+        scope_filter(bands=(), roles=(), tracks=(), locations=(), domains=()), NoComp(), max_list=None, hydrate=False,
+        max_concurrent_sources=1, lookups=RunLookups(recovery={_COMPANY: plan}),
+    )
+
+    assert any("this row cannot be read" in error for error in read[_COMPANY].stats["errors"])
+    assert not read[_COMPANY].list_complete and read[_COMPANY].stats["recovery"]["attempts"]
+    assert all(read[peer].list_complete for peer in ("peer-one", "peer-two"))
+
+
+async def _work(session, now: datetime, slug: str) -> tuple[scheduler.DueWork, ProviderPressureState]:
+    targets, bindings = await scheduler._ensure_state(session, now, get_settings())
+    bound = next(binding for binding in bindings.values() if binding.company_slug == slug)
+    provider = targets[slug]["adapter"]
+    key = service_pressure_key(provider, targets[slug].get("board_token"), slug)
+    pressure = await session.get(ProviderPressureState, key)
+    return scheduler.DueWork(bound.id, slug, provider, ScanMode.RECONCILE, now, key), pressure
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("peer", [False, True])
+async def test_a_provider_with_one_company_backs_off_without_a_second_to_confirm_it(db_session, scratch_scope, peer):
+    """Its one company is all the evidence there will be. With a peer, one
+    company's lost connections still leave the shared service available."""
+    now = datetime.now(UTC)
+    for slug in ("one-studio", *(["two-studio"] if peer else [])):
+        db_session.add(TrackedCompany(slug=slug, board_token=slug, display=slug, adapter="lever"))
+    await db_session.commit()
+    failed = {"outcome": "failed", "errors": ["ReadTimeout"], "failure_scope": "connection"}
+    async with scratch_scope() as session:
+        work, service = await _work(session, now, "one-studio")
+        waits = []
+        for _ in range(3):
+            service.last_started_at = now
+            await scheduler.record_work_result(session, work, failed, now, get_settings())
+            schedule = await session.scalar(select(SyncScheduleState).where(SyncScheduleState.binding_id == work.binding_id))
+            waits.append(schedule.next_reconcile_at - now)
+            now = schedule.next_reconcile_at
+        assert (service.state, service.consecutive_pressure_events) == (("ready", 0) if peer else ("backoff", 3))
+    step = timedelta(seconds=get_settings().sync_provider_backoff_seconds)
+    assert waits == ([step] * 3 if peer else [step, 2 * step, 4 * step])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("good", [
+    {"outcome": "truncated", "recovery": {"used": True, "selected": "workday-facets"}},
+    {"outcome": "degraded", "failure_scope": "binding", "recovery": {"used": True, "selected": "workday-facets"}},
+])
+async def test_a_read_the_facets_completed_ends_the_hosts_backoff(db_session, scratch_scope, good):
+    """A board above the result window is never read in full, so its good scans
+    are all recovered ones. A recipe's read asked another host and ends nothing."""
+    now = datetime.now(UTC)
+    db_session.add(TrackedCompany(slug="big-studio", board_token="big.fa.us2.oraclecloud.com|CX", display="Big", adapter="oracle"))
+    await db_session.commit()
+    async with scratch_scope() as session:
+        work, host = await _work(session, now, "big-studio")
+        await scheduler.record_work_result(
+            session, work, {"outcome": "failed", "errors": ["503"], "failure_scope": "connection"}, now, get_settings(),
+        )
+        assert (host.state, host.consecutive_pressure_events) == ("backoff", 1)
+        by_recipe = {"outcome": "degraded", "recovery": {"used": True, "selected": "a-recipe-revision"}}
+        await scheduler.record_work_result(session, work, by_recipe, now + timedelta(days=1), get_settings())
+        assert (host.state, host.consecutive_pressure_events) == ("backoff", 1)
+        await scheduler.record_work_result(session, work, good, now + timedelta(days=2), get_settings())
+        assert (host.state, host.consecutive_pressure_events, host.cooldown_until) == ("ready", 0, None)
+
+
+@pytest.mark.asyncio
+async def test_a_tenant_hosted_provider_is_reported_from_its_hosts(db_session, scratch_scope):
+    """The provider's own row can be left from before hosts had theirs."""
+    now = datetime.now(UTC)
+    for slug in ("one-studio", "two-studio"):
+        db_session.add(TrackedCompany(slug=slug, board_token=f"{slug}.fa.us2.oraclecloud.com|CX", display=slug, adapter="oracle"))
+    db_session.add(ProviderPressureState(
+        pressure_key="oracle", state="blocked", cooldown_until=now - timedelta(days=30), last_outcome="blocked", evidence={},
+    ))
+    await db_session.commit()
+
+    async def reported(session) -> list[str]:
+        targets, bindings = await scheduler._ensure_state(session, now, get_settings())
+        payload = schedule_payload(
+            bindings=list(bindings.values()), states=list(await session.scalars(select(SyncScheduleState))),
+            pressure_rows=list(await session.scalars(select(ProviderPressureState))), targets=targets,
+            settings=get_settings(), now=now,
+        )
+        status = await scheduler_status(session, get_settings(), now, full_reads={})
+        return [
+            next(row["state"] for row in payload["providers"] if row["provider"] == "oracle"),
+            next((row["state"] for row in status["providers"] if row["provider"] == "oracle"), "ready"),
+        ]
+
+    async with scratch_scope() as session:
+        assert await reported(session) == ["ready", "ready"]
+        for slug, expected in (("one-studio", "ready"), ("two-studio", "blocked")):
+            work, _ = await _work(session, now, slug)
+            await scheduler.record_work_result(session, work, {"outcome": "blocked", "failure_scope": "service"}, now, get_settings())
+            await session.flush()
+            assert await reported(session) == [expected, expected], "held only while every host is"
 
 
 @pytest.mark.asyncio

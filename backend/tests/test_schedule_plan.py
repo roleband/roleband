@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select, update
 
+from tracker.config import get_settings
 from tracker.db.models import MachineAwakeSample, SchedulePlanRun, SyncScheduleState
 from tracker.platform.power import Power, full_wake_intervals
 from tracker.workflows import schedule_plan as plan
@@ -1114,6 +1115,37 @@ async def test_a_tick_hands_its_retries_to_the_run_that_reads_them(scratch_scope
 
     assert result["ran"] and handed["companies"] == [unlucky.company_slug]
     assert set(handed["retries"]) == {unlucky.company_slug}
+
+
+@pytest.mark.asyncio
+async def test_a_retry_its_service_kept_from_reading_is_due_again_the_same_day(scratch_scope, monkeypatch):
+    """A retry is held past the full read before it starts. One that was
+    deferred asked nothing, so it must not wait longer than one that failed."""
+    from tracker.workflows import scheduler
+    from tracker.workflows.collection_types import deferred_collection
+
+    unlucky = await _full_read_with(scratch_scope, "failed")
+    at = NOW + timedelta(minutes=71)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at
+
+    async def pipeline(**kwargs):
+        stats = {**deferred_collection(unlucky.company_slug, service_hold="paused").stats, "outcome": "unattempted", "retry": True}
+        async with scratch_scope() as session:
+            row = await session.scalar(select(SyncScheduleState).where(SyncScheduleState.binding_id == unlucky.binding_id))
+            assert row.next_reconcile_at > at + timedelta(hours=12), "the hold this test is about"
+            await kwargs["on_source_recorded"](session, unlucky.company_slug, stats)
+        return {"status": "ok"}
+
+    monkeypatch.setattr(scheduler, "datetime", Frozen)
+    monkeypatch.setattr(scheduler, "run_pipeline", pipeline)
+    assert (await scheduler.run_once())["ran"]
+
+    tick = await scheduler.plan_tick(at + timedelta(seconds=get_settings().sync_provider_backoff_seconds + 60))
+    assert unlucky.binding_id in {item.binding_id for item in tick.work}
 
 
 @pytest.mark.asyncio

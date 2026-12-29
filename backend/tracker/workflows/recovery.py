@@ -210,6 +210,7 @@ async def read_candidate(
         return RecoveryRead(evidence={**costs, "result": "identity-mismatch"})
     for job in jobs:
         job.description_complete = False
+        job.sighting_only = True
     return RecoveryRead(jobs, {**costs, "result": "verified", "verified_postings": len(jobs)})
 
 
