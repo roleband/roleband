@@ -84,6 +84,21 @@ and only reports what the posting literally says.
   the nearest figure to it, in whatever spelling. "Base salary range: $150,000 -
   $190,000. OTE range: $300,000 - $380,000" states a base and another figure,
   and "not eligible for OTE" names nothing.
+- **A salary field** (Ashby) is base pay unless the employer's words around it
+  say more, because sellers' on-target earnings are entered there too:
+  `basis_of_field` reads the amount's label and its tier's title, then the tier's
+  note (a "50/50 split" is one), then the posting's text, and the first that speaks
+  decides. A name belongs to the amount beside it: "$120K OTE - Base $80K" calls
+  $80K base. Names that contradict each other, tiers that disagree, a sum with no
+  parts named ("Total Cash") and a band that runs from base up to on-target pay are
+  `unclear`, and the stored quote then says "Base pay or total compensation", so the
+  convention for an unmarked range does not settle it. The dataset builds
+  (`scripts.build_posted_pay`, `scripts.build_pay_observations`,
+  `scripts.bench_level_bands pay-bands`) ask the same of the stored words
+  (`posted_pay.said_base`), without the quote our reader wrote. They take an amount in
+  a salary field that nobody names for base only where the role does not sell
+  ([0005](decisions/0005-unmarked-range-is-base-pay.md)); a range read from text alone
+  stays base unless its text calls it more.
 - **One amount**: a figure the posting states once ("The base salary for this
   role is $150,000 per year", "Base Salary: $200,000", "$75,000 Annual
   Salary") bounds the band at that figure both ends, and every reader shows
