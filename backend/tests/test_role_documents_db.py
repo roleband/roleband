@@ -35,7 +35,11 @@ CV_ONE = b"%PDF-1.7\n% Jane Doe, first CV\n%%EOF\n"
 CV_TWO = b"%PDF-1.7\n% Jane Doe, second CV, with the Acme project\n%%EOF\n"
 CV_THREE = b"%PDF-1.7\n% Jane Doe, third CV\n%%EOF\n"
 LETTER_ONE = b"Dear Acme,\nI would like to apply.\n"
-MIGRATION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "f64528a1b69f_role_submissions.py"
+VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+MIGRATION = VERSIONS / "f64528a1b69f_role_submissions.py"
+#: The later upgrade of the same table. Going back passes it first and coming
+#: forward ends on it, so the table every other test shares is whole again.
+LATER = VERSIONS / "d18c4f70a6be_cv_draft_review.py"
 
 
 @pytest_asyncio.fixture
@@ -243,7 +247,7 @@ async def test_mark_as_sent_needs_a_draft_and_a_take_back_needs_room(api_client,
     assert (await api_client.delete(f"/api/jobs/{job}/pursuit/documents/{newer['id']}")).status_code == 200
     taken_back = await api_client.delete(f"/api/jobs/{job}/pursuit/submissions/{submission['id']}")
     assert taken_back.status_code == 200
-    assert taken_back.json()["documents"] == {"drafts": [first], "submissions": []}
+    assert taken_back.json()["documents"] == {"drafts": [first], "for_review": [], "submissions": []}
     assert await db_session.scalar(select(func.count()).select_from(PursuitSubmission)) == 0
 
 
@@ -406,8 +410,8 @@ async def test_a_replaced_file_that_will_not_go_leaves_the_replacement_kept(
 # --- the upgrade from one CV per role ----------------------------------------------------
 
 
-def _migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("role_submissions", MIGRATION)
+def _migration(path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -415,11 +419,13 @@ def _migration() -> ModuleType:
 
 
 async def _run(db_session, step: str) -> None:
-    module = _migration()
+    path = (LATER, MIGRATION) if step == "downgrade" else (MIGRATION, LATER)
+    modules = [_migration(one) for one in path]
 
     def apply(connection) -> None:
         with Operations.context(MigrationContext.configure(connection)):
-            getattr(module, step)()
+            for module in modules:
+                getattr(module, step)()
 
     await (await db_session.connection()).run_sync(apply)
     await db_session.commit()

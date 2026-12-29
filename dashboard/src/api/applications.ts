@@ -124,7 +124,7 @@ export const applicationsApi = {
   addStep: (jobId: number, step: StepWrite) =>
     postJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps`, step),
   updateStep: (jobId: number, stepId: number, update: StepUpdate) =>
-    patchJSON<Schemas["ApplicationStepResponse"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
+    patchJSON<Schemas["ApplicationStepUpdated"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`, update),
   deleteStep: (jobId: number, stepId: number) =>
     deleteJSON<Schemas["ApplicationDeleted"]>(`/api/jobs/${jobId}/pursuit/steps/${stepId}`),
   /** Keeps a CV or letter the person made as the role's draft of its kind,
@@ -136,6 +136,12 @@ export const applicationsApi = {
     getBlob(`/api/jobs/${jobId}/pursuit/documents/${documentId}`, signal),
   discardDraft: (jobId: number, documentId: number) =>
     deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}`),
+  /** The person chooses the CV their assistant made: it is the one to send. */
+  chooseDraft: (jobId: number, documentId: number, choice: Schemas["DraftChoice"]) =>
+    putJSON<Schemas["ApplicationDraftChosen"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`, choice),
+  /** The choice is taken back: the CV waits for the person again. */
+  unchooseDraft: (jobId: number, documentId: number) =>
+    deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}/choice`),
   /** The role's drafts went with an application: they become its sent copies. */
   sendDrafts: (jobId: number) =>
     postJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/submissions`),

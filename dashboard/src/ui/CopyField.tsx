@@ -18,9 +18,12 @@ export const COPIED_MS = 2_000;
    command. The button keeps the text as its name, so the lead's `label` says
    the same in words to a screen reader, as the button's description: a mark
    never comes without it. */
-export function CopyField({ text, className, lead }: {
+export function CopyField({ text, className, lead, onCopy }: {
   text: string;
   className?: string;
+  /** The field was pressed, whether the browser copied the text or selected
+   *  it for the person to. */
+  onCopy?: () => void;
   lead?: { mark: ReactNode; label: string };
 }) {
   // What the last press did, and to which text: feedback for a text no longer
@@ -55,6 +58,7 @@ export function CopyField({ text, className, lead }: {
 
   const copy = () => {
     const pressed = text;
+    onCopy?.();
     // The clipboard answers later: an answer for a text the field no longer
     // holds says nothing.
     const answer = (copiedIt: boolean) => {

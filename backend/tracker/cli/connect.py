@@ -397,7 +397,8 @@ def refresh_installed_skills() -> list[dict[str, str]]:
     Only a folder whose sidecar records an older version is touched, so two
     clients of different versions on one computer never trade the files back
     and forth. A file the person edited stays as it is, as `connect` keeps
-    it, and so does one they deleted; a file new in this version is added.
+    it, and so does one they deleted; a file new in this version is added,
+    unless they deleted every file the skill had.
     A skill `connect` never installed is left to `connect`. Nothing here
     fails the call it runs in."""
     if _trial():
@@ -414,6 +415,9 @@ def refresh_installed_skills() -> list[dict[str, str]]:
             record = read_record(directory)
             installed = record.version if record is not None else None
             if installed is None or installed >= skill.version:
+                continue
+            if record is not None and not any(os.path.lexists(directory / name) for name in record.files):
+                # Every file it installed is gone: the person took the skill away.
                 continue
             try:
                 plan = _skill(skill, directory)

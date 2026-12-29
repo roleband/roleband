@@ -6,25 +6,32 @@ background that stood when they kept it (`pursuit_documents.background_version`)
 `pursuits.document_file` reads one file's bytes in parts; the CLI's
 `--output` joins them into a file and checks them against the file's hash.
 
-Both read the person's pursuit and their background, so both need the two
-categories shared. Neither changes a document: keeping, replacing, sending
-and discarding stay the person's own acts on the dashboard. The stored name
-and the folder of a file are never in an answer.
+`pursuits.draft_cv` puts a CV the assistant made on the role, where it waits
+for the person: they choose it on the dashboard, or discard it.
+
+All three carry the person's pursuit and their background, so all need the two
+categories shared. Choosing, replacing, sending and discarding stay the
+person's own acts on the dashboard. The stored name and the folder of a file
+are never in an answer, and `pursuits.draft_cv` answers no file name either: a
+write's receipt keeps its answer, and would keep the name past the file.
 """
 
 from __future__ import annotations
 
 import base64
-from datetime import datetime
+import binascii
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import role_documents
-from tracker.agents.operations.background import StoredDocument
+from tracker.agents.activity import Changed, Said
+from tracker.agents.operations.background import MAX_DOCUMENT_BODY_BYTES, StoredDocument
 from tracker.agents.operations.descriptor import (
     CODE,
     CONTENT,
@@ -38,7 +45,9 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES
-from tracker.db.models import CandidateBackground, CandidateDocument, Pursuit, PursuitDocument
+from tracker.agents.operations.pursuits import VIA
+from tracker.db.models import CandidateBackground, CandidateDocument, Job, Pursuit, PursuitDocument
+from tracker.picks.background import MAX_DOCUMENT_BYTES
 
 
 class DocumentEvidence(Shape):
@@ -76,8 +85,11 @@ class RoleSubmission(Shape):
 
 class RoleDocuments(Shape):
     opportunity_id: int
-    #: The files not sent yet, at most one of each kind.
+    #: The files the person chose and has not sent yet, at most one of each kind.
     drafts: list[RoleDocument]
+    #: The drafts an assistant made that the person has not chosen, at most
+    #: one of each kind. None of them is ever sent.
+    for_review: list[RoleDocument]
     #: Every application sent, the latest first.
     submissions: list[RoleSubmission]
 
@@ -158,7 +170,49 @@ PURSUITS_DOCUMENT_FILE = OperationDescriptor(
     examples=({"opportunity_id": 4821, "document_id": 7},),
 )
 
-OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_DOCUMENTS, PURSUITS_DOCUMENT_FILE)
+
+
+class DraftCvInput(Shape):
+    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must have a pursuit.")
+    filename: str = Field(
+        min_length=1, max_length=255, json_schema_extra=CONTENT,
+        description="The file's name, with its extension, as the person would send it.",
+    )
+    content_base64: str = Field(
+        min_length=1, max_length=MAX_DOCUMENT_BYTES * 4 // 3 + 8, description="The file's bytes, in base64.",
+    )
+
+
+class CvDrafted(Shape):
+    opportunity_id: int
+    #: The draft's id, as pursuits.documents lists it under `for_review`.
+    document_id: int
+    #: True when it took the place of an earlier draft the person had not chosen.
+    replaced_draft: bool
+    #: True when the role also holds a CV the person chose, which stays the one to send.
+    chosen_cv_kept: bool
+
+
+PURSUITS_DRAFT_CV = OperationDescriptor(
+    id="pursuits.draft_cv",
+    summary=(
+        "Put a CV you made for a pursuit on the role, where it waits for the person to review it. It takes the "
+        "place of your last draft and never of a CV the person chose. The command reads it with --file."
+    ),
+    input=DraftCvInput,
+    result=CvDrafted,
+    access="write",
+    action_group="tracking_progress",
+    idempotency="required_key",
+    engine_effects=EngineEffects(state_write=True),
+    tool_tiers=EVERY_TIER,
+    data_classes=("private_pursuit", "candidate"),
+    every_class_required=True,
+    client_effects=("file_read",),
+    max_body_bytes=MAX_DOCUMENT_BODY_BYTES,
+)
+
+OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_DOCUMENTS, PURSUITS_DOCUMENT_FILE, PURSUITS_DRAFT_CV)
 
 
 def _no_pursuit(opportunity_id: int) -> OperationError:
@@ -211,7 +265,9 @@ async def documents_of(session: AsyncSession, opportunity_id: int) -> RoleDocume
     if pursuit_id is None:
         raise _no_pursuit(opportunity_id)
     listed = await role_documents.documents_of(session, pursuit_id, shape=lambda row: row)
-    kept: list[PursuitDocument] = [*listed["drafts"], *(row for sent in listed["submissions"] for row in sent["documents"])]
+    kept: list[PursuitDocument] = [
+        *listed["drafts"], *listed["for_review"], *(row for sent in listed["submissions"] for row in sent["documents"]),
+    ]
     evidence = await _evidence(session, [row.id for row in kept])
 
     def document(row: PursuitDocument) -> RoleDocument:
@@ -224,6 +280,7 @@ async def documents_of(session: AsyncSession, opportunity_id: int) -> RoleDocume
     return RoleDocuments(
         opportunity_id=opportunity_id,
         drafts=[document(draft) for draft in listed["drafts"]],
+        for_review=[document(draft) for draft in listed["for_review"]],
         submissions=[
             RoleSubmission(id=sent["id"], sent_at=sent["sent_at"], documents=[document(d) for d in sent["documents"]])
             for sent in listed["submissions"]
@@ -289,3 +346,57 @@ def _next_part(params: DocumentFileInput, manifest: FileManifest, *, start: int)
     })
 
 
+async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Path | None = None) -> CvDrafted:
+    try:
+        content = base64.b64decode(params.content_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise OperationError(
+            "invalid_input", "content_base64 is not base64.", details={"field": "content_base64"},
+        ) from None
+    try:
+        row, replaced = await role_documents.draft_cv(
+            session, params.opportunity_id, filename=params.filename, content=content, now=datetime.now(UTC),
+            via=VIA, directory=directory,
+        )
+    except role_documents.DocumentRefused as refused:
+        raise OperationError(
+            "invalid_input", str(refused),
+            details={
+                "field": "filename" if refused.code == "unsupported_type" else "content_base64", "reason": refused.code,
+            },
+        ) from None
+    except LookupError:
+        raise OperationError(
+            "not_found", "There is no pursuit for this opportunity. Save it with pursuits.save, then draft its CV.",
+            details={"opportunity_id": params.opportunity_id},
+        ) from None
+    chosen = await session.scalar(
+        select(PursuitDocument.id).where(
+            PursuitDocument.pursuit_id == row.pursuit_id, PursuitDocument.kind == row.kind,
+            PursuitDocument.submission_id.is_(None), PursuitDocument.awaiting_review.is_(False),
+        )
+    )
+    return CvDrafted(
+        opportunity_id=params.opportunity_id, document_id=row.id, replaced_draft=replaced, chosen_cv_kept=chosen is not None,
+    )
+
+
+@dataclass(frozen=True)
+class CvDraftActivity:
+    """What a drafted CV lists on the Activity screen: the role it is for,
+    never the file's name, which can carry the person's own. The row names the
+    role's posting only while the person shares postings."""
+
+    opportunity_id: int
+    postings: bool
+
+    async def before(self, session: AsyncSession) -> dict[str, str] | None:
+        job = await session.get(Job, self.opportunity_id)
+        return {"title": job.title, "company": job.company} if job is not None and self.postings else None
+
+    def entry(self, before: Any, result: BaseModel) -> Changed:
+        if not isinstance(result, CvDrafted):
+            raise TypeError(f"a drafted CV answers CvDrafted, not {type(result).__name__}")
+        facts: dict[str, Any] = {**(before or {}), "opportunity_id": self.opportunity_id}
+        at = f" for {facts['title']} at {facts['company']}" if before else ""
+        return Changed(Said("pursuit.cv_drafted", f"Drafted your CV{at}", facts))

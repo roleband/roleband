@@ -482,7 +482,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -750,7 +753,10 @@
        "step_kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -25310,6 +25316,13 @@
       "title": "Drafts",
       "type": "array"
      },
+     "for_review": {
+      "items": {
+       "$ref": "#/$defs/RoleDocument"
+      },
+      "title": "For Review",
+      "type": "array"
+     },
      "opportunity_id": {
       "title": "Opportunity Id",
       "type": "integer"
@@ -25325,6 +25338,7 @@
     "required": [
      "opportunity_id",
      "drafts",
+     "for_review",
      "submissions"
     ],
     "title": "RoleDocuments",
@@ -25335,6 +25349,106 @@
     "agent_access.enabled"
    ],
    "summary": "List a pursuit's CV and cover letter: the drafts, every application sent with the copies that went, and the reading of the person's background each file was made from.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [
+    "file_read"
+   ],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [],
+   "idempotency": "required_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "content_base64": {
+      "description": "The file's bytes, in base64.",
+      "maxLength": 13981021,
+      "minLength": 1,
+      "title": "Content Base64",
+      "type": "string"
+     },
+     "filename": {
+      "description": "The file's name, with its extension, as the person would send it.",
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "opportunity_id": {
+      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "filename",
+     "content_base64"
+    ],
+    "title": "DraftCvInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "pursuits.draft_cv",
+   "output_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "chosen_cv_kept": {
+      "title": "Chosen Cv Kept",
+      "type": "boolean"
+     },
+     "document_id": {
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "replaced_draft": {
+      "title": "Replaced Draft",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "document_id",
+     "replaced_draft",
+     "chosen_cv_kept"
+    ],
+    "title": "CvDrafted",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Put a CV you made for a pursuit on the role, where it waits for the person to review it. It takes the place of your last draft and never of a CV the person chose. The command reads it with --file.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -25460,7 +25574,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -26031,7 +26148,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -26377,7 +26497,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -27106,7 +27229,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -30877,7 +31003,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -31277,7 +31406,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -31701,7 +31833,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -32101,7 +32236,10 @@
        "kind": {
         "anyOf": [
          {
-          "const": "tailor_cv",
+          "enum": [
+           "tailor_cv",
+           "review_cv"
+          ],
           "type": "string"
          },
          {
@@ -32817,6 +32955,10 @@
   "pursuits.documents": {
    "method": "GET",
    "path": "/api/agent/v1/pursuits/{opportunity_id}/documents"
+  },
+  "pursuits.draft_cv": {
+   "method": "POST",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft"
   },
   "pursuits.get": {
    "method": "GET",

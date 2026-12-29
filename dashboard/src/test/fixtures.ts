@@ -421,7 +421,7 @@ export function applicationDetailFixture(overrides: Partial<ApplicationDetail> =
     interviews: [],
     proposals: [],
     done_steps: [],
-    documents: { drafts: [], submissions: [] },
+    documents: { drafts: [], for_review: [], submissions: [] },
     stages_reached: [
       { stage: "saved", at: "2026-10-20T09:00:00Z" },
       { stage: "applied", at: "2026-11-01T09:00:00Z" },

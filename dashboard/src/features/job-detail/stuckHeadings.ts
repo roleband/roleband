@@ -14,12 +14,12 @@ import { useEffect, type RefObject } from "react";
  * Where a heading sticks is its own `top`: under the posting's tabs, when it
  * has them, rather than at the box's edge. The line is read from the styles.
  */
-export function useStuckHeadings(sections: RefObject<HTMLElement | null>, key: unknown): void {
+export function useStuckHeadings(sections: RefObject<HTMLElement | null>, key: unknown, underTabs: boolean): void {
   useEffect(() => {
     const list = sections.current;
     if (!list) return;
     return markStuck(Array.from(list.querySelectorAll<HTMLElement>(":scope > .jd-section > h2")));
-  }, [sections, key]);
+  }, [sections, key, underTabs]);
 }
 
 /** The posting's tabs, marked `data-stuck` the same way while they are held
