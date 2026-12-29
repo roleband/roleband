@@ -75,9 +75,10 @@ class FakeSession:
         slug = params.get("company_slug_1")
         field = params.get("field_1")
         source = params.get("source_1")
-        if slug is None:  # latest_by_source: one source's newest claim per company and field
+        if isinstance(source, str) and field is None:  # latest_by_source: a source's newest claim per company and field
             newest = {(f.company_slug, f.field): f.value
-                      for f in sorted(self.facts, key=lambda f: f.observed_at) if f.source == source}
+                      for f in sorted(self.facts, key=lambda f: f.observed_at)
+                      if f.source == source and slug in (None, f.company_slug)}
             return _Result(None, [(*key, value) for key, value in newest.items()])
         if field is not None:
             matches = [
@@ -204,7 +205,7 @@ def test_unverified_identity_cells_say_so_and_read_as_their_kind():
     unverified = [i for i in identities if i.basis == "unverified"]
     assert len(unverified) >= 100  # control: the seed is there
     for i in identities:
-        assert i.website is None or ("://" not in i.website and not i.website.startswith("www.")), i.slug
+        assert i.website is None or "://" not in i.website, i.slug
         assert i.headcount is None or (isinstance(i.headcount, int) and i.headcount > 0), i.slug
         assert i.year_founded is None or 1600 <= i.year_founded <= 2026, i.slug
 

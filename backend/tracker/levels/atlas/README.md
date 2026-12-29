@@ -154,13 +154,16 @@ The named companies come first, then the directory companies (the app's
 on its site or in its postings (`employer_published`):
 
 - `website` is a site that describes the same business as the company's postings,
-  never one matched on the name alone.
+  never one matched on the name alone. It is the main address the company goes by,
+  not the regional, app or help-desk host a visitor is sent on to, and it carries
+  a `www` prefix only where the site answers nowhere else.
 - `hq_city` is a city the company calls its headquarters or base, or its one postal
   address. A registered office or a page's structured data counts only where the
   company also has jobs, or says it is, in that city. Several offices and no named
   headquarters is an empty cell.
 - `headcount` counts the whole company's people, never customers, users or one team;
-  "over 500" is 500, and a range is its low end.
+  "over 500" is 500, and a range the company states is its low end. A size class in
+  a page's structured data ("501 to 1000") is not a count, and is left out.
 - `year_founded` is the company's own founding, never a parent's or a copyright year.
 - `display_name` is empty: the directory owns the name.
 
@@ -343,7 +346,8 @@ From the app's `backend/`, with this repository checked out at `../../roleband-d
 # tests/fixtures/atlas_gaps.json after a change fills gaps
 .venv/bin/python -m scripts.atlas_completeness --gaps
 
-# after a table's shape changes in atlas.py: regenerate the descriptor
+# after a table's shape changes in atlas.py: regenerate the descriptor, then
+# put `edition` back after `schema_version`, raised (the command prints none)
 PYTHONPATH=$PWD .venv/bin/python -c "from tracker.levels import atlas; print(atlas.descriptor_text(), end='')" > ../../roleband-data/atlas/datapackage.json
 
 # identity rows with a cik: does the SEC still list each ticker? (network)

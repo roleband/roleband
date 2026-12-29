@@ -1,14 +1,14 @@
 {
   "repository": "https://github.com/roleband/roleband-data",
-  "commit": "991cce626c5d9c10b2135b6a4a6bc173924dd63c",
+  "commit": "21b5007b4cfe79fea56757aff19151025aea64bb",
   "trial": false,
   "datasets": {
     "atlas": {
       "path": "tracker/levels/atlas",
       "files": {
         "README.md": {
-          "sha256": "bdc6316c2aa905b31a5c7e11fde6652ed6d19c1ed694ecfaf1511eddc34728b2",
-          "size": 20683
+          "sha256": "a15d839e8d669bd78bf2966cefd7965ae339ce179d2e94816a8f581f03d42ee7",
+          "size": 21063
         },
         "companies.csv": {
           "sha256": "cd1dd01e6e74b338b1a1328a5992652f5adc73e279cbd2f328901288395ba6df",
@@ -19,12 +19,12 @@
           "size": 28408
         },
         "company_identity.csv": {
-          "sha256": "b0128136ed1ef21b4b8fc059eb37324dfc4156464d46fff2705cf2d679c7d397",
-          "size": 391281
+          "sha256": "73e87c9d45ee59721471384329a92c743f520e68674bda5d3883d245d8cacf81",
+          "size": 390980
         },
         "datapackage.json": {
-          "sha256": "46711090a8db53091c079e8c955da6a6ad44521980df5d91d982de7c23883b9b",
-          "size": 30453
+          "sha256": "c3ddf43aeef0607cb6ac0cc7741fce3d94fb3e79187e7b057778e8dfa2ff9a93",
+          "size": 30480
         },
         "estimated_pay.csv": {
           "sha256": "4c06f62e168ece3c25cf49a364f68a6322d628d43f3a9223cb9a74d097aa5b4b",

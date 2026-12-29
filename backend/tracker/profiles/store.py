@@ -144,18 +144,22 @@ def append_fact(
     )
 
 
-async def latest_by_source(session: AsyncSession, source: str) -> dict[str, dict[str, object]]:
+async def latest_by_source(
+    session: AsyncSession, source: str, slug: str | None = None
+) -> dict[str, dict[str, object]]:
     """company -> field -> the value `source` claimed last, for every company it
-    names: `record_fact`'s own question, asked once for a whole roster."""
-    rows = await session.execute(
+    names or for one: `record_fact`'s own question, asked once for a whole roster."""
+    stmt = (
         select(CompanyFact.company_slug, CompanyFact.field, CompanyFact.value)
         .ext(distinct_on(CompanyFact.company_slug, CompanyFact.field))
         .where(CompanyFact.source == source)
         .order_by(CompanyFact.company_slug, CompanyFact.field, CompanyFact.observed_at.desc())
     )
+    if slug is not None:
+        stmt = stmt.where(CompanyFact.company_slug == slug)
     out: dict[str, dict[str, object]] = {}
-    for slug, field, value in rows.all():
-        out.setdefault(slug, {})[field] = (value or {}).get("v")
+    for company, field, value in (await session.execute(stmt)).all():
+        out.setdefault(company, {})[field] = (value or {}).get("v")
     return out
 
 

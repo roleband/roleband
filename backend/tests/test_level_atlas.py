@@ -22,6 +22,7 @@ import shutil
 import pytest
 
 from tests import vendor_names
+from tracker.dataset_contract.rules import OWN_SITE
 from tracker.enrich.inventory import CLASSIFIER_SOURCES
 from tracker.levels import atlas
 from tracker.levels.atlas import TABLES, AtlasError
@@ -167,10 +168,15 @@ _VENDOR = re.compile(IN_DATA.pattern + r"|https?://|www\.", re.I)
 
 
 def test_no_atlas_file_names_a_vendor_or_a_url():
+    def text(path):
+        found = path.read_text(encoding="utf-8")
+        # A company's own site is the one address a file may hold.
+        return OWN_SITE.sub("", found) if path.name == atlas.IDENTITY.file else found
+
     hits = [
         (path.name, m.group(0))
         for path in sorted(datasets.folder("atlas").iterdir())
-        for m in _VENDOR.finditer(path.read_text(encoding="utf-8"))
+        for m in _VENDOR.finditer(text(path))
     ]
     assert hits == []
 

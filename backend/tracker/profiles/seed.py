@@ -58,13 +58,26 @@ def _identity_claims(identity: CompanyIdentity) -> list[tuple[str, object]]:
     return claims
 
 
+def _dataset_claims(slug: str, stated: Mapping[str, object]) -> list[tuple[str, object]]:
+    """What our dataset says now, and an empty claim for each fact it said and no
+    longer does: a claim is only ever replaced by a newer one, so an emptied cell or
+    a removed row withdraws its fact this way. The name always stays, and so does a
+    field the blueprint states, which an empty claim would outrank."""
+    identity = identity_for(slug)
+    claims = _identity_claims(identity) if identity is not None else []
+    kept = {field for field, _ in claims} | {"display_name"}
+    if slug in BLUEPRINT:
+        kept |= {"is_public", "ticker", "brand_color"}
+    return claims + [(field, None) for field, value in stated.items() if value is not None and field not in kept]
+
+
 async def ensure_company_profile(
     session: AsyncSession, slug: str, display: str | None, *, stated: Mapping[str, object] | None = None
 ) -> bool:
     """Get-or-create one profile + record blueprint identity claims.
 
     `stated` is what our dataset last claimed for this company, by field, where the
-    caller has read it for every company at once; None asks per claim.
+    caller has read it for every company at once.
 
     Returns True when anything changed (row created or a new claim recorded).
     """
@@ -76,13 +89,12 @@ async def ensure_company_profile(
         await session.flush()
         changed = True
 
-    if (identity := identity_for(slug)) is not None:
-        for field, value in _identity_claims(identity):
-            if stated is None:
-                changed = await store.record_fact(session, slug, field, value, DATASET_SOURCE) or changed
-            elif field not in stated or stated[field] != value:
-                store.append_fact(session, slug, field, value, DATASET_SOURCE)
-                changed = True
+    if stated is None:
+        stated = (await store.latest_by_source(session, DATASET_SOURCE, slug)).get(slug, {})
+    for field, value in _dataset_claims(slug, stated):
+        if field not in stated or stated[field] != value:
+            store.append_fact(session, slug, field, value, DATASET_SOURCE)
+            changed = True
 
     bp = BLUEPRINT.get(slug)
     if bp is not None:

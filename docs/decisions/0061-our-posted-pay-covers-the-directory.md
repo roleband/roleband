@@ -26,7 +26,9 @@ their levels are mapped.
 - Nothing else about a directory company's range changes: the title is read at
   use time on the generic ladder, and it prices a level only where it states one
   (`level_pay.posted_title_grades`). A range never places a level.
-- Filings, ladders, facts and collected aggregates stay with named companies.
+- Filings, ladders, pay policy facts and collected aggregates stay with named
+  companies. Who a company is covers the directory too
+  ([0073](0073-company-facts-cover-the-directory.md)).
 - A directory slug names one board for good: a rebuild keeps each board's
   earlier slug, unless a recommended or already collected company now uses it,
   and never gives a slug, a retired board's included, to another directory board

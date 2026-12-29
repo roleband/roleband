@@ -25,10 +25,15 @@ headcount.
 - An address that may be only a legal one (a registered office, a page's
   structured data) is a headquarters only where the company also has jobs, or
   says it is, in that city.
+- A website is the company's main address, not the regional or app host a visitor
+  is sent on to. A size class in a page's structured data is not a headcount.
 - A directory row leaves `display_name` empty: the directory owns the name.
 - The seeder reads what our dataset last claimed for the whole roster in one
   query (`profiles.store.latest_by_source`), so rows for thousands of companies
   do not add a query each to every start.
+- An emptied cell or a removed row withdraws its fact: the seeder claims it empty,
+  since a claim is only ever replaced by a newer one. The name stays, and so does a
+  field the blueprint states.
 
 ## Consequences
 
@@ -36,6 +41,8 @@ headcount.
   year where its employer states them.
 - The facts age. `profiles/sources.FIELD_TTL_DAYS` marks a stale claim, and
   `as_of` says when a row was read.
+- A directory company the monthly rebuild drops loses its row, and with it these
+  facts on the profile of a person who still follows it.
 - `scripts.atlas_completeness` keeps measuring the named companies only.
 - `backend/tests/test_directory_identity.py` holds these rules.
 

@@ -8,6 +8,7 @@ claim asks the database once for the roster, not once per fact.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import event, select
@@ -20,7 +21,8 @@ from tracker.levels import atlas, identity
 from tracker.levels.companies import COMPANIES
 from tracker.levels.model import CompanyIdentity
 from tracker.platform.datasets import DataFile
-from tracker.profiles.seed import ensure_company_profiles
+from tracker.profiles import store
+from tracker.profiles.seed import ensure_company_profile, ensure_company_profiles
 
 #: Whole-word forms a city cell must not hold: it is a place, not an address.
 _ADDRESS = re.compile(r"\d|\b(street|avenue|road|suite|floor)\b", re.I)
@@ -55,9 +57,28 @@ def test_a_directory_row_states_a_fact_and_says_where_it_came_from():
 def test_a_directory_cell_has_the_form_the_profile_shows():
     for slug, row in _directory_rows().items():
         assert row.website is None or re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", row.website), slug
-        assert row.website is None or not row.website.startswith("www."), slug
         assert row.hq_city is None or (len(row.hq_city) <= 64 and not _ADDRESS.search(row.hq_city)), slug
         assert bool(row.ticker) <= (row.listed is True), slug
+
+
+#: Hosts that serve many companies: a page there is a tool's or a store's, not a company's own site.
+_PLATFORMS = ("slack.com", "notion.site", "notion.so", "wixsite.com", "squarespace.com", "webflow.io",
+              "linktr.ee", "carrd.co", "myshopify.com", "github.io", "facebook.com", "linkedin.com")
+#: A first label that names a tool, a region or a help desk of a site rather than the company.
+_SERVICE = re.compile(r"(app|my|get|site|global|international|consumercare|support|help|careers?|jobs?|talent"
+                      r"|en|us|usa|uk|eu|de|nl|se)\.[^.]+\.[a-z]+")
+
+
+def test_a_directory_website_is_the_companys_own_main_address():
+    for slug, row in _directory_rows().items():
+        if row.website is None:
+            continue
+        assert not row.website.endswith(tuple(f".{host}" for host in _PLATFORMS) + _PLATFORMS), (slug, row.website)
+        assert not _SERVICE.fullmatch(row.website) or slug in _OWN_SUBDOMAIN, (slug, row.website)
+
+
+#: Companies whose main address does begin with such a label.
+_OWN_SUBDOMAIN = frozenset({"m3usa"})
 
 
 @pytest.fixture
@@ -74,7 +95,8 @@ async def _seed(session) -> tuple[list[str], int]:
     connection = (await session.connection()).sync_connection
 
     def note(_conn, _cursor, statement, parameters, _context, _many):
-        if "FROM company_fact" in statement and "roleband" in str(parameters):
+        # The resolver's own read of a company's claims names every source of ours.
+        if "FROM company_fact" in statement and "roleband" in str(parameters) and "blueprint" not in str(parameters):
             asked.append(statement)
 
     event.listen(connection, "before_cursor_execute", note)
@@ -87,12 +109,13 @@ async def _seed(session) -> tuple[list[str], int]:
 
 
 @pytest.mark.asyncio
-async def test_a_followed_directory_company_shows_its_facts_and_a_restart_asks_once(db_session, dataset):
+async def test_a_followed_directory_company_shows_its_facts_and_a_start_asks_once(db_session, dataset):
     db_session.add_all([TrackedCompany(slug=slug, display=slug.title(), source="directory") for slug in dataset])
     await db_session.flush()
 
-    changed, _ = await _seed(db_session)
+    changed, asked = await _seed(db_session)
     assert set(dataset) <= set(changed)
+    assert asked == 1
     profile = await db_session.get(CompanyProfile, "acme-3")
     assert (profile.website, profile.hq_city, profile.headcount) == ("acme3.test", "Oslo", 103)
     assert profile.field_meta["website"]["source"] == "roleband"
@@ -101,11 +124,67 @@ async def test_a_followed_directory_company_shows_its_facts_and_a_restart_asks_o
     assert not set(dataset) & set(changed)
     assert asked == 1
 
-    # A fact the dataset changes is claimed again, once, beside the one it replaces.
-    dataset["acme-3"] = CompanyIdentity("acme-3", website="acme3.test", hq_city="Bergen", headcount=103)
-    changed, _ = await _seed(db_session)
-    assert changed == ["acme-3"]
-    claims = (await db_session.scalars(
-        select(CompanyFact).where(CompanyFact.company_slug == "acme-3", CompanyFact.field == "hq_city"))).all()
-    assert sorted(c.value["v"] for c in claims) == ["Bergen", "Oslo"]
-    assert (await db_session.get(CompanyProfile, "acme-3")).hq_city == "Bergen"
+
+async def _values(session, slug: str) -> tuple:
+    profile = await session.get(CompanyProfile, slug)
+    return profile.website, profile.hq_city, profile.headcount, profile.is_public, profile.ticker
+
+
+async def _claims(session, slug: str, field: str) -> list:
+    rows = await session.scalars(
+        select(CompanyFact).where(CompanyFact.company_slug == slug, CompanyFact.field == field)
+        .order_by(CompanyFact.observed_at))
+    return [row.value["v"] for row in rows]
+
+
+@pytest.mark.asyncio
+async def test_a_fact_that_changes_and_changes_back_is_claimed_once_each_time(db_session, dataset):
+    db_session.add(TrackedCompany(slug="acme-3", display="Acme", source="directory"))
+    await db_session.flush()
+    await _seed(db_session)
+    first = dataset["acme-3"]
+    for row, cities in ((replace(first, hq_city="Bergen"), ["Oslo", "Bergen"]), (first, ["Oslo", "Bergen", "Oslo"])):
+        dataset["acme-3"] = row
+        assert (await _seed(db_session))[0] == ["acme-3"]
+        # The next start finds the newest claim, not the first one, and adds nothing.
+        assert (await _seed(db_session))[0] == []
+        assert await _claims(db_session, "acme-3", "hq_city") == cities
+        assert (await db_session.get(CompanyProfile, "acme-3")).hq_city == row.hq_city
+
+
+@pytest.mark.parametrize("alone", [False, True], ids=["at-a-start", "one-company"])
+@pytest.mark.asyncio
+async def test_an_emptied_cell_or_a_removed_row_withdraws_its_facts(db_session, dataset, alone):
+    async def seed() -> bool:
+        if alone:
+            return await ensure_company_profile(db_session, "acme-3", "Acme")
+        return "acme-3" in (await _seed(db_session))[0]
+
+    db_session.add(TrackedCompany(slug="acme-3", display="Acme", source="directory"))
+    await db_session.flush()
+    dataset["acme-3"] = replace(dataset["acme-3"], listed=True, ticker="ACM", exchange="NYSE")
+    assert await seed()
+    assert await _values(db_session, "acme-3") == ("acme3.test", "Oslo", 103, True, "ACM")
+
+    dataset["acme-3"] = replace(dataset["acme-3"], website=None, headcount=None)
+    assert await seed()
+    assert await _values(db_session, "acme-3") == (None, "Oslo", None, True, "ACM")
+
+    del dataset["acme-3"]
+    assert await seed()
+    assert await _values(db_session, "acme-3") == (None, None, None, None, None)
+    assert (await db_session.get(CompanyProfile, "acme-3")).display_name == "Acme"
+    assert not await seed()
+
+
+@pytest.mark.asyncio
+async def test_a_removed_row_leaves_the_blueprints_word_and_a_persons_pin(db_session, monkeypatch):
+    row = CompanyIdentity("nvidia", display_name="Nvidia", listed=True, ticker="NVDA", website="nvidia.test", hq_city="Oslo")
+    monkeypatch.setattr("tracker.profiles.seed.identity_for", {"nvidia": row}.get)
+    await ensure_company_profile(db_session, "nvidia", "Nvidia")
+    await store.record_fact(db_session, "nvidia", "website", "mine.test", "manual")
+    monkeypatch.setattr("tracker.profiles.seed.identity_for", {}.get)
+    await ensure_company_profile(db_session, "nvidia", "Nvidia")
+    await db_session.flush()
+    assert await _values(db_session, "nvidia") == ("mine.test", None, None, True, "NVDA")
+    assert (await db_session.get(CompanyProfile, "nvidia")).display_name == "Nvidia"
