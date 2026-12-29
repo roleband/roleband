@@ -7,7 +7,7 @@ import pytest
 from tracker.connectors.detail.ashby import AshbyDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
 from tracker.connectors.listing.ashby import _tiers
-from tracker.pay_disclosure import names_on_target_earnings
+from tracker.pay_disclosure import derive_pay_basis, names_on_target_earnings
 from tracker.pay_store.posted_pay import build
 
 
@@ -149,5 +149,22 @@ def test_the_dataset_keeps_an_unlabelled_amount_of_a_role_that_does_not_sell():
     assert _built(_tier(), family=None, title="Account Lead").rows == []
 
 
-def test_a_posting_without_a_salary_field_keeps_its_stored_basis():
-    assert len(_built(_tier(), source_facts=None).rows) == 1
+@pytest.mark.parametrize("text,kept", [
+    (None, 1),
+    ("The base salary range is $250,000 - $300,000.", 1),
+    ("Pay range: $250,000 - $300,000.", 1),
+    ("Total On-Target Compensation: $250,000 - $300,000 annually.", 0),
+])
+def test_a_posting_without_a_salary_field_is_kept_unless_its_text_calls_the_range_total(text, kept):
+    assert len(_built(_tier(), source_facts=None, description_text=text).rows) == kept
+
+
+@pytest.mark.parametrize("text,basis", [
+    ("The base salary range for this position is an on-target earning of $250,000 to $300,000.", "total"),
+    ("We are targeting an On-Target-Earnings of ~$250,000 - $300,000 annually.", "total"),
+    ("Total On-Target Compensation: $250,000 - $300,000 annually.", "total"),
+    ("Base salary: $250,000 - $300,000. This role is not eligible for on-target compensation.", "base"),
+    ("Base salary range: $250,000 - $300,000. On-target compensation: $500,000 - $600,000.", "base"),
+])
+def test_the_text_names_on_target_pay_in_the_words_employers_use(text, basis):
+    assert derive_pay_basis(text, [250_000, 300_000]) == basis

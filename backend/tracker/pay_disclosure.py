@@ -60,7 +60,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-12-22.1"
+PAY_PARSER_VERSION = "pay_parser/2026-12-29.1"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -1167,7 +1167,8 @@ def _fires_unconditionally(pattern: re.Pattern[str], context: str) -> bool:
 
 # The posting names the band on-target earnings: the base plus the commission a
 # seller is paid at target. Equity is never part of it.
-_ON_TARGET_RE = re.compile(r"\bon[-\s]target\s+earnings\b|\bOTE\b", re.I)
+_ON_TARGET = r"(?:on[-\s]target[-\s]+(?:earnings?|compensation)|OTE)\b"
+_ON_TARGET_RE = re.compile(r"\b" + _ON_TARGET, re.I)
 # Any word that makes a range more than a salary, for a reader that asks only
 # whether one is there.
 _INCLUSIVE_RE = re.compile(f"{_BUNDLED_RE.pattern}|{_ON_TARGET_RE.pattern}", re.I)
@@ -1175,7 +1176,7 @@ _INCLUSIVE_RE = re.compile(f"{_BUNDLED_RE.pattern}|{_ON_TARGET_RE.pattern}", re.
 # what the band is not.
 _NOT_ON_TARGET_RE = re.compile(
     r"\b(?:not|no|non|excluding|excludes|without)[-\s]+(?:(?:an?|the|any)\s+|(?:eligible|commissionable)\s+for\s+(?:an?\s+|the\s+)?)?"
-    r"(?:on[-\s]target\s+earnings|OTE)\b",
+    + _ON_TARGET,
     re.I,
 )
 
@@ -1322,7 +1323,7 @@ def basis_from_label(label: str) -> PayBasis:
 # "OTE 80/20", "60:40 base to variable split", "50% base/50% variable".
 _PAY_MIX_RE = re.compile(
     r"\b\d{2}\s?[/:]\s?\d{2}\b(?=.*\b(?:split|base|variable)\b)"
-    r"|\b(?:split|OTE|on[-\s]target\s+earnings)\b.{0,30}\b\d{2}\s?[/:]\s?\d{2}\b"
+    r"|\b(?:split\b|" + _ON_TARGET + r").{0,30}\b\d{2}\s?[/:]\s?\d{2}\b"
     r"|\b\d{2}%\s+base\b.{0,20}\b\d{2}%",
     re.I,
 )
