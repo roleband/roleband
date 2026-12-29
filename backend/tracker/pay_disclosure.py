@@ -1280,6 +1280,12 @@ _STATEMENT_RE = re.compile(
 )
 
 
+def _called_base(context: str, band: str | None) -> bool:
+    """Does a statement that gives the band written `band` call it base pay?"""
+    return band is not None and any(
+        _BASEWORD_RE.search(one) and _band_in(one, band) for one in _STATEMENT_RE.split(context))
+
+
 def _on_target(context: str, band: str | None) -> bool:
     """Does `context` say its pay is on-target earnings? With a `band`, only
     where the name is that band's (`_names_band`), and never for one its own
@@ -1291,7 +1297,7 @@ def _on_target(context: str, band: str | None) -> bool:
     if band is None:
         return _fires_unconditionally(_ON_TARGET_RE, _NOT_ON_TARGET_RE.sub(" ", context))
     statements = _STATEMENT_RE.split(context)
-    called_base = any(_band_in(one, band) and _BASEWORD_RE.search(one) for one in statements)
+    called_base = _called_base(context, band)
     for sentence in statements:
         named = _ON_TARGET_RE.search(_NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), sentence))
         if named is None or (called_base and _band_in(sentence, band) is None):
@@ -1305,6 +1311,8 @@ def _on_target(context: str, band: str | None) -> bool:
 def _basis_of(context: str, election_context: str, band: str | None = None) -> PayBasis:
     """The basis `context` states, for the band written `band` in it, or for the
     whole of it where a label is the context."""
+    if _called_base(context, band):  # "The amount below is total compensation" is of another
+        context = _IS_TOTAL_RE.sub(" ", context)
     if _fires_unconditionally(_BUNDLED_RE, context) or _on_target(context, band):
         return PayBasis.total
     if _EMPLOYEE_ELECTION_RE.search(election_context):

@@ -335,6 +335,15 @@ def test_the_dataset_leaves_out_an_amount_its_text_calls_total_pay():
     assert len(_built(_tier(), **engineer, description_text="Compensation\n$250,000 - $300,000 USD").rows) == 1
 
 
+def test_a_range_called_base_stays_so_beside_another_called_total_pay():
+    said = "Base salary range: $250,000 - $300,000. The amount listed below is total compensation. $400,000 - $480,000."
+    assert derive_pay_basis(said, [250_000, 300_000]).value == "base"
+    text_only = {"source_facts": None, "disclosed_source": "text", "description_text": said}
+    assert len(_built(_tier(), **text_only).rows) == 1
+    alone = "The amount listed below is total compensation. $400,000 - $480,000."
+    assert derive_pay_basis(alone, [400_000, 480_000]).value == "total"
+
+
 def test_the_dataset_asks_a_tier_that_ends_in_cents():
     """The dataset keeps whole units; the tier is found by the range as stored."""
     parts = _tier("OTE", 250_000.5, 300_000.5), _tier("Base Salary", 260_000, 280_000)

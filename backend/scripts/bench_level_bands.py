@@ -55,6 +55,7 @@ from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
 from tracker.levels.titles import PROFILES, match_title
+from tracker.pay_numbers import exact
 from tracker.pay_store.posted_pay import said_base, states_salary_tiers
 from tracker.schema import LEVEL_BAND_ORDER, LevelBasis, RawJob, SourceDisclosedComp, parse_band
 from tracker.taxonomy.stated_level import PRINTING_COMPANIES, stated_level
@@ -174,10 +175,11 @@ def decided_share(company: str, entries: list[list]) -> float:
 # its pay only for the refresh that asks (`band_rows`).
 _JOBS = """select id, company, title, department, team, raw_level,
  trunc(disclosed_base_min)::bigint as disclosed_base_min, trunc(disclosed_base_max)::bigint as disclosed_base_max,
+ disclosed_base_min as stated_min, disclosed_base_max as stated_max,
  disclosed_currency, disclosed_pay_basis, disclosed_pay_period,
  first_posted_at, posted_at, first_seen, status,
  case when raw_level is null and company = any(:printing) then description_text end as description,
- case when :pay_words and disclosed_pay_basis = 'base' then source_facts end as source_facts,
+ case when :pay_words and disclosed_pay_basis in ('base', 'unclear') then source_facts end as source_facts,
  case when :pay_words and disclosed_pay_basis = 'base' then disclosed_snippet end as disclosed_snippet,
  case when :pay_words then disclosed_source end as disclosed_source,
  case when :pay_words and disclosed_pay_basis = 'base' then description_text end as description_text
@@ -439,7 +441,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
         words = {"family": family, "title": r.title, "source_facts": r.source_facts,
                  "disclosed_source": r.disclosed_source, "disclosed_snippet": r.disclosed_snippet,
                  "description_text": r.description_text}
-        if not said_base(words, pay):
+        if not said_base(words, (exact(r.stated_min), exact(r.stated_max))):
             not_base.add((r.company, family, *pay))
             continue
         called_base.add((r.company, family, *pay))
