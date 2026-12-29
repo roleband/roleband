@@ -93,8 +93,8 @@ export function usePostingWorkspace(
   { showing, paintNotes, startPursuit }: {
     /** The Workspace is on screen, so its feed is read. */
     showing: boolean;
-    /** Paints the posting's own copy of the notes. */
-    paintNotes: (notes: string | null) => void;
+    /** Paints the posting's own copy of the notes, if it is that role's. */
+    paintNotes: (jobId: number, notes: string | null) => void;
     /** Gives the posting the pursuit the role's first pursuit write made. */
     startPursuit: (pursuit: PostingPursuit) => void;
   },
@@ -316,7 +316,7 @@ export function usePostingWorkspace(
       // The page's last save can go out after another role opened, as the
       // page closes: it paints only the role it was written on.
       const paint = () => {
-        if (openJob.current === card.job_id) paintNotes(value);
+        if (openJob.current === card.job_id) paintNotes(card.job_id, value);
       };
       const send = async () => {
         try {

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type ApplicationDetail, type JobDetail } from "../api";
 import { applicationCardFixture, applicationDetailFixture, jobDetailFixture, stepFixture } from "../test/fixtures";
@@ -55,7 +55,12 @@ function Page() {
     redraw = () => setDrawn((n) => n + 1);
     return () => { redraw = () => undefined; };
   }, []);
-  return <Routes><Route path={POSITION_ROUTE} element={<JobRoute />} /></Routes>;
+  return (
+    <>
+      <Link to="/company/openai/job/102?tab=workspace">Another role</Link>
+      <Routes><Route path={POSITION_ROUTE} element={<JobRoute />} /></Routes>
+    </>
+  );
 }
 const openWorkspace = () => render(
   <ToastProvider>
@@ -157,6 +162,49 @@ describe("a saved role with no pursuit yet", () => {
     await leaveAndReturn();
     expect(await notesPage()).toHaveTextContent("She knows the hiring manager.");
     expect(screen.getByText("Call Dana")).toBeInTheDocument();
+  });
+});
+
+describe("one role giving place to another", () => {
+  afterEach(() => { Reflect.deleteProperty(document, "startViewTransition"); });
+
+  it("keeps notes that finish saving during the turn off the role that arrives", async () => {
+    // The browser begins the turn a frame after the next posting is in hand.
+    let begin: (() => Promise<void>) | undefined;
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (draw: () => Promise<void>) => {
+        begin = draw;
+        return { ready: Promise.resolve(), finished: new Promise(() => undefined), skipTransition: () => undefined };
+      },
+    });
+    const pursuit = (id: number, notes: string) => ({
+      id, job_id: id, stage: "researching" as const, priority: 3, notes, next_action: null, next_action_due: null,
+      created_at: "2026-11-04T12:00:00Z", updated_at: "2026-11-04T12:00:00Z",
+    });
+    job = { ...job, pursuit: pursuit(101, "") };
+    const next = jobDetailFixture({ id: 102, company: "openai", title: "Head of Payments", is_favorite: true, pursuit: pursuit(102, "Referred by Lee.") });
+    vi.mocked(api.job).mockImplementation(async (id) => structuredClone(id === 102 ? next : job));
+    vi.mocked(api.application).mockImplementation(async (id) => applicationDetailFixture({
+      application: applicationCardFixture({ job_id: id, pursuit_id: id, stage: "researching", starred: true, title: id === 102 ? next.title : TITLE }),
+    }));
+    let land!: () => void;
+    vi.mocked(api.setPursuit).mockImplementationOnce((_jobId, { notes }) => new Promise((resolve) => {
+      land = () => resolve({ pursuit: pursuit(101, notes ?? ""), submission_id: null, ticked_step_id: null });
+    }));
+
+    openWorkspace();
+    const page = await notesPage();
+    act(() => page.focus());
+    await userEvent.keyboard("Ask Maya for an intro.");
+    await waitFor(() => expect(api.setPursuit).toHaveBeenCalled(), { timeout: 3000 });
+    await userEvent.click(screen.getByRole("link", { name: "Another role" }));
+    await waitFor(() => expect(begin, "the next posting is in hand, the last one still drawn").toBeDefined());
+    await act(async () => land());
+    await act(() => begin!());
+
+    await waitFor(async () => expect(await notesPage()).toHaveTextContent("Referred by Lee."));
+    expect(await notesPage()).not.toHaveTextContent("Ask Maya");
   });
 });
 

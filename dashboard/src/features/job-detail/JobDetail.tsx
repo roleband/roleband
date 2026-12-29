@@ -99,7 +99,7 @@ export type UsePostingPipeline = (
   options: {
     showSaved: (on: boolean) => void;
     paintPosting: (stage: PursuitStage) => void;
-    paintNotes: (notes: string | null) => void;
+    paintNotes: (jobId: number, notes: string | null) => void;
     startPursuit: (pursuit: NonNullable<Job["pursuit"]>) => void;
     rereadPosting: () => void;
     onSave: () => void;
@@ -247,8 +247,11 @@ export function JobDetail({
     (stage: PursuitStage) => setJobData((prev) => prev?.pursuit ? { ...prev, pursuit: { ...prev.pursuit, stage } } : prev),
     [setJobData],
   );
+  /** Between two postings the one in hand is not yet the one drawn, whose
+   *  notes these are. */
   const paintNotes = useCallback(
-    (notes: string | null) => setJobData((prev) => prev?.pursuit ? { ...prev, pursuit: { ...prev.pursuit, notes } } : prev),
+    (id: number, notes: string | null) =>
+      setJobData((prev) => prev?.pursuit && prev.id === id ? { ...prev, pursuit: { ...prev.pursuit, notes } } : prev),
     [setJobData],
   );
   /** The pursuit the role's first pursuit write made: a role starred alone is

@@ -117,7 +117,7 @@ export function usePostingPipeline(
     /** Paints the posting's own copy of its stage. */
     paintPosting: (stage: StageSlug) => void;
     /** Paints the posting's own copy of the notes. */
-    paintNotes: (notes: string | null) => void;
+    paintNotes: (jobId: number, notes: string | null) => void;
     /** Gives the posting the pursuit the role's first pursuit write made. */
     startPursuit: (pursuit: PostingPursuit) => void;
     /** Reads the posting again, after a write that failed. */

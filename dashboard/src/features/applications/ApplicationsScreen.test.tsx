@@ -257,6 +257,27 @@ describe("the board", () => {
     expect(api.updateStep).toHaveBeenLastCalledWith(2, 71, { done: false });
   });
 
+  it("Undo of a move away from Applied sends no draft: a send the move back makes is taken back", async () => {
+    // A letter kept after applying is a draft. The server sends a role's
+    // drafts on any move of the person's that applies, Undo's move included.
+    const writes: string[] = [];
+    vi.mocked(api.setPursuit).mockImplementation(async (jobId, { stage }) => {
+      writes.push(`move to ${stage}`);
+      stored = stored.map((card) => (card.job_id === jobId ? { ...card, stage: stage! } : card));
+      return { pursuit: { id: 20, job_id: jobId, stage }, submission_id: stage === "applied" ? 42 : null, ticked_step_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
+    });
+    vi.mocked(api.takeBack).mockImplementation(async (_jobId, submission) => {
+      writes.push(`take back ${submission}`);
+      return { documents: { drafts: [], submissions: [] } };
+    });
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(applied.title);
+    await userEvent.click(within(await openMenu(applied)).getByRole("button", { name: "Researching" }));
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    await waitFor(() => expect(writes).toEqual(["move to researching", "move to applied", "take back 42"]));
+    await waitFor(() => expect(within(column("Applied")).getByText(applied.title)).toBeInTheDocument());
+  });
+
   it("writes nothing when a Networking card is moved to Researching, the column it already shows in", async () => {
     const networking = applicationCardFixture({ job_id: 4, pursuit_id: 40, stage: "networking", title: "Director of Product" });
     stored = [...stored, networking];
@@ -403,6 +424,21 @@ describe("moving into Interviewing", () => {
     await waitFor(() => expect(api.setPursuit).toHaveBeenLastCalledWith(2, { stage: "researching" }));
     await waitFor(() => expect(within(column("Researching")).getByText("Principal Engineering Manager")).toBeInTheDocument());
     expect(api.deleteInterview, "the move back did not land, so its interview stays").not.toHaveBeenCalled();
+  });
+
+  it("says a change was not saved when the role moved back and its interview could not be taken out", async () => {
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(applied.title);
+    await userEvent.click(within(await openMenu(applied)).getByRole("button", { name: "Interviewing" }));
+    const dialog = await screen.findByRole("dialog", { name: msg("applications-interview-title") });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Thu, Nov 12" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: msg("applications-interview-submit", { stage: "Interviewing" }) }));
+    vi.mocked(api.deleteInterview).mockRejectedValueOnce(new Error("offline"));
+    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+
+    expect(await screen.findByText(msg("applications-change-failed", { title: applied.title }))).toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-undo-failed", { title: applied.title })), "it did move back").toBeNull();
+    expect(within(column("Applied")).getByText(applied.title)).toBeInTheDocument();
   });
 
   it("keeps the form open with what was typed when its interview fails to save, and moves only once it saves", async () => {

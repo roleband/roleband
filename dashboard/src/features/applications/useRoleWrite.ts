@@ -52,12 +52,15 @@ export function useRoleWrite({ show, failed, wrote }: {
     [saveRole, show, failed],
   );
   const write = useCallback<PursuitWrite>(
-    async (target, update, first) => {
+    async (target, update, around) => {
       let answer!: Awaited<ReturnType<typeof api.setPursuit>>;
+      const send = async () => {
+        const did = await api.setPursuit(target.job_id, update);
+        wrote?.(did.pursuit);
+        return did;
+      };
       await writeRole(target, async () => {
-        await first?.();
-        answer = await api.setPursuit(target.job_id, update);
-        wrote?.(answer.pursuit);
+        answer = await (around ? around(send) : send());
       });
       return answer;
     },

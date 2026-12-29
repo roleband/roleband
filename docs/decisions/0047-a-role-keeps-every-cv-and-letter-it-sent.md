@@ -39,8 +39,12 @@ letter goes with an application as the CV does.
   and Undo of that move, wherever the dashboard offers it, takes that send
   back, opens that step again and then moves the role back: the person says
   the application did not happen. A step ticked before the move stays ticked.
-  A take-back that is refused leaves the role where the move put it. Only a CV ticks the Tailor your CV step; a role that holds a
-  CV, draft or sent, gets no step.
+  A take-back that is refused leaves the role where the move put it, and when
+  the move back is refused the dashboard sends the drafts and ticks the step
+  again. These are separate writes, so an engine that stops between them can
+  leave a role applied to with its drafts not sent. A move back into an applied
+  stage sends nothing: a send it makes is taken back. Only a CV ticks the Tailor
+  your CV step; a role that holds a CV, draft or sent, gets no step.
 - The routes are the person's dashboard's, and the bytes go back only to it:
   `POST /api/jobs/{job_id}/pursuit/documents`, `GET` and `DELETE` on
   `.../documents/{id}`, `POST .../submissions` and `DELETE .../submissions/{id}`.
