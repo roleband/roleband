@@ -179,9 +179,11 @@ test("the comparison is rounded at all four corners", async ({ page, isMobile })
    three columns, the cover still scrolls to the last one. */
 test("in a narrow window, the cover scrolls to the last column", async ({ page, isMobile }) => {
   test.skip(isMobile, "the phone form has its own snap test");
-  await page.setViewportSize({ width: 700, height: 800 });
   await page.goto("/");
   await selectThree(page);
+  // Narrowed only now: in this window the comparison's own button docks over
+  // the third row, whose Compare button a click then cannot reach.
+  await page.setViewportSize({ width: 700, height: 800 });
   await page.goto("/compare");
   const scroller = page.locator(".compare-cover .cover-scroll");
   const last = page.locator(".cmp-head").last();
