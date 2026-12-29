@@ -43,9 +43,11 @@
   min-width: 0;
 }
 
+/* The tint is mixed into the raised surface: a toast stands over the page, and
+   a see-through one lets the page's words run through its own. */
 .ui-toast-error {
   border-color: var(--app-danger);
-  background: var(--app-danger-soft);
+  background: color-mix(in srgb, var(--app-danger) 10%, var(--app-surface-raised));
   color: var(--app-danger);
 }
 

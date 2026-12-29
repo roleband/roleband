@@ -7,6 +7,7 @@ import {
   PIPELINE_VIEW_PARAMS,
   pipelineViewScope,
 } from "../../routing/pipelineViews";
+import { useDayTurn } from "../../hooks/useDayTurn";
 import { useRememberedParams } from "../../routing/useRememberedParams";
 import { useTabRoute } from "../../routing/useTabRoute";
 import { TabBar } from "../../ui";
@@ -76,6 +77,8 @@ function PipelineView() {
   const board = useBoardController({ said });
   // One clock for every view, to the minute: a keystroke's render keeps the
   // same instant, so what the views derive from it is not computed again.
+  // The views name days, so the turn of the day moves the clock by itself.
+  useDayTurn();
   const minute = Math.floor(Date.now() / 60_000);
   const now = useMemo(() => new Date(minute * 60_000), [minute]);
   // Every view here leads to a role's Workspace: its notes editor is asked

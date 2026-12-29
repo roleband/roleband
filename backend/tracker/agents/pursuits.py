@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal, TypedDict, cast
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
@@ -318,12 +318,43 @@ async def upsert_pursuit(
     within the gap: an earlier version put back is not more of the typing
     before it, and the notes it replaces must stay a version.
     """
-    pursuit, _ = await _write_pursuit(
+    written = await write_pursuit(
+        session, job_id, payload, actor=actor, expected_revision=expected_revision, via=via,
+        notes_was=notes_was, new_notes_session=new_notes_session,
+    )
+    return written.pursuit
+
+
+class WrittenPursuit(NamedTuple):
+    """What a write to a pursuit left: the pursuit, the step the write
+    touched, the submission its move sent the role's drafts with, and the
+    Tailor your CV step its move ticked."""
+
+    pursuit: Pursuit
+    step: PursuitStep | None
+    submission_id: int | None
+    ticked_step_id: int | None
+
+
+async def write_pursuit(
+    session: AsyncSession,
+    job_id: int,
+    payload: PursuitUpdate,
+    *,
+    actor: Literal["user", "agent"],
+    expected_revision: int | None = None,
+    via: str | None = None,
+    notes_was: str | None = None,
+    new_notes_session: bool = False,
+) -> WrittenPursuit:
+    """`upsert_pursuit`, for the caller that also needs what the move did: an
+    Undo of the move takes back that submission and opens that step, and no
+    other."""
+    return await _write_pursuit(
         session, job_id, payload.model_dump(exclude_unset=True),
         actor=actor, expected_revision=expected_revision, via=via, notes_was=notes_was,
         new_notes_session=new_notes_session,
     )
-    return pursuit
 
 
 class NotesMoved(Exception):
@@ -382,13 +413,12 @@ async def _write_pursuit(
     notes_was: str | None = None,
     new_notes_session: bool = False,
     documents: list[DocumentChange] | None = None,
-) -> tuple[Pursuit, PursuitStep | None]:
+) -> WrittenPursuit:
     """`upsert_pursuit`, and the one way a step is written: the step change
     runs under the role's lock and revision check, the pursuit's soonest-step
-    columns follow it, and the write's one event records both. Answers the
-    pursuit and the step the write touched. The overdue reminders are
-    reconciled in the write's transaction, so every writer's reminders follow
-    its write."""
+    columns follow it, and the write's one event records both. The overdue
+    reminders are reconciled in the write's transaction, so every writer's
+    reminders follow its write."""
     job = await session.get(Job, job_id)
     if job is None:
         raise LookupError("opportunity not found")
@@ -414,6 +444,8 @@ async def _write_pursuit(
         session.add(pursuit)
 
     touched: PursuitStep | None = None
+    submission_id: int | None = None
+    ticked_step_id: int | None = None
     before = pursuit.stage
     changed: dict[str, object] = {}
     replaced: dict[str, object] = {}
@@ -442,9 +474,13 @@ async def _write_pursuit(
         if step_write is not None:
             touched = await step_write(session, plan)
         if "stage" in changed:
-            documents = await _follow_stage(
+            submitted, ticked = await _follow_stage(
                 session, pursuit, plan, created=created, before=before, actor=actor,
-            ) or documents
+            )
+            if submitted is not None:
+                submission_id, documents = submitted[0].id, submitted[1]
+            if ticked is not None:
+                ticked_step_id = ticked.id
         if plan.told is not None:
             first = plan.first()
             soonest = {
@@ -509,13 +545,13 @@ async def _write_pursuit(
         )
     await session.flush()
     await generate_pursuit_due_notifications(session)
-    return pursuit, touched
+    return WrittenPursuit(pursuit, touched, submission_id, ticked_step_id)
 
 
 async def _follow_stage(
     session: AsyncSession, pursuit: Pursuit, plan: _StepPlan, *, created: bool, before: str,
     actor: Literal["user", "agent"],
-) -> list[DocumentChange] | None:
+) -> tuple[tuple[PursuitSubmission, list[DocumentChange]] | None, PursuitStep | None]:
     """What a role's new stage does to its CV step and its drafts. The first
     move into a preparing stage adds the step, unless the person switched it
     off or the role has a CV already, a draft or one it sent; a move into an
@@ -525,9 +561,11 @@ async def _follow_stage(
     from an ending, or a draft kept after applying leaves the drafts as they
     were. A step change the write itself asked for stays the one its event
     tells: the step this adds or ticks follows from the stage. Answers the
-    document changes the move made, which the move's own event tells."""
+    submission the move made with its document changes, which the move's own
+    event tells, and the step it ticked."""
     asked = plan.told
-    sent: list[DocumentChange] | None = None
+    sent: tuple[PursuitSubmission, list[DocumentChange]] | None = None
+    ticked: PursuitStep | None = None
     if pursuit.stage in PREPARING_STAGES:
         if (
             pursuit.cv_step_added_at is None
@@ -540,15 +578,14 @@ async def _follow_stage(
         # A role applied to before it was prepared is past the step.
         if pursuit.cv_step_added_at is None:
             pursuit.cv_step_added_at = datetime.now(UTC)
-        step = plan.open_of_kind(TAILOR_CV)
-        if step is not None:
-            plan.change(step, {"done": True})
+        ticked = plan.open_of_kind(TAILOR_CV)
+        if ticked is not None:
+            plan.change(ticked, {"done": True})
         if not created and before in BEFORE_APPLYING_STAGES and actor == "user":
-            submitted = await submit_drafts(session, pursuit.id, now=datetime.now(UTC))
-            sent = None if submitted is None else submitted[1]
+            sent = await submit_drafts(session, pursuit.id, now=datetime.now(UTC))
     if asked is not None:
         plan.told = asked
-    return sent
+    return sent, ticked
 
 
 async def _holds_a_cv(session: AsyncSession, pursuit_id: int) -> bool:
@@ -597,10 +634,10 @@ async def tick_tailor_step(
         step = plan.open_of_kind(TAILOR_CV)
         return None if step is None else plan.change(step, {"done": True})
 
-    pursuit, _ = await _write_pursuit(
+    written = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick, documents=documents
     )
-    return pursuit
+    return written.pursuit
 
 
 async def record_document_change(
@@ -1171,7 +1208,7 @@ async def add_step(
     async def add(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
         return plan.add(payload.text, payload.due)
 
-    pursuit, step = await _write_pursuit(
+    pursuit, step, *_ = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=add
     )
     assert step is not None
@@ -1196,7 +1233,7 @@ async def update_step(
     async def change(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
         return plan.change(await _step_on(session, job_id, step_id), payload.model_dump(exclude_unset=True))
 
-    pursuit, step = await _write_pursuit(
+    pursuit, step, *_ = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=change
     )
     assert step is not None
@@ -1219,10 +1256,10 @@ async def delete_step(
     async def remove(session: AsyncSession, plan: _StepPlan) -> PursuitStep:
         return plan.remove(await _step_on(session, job_id, step_id))
 
-    pursuit, _ = await _write_pursuit(
+    written = await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=expected_revision, via=via, step_write=remove
     )
-    return pursuit
+    return written.pursuit
 
 
 def public_step(step: PursuitStep) -> dict:

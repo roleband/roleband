@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { api, type ApplicationCard } from "../../api";
+import { api, type ApplicationCard, type Job } from "../../api";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import type { PursuitWrite } from "./useStageMove";
 
@@ -7,6 +7,9 @@ export type RoleWrite = (
   target: Pick<ApplicationCard, "job_id" | "starred">,
   send: () => Promise<unknown>,
 ) => Promise<void>;
+
+/** A role's pursuit as its posting carries it. */
+export type PostingPursuit = NonNullable<Job["pursuit"]>;
 
 /**
  * Every write to a role's pursuit, from the board and from the posting: it
@@ -19,11 +22,13 @@ export type RoleWrite = (
  * `show` paints the role's star as the write asks and as the server answers;
  * `failed` runs after every write that did not land, the one behind a newer
  * write included, for what the screen painted ahead: the newer write may not
- * touch what this one painted.
+ * touch what this one painted. `wrote` is told the pursuit as a pursuit write
+ * left it.
  */
-export function useRoleWrite({ show, failed }: {
+export function useRoleWrite({ show, failed, wrote }: {
   show?: (jobId: number, saved: boolean) => void;
   failed?: (jobId: number) => void;
+  wrote?: (pursuit: PostingPursuit) => void;
 } = {}): { writeRole: RoleWrite; write: PursuitWrite } {
   const saveRole = useSaveCommand();
   const writeRole = useCallback<RoleWrite>(
@@ -47,8 +52,19 @@ export function useRoleWrite({ show, failed }: {
     [saveRole, show, failed],
   );
   const write = useCallback<PursuitWrite>(
-    (target, update) => writeRole(target, () => api.setPursuit(target.job_id, update)),
-    [writeRole],
+    async (target, update, around) => {
+      let answer!: Awaited<ReturnType<typeof api.setPursuit>>;
+      const send = async () => {
+        const did = await api.setPursuit(target.job_id, update);
+        wrote?.(did.pursuit);
+        return did;
+      };
+      await writeRole(target, async () => {
+        answer = await (around ? around(send) : send());
+      });
+      return answer;
+    },
+    [writeRole, wrote],
   );
   return { writeRole, write };
 }
