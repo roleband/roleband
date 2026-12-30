@@ -70,11 +70,8 @@ const zones = [
  * zone whose target directory does not exist matches nothing and reports
  * nothing, and a feature the list omits is unguarded with no gate saying so.
  *
- * Deriving this from disk here is what one wants and does not work: eslint
- * would read it fine, but `layer-edges.test.ts` imports this config through
- * vite, where `import.meta.url` is not a file: URL, and `readdirSync` throws at
- * import time. Vitest reports that as a suite with NO tests rather than as a
- * failure, so the gate would vanish silently. The test owns the disk read. */
+ * The list is literal, so a new feature is named in the change that adds it, and
+ * the test owns the disk read. */
 export const FEATURES = [
   'applications', 'companies', 'company-profiles', 'compare', 'intelligence', 'job-detail',
   'menu', 'notifications', 'opportunities', 'review', 'scope', 'settings',
