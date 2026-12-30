@@ -17623,54 +17623,1339 @@ soundcloud,Senior Enterprise Security Engineer,IT & Security,,,2026,140000,17000
 soundcloud,Senior Principal Machine Learning Engineer - Recommendations,Engineering & Infrastructure,,,2026,280000,325000,1,2026-12-19
 soundcloud,Senior Product Designer - Creator Analytics & Tools,Design,,,2026,170000,180000,1,2026-12-19
 sovrn,Sales Director,Sales,,,2026,150000,170000,1,2026-12-19
-spacex,"Accountant, Revenue",Finance,,,2026,110000,130000,1,2026-12-19
-spacex,Data Infrastructure Operations Manager (Starlink),Starlink - Electronic Sourcing,,,2026,130000,185000,1,2026-12-19
-spacex,"Director, Global Growth Marketing & Sales Enablement",xAI Marketing,,,2026,200000,280000,1,2026-12-19
-spacex,Global Supply Manager (Compute Infrastructure),Supercompute and Operations,,,2026,155000,215000,1,2026-12-19
-spacex,"Global Supply Manager, Custom Silicon and Semiconductor (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,130000,180000,1,2026-12-19
-spacex,"Government Affairs Director, X",Global Business & Government Affairs,,,2026,190000,270000,1,2026-12-19
+spacex,AI Deployment Manager,SI Enterprise Sales,,,2026,164500,200000,1,2026-12-29
+spacex,"AI Deployment Manager, Public Sector",SI Enterprise Sales,,,2026,182000,210000,1,2026-12-29
+spacex,"AI Deployment Manager, Scale",SI Enterprise Sales,,,2026,161000,175000,5,2026-12-29
+spacex,AI Security Software Engineer (Starshield),Starshield Software Engineering,,,2026,130000,160000,2,2026-12-29
+spacex,AI Software Engineer (Vehicle Engineering),Vehicle Engineering Software & SI,,,2026,125000,160000,1,2026-12-29
+spacex,ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,ASIC Validation Engineer (Silicon Engineering),Silicon Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,ASIC/SOC DFT Engineer (Silicon Engineering),Silicon Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Account Executive, Commercial Expansion",Sales,,,2026,120000,150000,1,2026-12-29
+spacex,"Account Executive, Geo Enterprise",Sales,,,2026,125000,150000,2,2026-12-29
+spacex,Accountant,Finance,,,2026,95000,115000,1,2026-12-29
+spacex,Accountant (LATAM),Finance,,,2026,85000,115000,1,2026-12-29
+spacex,"Accountant, Revenue",Finance,,,2026,95000,115000,1,2026-12-29
+spacex,"Accountant, Revenue",Finance,,,2026,110000,130000,2,2026-12-29
+spacex,Additive Manufacturing Engineer (Raptor),Raptor Additive - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Aerospace Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Aerospace Sr. Embedded C/C++ Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Aerospace Sr. Flight Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Aerospace Sr. Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Analytics Engineer (X),Core Product,,,2026,140000,225000,1,2026-12-29
+spacex,Antenna Engineer (Starship),Starship Electronics,,,2026,125000,160000,1,2026-12-29
+spacex,Antenna Engineer - Parabolic & Waveguide (Starlink),Satellite Payload Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Antenna Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,"Application Security Engineer, X Money",SI - Product Security,,,2026,100000,198000,3,2026-12-29
+spacex,Application Software Engineer,Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Application Software Engineer,Application Software,,,2026,125000,165000,1,2026-12-29
+spacex,Application Software Engineer,Application Software,,,2026,135000,160000,1,2026-12-29
+spacex,"Application Software Engineer, Employee Experience",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Application Software Engineer, Launch Software",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Architectural Designer,Facilities - Hawthorne,,,2026,85000,105000,1,2026-12-29
+spacex,"Associate Partner Manager, Sports and Broadcast Media Partnerships",Original Content and GCP,,,2026,88000,132000,1,2026-12-29
+spacex,Automation & Controls Engineer (Facilities),Facilities - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Automation & Controls Engineer (Raptor Manufacturing Systems),Raptor Printers - Engineering,,,2026,100000,115000,1,2026-12-29
+spacex,Automation & Controls Engineer (Starlink Optical Products),Starlink Satellite Optics Production,,,2026,100000,135000,1,2026-12-29
+spacex,Automation & Controls Engineer (Starlink),Starlink Satellite Integration and Test,,,2026,100000,135000,1,2026-12-29
+spacex,"Automation and Test Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,125000,165000,1,2026-12-29
+spacex,Aviation Certification Engineer (Starlink),Starlink Aviation Reliability,,,2026,100000,135000,1,2026-12-29
+spacex,Avionics Engineer (Manufacturing & Test),Avionics Manufacturing & Test Engineering,,,2026,115000,140000,1,2026-12-29
+spacex,Avionics Integration & Test Engineer (Starshield),Starshield Production,,,2026,115000,140000,1,2026-12-29
+spacex,Avionics Manufacturing Engineer,Avionics Manufacturing & Test Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Avionics Manufacturing Engineer (PCBA),Avionics Manufacturing & Test Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Avionics Production Supervisor, Sensors (Falcon)",Avionics Sensors,,,2026,115000,155000,1,2026-12-29
+spacex,"Avionics System Engineer, HITL (Starfall)",Falcon and Dragon Avionics & Software Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Avionics Systems Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Avionics Systems Engineer (Special Programs),Falcon and Dragon,,,2026,105000,140000,1,2026-12-29
+spacex,Avionics Systems Engineer (Special Programs) - Top Secret Clearance,Falcon and Dragon,,,2026,105000,140000,1,2026-12-29
+spacex,Avionics Test Engineer (Starshield),Components Test - Starshield,,,2026,115000,140000,1,2026-12-29
+spacex,Avionics Test Engineer (Starship),Components Test - Starship,,,2026,105000,140000,1,2026-12-29
+spacex,"Avionics Test Engineer, HASS (Starshield)",Starshield Production,,,2026,115000,140000,1,2026-12-29
+spacex,"Backend Software Engineer, GNC (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Battery Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Battery Test Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,100000,135000,1,2026-12-29
+spacex,Benefits Analyst,Total Rewards,,,2026,85000,110000,1,2026-12-29
+spacex,Benefits Analyst (Workers Compensation),Total Rewards,,,2026,85000,100000,1,2026-12-29
+spacex,"Billing Manager, SI Enterprise",Finance,,,2026,185000,235000,2,2026-12-29
+spacex,Brand Paid Media Manager,SI - Growth,,,2026,180000,220000,1,2026-12-29
+spacex,Build Engineer (Crew Starship),Crew Starship,,,2026,100000,130000,1,2026-12-29
+spacex,Build Engineer (Enterprise Products),Starlink Network Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Build Engineer (Starship Mechanisms),Starship Mechanisms Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Build Engineer, COPVS (Starship)",Starship COPV Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Build Reliability Engineer (Falcon/Dragon),Build Reliability - Hawthorne,,,2026,100000,117500,1,2026-12-29
+spacex,Build Reliability Engineer (Starship Structures),Build Reliability - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Build Reliability Engineer (Starship Valves & Components),Build Reliability - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Build Supervisor (Starship) - 2nd Shift,Booster Structures Manufacturing,,,2026,115000,145000,1,2026-12-29
+spacex,"Business Development Manager, Retail Channel (Starlink Growth)",Starlink Consumer,,,2026,140000,185000,1,2026-12-29
+spacex,"Business Development Manager, US & Canada (Starlink Product Growth)",Starlink Consumer,,,2026,115000,185000,1,2026-12-29
+spacex,Business Operations Analyst (Human Data),Human Data Operations,,,2026,122000,180000,1,2026-12-29
+spacex,"Business Operations Analyst, Aviation (Starlink)",Starlink Aviation Sales & Customer Success,,,2026,85000,115000,1,2026-12-29
+spacex,Business Operations Manager (Starlink Growth),Starlink Consumer,,,2026,120000,175000,1,2026-12-29
+spacex,Business Operations Manager (Starlink Platform Integrity),Starlink - Global Operations,,,2026,135000,205000,1,2026-12-29
+spacex,Business Operations Manager (Starlink Platform Integrity),Starlink - Global Operations,,,2026,170000,215000,1,2026-12-29
+spacex,COMSEC Analyst,Government Security Programs,,,2026,85000,115000,2,2026-12-29
+spacex,Client Account Manager,Ads Sales - AMER,,,2026,65000,145000,2,2026-12-29
+spacex,"Client Account Manager, SMB",Ads Sales - AMER,,,2026,72000,95000,1,2026-12-29
+spacex,Client Partner,Ads Sales - AMER,,,2026,135000,240000,2,2026-12-29
+spacex,"Commercial Counsel, Enterprise",Legal,,,2026,150000,242500,3,2026-12-29
+spacex,"Commercial Counsel, Enterprise",Legal,,,2026,204250,230375,2,2026-12-29
+spacex,"Commercial Counsel, Starlink",Legal,,,2026,200000,255000,1,2026-12-29
+spacex,Communications Lead,Marketing & Communications,,,2026,85000,110000,1,2026-12-29
+spacex,"Communications Manager, Aviation",Marketing & Communications,,,2026,120000,175000,1,2026-12-29
+spacex,"Communications Manager, Starlink Mobile",Marketing & Communications,,,2026,120000,170000,1,2026-12-29
+spacex,"Communications Manager, Starlink Mobile",Marketing & Communications,,,2026,120000,175000,1,2026-12-29
+spacex,Community Operations Lead,SI - Growth,,,2026,144000,175000,1,2026-12-29
+spacex,Construction Engineer,Facilities - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Construction Project Manager (Starlink),Facilities - Redmond,,,2026,95000,130000,1,2026-12-29
+spacex,Construction Superintendent,Facilities - Hawthorne,,,2026,90000,115000,1,2026-12-29
+spacex,Contracts Director,Legal,,,2026,185000,240000,2,2026-12-29
+spacex,Contracts Manager,Legal,,,2026,155000,200000,2,2026-12-29
+spacex,Corporate Counsel,Legal,,,2026,220000,260000,3,2026-12-29
+spacex,"Corporate Counsel, Strategic Investments",Legal,,,2026,200000,255000,1,2026-12-29
+spacex,Corporate Paralegal,Legal,,,2026,100000,150000,2,2026-12-29
+spacex,"Counsel, Labor & Employment Litigation",Legal,,,2026,190000,255000,1,2026-12-29
+spacex,"Counsel, Labor & Employment Litigation",Legal,,,2026,190000,260000,1,2026-12-29
+spacex,"Counsel, Labor & Employment Litigation",Legal,,,2026,200000,270000,1,2026-12-29
+spacex,"Counsel, Litigation",Legal,,,2026,200000,255000,2,2026-12-29
+spacex,"Credit and Collections Manager, SI Enterprise",Finance,,,2026,185000,235000,2,2026-12-29
+spacex,Customer Success Strategy & Operations Manager,SI - Revenue Operations,,,2026,250000,300000,1,2026-12-29
+spacex,DSP Engineer (Starshield),Starshield Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,Dangerous Goods Lead,Logistics - Starlink,,,2026,115000,160000,1,2026-12-29
+spacex,Dangerous Goods Lead,Logistics - Starlink,,,2026,115000,165000,2,2026-12-29
+spacex,Data Center Administrator,Information Technology - Corporate,,,2026,95000,120000,1,2026-12-29
+spacex,Data Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Data Engineer (Starlink),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Data Engineer, Ground Network Engineering (Gateway)",Starlink Ground Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Data Engineer, Marketing",SI - Growth,,,2026,220000,275000,1,2026-12-29
+spacex,Data Infrastructure Operations Manager (Starlink),Starlink - Electronic Sourcing,,,2026,130000,185000,1,2026-12-29
+spacex,Data Infrastructure Operations Specialist II (Starlink),Starlink - Electronic Sourcing,,,2026,85000,115000,1,2026-12-29
+spacex,Data Infrastructure Operations Specialist II (Starlink),Starlink - Electronic Sourcing,,,2026,95000,125000,1,2026-12-29
+spacex,Data Visualization Engineer,Information Technology - Engineering,,,2026,100000,198000,1,2026-12-29
+spacex,Database Administrator,Information Technology - Corporate,,,2026,95000,120000,1,2026-12-29
+spacex,Database Reliability Engineer,Information Technology - Corporate,,,2026,135000,175000,1,2026-12-29
+spacex,Deal Desk Analyst - Americas,SI - Revenue Operations,,,2026,200000,250000,5,2026-12-29
+spacex,Design Criteria Engineer (Falcon & Dragon),Falcon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Design Criteria Engineer (Starshield),Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Design Reliability Engineer (Crew Starship),Crew Starship,,,2026,100000,130000,1,2026-12-29
+spacex,Design Reliability Engineer (Falcon & Dragon),Falcon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Design Verification Engineer (Irvine),Silicon Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,Design Verification Engineer (Silicon Engineering),Silicon Engineering,,,2026,125000,145000,1,2026-12-29
+spacex,Design Verification Engineer (Silicon Engineering),Silicon Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Developer Experience Engineer,Marketing,,,2026,180000,247500,1,2026-12-29
+spacex,Development Test Engineer (Starshield),Starshield Production,,,2026,110000,130000,1,2026-12-29
+spacex,"Development Test Engineer, Battery (Starship Electronics)",Starship Electronics,,,2026,100000,115000,1,2026-12-29
+spacex,Digital Paid Media Lead,Marketing & Communications,,,2026,85000,110000,1,2026-12-29
+spacex,"Director, Global Growth Marketing & Sales Enablement",xAI Marketing,,,2026,200000,280000,1,2026-12-29
+spacex,Dynamics Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,EEE Component Reliability Engineer,Starlink Satellite Reliability,,,2026,105000,145000,1,2026-12-29
+spacex,"Electric Propulsion Engineer, Avionics (Starshield)",Starshield Hardware Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Electric Propulsion Engineer, Mechanical (Starshield)",Starshield Hardware Engineering,,,2026,115000,140000,1,2026-12-29
+spacex,"Electric Propulsion Engineer, Mechanical (Starshield)",Starshield Hardware Engineering,,,2026,120000,170000,1,2026-12-29
+spacex,"Electric Propulsion Engineer, Mechanical - (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Electrical Design Engineer (Falcon & Dragon Avionics),Falcon and Dragon Avionics & Software Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Electrical Design Engineer (Starfall Avionics),Falcon and Dragon Avionics & Software Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Electrical Design Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,105000,120000,1,2026-12-29
+spacex,Electrical Design Engineer (Starshield),Starshield Hardware Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Electrical Design Engineer – Raptor 3D Printers,Raptor Tooling and Automation Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Electrical Design Engineer, Satellites Payload (Starlink)",Satellite Payload Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,Electrical Engineer (Facilities),Facilities - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,Electrical Engineer (Raptor Avionics),Raptor Components - Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Electrical Engineer (Starship Avionics),Starship Electronics,,,2026,105000,140000,1,2026-12-29
+spacex,"Electrical Engineer, Battery (Falcon & Dragon)",Falcon and Dragon Avionics & Software Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Electrical Engineer, Hardware Reliability (Build Reliability)",Build Reliability - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,"Electrical Engineer, Hardware Reliability (Starshield)",Starshield Production,,,2026,115000,140000,1,2026-12-29
+spacex,"Electrical Engineer, Hardware Reliability (Starship Avionics)",Starship Electronics Production - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,"Electrical Engineer, Infrastructure (Palo Alto)",Spaceport - Core,,,2026,130000,155000,1,2026-12-29
+spacex,"Electrical Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Electrical Engineer, Sensors (Starship Avionics)",Starship Electronics,,,2026,105000,120000,1,2026-12-29
+spacex,"Electrical Hardware Engineer - Optical, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Electrical Hardware Engineer - Optical, Satellites (Starlink)",Satellite Bus Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,"Electrical Hardware Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Electrical Integration Engineer (Starlink Aviation),Starlink Aviation Engineering,,,2026,105000,120000,1,2026-12-29
+spacex,"Electrical On-orbit Hardware Reliability Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,120000,145000,1,2026-12-29
+spacex,Electrical Systems Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Electrical Systems Engineer (Special Programs),Falcon and Dragon,,,2026,105000,140000,1,2026-12-29
+spacex,"Electrical Test and Reliability Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Electromagnetic Effects Engineer (Starlink Aviation),Starlink Aviation Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Electromagnetic Effects Test Engineer,Radiation and Electromagnetic Effects,,,2026,105000,122500,1,2026-12-29
+spacex,Electromagnetic Effects Test Engineer (Automotive/Satellite EMC),Radiation and Electromagnetic Effects,,,2026,105000,140000,1,2026-12-29
+spacex,Electromagnetic Effects Test Engineer (Space Environments),Radiation and Electromagnetic Effects,,,2026,115000,140000,1,2026-12-29
+spacex,"Electronic Design Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Electronics Engineer (Starship Avionics),Starship Electronics Production - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,Embedded Security Engineer (Starlink),Product Security - Starlink,,,2026,130000,160000,1,2026-12-29
+spacex,Embedded Security Engineer (Starlink),Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,"Embedded Software Engineer, Laser Mesh Routing (Starlink)",Starlink Network Engineering,,,2026,125000,165000,3,2026-12-29
+spacex,"Embedded Software Engineer, OS/Platform (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,"Embedded Software Engineer, Platform (Starshield)",Starshield Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Embedded Software Engineer, Satellite Antenna (Starlink)",Satellite Payload Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Embedded Software Engineer, Wireless (Starlink)",Starlink Network Engineering,,,2026,125000,145000,1,2026-12-29
+spacex,"Embedded Software Engineer, Wireless (Starlink)",Starlink Network Engineering,,,2026,135000,155000,1,2026-12-29
+spacex,Enterprise Network Architect (Starlink Product),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Environmental & Thermal Control Engineer (Dragon),Dragon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Environmental Engineer,EHS - Hawthorne,,,2026,95000,125000,1,2026-12-29
+spacex,Environmental Health & Safety Engineer,EHS - Hawthorne,,,2026,95000,125000,1,2026-12-29
+spacex,Environmental Health & Safety Engineer,EHS - Vandenberg,,,2026,95000,125000,1,2026-12-29
+spacex,Environmental Health & Safety Engineer (Satellites),EHS - Hawthorne,,,2026,95000,125000,1,2026-12-29
+spacex,Environmental Health & Safety Engineer (Satellites),EHS - Redmond,,,2026,95000,130000,1,2026-12-29
+spacex,"Environmental Health & Safety Engineer, Contractor Management",EHS - McGregor,,,2026,95000,125000,1,2026-12-29
+spacex,Events Lead,Events,,,2026,125000,150000,2,2026-12-29
+spacex,Executive Assistant,Starlink Enterprise Sales & Account Management,,,2026,80000,175000,1,2026-12-29
+spacex,FPGA Engineer (Raptor),Raptor Software - Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,FPGA Engineer (Starshield),Starshield Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,FPGA/ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,FPGA/ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Facilities Operations Engineer (Starlink),Facilities - Redmond,,,2026,100000,117500,1,2026-12-29
+spacex,"Facilities Specialist, Workplace Operations (Starlink)",Facilities - Redmond,,,2026,92000,110000,2,2026-12-29
+spacex,"Field Engineer, Commercial",SI Enterprise Sales,,,2026,126000,173250,2,2026-12-29
+spacex,"Field Engineer, Enterprise",SI Enterprise Sales,,,2026,164500,203000,2,2026-12-29
+spacex,"Field Marketing Manager, Healthcare / SLED",SI - Growth,,,2026,153000,220000,1,2026-12-29
+spacex,"Field Operations Manager, Starlink",Starlink Consumer,,,2026,130000,170000,1,2026-12-29
+spacex,Finance Manager,Finance,,,2026,140000,220000,1,2026-12-29
+spacex,Finance Manager,Finance,,,2026,150000,235000,1,2026-12-29
+spacex,Financial Analyst,Finance,,,2026,85000,115000,1,2026-12-29
+spacex,Fire Protection Engineer,Facilities - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,"Flight Reliability Engineer, System Safety (Starship)",Starship Flight Reliability,,,2026,110000,130000,1,2026-12-29
+spacex,Flight Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Flight Software Infrastructure Engineer (Starlink),Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,Forward Deployed Engineer,SI Enterprise Sales,,,2026,235000,320000,2,2026-12-29
+spacex,Forward Deployed Engineer - Public Sector,SI Enterprise Sales,,,2026,235000,320000,1,2026-12-29
+spacex,Forward Deployed Engineering Partner Manager,SI Enterprise Sales,,,2026,210000,330000,2,2026-12-29
+spacex,Forward Deployed Strategist,SI Enterprise Sales,,,2026,215000,300000,2,2026-12-29
+spacex,Fraud Analyst,Safety Operations,,,2026,100000,135000,2,2026-12-29
+spacex,"Full Stack Analyst, Marketing",SI - Revenue Operations,,,2026,180000,250000,4,2026-12-29
+spacex,Full Stack Engineer (Application Software),Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Full Stack Engineer (Application Software),Application Software,,,2026,125000,165000,1,2026-12-29
+spacex,Full Stack Engineer (Application Software),Application Software,,,2026,135000,160000,1,2026-12-29
+spacex,"Full Stack Engineer, Employee Experience",Application Software,,,2026,135000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer,Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer (Build Reliability),Process Development,,,2026,135000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer (CI/CD),Falcon and Dragon Avionics & Software Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer (Components - Software Tools),Components Test - Starship,,,2026,125000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer (Components),Components Test - Starship,,,2026,125000,160000,1,2026-12-29
+spacex,Full Stack Software Engineer (Starlink),Starlink Consumer Platform Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Full Stack Software Engineer (Starshield),Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Full Stack Software Engineer - Simulation & Flight Systems,Special Programs Missions,,,2026,125000,160000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Data (Starlink)",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Data Platform (Starlink)",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Developer Systems",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Internal Platforms",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Manufacturing Systems",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Full Stack Software Engineer, Platform",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,GNC Engineer (Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,GNC Engineer (Falcon),Falcon and Dragon Avionics & Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,GNC Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,GNC Engineer - Embedded Controls (Starlink),Mesh Optical,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, ADCS (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, ADCS (Starshield)",Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"GNC Engineer, Attitude Determination and Optical Navigation (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, Beam Planning (Starshield)",Starshield Hardware Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"GNC Engineer, Collision Avoidance (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, Device Navigation and Beam Pointing (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, Fleet Management (Starshield)",Starshield Hardware Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"GNC Engineer, Orbit Determination/Stargaze (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, Phased Array Devices (Starshield)",Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"GNC Engineer, Satellite Power Systems (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"GNC Engineer, Starlink Controls (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,GTM Applications Engineer,SI - Revenue Operations,,,2026,180000,250000,2,2026-12-29
+spacex,Global GTM Strategy Lead (Starlink),Starlink Consumer,,,2026,115000,135000,1,2026-12-29
+spacex,Global Logistics Lead (Dangerous Goods),Logistics - Starlink,,,2026,115000,160000,1,2026-12-29
+spacex,Global Logistics Lead (Dangerous Goods),Logistics - Starlink,,,2026,115000,165000,2,2026-12-29
+spacex,"Global Logistics Specialist, Carrier Management (Starlink)",Logistics - Starlink,,,2026,82000,110000,2,2026-12-29
+spacex,Global Operations Engineer (Starlink),Starlink - Global Operations,,,2026,100000,135000,1,2026-12-29
+spacex,Global Supply Manager (Compute Infrastructure),Supercompute and Operations,,,2026,155000,215000,1,2026-12-29
+spacex,Global Supply Manager (Falcon/Dragon/Starfall),Falcon Mechs and Valves Supply Chain,,,2026,135000,200000,1,2026-12-29
+spacex,Global Supply Manager (Raptor),Raptor Supply Chain,,,2026,135000,200000,1,2026-12-29
+spacex,Global Supply Manager (Starlink Aviation),Starlink - Mech. And Non-Electronic Sourcing,,,2026,135000,205000,1,2026-12-29
+spacex,Global Supply Manager (Starship Electronics),Starship Components Supply Chain,,,2026,135000,200000,1,2026-12-29
+spacex,Global Supply Manager PCB/PCBA (Starship Electronics),Starship Components Supply Chain,,,2026,135000,200000,1,2026-12-29
+spacex,"Global Supply Manager, Capital Equipment & Construction (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,135000,205000,1,2026-12-29
+spacex,"Global Supply Manager, Custom Silicon and Semiconductor (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,130000,180000,1,2026-12-29
+spacex,"Global Supply Manager, Data Center Cooling Equipment",Starlink - Mech. And Non-Electronic Sourcing,,,2026,135000,205000,1,2026-12-29
+spacex,"Global Supply Manager, Ground Infrastructure (Starlink)",Starlink - Ground Infrastructure Operations,,,2026,135000,185000,1,2026-12-29
+spacex,"Global Supply Manager, Raw Materials (Raptor)",Raptor Supply Chain,,,2026,135000,185000,1,2026-12-29
+spacex,"Global Supply Manager, Semiconductor Electronic Components (Starlink)",Starlink - Electronic Sourcing,,,2026,135000,205000,1,2026-12-29
+spacex,"Global Supply Manager, Software",Purchasing,,,2026,135000,200000,1,2026-12-29
+spacex,"Government Affairs Director, X",Global Business & Government Affairs,,,2026,190000,270000,1,2026-12-29
+spacex,Government Affairs Manager (Super Intelligence),Global Business & Government Affairs,,,2026,115000,165000,1,2026-12-29
+spacex,Government Project Engineer,Falcon and Dragon Engineering & Product Management,,,2026,100000,117500,1,2026-12-29
+spacex,"Ground Systems Engineer, Asset Engineering",Ground Reliability - Asset Maintenance,,,2026,105000,140000,1,2026-12-29
+spacex,HR Business Partner (Employee Relations),Human Resources,,,2026,85000,100000,1,2026-12-29
+spacex,HR Generalist,Human Resources,,,2026,72000,90000,1,2026-12-29
+spacex,HR Generalist,Human Resources,,,2026,80500,95000,2,2026-12-29
+spacex,HR Projects Manager,Human Resources,,,2026,145000,215000,1,2026-12-29
+spacex,"HRBP, GTM",Human Resources,,,2026,145000,185000,1,2026-12-29
+spacex,HRIS Compliance Analyst,Human Resources,,,2026,85000,110000,1,2026-12-29
+spacex,Hardware Development Electrical Engineer (Starlink Aviation),Starlink Aviation Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Hardware Development Engineer, Failure Analysis (Starlink)",Starlink Satellite PCB Production Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Hardware Development Engineer- Microelectronics,Starlink Satellite PCB Production Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Hardware Reliability Engineer (Build Reliability),Build Reliability - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,Hardware Reliability Engineer (Starlink Aviation),Starlink Aviation Reliability,,,2026,100000,135000,1,2026-12-29
+spacex,Hardware Reliability Engineer (Starlink),Starlink Satellite Reliability,,,2026,100000,117500,1,2026-12-29
+spacex,Hardware Reliability Engineer (Starship Avionics),Starship Electronics Production - Hawthorne,,,2026,115000,140000,1,2026-12-29
+spacex,"Hardware Reliability Engineer, Components (Starshield)",Starshield Hardware Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Hardware Reliability Engineer, Electrical (Starshield)",Starshield Production,,,2026,115000,140000,1,2026-12-29
+spacex,"Hardware Test Automation Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,105000,145000,1,2026-12-29
+spacex,Hardware Test Engineer (Starlink),Starlink Satellite Integration and Test,,,2026,105000,145000,1,2026-12-29
+spacex,Hardware Test Engineer (Starlink),Starlink Satellite PCB Production Engineering,,,2026,105000,120000,1,2026-12-29
+spacex,Harness Design Engineer (Starshield),Starshield Hardware Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,"Harness Design Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Head of Americas Field Marketing,SI - Growth,,,2026,220000,280000,2,2026-12-29
+spacex,Head of Community,SI - Growth,,,2026,155000,215000,1,2026-12-29
+spacex,High Performance Computing Systems Engineer (HPC),Vehicle Engineering Software & SI,,,2026,125000,160000,1,2026-12-29
+spacex,High-Speed Electro-Optical IC Engineer (RFIC Engineering),RFIC Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,High-Speed Electro-Optical IC Engineer (RFIC Engineering),RFIC Engineering,,,2026,150000,175000,1,2026-12-29
+spacex,Hospitality Supervisor (Restaurants),Food Services - Hawthorne,,,2026,90000,125000,1,2026-12-29
+spacex,Human Data Engineer,Human Data Engineering,,,2026,144000,220000,1,2026-12-29
+spacex,Human Resources Business Partner,Human Resources,,,2026,90000,110000,1,2026-12-29
+spacex,Human Resources Business Partner (Starlink),Human Resources,,,2026,90000,110000,1,2026-12-29
+spacex,Human Resources Business Partner (Supply Chain),Human Resources,,,2026,90000,110000,1,2026-12-29
+spacex,"IT Infrastructure Engineer, Virtualization & Storage",Information Technology - Corporate,,,2026,130000,175000,1,2026-12-29
+spacex,IT Security Engineer - Top Secret Clearance,Information Technology - Corporate,,,2026,130000,160000,1,2026-12-29
+spacex,IT Storage Engineer,Information Technology - Corporate,,,2026,135000,175000,1,2026-12-29
+spacex,"IT Systems Administrator, Launch",Information Technology - Business,,,2026,95000,120000,2,2026-12-29
+spacex,"IT Systems Administrator, Mission Systems",Information Technology - Business,,,2026,95000,120000,1,2026-12-29
+spacex,IT Systems Engineer,Information Technology - Engineering,,,2026,100000,198000,1,2026-12-29
+spacex,IT Windows System Engineer - Top Secret Clearance,Information Technology - Corporate,,,2026,130000,175000,1,2026-12-29
+spacex,Industrial Security Analyst (MDSO),Government Security Programs,,,2026,85000,115000,1,2026-12-29
+spacex,Infrastructure Engineer,Starlink Gateway Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Infrastructure Engineer (Enterprise Products),Starlink Network Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,150000,175000,1,2026-12-29
+spacex,"Infrastructure Security Engineer, Bare Metal & Platform",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,Insider Risk Analyst,Investigations,,,2026,85000,110000,1,2026-12-29
+spacex,Insider Threat Analyst,Investigations,,,2026,85000,110000,1,2026-12-29
+spacex,Insider Threat Program Analyst,Investigations,,,2026,85000,110000,1,2026-12-29
+spacex,"Integrated Campaigns Manager, AMER",SI - Growth,,,2026,144000,176000,1,2026-12-29
+spacex,Integration & Test Engineer (Bus & Payload Sub-Assemblies),Starlink Satellite Production,,,2026,100000,135000,1,2026-12-29
+spacex,Integration & Test Engineer (Fairings),Falcon Integration West,,,2026,100000,117500,1,2026-12-29
+spacex,Integration & Test Engineer (Falcon),Falcon Integration West,,,2026,100000,130000,1,2026-12-29
+spacex,Integration & Test Engineer (Falcon),Stage 1 Integration,,,2026,100000,130000,1,2026-12-29
+spacex,Integration & Test Engineer (Starlink Aviation),Starlink Aviation Production - Redmond,,,2026,100000,117500,1,2026-12-29
+spacex,Integration & Test Engineer (Starlink Propulsion),Starlink Satellite Production,,,2026,100000,135000,1,2026-12-29
+spacex,Integration & Test Engineer (Starlink),Starlink Satellite Production,,,2026,100000,135000,1,2026-12-29
+spacex,Integration Engineer (West Coast F9 Recovery),West Coast Recovery Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Intelligence Analyst,Investigations,,,2026,85000,110000,1,2026-12-29
+spacex,Internal Communications Lead,Human Resources,,,2026,130000,170000,1,2026-12-29
+spacex,Internal Communications Manager,Human Resources,,,2026,165000,240000,1,2026-12-29
+spacex,Internal Communications Manager,Human Resources,,,2026,175000,255000,1,2026-12-29
+spacex,International Infrastructure Operations Specialist (Starlink),Starlink - Ground Infrastructure Operations,,,2026,85000,115000,1,2026-12-29
+spacex,Investigations Analyst,Investigations,,,2026,85000,110000,1,2026-12-29
+spacex,KYC Analyst,Safety Operations,,,2026,100000,135000,2,2026-12-29
+spacex,Kubernetes Platform Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Launch Engineer, Control & Flight Operations (Falcon Launch Ops)",Falcon Launch Ops,,,2026,100000,130000,1,2026-12-29
+spacex,"Launch Engineer, Falcon Engineering",Falcon Integration West,,,2026,100000,117500,1,2026-12-29
+spacex,"Launch Engineer, Ground Support Equipment (Falcon)",Falcon Integration West,,,2026,100000,130000,1,2026-12-29
+spacex,"Launch Engineer, Spacecraft Integration (Payloads)",Falcon Integration West,,,2026,100000,117500,1,2026-12-29
+spacex,"Launch Pad Engineer, Fluid Systems (Falcon 9)",Vandenberg - Pad Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Launch Reliability Engineer,Launch Reliability - West,,,2026,100000,130000,1,2026-12-29
+spacex,Lead Avionics Integration & Test Engineer (Starshield),Starshield Production,,,2026,165000,230000,1,2026-12-29
+spacex,Lead Avionics Test Engineer (Starshield),Components Test - Starshield,,,2026,165000,230000,1,2026-12-29
+spacex,"Lead Electrical Engineer, Hardware Reliability (Starshield)",Starshield Production,,,2026,165000,230000,1,2026-12-29
+spacex,Lead Electrical Hardware Reliability Engineer (Starshield),Starshield Production,,,2026,165000,230000,1,2026-12-29
+spacex,Lead Hardware Reliability Engineer (Starshield),Starshield Production,,,2026,155000,215000,1,2026-12-29
+spacex,Lead Integration & Test Engineer (Starshield),Starshield Production,,,2026,155000,215000,1,2026-12-29
+spacex,"Lead Operations Engineer, Global (Starlink)",Starlink - Global Operations,,,2026,135000,220000,1,2026-12-29
+spacex,Lead PCB Designer (Starshield),Starshield Hardware Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,Lead Production Control Scheduler,Precision Tube Fabrication Eng & Scheduling,,,2026,115000,155000,1,2026-12-29
+spacex,Lead Security Architect,SI Enterprise Sales,,,2026,225000,250000,2,2026-12-29
+spacex,Lead Software Engineer (Full Stack) - Build Reliability,Process Development,,,2026,160000,225000,1,2026-12-29
+spacex,Lead Software Engineer (Full Stack) - Build Reliability,Process Development,,,2026,185000,265000,1,2026-12-29
+spacex,"Lead Software Engineer, Application Software (Procurement)",Application Software,,,2026,165000,265000,1,2026-12-29
+spacex,"Lead Software Engineer, Components Test (Starshield)",Components Test - Starshield,,,2026,165000,265000,1,2026-12-29
+spacex,"Lead Software Engineer, X Chat",SI - Software Engineering,,,2026,180000,390000,1,2026-12-29
+spacex,Lead Supplier Development Engineer (Starlink),Starlink - Electronic Sourcing,,,2026,135000,190000,1,2026-12-29
+spacex,"Lead, Electronics Engineer (Starship Avionics)",Starship Electronics Production - Hawthorne,,,2026,165000,230000,1,2026-12-29
+spacex,"Lead, Fulfillment Purchasing",Purchasing,,,2026,120000,170000,1,2026-12-29
+spacex,"Legal and Compliance Analyst, Litigation",Legal,,,2026,90000,110000,2,2026-12-29
+spacex,Lifecycle Growth Manager,SI - Growth,,,2026,184000,250000,1,2026-12-29
+spacex,Loads & Dynamics Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Loads & Dynamics Engineer (Starshield),Falcon and Dragon Avionics & Software Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Loads and Dynamics Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Machine Learning Engineer, Ads",Ads / Algo,,,2026,140000,225000,1,2026-12-29
+spacex,"Machine Learning Engineer, Recommendation Systems",Ads / Algo,,,2026,140000,225000,1,2026-12-29
+spacex,"Machining Engineer, Supply Chain (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Maintenance & Reliability Engineer,Ground Reliability - Asset Maintenance,,,2026,100000,130000,1,2026-12-29
+spacex,"Manager, Benefits",Total Rewards,,,2026,135000,185000,1,2026-12-29
+spacex,"Manager, Human Data Operations",Human Data Operations,,,2026,162000,210000,1,2026-12-29
 spacex,"Manager, IT Infrastructure (Storage, Compute, & Virtualization)",Information Technology - Corporate,,,2026,165000,240000,1,2026-12-19
-spacex,"Manager, Starlink Customer Success (Americas)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-19
-spacex,"Manager, Starlink Customer Success (Asia-Pacific & Oceania)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-19
-spacex,"Manager, Starlink Customer Success (Europe, Middle East & Africa)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-19
-spacex,"Manager, Starshield Supply Chain",Starshield - Supply Chain,,,2026,145000,200000,1,2026-12-19
-spacex,"Manager, Starship Indirect Supply Chain",Starship Components Supply Chain,,,2026,145000,190000,1,2026-12-19
-spacex,"Manager, Supply Chain (Starship)",Starship Components Supply Chain,,,2026,145000,200000,1,2026-12-19
-spacex,"Manager, Supply Chain - New Supercomputer Deployment",Starbase Supercompute,,,2026,145000,200000,1,2026-12-19
-spacex,"Materials Engineer, Metallurgy (Raptor)",Materials Engineering - Starship/Raptor,,,2026,110000,130000,1,2026-12-19
-spacex,"Regional Director, Forward Deployed Engineering",SI Enterprise Sales,,,2026,350000,400000,2,2026-12-19
-spacex,"Regional Director, Forward Deployed Engineering - Financial Services",SI Enterprise Sales,,,2026,260000,380000,1,2026-12-19
-spacex,"Regional Director, Forward Deployed Engineering - Healthcare and Life Sciences",SI Enterprise Sales,,,2026,260000,380000,2,2026-12-19
-spacex,Sales Manager (Global Starlink Enterprise Sales),Starlink Enterprise Sales & Account Management,,,2026,120000,160000,5,2026-12-19
+spacex,"Manager, Material Flow Engineering (Hawthorne)",Materials Management - Hawthorne Starship,,,2026,125000,175000,1,2026-12-29
+spacex,"Manager, Materials Management (Starship)",Materials Management - Hawthorne Starship,,,2026,125000,175000,1,2026-12-29
+spacex,"Manager, Mission Management - Business Jet (Starlink Aviation)",Starlink Aviation Sales & Customer Success,,,2026,200000,245000,1,2026-12-29
+spacex,"Manager, Production (Precision Tube Fabrication)",Precision Tube Fabrication,,,2026,140000,190000,1,2026-12-29
+spacex,"Manager, Starlink Customer Success (Americas)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,"Manager, Starlink Customer Success (Asia-Pacific & Oceania)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,"Manager, Starlink Customer Success (Europe, Middle East & Africa)",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,"Manager, Starlink Enterprise Sales",Starlink Enterprise Sales & Account Management,,,2026,150000,162500,3,2026-12-29
+spacex,"Manager, Starshield Supply Chain",Starshield - Supply Chain,,,2026,145000,200000,1,2026-12-29
+spacex,"Manager, Starship Indirect Supply Chain",Starship Components Supply Chain,,,2026,145000,190000,1,2026-12-29
+spacex,"Manager, Supply Chain (Starship)",Starship Components Supply Chain,,,2026,145000,200000,1,2026-12-29
+spacex,"Manager, Supply Chain - New Supercomputer Deployment",Starbase Supercompute,,,2026,145000,200000,1,2026-12-29
+spacex,"Manufacturing Automation Engineer, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Manufacturing Automation Engineer, Solar (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Manufacturing Engineer (Falcon & Dragon),Production,,,2026,100000,117500,1,2026-12-29
+spacex,Manufacturing Engineer (Raptor Combustion Devices Machining),Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer (Raptor Final Assembly & Tube Shop),Raptor Final Assembly - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer (Raptor Turbomachinery Machining),Raptor Turbomachinery - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer (Raptor Valves Machining),Raptor Avionics - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer (Starship Components Operations),Starship Components Manufacturing,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer (Starship Machining Operations),Starship Components Machining,,,2026,100000,130000,1,2026-12-29
+spacex,Manufacturing Engineer - Supplier Development (Starlink),Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Manufacturing Engineer - Supplier Development, Optics & Optomechanical Systems (Starlink)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Manufacturing Engineer, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Manufacturing Engineer, Components Test",Starlink Satellite PCB Production Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Manufacturing Engineer, Inspection (Starship Machining)",Starship Components Machining,,,2026,100000,130000,1,2026-12-29
+spacex,"Manufacturing Engineer, Machining (Starship)",Starship Components Machining,,,2026,100000,130000,1,2026-12-29
+spacex,"Manufacturing Engineer, Optical Fiber (Starlink)",Starlink Satellite Integration and Test,,,2026,100000,135000,1,2026-12-29
+spacex,"Manufacturing Engineer, PCBA (Starlink)",Starlink Satellite PCB Production Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Manufacturing Engineer, PCBA (Starshield)",Starshield Production,,,2026,100000,130000,1,2026-12-29
+spacex,"Manufacturing Engineer, Solar (Starlink)",Starlink Satellite Production,,,2026,100000,135000,1,2026-12-29
+spacex,"Manufacturing Engineer, Supply Chain (Falcon & Dragon)",Supply Chain Management,,,2026,100000,117500,1,2026-12-29
+spacex,"Manufacturing Engineer, Supply Chain (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Marketing Systems Engineer,SI - Revenue Operations,,,2026,180000,250000,4,2026-12-29
+spacex,Master Scheduler - Top Secret Clearance,Special Programs Missions,,,2026,115000,160000,1,2026-12-29
+spacex,Material Flow Engineer,Starship Vehicle Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Material Flow Engineer (Raptor Operations Engineering),Raptor Operations,,,2026,100000,130000,1,2026-12-29
+spacex,Materials Engineer (Starlink),Materials Engineering - Starlink Materials,,,2026,115000,135000,1,2026-12-29
+spacex,"Materials Engineer, Applications Engineering",Materials Engineering - Development Application,,,2026,100000,130000,1,2026-12-29
+spacex,"Materials Engineer, Metallurgy (Raptor)",Materials Engineering - Starship/Raptor,,,2026,110000,130000,1,2026-12-29
+spacex,"Materials Engineer, Metals (Starlink)",Materials Engineering - Starlink Materials,,,2026,100000,135000,1,2026-12-29
+spacex,"Materials Engineer, Metals (Starship)",Materials Engineering - Starship/Raptor,,,2026,100000,130000,1,2026-12-29
+spacex,"Materials Engineer, Polymer Development",Materials Engineering - Development Application,,,2026,100000,130000,1,2026-12-29
+spacex,"Materials Engineer, Polymers (Dragon)",Materials Engineering - Falcon/Dragon,,,2026,100000,130000,1,2026-12-29
+spacex,"Materials Engineer, Welding (Starship)",Materials Engineering - Starship/Raptor,,,2026,110000,130000,1,2026-12-29
+spacex,Mechanical Design Engineer (Falcon),Falcon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Mechanical Design Engineer (Raptor Engine Systems),Raptor Systems - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Mechanical Design Engineer (Starfall),Starfall Engineering,,,2026,100000,115000,1,2026-12-29
+spacex,Mechanical Design Engineer (Starship Components),Components Test - Starship,,,2026,100000,130000,1,2026-12-29
+spacex,"Mechanical Design Engineer, Payloads (Falcon)",Falcon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Mechanical Design Engineer, Production (Starlink)",Starlink Satellite Integration and Test,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Development Test Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,100000,135000,1,2026-12-29
+spacex,Mechanical Engineer (Dragon),Dragon Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Mechanical Engineer (Facilities),Facilities - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Mechanical Engineer (Starlink Components),Starlink Satellite PCB Production Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Mechanical Engineer (Starshield),Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Mechanical Engineer (Starship Avionics),Starship Electronics,,,2026,100000,130000,1,2026-12-29
+spacex,Mechanical Engineer (Starship Components Manufacturing),Starship Components Manufacturing,,,2026,100000,130000,1,2026-12-29
+spacex,"Mechanical Engineer - Battery Pack, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer - Optical, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Mechanical Engineer - Satellite Payload (Starlink),Satellite Payload Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Mechanical Engineer - Satellite Solar Array (Starlink),Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer - Tooling/Controls, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Aviation Hardware (Starlink)",Starlink Aviation Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Aviation Integration (Starlink)",Starlink Aviation Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Electro-Mechanical (Starlink)",Satellite Payload Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Flight Termination System (Starship)",Components Test - Starship,,,2026,100000,117500,1,2026-12-29
+spacex,"Mechanical Engineer, Infrastructure (Palo Alto)",Spaceport - Core,,,2026,125000,145000,1,2026-12-29
+spacex,"Mechanical Engineer, Non-Destructive Evaluation",NonDestructive Evaluation - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Mechanical Engineer, Optical & Space Lasers Manufacturing (Starlink)",Starlink Satellite Production,,,2026,100000,117500,1,2026-12-29
+spacex,"Mechanical Engineer, Precision Machining (Starlink)",Starlink Satellite Machining,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Printer Design & Manufacturing (Raptor)",Raptor Tooling and Automation Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Mechanical Engineer, Satellite Harnessing (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Mechanical Engineer, Soft Goods Manufacturing",Starfall Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Mechanical Hardware Test Engineer - Failure Analysis (Starlink),Satellite Payload Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Mechanical Integration & Test Engineer (Starshield),Starshield Production,,,2026,110000,130000,1,2026-12-29
+spacex,Mechanical Integration and Test Engineer (Starlink),Starlink Satellite Integration and Test,,,2026,100000,117500,1,2026-12-29
+spacex,Mechanisms Engineer (Starship),Starship Mechanisms Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Microelectronics Process Engineer (Optical Products),Starlink Satellite Optics Production,,,2026,105000,145000,1,2026-12-29
+spacex,"Mission Director, Starlink Aviation - Business Jet",Starlink Aviation Sales & Customer Success,,,2026,245000,315000,1,2026-12-29
+spacex,"Mission Director, Starlink Aviation - Commercial Airlines",Starlink Aviation Sales & Customer Success,,,2026,245000,315000,1,2026-12-29
+spacex,Mission Integration Engineer (Starshield),Starshield Missions,,,2026,100000,130000,1,2026-12-29
+spacex,"Mission Integration Engineer, AI (Starshield) - Top Secret Clearance",Starshield SI Missions,,,2026,100000,115000,1,2026-12-29
+spacex,"Mission Integration Engineer, Mission and Ground Systems (Starshield)",Starshield Missions,,,2026,100000,130000,1,2026-12-29
+spacex,"Mission Integration Engineer, SI (Starshield) - Secret Clearance",Starshield SI Missions,,,2026,100000,138000,1,2026-12-29
+spacex,Mission Manager (Starshield),Starshield Missions,,,2026,155000,200000,1,2026-12-29
+spacex,"Mission Manager, Launch",Gov't & Commercial Mission Management,,,2026,135000,200000,1,2026-12-29
+spacex,"Mission Manager, Starlink Aviation - Business Jet",Starlink Aviation Sales & Customer Success,,,2026,160000,205000,1,2026-12-29
+spacex,"Mission Manager, Starlink Aviation - Commercial Airlines",Starlink Aviation Sales & Customer Success,,,2026,160000,205000,1,2026-12-29
+spacex,Mobile Android Engineer,Core Product,,,2026,140000,225000,2,2026-12-29
+spacex,Mobile iOS Engineer,Core Product,,,2026,140000,225000,2,2026-12-29
+spacex,"Model Engineer, Post-Training & RL",Modeling - Model Factory & Code Post-training,,,2026,160000,250000,1,2026-12-29
+spacex,"Model Engineer, RL Inference",Modeling - Model Factory & Code Post-training,,,2026,160000,250000,1,2026-12-29
+spacex,"Model Engineer, RL Training Framework",Modeling - Model Factory & Code Post-training,,,2026,160000,250000,1,2026-12-29
+spacex,"Model Engineer, Voice",Modeling - Productivity Post-training,,,2026,160000,250000,1,2026-12-29
+spacex,Motion Graphics Producer,Marketing & Communications,,,2026,85000,110000,1,2026-12-29
+spacex,Network Engineer (Enterprise Product Development),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Network Engineer (Starlink Community Gateway),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Network Engineer (Starlink),Starlink Ground Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Network Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,160000,2,2026-12-29
+spacex,"Network Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Network Operations Engineer (SpaceXSI/Starlink),Starlink Network Engineering,,,2026,127000,152000,2,2026-12-29
+spacex,Network Operations Engineer (Starlink Mobile),Starlink Mobile - Partnerships and Integration,,,2026,105000,145000,1,2026-12-29
+spacex,Network Operations Engineer (Starlink),Starlink Ground Network Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Network Software Integration Engineer (Starlink),Starlink Network Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"New Graduate Engineer, Aerospace Software (Starfall)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"New Graduate Engineer, Electrical (Starfall)",Special Programs Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"New Graduate Engineer, Electrical (Starshield)",Starshield Hardware Engineering,,,2026,115000,140000,1,2026-12-29
+spacex,"New Graduate Engineer, Electrical - '26/'27 (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"New Graduate Engineer, Electrical - Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"New Graduate Engineer, GNC- '26/'27 (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"New Graduate Engineer, Manufacturing (Starshield)",Starshield Production,,,2026,100000,130000,1,2026-12-29
+spacex,"New Graduate Engineer, Mechanical - '26/'27 (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"New Graduate Engineer, Mechanical - Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"New Graduate Engineer, Mechanical Design (Starshield)",Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"New Graduate Engineer, Propulsion (Raptor)",Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"New Graduate Engineer, Security Software (Starshield)",Starshield Software Engineering,,,2026,130000,160000,2,2026-12-29
+spacex,"New Graduate Engineer, Software (Application Software)",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"New Graduate Engineer, Software (Starfall)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"New Graduate Engineer, Software (Starship)",Starship Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"New Graduate Engineer, Software - '26/'27 (Starlink)",Starlink Mobile Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"New Graduate Engineer, Software - '26/'27 (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,"New Graduate Engineer, Software Security - '26/'27 (Starlink)",Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,"New Graduate Engineer, Software Security - '26/'27 (Starlink)",Product Security - Starlink,,,2026,140000,175000,2,2026-12-29
+spacex,"New Graduate Engineer, Starship Components",Starship Components Design,,,2026,100000,130000,1,2026-12-29
+spacex,New Graduate Software Engineer (Starshield),Starshield Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,OS/Platform Software Engineer (Starlink),Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,Offline Paid Media Lead,Marketing & Communications,,,2026,85000,110000,1,2026-12-29
+spacex,Operations Development Engineer (Starlink),Starlink Ground Network Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Operations Engineer (Material Flow),Starship Vehicle Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Production),Industrial Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Operations Engineer (Raptor),Raptor Operations,,,2026,100000,130000,1,2026-12-29
+spacex,"Operations Engineer (Space Planning - Production, Warehouse, & Support)",Corporate Operations Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Starlink Aviation),Starlink Aviation Reliability,,,2026,100000,135000,1,2026-12-29
+spacex,Operations Engineer (Starshield Products),Starshield SI Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Starshield Products),Starshield SI Engineering,,,2026,110000,145000,1,2026-12-29
+spacex,Operations Engineer (Starshield),Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Starship Machining),Starship Components Machining,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Starship Supply Chain),Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Operations Engineer (Starship),Starship Mechanisms Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,"Operations Engineer II, Applied AI (Starlink Regulatory)",Starlink Regulatory,,,2026,110000,130000,1,2026-12-29
+spacex,"Operations Engineer, EHS Communications & Engagement",EHS - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,"Operations Engineer, Facilities (Starlink)",Facilities - Redmond,,,2026,100000,117500,1,2026-12-29
+spacex,"Operations Engineer, Supply Chain (Starlink)",Starlink - Supply Chain Ops Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,Optical Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,135000,170000,1,2026-12-29
+spacex,Optical Engineer (Starshield),Starshield Hardware Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,"Optical Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Optical Test Engineer (Integration & Test),Starlink Satellite Production,,,2026,100000,117500,1,2026-12-29
+spacex,"Optical Transceiver Engineer - High Speed Links, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,PCB Designer (Starlink),Starlink Satellite PCB Production Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,PCB Designer (Starshield),Starshield Hardware Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,PCB Designer (Starship),Starship Electronics,,,2026,100000,140000,1,2026-12-29
+spacex,PCB Manufacturing Engineer,Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,PCB Reliability Engineer (Starshield),Starshield Hardware Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,"Photonics Engineer - Fiber Amplifiers, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Physical Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,Physical Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Physical Security Technology Manager,Security - Vandenberg,,,2026,115000,160000,1,2026-12-29
+spacex,Physical Security Technology Manager (Genetec),Security - Corporate,,,2026,125000,175000,1,2026-12-29
+spacex,Physical Security Technology Manager (Genetec),Security - Corporate,,,2026,140000,175000,1,2026-12-29
+spacex,"Platform Engineer, Flight Software (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,Platform Integrity Manager (Starlink),Starlink - Global Operations,,,2026,135000,205000,2,2026-12-29
+spacex,Power Electronics Engineer (Starship),Starship Electronics,,,2026,105000,140000,1,2026-12-29
+spacex,Power Electronics Engineer - High Voltage (Starlink),Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Power Electronics Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Power Systems Engineer (Starship Avionics),Starship Avionics Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,Principal Adversarial Emulation Engineer (Starshield),Starshield Software Engineering,,,2026,225000,340000,2,2026-12-29
+spacex,Principal Cybersecurity Engineer (Starshield),Starshield Software Engineering,,,2026,225000,340000,1,2026-12-29
+spacex,Principal DFT Engineer (Silicon Engineering),Silicon Engineering,,,2026,270000,355000,1,2026-12-29
+spacex,"Principal Electrical Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,190000,290000,1,2026-12-29
+spacex,Principal Incident Response Engineer (Starshield),Starshield Software Engineering,,,2026,225000,340000,2,2026-12-29
+spacex,Principal Network Engineer (Starlink Ground Network),Starlink Ground Network Engineering,,,2026,200000,285000,1,2026-12-29
+spacex,Principal Offensive Security Engineer (Starshield),Starshield Software Engineering,,,2026,225000,340000,2,2026-12-29
+spacex,Principal Operations Engineer (Application Software),Application Software,,,2026,180000,275000,1,2026-12-29
+spacex,Principal Optical Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,190000,285000,1,2026-12-29
+spacex,Principal RF Engineer (Starshield),Starshield Hardware Engineering,,,2026,210000,340000,1,2026-12-29
+spacex,Principal RF Software Engineer (Starshield),Starshield Hardware Engineering,,,2026,210000,340000,1,2026-12-29
+spacex,Principal RFIC Engineer (Starshield Silicon),Starshield Hardware Engineering,,,2026,210000,340000,2,2026-12-29
+spacex,Principal Security Software Engineer (Starlink),Product Security - Starlink,,,2026,225000,340000,1,2026-12-29
+spacex,Principal Security Software Engineer (Starlink),Product Security - Starlink,,,2026,225000,345000,1,2026-12-29
+spacex,Principal Security Software Engineer (Starlink),Product Security - Starlink,,,2026,235000,355000,1,2026-12-29
+spacex,Principal Security Software Engineer (Starshield),Starshield Software Engineering,,,2026,255000,340000,2,2026-12-29
+spacex,Principal Software Engineer (Application Software),Application Software,,,2026,255000,340000,1,2026-12-29
+spacex,"Principal Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,255000,340000,1,2026-12-29
+spacex,"Principal Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,260000,345000,1,2026-12-29
+spacex,"Principal Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,270000,355000,1,2026-12-29
+spacex,"Principal Software Engineer, Continuous Integration (Starship)",Starship Software Engineering,,,2026,200000,285000,1,2026-12-29
+spacex,"Principal Software Engineer, Power Optimization (Starlink)",Starlink Constellation Engineering,,,2026,210000,345000,1,2026-12-29
+spacex,"Principal Software Engineer, X Chat",Core Product,,,2026,240000,350000,1,2026-12-29
+spacex,"Principal Superintelligence (SI) Engineer, Special Programs",Starshield SI Engineering,,,2026,220000,350000,3,2026-12-29
+spacex,Principal Wi-Fi Software Engineer (Starlink),Starlink Product Engineering,,,2026,210000,300000,1,2026-12-29
+spacex,Process Development Engineer,Process Development,,,2026,110000,130000,1,2026-12-29
+spacex,Process Engineer (Starlink/Akoustis) - Day Shift,Akoustis - Starlink,,,2026,100000,140000,1,2026-12-29
+spacex,Process Engineer (Starlink/Akoustis) - Night Shift,Akoustis - Starlink,,,2026,100000,140000,1,2026-12-29
+spacex,"Process Engineer, MCM Manufacturing - Satellites (Starlink)",Satellite Payload Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Process Specialist, Change Management (Starlink)",Starlink Customer Operations,,,2026,82000,110000,1,2026-12-29
+spacex,"Process Specialist, Vendor Management (Starlink)",Starlink Customer Operations,,,2026,82000,110000,1,2026-12-29
+spacex,Product Counsel,Legal,,,2026,230000,275000,1,2026-12-29
+spacex,"Product Counsel, Starlink",Legal,,,2026,200000,255000,2,2026-12-29
+spacex,Product Engineer (Starlink Enterprise),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Product Growth Lead (Starlink),Starlink Consumer,,,2026,80000,115000,1,2026-12-29
+spacex,Product Growth Lead (Starlink),Starlink Consumer,,,2026,82000,120000,1,2026-12-29
+spacex,Product Marketing Manager,SI - Growth,,,2026,153000,205000,1,2026-12-29
+spacex,Product Security Engineer (Starlink),Product Security - Starlink,,,2026,130000,160000,1,2026-12-29
+spacex,Product Security Engineer (Starlink),Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,Product Security Engineer (Starshield),Starshield Software Engineering,,,2026,130000,160000,2,2026-12-29
+spacex,Production Control Scheduler (Falcon),Precision Tube Fabrication,,,2026,85000,105000,1,2026-12-29
+spacex,Production Engineer (Starship Electronics),Starship Electronics Production - Hawthorne,,,2026,100000,130000,1,2026-12-29
+spacex,Production Scheduler (SMT & Microelectronics),Starlink Production - SMT,,,2026,82000,110000,1,2026-12-29
+spacex,Production Scheduler (Starlink Aviation),Starlink Aviation Production - Redmond,,,2026,92000,110000,1,2026-12-29
+spacex,Production Scheduler (Starship Mechanisms),Starship Mechanisms Technicians,,,2026,85000,105000,1,2026-12-29
+spacex,Production Scheduler (Starship),Starship Operations Engineering,,,2026,85000,105000,1,2026-12-29
+spacex,"Production Scheduler, Starship",Booster Structures Manufacturing,,,2026,80000,95000,1,2026-12-29
+spacex,Production Shift Supervisor (Starlink/Akoustis),Akoustis,,,2026,100000,135000,1,2026-12-29
+spacex,Production Supervisor (Starlink Aviation),Starlink Aviation Production - Redmond,,,2026,115000,160000,1,2026-12-29
+spacex,Production Supervisor (Starlink Aviation) - 2nd Shift,Starlink Aviation Production - Redmond,,,2026,115000,160000,1,2026-12-29
+spacex,Production Supervisor (Starlink) - 2nd Shift,Starlink Satellite Production,,,2026,115000,160000,1,2026-12-29
+spacex,"Program Manager, Prohibited & Regulated Content",Safety Operations,,,2026,110000,145000,2,2026-12-29
+spacex,"Project Manager, Architecture (Palo Alto)",Spaceport - Core,,,2026,115000,140000,1,2026-12-29
+spacex,"Project Manager, Construction (Palo Alto)",Spaceport - Core,,,2026,115000,140000,1,2026-12-29
+spacex,Proposal Specialist,Global Business & Government Affairs,,,2026,80000,100000,1,2026-12-29
+spacex,"Propulsion Analyst, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Analyst, Structures (Raptor)",Raptor Systems - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Analyst, Turbomachinery (Raptor)",Raptor Turbomachinery - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Design Engineer (Raptor Engine Systems),Raptor Systems - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Dragon),Dragon Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Falcon Flight Operations),Merlin and Flight Ops Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Merlin Hardware Development),Merlin and Flight Ops Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Propulsion Engineer (Raptor Combustion Devices),Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Raptor Components),Raptor Components - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Raptor Final Assembly & Tube Shop),Raptor Final Assembly - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Engineer (Raptor Flight),Raptor Flight Operations,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Avionics Manufacturing (Raptor)",Raptor Avionics - Production,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Chamber and Nozzle Manufacturing (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Combustion Devices Manufacturing (Raptor)",Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Components Manufacturing (Raptor)",Raptor Components - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Components Manufacturing Fabrication (Raptor)",Raptor Avionics - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Foundry (Raptor)",Raptor Foundry - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Non-Destructive Evaluation (Raptor)",Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Propulsion Engineer, Propulsion Simulation & Data Analysis",Raptor Systems - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Propulsion Fluids Analyst (Raptor Systems Engineering),Raptor Systems - Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Propulsion Software Engineer (Falcon Engineering),Falcon Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,Propulsion Test Engineer (Raptor Components),Raptor Components - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Quality Systems Engineer,Starlink Aviation Reliability,,,2026,100000,135000,1,2026-12-29
+spacex,RF Engineer (Starshield),Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,RF Engineer (Starship),Starship Electronics,,,2026,125000,150000,1,2026-12-29
+spacex,RF Front-End Module Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,RF Silicon Software Engineer (RFIC Engineering),RFIC Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,RF Software Engineer (Starshield),Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"RF Systems Analysis Engineer, Regulatory (Starlink)",Starlink Regulatory,,,2026,125000,160000,1,2026-12-29
+spacex,RF/Microwave Engineer (RFIC Engineering),RFIC Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"RF/Microwave Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,RFIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,135000,160000,2,2026-12-29
+spacex,RFIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,RFIC Layout Designer (RFIC Engineering),RFIC Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,RFIC Layout Designer (Starshield Silicon),Starshield Hardware Engineering,,,2026,105000,122500,1,2026-12-29
+spacex,RFIC Test Engineer (Starshield Silicon),Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Recruiter, Go-To-Market (SpaceXSI)",Recruiting,,,2026,110000,143000,1,2026-12-29
+spacex,"Recruiter, Go-To-Market (SpaceXSI)",Recruiting,,,2026,125000,160000,3,2026-12-29
+spacex,"Recruiter, Go-To-Market (Starlink)",Recruiting,,,2026,85000,110000,1,2026-12-29
+spacex,"Recruiter, Go-To-Market (Starlink)",Recruiting,,,2026,95000,115000,1,2026-12-29
+spacex,"Recruiter, High Volume Manufacturing (Starlink)",Recruiting,,,2026,95000,115000,1,2026-12-29
+spacex,"Recruiter, SpaceX Legal and Regulatory (Hawthorne)",Recruiting,,,2026,90000,110000,1,2026-12-29
+spacex,"Recruiter, SpaceX Legal and Regulatory (Washington, D.C.)",Recruiting,,,2026,90000,110000,1,2026-12-29
+spacex,"Regional Director, AI Deployment, Public Sector",SI Enterprise Sales,,,2026,245000,280000,1,2026-12-29
+spacex,"Regional Director, Field Engineering",SI Enterprise Sales,,,2026,245000,280000,1,2026-12-29
+spacex,"Regional Director, Forward Deployed Engineering",SI Enterprise Sales,,,2026,350000,400000,2,2026-12-29
+spacex,"Regional Director, Forward Deployed Engineering - Financial Services",SI Enterprise Sales,,,2026,260000,380000,1,2026-12-29
+spacex,"Regional Director, Forward Deployed Engineering - Healthcare and Life Sciences",SI Enterprise Sales,,,2026,260000,380000,2,2026-12-29
+spacex,"Regional Director, Strategic Enterprise",SI Enterprise Sales,,,2026,212500,225000,1,2026-12-29
+spacex,Regulatory Affairs Engineer,Falcon and Dragon Avionics & Software Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Reliability Engineer,Starlink Satellite Reliability,,,2026,105000,145000,1,2026-12-29
+spacex,"Reliability Engineer, Satellite Systems (Starshield)",Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,SATELLITE POLICY ASSOCIATE (STARLINK REGULATORY AFFAIRS),Starlink Regulatory,,,2026,160000,215000,1,2026-12-29
+spacex,SR. SATELLITE POLICY ASSOCIATE (STARLINK REGULATORY AFFAIRS),Starlink Regulatory,,,2026,200000,255000,1,2026-12-29
+spacex,Sales Development Representative - San Francisco,SI Enterprise Sales,,,2026,70000,84000,1,2026-12-29
+spacex,Sales Enablement Manager (Starlink),Starlink Enterprise Sales & Account Management,,,2026,110000,150000,1,2026-12-29
+spacex,Sales Enablement Specialist (Starlink),Starlink Enterprise Sales & Account Management,,,2026,100000,135000,1,2026-12-29
+spacex,Sales Manager (Global Starlink Enterprise Sales),Starlink Enterprise Sales & Account Management,,,2026,120000,160000,5,2026-12-29
+spacex,Sales Manager (Retail),Starlink Enterprise Sales & Account Management,,,2026,150000,162500,1,2026-12-29
+spacex,Sales Operations Lead (Enablement),Starlink Enterprise Sales & Account Management,,,2026,100000,135000,1,2026-12-29
+spacex,Sales Operations Manager (Enablement),Starlink Enterprise Sales & Account Management,,,2026,110000,150000,1,2026-12-29
+spacex,Sales Operations Manager (Starlink Channel Sales),Starlink Enterprise Sales & Account Management,,,2026,110000,150000,1,2026-12-29
+spacex,Satellite On-Orbit Operations Software Engineer (Starlink),Starlink Constellation Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Satellite Policy Associate (Starlink Regulatory Affairs),Starlink Regulatory,,,2026,160000,215000,1,2026-12-29
+spacex,Satellite Policy Manager (Starlink Mobile),Starlink Regulatory,,,2026,110000,160000,1,2026-12-29
+spacex,Satellite Policy Manager (Starlink Mobile),Starlink Regulatory,,,2026,110000,165000,1,2026-12-29
+spacex,Satellite Systems Software Engineer (Starlink),Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Security Analyst (Threat Detection),Security Operations,,,2026,105000,140000,1,2026-12-29
+spacex,Security Engineer (Application Security),Security Engineering,,,2026,140000,175000,1,2026-12-29
+spacex,Security Engineer (Blue Team),Security Operations,,,2026,140000,165000,1,2026-12-29
+spacex,Security Engineer (Detection Engineering),Security Operations,,,2026,140000,175000,1,2026-12-29
+spacex,Security Engineer (Identity and Access Management),Security Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,Security Engineer (Platform Security),Security Engineering,,,2026,140000,175000,1,2026-12-29
+spacex,"Security Engineer, GRC Federal Frameworks",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,"Security Engineer, GRC Fintech & Financial Services",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,"Security Engineer, GRC Frameworks & AI Governance",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,"Security Engineer, GRC Sales",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,"Security Engineer, Kubernetes",Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,Security Software Engineer (Starlink),Product Security - Starlink,,,2026,130000,160000,1,2026-12-29
+spacex,Security Software Engineer (Starlink),Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,Security Software Engineer (Starshield),Starshield Software Engineering,,,2026,130000,160000,2,2026-12-29
+spacex,Security Software Engineer - Top Secret Clearance,Special Programs Missions,,,2026,130000,155000,1,2026-12-29
+spacex,Senior Brand Designer,SI - Growth,,,2026,172000,250000,1,2026-12-29
+spacex,"Senior Field Engineer, Financial Services",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Field Engineer, Healthcare",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Field Engineer, High Tech",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Field Engineer, Life Sciences",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Field Engineer, Public Sector",SI Enterprise Sales,,,2026,196000,217000,1,2026-12-29
+spacex,"Senior Field Engineer, Retail",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Field Engineer, Strategic-Enterprise",SI Enterprise Sales,,,2026,196000,217000,2,2026-12-29
+spacex,"Senior Product Manager, Commerce Platform",Core Product,,,2026,180000,275000,1,2026-12-29
+spacex,Senior Proposal Specialist,Global Business & Government Affairs,,,2026,115000,165000,1,2026-12-29
+spacex,Sensors Development Engineer (Starship),Starship Electronics,,,2026,105000,140000,1,2026-12-29
+spacex,Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,150000,175000,1,2026-12-29
+spacex,"Signal Integrity Engineer - Serdes, Satellites (Starlink)",Satellite Payload Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,"Signal Integrity Engineer - Serdes, Satellites (Starlink)",Satellite Payload Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,Simulation Software Engineer (Vehicle Engineering),Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Site Reliability Engineer (Application Software),Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Site Reliability Engineer (High Performance Computing),Vehicle Engineering Software & SI,,,2026,125000,160000,1,2026-12-29
+spacex,Site Reliability Engineer (Raptor),Raptor Software - Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Site Reliability Engineer (Silicon Engineering),Silicon Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,150000,175000,1,2026-12-29
+spacex,Site Reliability Engineer (Top Secret Clearance),Information Technology - Corporate,,,2026,145000,195000,1,2026-12-29
+spacex,"Site Reliability Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,160000,3,2026-12-29
+spacex,"Site Reliability Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Site Reliability Engineer, GNC (Falcon)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Site Reliability Engineer, Kubernetes Platform (Starshield)",Starshield Software Engineering,,,2026,125000,160000,2,2026-12-29
+spacex,"Site Reliability Engineer, Kubernetes Platform (Top Secret Clearance)",Information Technology - Corporate,,,2026,145000,195000,1,2026-12-29
+spacex,"Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,"Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,150000,175000,1,2026-12-29
+spacex,Software Engineer (AI Data Engineering),Vehicle Engineering Software & SI,,,2026,125000,160000,1,2026-12-29
+spacex,Software Engineer (Application Software),Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,Software Engineer (Components),Components Test - Starship,,,2026,125000,160000,1,2026-12-29
+spacex,Software Engineer (Falcon),Falcon and Dragon Avionics & Software Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,Software Engineer (Special Projects) - Top Secret Clearance,Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Software Engineer (Starlink Aviation),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink Community),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink Enterprise Products),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink Enterprise),Starlink Network Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Software Engineer (Starlink High-Throughput Networking),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,125000,145000,1,2026-12-29
+spacex,Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,135000,155000,1,2026-12-29
+spacex,Software Engineer (Starlink Transit),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink),Starlink Consumer Platform Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Software Engineer (Starlink/Akoustis),Akoustis,,,2026,100000,160000,1,2026-12-29
+spacex,Software Engineer (Starshield SI),Starshield SI Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,Software Engineer (Starshield),Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Software Engineer (Starshield) - Top Secret Clearance,Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Software Engineer (Starship),Starship Vehicle Supply Chain,,,2026,135000,160000,1,2026-12-29
+spacex,Software Engineer - Simulation & Flight Systems,Special Programs Missions,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,160000,3,2026-12-29
+spacex,"Software Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Ads Product",Ads / Algo,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Ads Serving",Ads / Algo,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Alerts (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Backend (C/C++)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Backend (Python/C++)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Beam Planning (Starlink)",Starlink Network Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"Software Engineer, Beam Planning (Starlink)",Starlink Network Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, C++ (Dragon)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, C++ (Raptor)",Raptor Software - Engineering,,,2026,120000,145000,1,2026-12-29
+spacex,"Software Engineer, C++ (Simulations)",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, C++ (Starlink)",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, C++ (Starlink)",Starlink Network Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, C++ - Top Secret Clearance",Special Programs Missions,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, C++ Simulations (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,125000,175000,1,2026-12-29
+spacex,"Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"Software Engineer, Collision Avoidance (Starshield)",Starshield Hardware Development,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Components (Starshield)",Components Test - Starshield,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Components Test (Starshield)",Components Test - Starshield,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Data (Starlink)",Starlink Network Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Data - Top Secret Clearance (Starlink)",Starlink Network Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Data Engineering (X)",Core Product,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Design Software (Starship)",Design Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, DevOps (Starlink)",Starlink Network Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Development Test (Starlink)",Starlink Satellite Integration and Test,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Embedded Software (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Evaluation Infrastructure",SI - Software Engineering,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Flight Software (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Flight Software (Starship)",Starship Software Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Flight Software C++ (Starshield)",Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Full Stack (Data & Video Analysis)",Vehicle Engineering Software & SI,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Ground Network (Starlink)",Starlink Ground Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Ground Network Systems (Starlink)",Starlink Ground Network Engineering,,,2026,140000,165000,1,2026-12-29
+spacex,"Software Engineer, HITL - Top Secret Clearance",Special Programs Missions,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Hardware Test & Automation (Starlink)",Starlink Satellite PCB Production Engineering,,,2026,125000,145000,1,2026-12-29
+spacex,"Software Engineer, Hardware Test & Automation (Starshield)",Starshield Production,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, High Performance Computing",Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, High Performance Computing (Starlink)",Starlink Network Engineering,,,2026,135000,160000,2,2026-12-29
+spacex,"Software Engineer, Human Data",Human Data Operations,,,2026,175000,225000,1,2026-12-29
+spacex,"Software Engineer, Inference (AI Data Engineering)",Falcon and Dragon Avionics & Software Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, Infrastructure",SI - Software Engineering,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Internal Applications",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Kernels/CUDA (C++)",SI - Software Engineering,,,2026,160000,250000,2,2026-12-29
+spacex,"Software Engineer, Linux Kernel",ML and Data Infra,,,2026,140000,225000,2,2026-12-29
+spacex,"Software Engineer, Linux Kernel (Starlink)",Starlink Network Engineering,,,2026,125000,165000,3,2026-12-29
+spacex,"Software Engineer, Low Latency Computing (Starlink)",Starlink Network Engineering,,,2026,135000,160000,2,2026-12-29
+spacex,"Software Engineer, Network (C++)",ML and Data Infra,,,2026,140000,225000,2,2026-12-29
+spacex,"Software Engineer, Network (C++)",Starlink Network Engineering,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Network Observability (Starlink)",Starlink Network Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Network Software & Services",Starlink Network Engineering,,,2026,180000,330000,1,2026-12-29
+spacex,"Software Engineer, Platform / Infrastructure (Starlink)",Starlink Consumer Platform Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, Platform Security",Security Engineering,,,2026,100000,198000,1,2026-12-29
+spacex,"Software Engineer, Power Optimization (Starlink)",Starlink Constellation Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Product Development (Starshield)",Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Propulsion Simulation & Data Analysis",Raptor Systems - Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Safety",Core Product,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Satellite Systems (Starshield)",Starshield Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Simulation",NonDestructive Evaluation - Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Simulations (Vehicle Engineering)",Application Software,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Starlink Network",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Starlink Network",Starlink Network Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, Super Intelligence",SI - Software Engineering,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Supercomputer Network (Starlink)",Starlink Network Engineering,,,2026,125000,165000,3,2026-12-29
+spacex,"Software Engineer, Telemetry (Starlink)",Starlink Network Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Telemetry (Starlink)",Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Engineer, Telemetry - Top Secret Clearance (Starlink)",Starlink Network Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Telemetry - Top Secret Clearance (Starlink)",Starlink Network Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"Software Engineer, Test & Automation (Starlink Mobile)",Starlink Mobile Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,"Software Engineer, Test Infrastructure (Application Software)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Test Infrastructure (C/C++)",Falcon and Dragon Avionics & Software Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,"Software Engineer, Tracking (Starshield)",Starshield Hardware Engineering,,,2026,125000,160000,1,2026-12-29
+spacex,"Software Engineer, Training/Inference (C++)",SI - Software Engineering,,,2026,160000,250000,2,2026-12-29
+spacex,"Software Engineer, Unified Billing",SI - Software Engineering,,,2026,140000,225000,1,2026-12-29
+spacex,"Software Engineer, Vehicle Operations (Starshield)",Starshield Hardware Engineering,,,2026,125000,150000,1,2026-12-29
 spacex,"Software Engineer, Wireless Validation (Starlink Mobile)",Starlink Mobile Engineering,,,2026,135000,175000,1,2026-12-19
-spacex,"Software Engineer, X Core Product",Core Product,,,2026,140000,225000,1,2026-12-19
-spacex,Software Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,125000,150000,1,2026-12-19
-spacex,Software Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-19
-spacex,"Software Infrastructure Engineer, Flight Software (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-19
-spacex,"Software Security Engineer, Access Control and Secrets (Starlink)",Product Security - Starlink,,,2026,130000,160000,2,2026-12-19
-spacex,"Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,130000,160000,1,2026-12-19
-spacex,"Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,130000,165000,1,2026-12-19
-spacex,"Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,130000,160000,1,2026-12-19
-spacex,"Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,130000,165000,1,2026-12-19
-spacex,Solution Architect (Starlink Enterprise Product),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-19
-spacex,"Solutions Strategy & Operations Manager, Forward Deployed Engineering",SI - Revenue Operations,,,2026,250000,300000,5,2026-12-19
-spacex,"Space Lasers Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-19
-spacex,Space Operations Engineer (Ground Operator Training),Space Operations,,,2026,80000,105000,1,2026-12-19
-spacex,Space Operations Software Engineer,Space Operations,,,2026,125000,160000,1,2026-12-19
-spacex,Splunk Engineer,Security Operations,,,2026,130000,165000,1,2026-12-19
-spacex,"Sr. Materials Engineer, Metallurgy (Raptor)",Materials Engineering - Starship/Raptor,,,2026,155000,215000,1,2026-12-19
-spacex,Sr. Sales Manager (Global Starlink Enterprise Sales),Starlink Enterprise Sales & Account Management,,,2026,150000,205000,3,2026-12-19
-spacex,"Supplier Development Engineer, Materials and Special Processes (Satellites)",Starshield - Supply Chain,,,2026,110000,130000,1,2026-12-19
-spacex,Turbomachinery Engineer (Raptor),Raptor Tube Shop - Engineering,,,2026,100000,117500,1,2026-12-19
-spacex,"Vehicle Engineer, Aviation (Starlink)",Starlink Aviation Sales & Customer Success,,,2026,100000,135000,1,2026-12-19
-spacex,Vulnerabilty Analyst,Security Engineering,,,2026,100000,198000,3,2026-12-19
-spacex,"Welding Automation Engineer, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-19
-spacex,"Welding Engineer, Materials (Starship)",Materials Engineering - Starship/Raptor,,,2026,100000,117500,1,2026-12-19
-spacex,Wi-Fi Software Engineer (Starlink),Starlink Product Engineering,,,2026,135000,175000,1,2026-12-19
-spacex,Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,125000,165000,1,2026-12-19
-spacex,Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,135000,175000,1,2026-12-19
-spacex,Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,125000,145000,1,2026-12-19
-spacex,Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,135000,155000,1,2026-12-19
+spacex,"Software Engineer, X Core Product",Core Product,,,2026,140000,225000,1,2026-12-29
+spacex,Software Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,125000,150000,1,2026-12-29
+spacex,Software Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,135000,160000,1,2026-12-29
+spacex,"Software Infrastructure Engineer, Flight Software (Starlink)",Starlink Satellite Flight Software,,,2026,125000,165000,1,2026-12-29
+spacex,"Software Security Engineer, Access Control and Secrets (Starlink)",Product Security - Starlink,,,2026,130000,160000,2,2026-12-29
+spacex,"Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,130000,160000,1,2026-12-29
+spacex,"Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,"Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,130000,160000,1,2026-12-29
+spacex,"Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,130000,165000,1,2026-12-29
+spacex,Solution Architect (Starlink Enterprise Product),Starlink Network Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,"Solutions Strategy & Operations Manager, Forward Deployed Engineering",SI - Revenue Operations,,,2026,250000,300000,5,2026-12-29
+spacex,Sourcing Manager (Falcon 9),Falcon Avionics Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,"Sourcing Manager (Falcon, Dragon, Starfall)",Falcon Avionics Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,Sourcing Manager (Launch Vehicle Electronic Systems),Falcon Avionics Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,Sourcing Manager (Raptor),Starship Components Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,Sourcing Manager (Starlink Aviation),Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,Sourcing Manager (Starship),Starship Components Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,"Sourcing Manager, AI Satellite Electronics (Starmind)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, CapEx (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,135000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Capex (Starshield)",Starshield - Supply Chain,,,2026,130000,170000,1,2026-12-29
+spacex,"Sourcing Manager, Connectors (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Electro Mechanical Commodities",Starlink - Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Electronics (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,110000,145000,1,2026-12-29
+spacex,"Sourcing Manager, Electronics (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Electronics (Starshield)",Starshield - Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,"Sourcing Manager, Ground Infrastructure (Starlink)",Starlink - Ground Infrastructure Operations,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Mechanical & Optical Commodities (Starlink)",Starlink - Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Mechanical (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Mechanical (Starshield)",Starshield - Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,"Sourcing Manager, PCB (Starlink)",Starlink - Electronic Sourcing,,,2026,120000,170000,1,2026-12-29
+spacex,"Sourcing Manager, PCB (Starlink)",Starlink - Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Raw Materials (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,120000,175000,1,2026-12-29
+spacex,"Sourcing Manager, Software & Services",Purchasing,,,2026,130000,185000,2,2026-12-29
+spacex,Sourcing Specialist (Raptor),Starship Avionics Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,Sourcing Specialist (Starship),Starship Avionics Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,Sourcing Specialist (Starship),Starship Vehicle Supply Chain,,,2026,90000,110000,1,2026-12-29
+spacex,Sourcing Specialist - CapEx (Starlink),Starlink - Mech. And Non-Electronic Sourcing,,,2026,85000,115000,1,2026-12-29
+spacex,"Sourcing Specialist, Construction",Supply Chain Management,,,2026,85000,110000,1,2026-12-29
+spacex,"Sourcing Specialist, Contracts (Starlink)",Starlink - Ground Infrastructure Operations,,,2026,85000,115000,1,2026-12-29
+spacex,"Sourcing Specialist, Electro Mechanical Commodities (Starlink Aviation)",Starlink - Electronic Sourcing,,,2026,85000,115000,2,2026-12-29
+spacex,"Sourcing Specialist, Electronics (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,85000,115000,1,2026-12-29
+spacex,"Sourcing Specialist, Indirect",Starship Components Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Sourcing Specialist, Mechanical & Optical Commodities (Starlink)",Starlink - Electronic Sourcing,,,2026,85000,100000,1,2026-12-29
+spacex,"Sourcing Specialist, Mechanical (Starlink)",Starlink - Mech. And Non-Electronic Sourcing,,,2026,85000,115000,1,2026-12-29
+spacex,"Sourcing Specialist, Mechanical (Starship)",Starship Avionics Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Space Lasers Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,105000,145000,1,2026-12-29
+spacex,Space Operations Engineer (Ground Operator Training),Space Operations,,,2026,80000,105000,1,2026-12-29
+spacex,Space Operations Software Engineer,Space Operations,,,2026,125000,160000,1,2026-12-29
+spacex,Splunk Engineer,Security Operations,,,2026,130000,165000,1,2026-12-29
+spacex,Sr. 3GPP RAN Standardization Engineer (Starlink Mobile),Starlink Mobile - Partnerships and Integration,,,2026,170000,230000,1,2026-12-29
+spacex,Sr. AI Security Software Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. ASIC Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. ASIC Design Verification Engineer (Silicon Engineering),Silicon Engineering,,,2026,165000,260000,2,2026-12-29
+spacex,Sr. Accountant,Finance,,,2026,120000,175000,1,2026-12-29
+spacex,"Sr. Accountant, Revenue",Finance,,,2026,130000,190000,2,2026-12-29
+spacex,"Sr. Accountant, Revenue",Finance,,,2026,135000,175000,1,2026-12-29
+spacex,Sr. Adversarial Emulation Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. Aerospace Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Analytics Engineer (X),Core Product,,,2026,180000,330000,1,2026-12-29
+spacex,Sr. Antenna Engineer (Starship),Starship Electronics,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Antenna Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Application Security Engineer,Security Engineering,,,2026,152000,258000,1,2026-12-29
+spacex,Sr. Application Software Engineer,Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Automation & Controls Engineer (Components),Components Test - Starship,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Automation & Controls Engineer (Facilities),Facilities - Hawthorne,,,2026,155000,215000,1,2026-12-29
+spacex,"Sr. Automation and Controls Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,135000,220000,1,2026-12-29
+spacex,Sr. Avionics Systems Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Avionics Systems Engineer (Special Programs),Falcon and Dragon,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Avionics Systems Engineer (Special Programs) - Top Secret Clearance,Falcon and Dragon,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Avionics Test Engineer (Starshield),Components Test - Starshield,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Business Analyst (Customer Success),Starlink Customer Operations,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. Business Analyst (Starlink Platform Integrity),Starlink - Global Operations,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. Business Analyst (Starlink Platform Integrity),Starlink - Global Operations,,,2026,145000,185000,1,2026-12-29
+spacex,Sr. Business Operations Manager (Starlink Growth),Starlink Consumer,,,2026,135000,205000,1,2026-12-29
+spacex,Sr. COMSEC Analyst,Government Security Programs,,,2026,130000,195000,2,2026-12-29
+spacex,"Sr. Commercial Counsel, Enterprise",Legal,,,2026,247000,275500,2,2026-12-29
+spacex,"Sr. Commercial Counsel, Enterprise",Legal,,,2026,260000,290000,3,2026-12-29
+spacex,Sr. Compensation Analyst,Total Rewards,,,2026,120000,170000,1,2026-12-29
+spacex,Sr. Construction Engineer,Facilities - Hawthorne,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Construction Superintendent,Facilities - Hawthorne,,,2026,130000,170000,1,2026-12-29
+spacex,"Sr. Counsel, Construction, Real Estate and EPC",Legal and Environmental Operations - Starbase,,,2026,245000,305000,1,2026-12-29
+spacex,"Sr. Counsel, Datacenter Development & Infrastructure",Legal and Environmental Operations - Starbase,,,2026,235000,305000,1,2026-12-29
+spacex,"Sr. Counsel, Environmental",Legal and Environmental Operations - Starbase,,,2026,245000,305000,2,2026-12-29
+spacex,"Sr. Counsel, Labor & Employment Litigation",Legal,,,2026,245000,305000,5,2026-12-29
+spacex,"Sr. Counsel, Litigation",Legal,,,2026,245000,305000,2,2026-12-29
+spacex,Sr. Cyber Assurance Analyst (Starlink),Information Assurance,,,2026,140000,200000,1,2026-12-29
+spacex,Sr. Cybersecurity Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. DSP Systems Engineer (Silicon Engineering),Silicon Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. DSP Systems Engineer (Silicon Engineering),Silicon Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Design Criteria Engineer (Starshield),Starshield Hardware Engineering,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Design Reliability Engineer (Falcon & Dragon),Falcon Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Design Verification Engineer (Silicon Engineering),Silicon Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Electrical Design Engineer (Avionics),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Electrical Design Engineer (Starshield),Starshield Hardware Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,"Sr. Electrical Design Engineer, Laser Powder Bed Fusion Printers (Raptor)",Raptor Tooling and Automation Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,"Sr. Electrical Design Engineer, Raptor 3D Printers",Raptor Tooling and Automation Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,"Sr. Electrical Design Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,140000,235000,1,2026-12-29
+spacex,"Sr. Electrical Design Engineer, Satellites Payload (Starlink)",Satellite Payload Engineering,,,2026,150000,245000,1,2026-12-29
+spacex,Sr. Electrical Engineer (Facilities),Facilities - Hawthorne,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Electrical Engineer, Hardware Reliability (Starshield)",Starshield Production,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Electrical Systems Engineer (Falcon & Dragon),Falcon and Dragon Avionics & Software Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Electromagnetic Effects Engineer (Lightning Effects),Radiation and Electromagnetic Effects,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Embedded Security Engineer (Starlink),Product Security - Starlink,,,2026,170000,265000,1,2026-12-29
+spacex,Sr. Embedded Security Engineer (Starlink),Product Security - Starlink,,,2026,170000,270000,1,2026-12-29
+spacex,Sr. Embedded Security Engineer (Starlink),Product Security - Starlink,,,2026,180000,280000,2,2026-12-29
+spacex,"Sr. Engineer, GTM Systems",SI - Revenue Operations,,,2026,220000,300000,5,2026-12-29
+spacex,Sr. Environmental Engineer,EHS - Hawthorne,,,2026,130000,190000,1,2026-12-29
+spacex,"Sr. Environmental Engineer, Business Operations",EHS - McGregor,,,2026,130000,190000,1,2026-12-29
+spacex,"Sr. Environmental Engineer, Business Operations",EHS - McGregor,,,2026,130000,195000,1,2026-12-29
+spacex,Sr. Environmental Health & Safety Engineer,EHS - Hawthorne,,,2026,130000,190000,1,2026-12-29
+spacex,Sr. Environmental Health & Safety Engineer (Raptor/Starship),EHS - Hawthorne,,,2026,130000,190000,1,2026-12-29
+spacex,"Sr. Environmental Health & Safety Engineer, Contractor Management",EHS - McGregor,,,2026,130000,190000,1,2026-12-29
+spacex,"Sr. Field Marketing Manager, Federal",SI - Growth,,,2026,171000,209000,1,2026-12-29
+spacex,Sr. Financial Analyst,Finance,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. Flight Reliability Engineer (System Safety & Reliability),Flight Reliability,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Full Chip Physical Verification Engineer (Silicon),Silicon Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Full Chip Physical Verification Engineer (Silicon),Silicon Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Full Stack Engineer (Application Software),Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Developer Systems",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Employee Experience",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Fight Software",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Finance",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Internal Systems",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Launch Software",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Manufacturing Systems",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Full Stack Engineer, Platform Systems",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Full Stack Software Engineer,Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Full Stack Software Engineer (Components - Software Tools),Components Test - Starship,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Full Stack Software Engineer (Components),Components Test - Starship,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Full Stack Software Engineer (Starlink),Starlink Consumer Platform Engineering,,,2026,170000,280000,1,2026-12-29
+spacex,"Sr. Full Stack Software Engineer, Operations Software (Starlink)",Starlink Constellation Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Gateway Site Development Engineer (Starlink),Starlink Gateway Engineering,,,2026,135000,200000,1,2026-12-29
+spacex,Sr. Global Supply Manager (Falcon/Dragon/Starfall),Falcon Mechs and Valves Supply Chain,,,2026,165000,240000,1,2026-12-29
+spacex,Sr. Global Supply Manager (Launch Vehicle Electronic Systems),Supply Chain Management,,,2026,165000,240000,1,2026-12-29
+spacex,"Sr. Global Supply Manager, Semiconductor Electronic Components (Starlink)",Starlink - Electronic Sourcing,,,2026,165000,245000,1,2026-12-29
+spacex,"Sr. Global Supply Manager, Starlink Mobile",Starlink Mobile Engineering,,,2026,165000,245000,1,2026-12-29
+spacex,Sr. Government Affairs Manager,Global Business & Government Affairs,,,2026,155000,220000,1,2026-12-29
+spacex,Sr. Government Affairs Manager (National Security),Global Business & Government Affairs,,,2026,155000,220000,1,2026-12-29
+spacex,Sr. Government Affairs Manager (National Security/ Appropriations),Global Business & Government Affairs,,,2026,155000,220000,1,2026-12-29
+spacex,Sr. Government Affairs Manager (Permitting/ Compliance),Global Business & Government Affairs,,,2026,165000,220000,1,2026-12-29
+spacex,"Sr. Graphic Designer, Marketing & Communications",Marketing & Communications,,,2026,115000,160000,1,2026-12-29
+spacex,Sr. HPC Systems Engineer (High Performance Computing),Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Hardware / Infrastructure Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Hardware Design Engineer - Electrical, Satellites Payload (Starlink)",Satellite Payload Engineering,,,2026,150000,245000,1,2026-12-29
+spacex,Sr. Hardware Reliability Engineer (Build Reliability),Build Reliability - Hawthorne,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Hardware Reliability Engineer (Starlink Aviation),Starlink Aviation Reliability,,,2026,135000,210000,1,2026-12-29
+spacex,"Sr. Hardware Reliability Engineer, Electrical (Starshield)",Starshield Production,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. High Performance Computing (HPC) Systems Engineer,Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. High-Speed Electro-Optical IC Engineer (RFIC Engineering),RFIC Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,Sr. High-Speed Electro-Optical IC Engineer (RFIC Engineering),RFIC Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,Sr. Human Resources Investigator,Human Resources,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. IAM Engineer,Security Engineering,,,2026,152000,258000,2,2026-12-29
+spacex,Sr. IC Package Design Engineer (Silicon Engineering),Silicon Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. IT Data Engineer,Information Technology - Engineering,,,2026,148000,246000,1,2026-12-29
+spacex,Sr. IT Network Administrator,Security Engineering,,,2026,100000,120000,1,2026-12-29
+spacex,Sr. IT Network Engineer,Security Engineering,,,2026,155000,220000,1,2026-12-29
+spacex,Sr. IT Network Engineer,Security Engineering,,,2026,170000,215000,1,2026-12-29
+spacex,Sr. IT Site Reliability Engineer,Information Technology - Corporate,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. IT Systems Administrator, IT Applications",Information Technology - Corporate,,,2026,95000,120000,2,2026-12-29
+spacex,"Sr. IT Systems Administrator, Launch",Information Technology - Business,,,2026,95000,120000,1,2026-12-29
+spacex,"Sr. IT Systems Administrator, Mission Systems",Information Technology - Business,,,2026,95000,120000,1,2026-12-29
+spacex,"Sr. IT Systems Engineer, DevOps",Information Technology - Corporate,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. IT Windows Engineer,Information Technology - Corporate,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. IT Wireless Network Engineer,Security Engineering,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Incident Response Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. Industrial Hygienist,EHS - Hawthorne,,,2026,130000,180000,1,2026-12-29
+spacex,Sr. Industrial Hygienist,EHS - Hawthorne,,,2026,130000,190000,1,2026-12-29
+spacex,Sr. Industrial Security Analyst (MDSO),Government Security Programs,,,2026,130000,195000,1,2026-12-29
+spacex,Sr. Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,280000,1,2026-12-29
+spacex,Sr. Kubernetes Platform Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. ML Infrastructure Engineer,Data Platform and Storage,,,2026,180000,330000,1,2026-12-29
+spacex,Sr. MMIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,"Sr. Machine Learning Engineer, Ads",Ads / Algo,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Machine Learning Engineer, Recommendation Systems",Ads / Algo,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Machine Learning Engineer, Search Ranking",Ads / Algo,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Manager, Indirect Tax",Finance,,,2026,175000,250000,1,2026-12-29
+spacex,"Sr. Manager, Property Tax",Finance,,,2026,195000,250000,1,2026-12-29
+spacex,"Sr. Manager, Purchasing",Purchasing,,,2026,175000,245000,1,2026-12-29
+spacex,"Sr. Manager, Starlink Aviation Mission Management",Starlink Aviation Sales & Customer Success,,,2026,235000,305000,1,2026-12-29
+spacex,"Sr. Manager, Starlink Enterprise Accounts (Civilian Government Programs)",Starlink Enterprise Sales & Account Management,,,2026,196000,210000,3,2026-12-29
+spacex,"Sr. Manager, Starlink Enterprise Accounts (State & Local Programs)",Starlink Enterprise Sales & Account Management,,,2026,196000,210000,3,2026-12-29
+spacex,Sr. Manufacturing Engineer (Starship Components Operations),Starship Components Manufacturing,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Manufacturing Engineer (Starship Machining Operations),Starship Components Machining,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Manufacturing Engineer, Machining (Starship)",Starship Components Machining,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Materials Engineer, Applications Engineering",Materials Engineering - Development Application,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Materials Engineer, Metallurgy (Raptor)",Materials Engineering - Starship/Raptor,,,2026,155000,215000,1,2026-12-29
+spacex,"Sr. Materials Engineer, Metals (Starlink)",Materials Engineering - Starlink Materials,,,2026,135000,220000,1,2026-12-29
+spacex,"Sr. Materials Engineer, Metals (Starship)",Materials Engineering - Starship/Raptor,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Materials Engineer, Polymer Development",Materials Engineering - Development Application,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Mechanical Design Engineer (Starfall),Starfall Engineering,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Mechanical Design Engineer (Starship Components),Starship Components Design,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Mechanical Design Engineer (Starship Components),Starship Components Design,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Mechanical Design Engineer, Satellites (Starlink)",Starlink Satellite Integration and Test,,,2026,135000,220000,1,2026-12-29
+spacex,Sr. Mechanical Engineer (HVAC),Facilities - Hawthorne,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Mechanical Engineer (Starshield),Starshield Hardware Engineering,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Mechanical Engineer (Starship Avionics),Starship Electronics,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Mechanical Engineer, Flight Termination System (Starship)",Components Test - Starship,,,2026,130000,180000,1,2026-12-29
+spacex,"Sr. Mechanical Engineer, Flight Termination System (Starship)",Components Test - Starship,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Mechanical Engineer, Optical Production (Starlink)",Starlink Satellite Optics Production,,,2026,135000,220000,1,2026-12-29
+spacex,"Sr. Mechanical Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,135000,220000,1,2026-12-29
+spacex,"Sr. Mission Manager, Starlink Aviation - Business Jet",Starlink Aviation Sales & Customer Success,,,2026,195000,255000,1,2026-12-29
+spacex,"Sr. Mission Manager, Starlink Aviation - Commercial Airlines",Starlink Aviation Sales & Customer Success,,,2026,195000,255000,1,2026-12-29
+spacex,Sr. Mobile Android Engineer,Core Product,,,2026,180000,330000,2,2026-12-29
+spacex,Sr. Mobile iOS Engineer,Core Product,,,2026,180000,330000,2,2026-12-29
+spacex,"Sr. Model Engineer, Post-Training & RL",Modeling - Model Factory & Code Post-training,,,2026,220000,357000,1,2026-12-29
+spacex,"Sr. Model Engineer, RL Inference",Modeling - Model Factory & Code Post-training,,,2026,220000,357000,1,2026-12-29
+spacex,"Sr. Model Engineer, RL Training Framework",Modeling - Model Factory & Code Post-training,,,2026,220000,357000,1,2026-12-29
+spacex,"Sr. Model Engineer, Safety",Modeling - Model Factory & Code Post-training,,,2026,220000,357000,1,2026-12-29
+spacex,"Sr. Model Engineer, Voice",Modeling - Model Factory & Code Post-training,,,2026,220000,357000,1,2026-12-29
+spacex,Sr. Motion Designer,SI - Design,,,2026,172000,250000,1,2026-12-29
+spacex,Sr. Network Edge Engineer (Starlink),Starlink Ground Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Network Engineer (Enterprise Product Development),Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Network Engineer (Starshield),Starshield Software Engineering,,,2026,165000,265000,2,2026-12-29
+spacex,"Sr. Network Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,265000,3,2026-12-29
+spacex,"Sr. Network Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Network Engineer, High-Speed Interconnects (ML Infrastructure)",ML and Data Infra,,,2026,180000,330000,1,2026-12-29
+spacex,Sr. Network Security Engineer,Security Engineering,,,2026,152000,258000,3,2026-12-29
+spacex,Sr. Offensive Security Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,"Sr. Operations Engineer (Space Planning - Production, Warehouse, & Support)",Corporate Operations Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Operations Engineer (Starship Machining),Starship Components Machining,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Optical Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Optical Engineer (Starshield),Starshield Hardware Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Optical Network Engineer (Starlink),Starlink Ground Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Optical Transceiver Engineer - High Speed Links, Satellites (Starlink)",Satellite Bus Engineering,,,2026,140000,235000,1,2026-12-29
+spacex,Sr. PCB Designer (Starshield),Starshield Hardware Engineering,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. PCB Designer (Starship),Starship Electronics,,,2026,130000,230000,1,2026-12-29
+spacex,Sr. PCB Manufacturing Engineer,Starship Components Supply Chain,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Partnerships Manager (Starlink Business Aviation),Starlink Enterprise Sales & Account Management,,,2026,150000,205000,2,2026-12-29
+spacex,Sr. Physical Security Technology Specialist,Security - Hawthorne,,,2026,80000,105000,1,2026-12-29
+spacex,Sr. Physical Security Technology Specialist,Security - Palo Alto,,,2026,105000,145000,1,2026-12-29
+spacex,Sr. Physical Security Technology Specialist,Security - Vandenberg,,,2026,95000,130000,1,2026-12-29
+spacex,Sr. Platform Integrity Analyst (Starlink),Starlink - Global Operations,,,2026,120000,175000,2,2026-12-29
+spacex,Sr. Power Electronics Engineer (Starship),Starship Electronics,,,2026,140000,205000,1,2026-12-29
+spacex,"Sr. Power Electronics Engineer - High Voltage, Satellites (Starlink)",Satellite Bus Engineering,,,2026,140000,235000,1,2026-12-29
+spacex,Sr. Power Systems Engineer (Starship Avionics),Starship Avionics Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Product Sales Manager (High Speed Connectivity),Starlink Enterprise Sales & Account Management,,,2026,130000,205000,2,2026-12-29
+spacex,Sr. Product Sales Manager (High Speed Connectivity),Starlink Enterprise Sales & Account Management,,,2026,140000,215000,1,2026-12-29
+spacex,Sr. Product Sales Manager (Starlink Fixed Site),Starlink Enterprise Sales & Account Management,,,2026,130000,205000,2,2026-12-29
+spacex,Sr. Product Sales Manager (Starlink Fixed Site),Starlink Enterprise Sales & Account Management,,,2026,140000,215000,1,2026-12-29
+spacex,Sr. Product Security Engineer (Starlink),Product Security - Starlink,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. Product Security Engineer (Starlink),Product Security - Starlink,,,2026,170000,270000,1,2026-12-29
+spacex,Sr. Product Security Engineer (Starlink),Product Security - Starlink,,,2026,180000,280000,1,2026-12-29
+spacex,Sr. Production Reliability Engineer (Starship Electronics),Starship Electronics Production - Hawthorne,,,2026,140000,230000,1,2026-12-29
+spacex,Sr. Professional Geologist,EHS - Hawthorne,,,2026,130000,190000,1,2026-12-29
+spacex,"Sr. Propulsion Analyst, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Propulsion Analyst, Structures (Raptor)",Raptor Systems - Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Propulsion Engineer (Raptor Combustion Devices),Raptor Combustion Devices - Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Propulsion Engineer (Raptor Flight),Raptor Flight Operations,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Propulsion Fluids Analyst (Raptor Systems Engineering),Raptor Systems - Engineering,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. RAN Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. RAN Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. RF Engineer (Starshield),Starshield Hardware Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. RF Front-End Module Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. RF Silicon Software Engineer (RFIC Engineering),RFIC Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. RF Software Engineer (Starshield),Starshield Hardware Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. RF Systems Analysis Engineer, Regulatory (Starlink)",Starlink Regulatory,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. RF/Microwave Engineer (RFIC Engineering),RFIC Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. RF/Microwave Engineer, Satellites (Starlink)",Satellite Payload Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. RFIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,Sr. RFIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,Sr. RFIC Design Engineer (RFIC Engineering),RFIC Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,Sr. RFIC Engineer (Starshield),Starshield Hardware Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. RFIC Layout Designer (RFIC Engineering),RFIC Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. RFIC Layout Designer (RFIC Engineering),RFIC Engineering,,,2026,170000,235000,1,2026-12-29
+spacex,Sr. RFIC Layout Designer (RFIC Engineering),RFIC Engineering,,,2026,180000,245000,1,2026-12-29
+spacex,Sr. RFIC Layout Designer (Starshield Silicon),Starshield Hardware Engineering,,,2026,140000,205000,1,2026-12-29
+spacex,Sr. Real Estate Analyst,Real Estate,,,2026,110000,150000,1,2026-12-29
+spacex,"Sr. Recruiter, Go-To-Market (SpaceXSI)",Recruiting,,,2026,130000,176000,1,2026-12-29
+spacex,"Sr. Recruiter, Go-To-Market (SpaceXSI)",Recruiting,,,2026,145000,193000,3,2026-12-29
+spacex,"Sr. Recruiter, Go-To-Market (Starlink)",Recruiting,,,2026,120000,175000,1,2026-12-29
+spacex,"Sr. Recruiter, High Volume Manufacturing (Starlink)",Recruiting,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. Regulatory Affairs Engineer,Falcon and Dragon Avionics & Software Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,"Sr. Regulatory Counsel, Data Center Power & Utilities",Legal and Environmental Operations - Starbase,,,2026,235000,305000,1,2026-12-29
+spacex,"Sr. SI/PI Engineer - Serdes, Satellites (Starlink)",Satellite Payload Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,Sr. SOC/ASIC DFT Engineer (Silicon Engineering),Silicon Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,Sr. SOC/ASIC Physical Design Engineer (Silicon),Silicon Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,Sr. SOC/ASIC Physical Design Engineer (Silicon),Silicon Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,Sr. Sales Manager (Global Starlink Enterprise Sales),Starlink Enterprise Sales & Account Management,,,2026,150000,205000,3,2026-12-29
+spacex,Sr. Sales Manager (Retail),Starlink Enterprise Sales & Account Management,,,2026,175000,187500,1,2026-12-29
+spacex,Sr. Satellite Policy Associate (Starlink Regulatory Affairs),Starlink Regulatory,,,2026,190000,245000,1,2026-12-29
+spacex,Sr. Satellite Policy Manager (Starlink Mobile),Starlink Regulatory,,,2026,125000,180000,1,2026-12-29
+spacex,Sr. Security Analyst,Security Operations,,,2026,130000,195000,1,2026-12-29
+spacex,Sr. Security Analyst (Threat Detection),Security Operations,,,2026,130000,195000,1,2026-12-29
+spacex,Sr. Security Analyst (Threat Detection),Security Operations,,,2026,140000,205000,1,2026-12-29
+spacex,"Sr. Security Analyst, Third Party Risk Management",Information Assurance,,,2026,132000,228000,3,2026-12-29
+spacex,Sr. Security Engineer (Application Security),Security Engineering,,,2026,180000,280000,1,2026-12-29
+spacex,Sr. Security Engineer (Detection Engineering),Security Operations,,,2026,180000,280000,1,2026-12-29
+spacex,Sr. Security Engineer (Platform Security),Security Engineering,,,2026,180000,280000,1,2026-12-29
+spacex,Sr. Security Engineer (Virtualization),Security Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,"Sr. Security Software Engineer (Falcon, Dragon, Starfall)",Falcon and Dragon Avionics & Software Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,Sr. Security Software Engineer (Starlink),Product Security - Starlink,,,2026,170000,265000,1,2026-12-29
+spacex,Sr. Security Software Engineer (Starlink),Product Security - Starlink,,,2026,170000,270000,1,2026-12-29
+spacex,Sr. Security Software Engineer (Starlink),Product Security - Starlink,,,2026,180000,280000,2,2026-12-29
+spacex,Sr. Security Software Engineer (Starshield),Starshield Software Engineering,,,2026,170000,265000,2,2026-12-29
+spacex,Sr. Sensor Development Engineer (Starship),Starship Electronics,,,2026,140000,205000,1,2026-12-29
+spacex,Sr. Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,Sr. Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,Sr. Server Hardware Systems Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,"Sr. Signal Integrity Engineer - Serdes, Satellites (Starlink)",Satellite Payload Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,Sr. Simulation Software Engineer (Vehicle Engineering),Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer (Application Software),Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,280000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer (Starshield),Starshield Software Engineering,,,2026,165000,270000,3,2026-12-29
+spacex,Sr. Site Reliability Engineer - Top Secret Clearance (Starlink),Starlink Network Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Site Reliability Engineer - Top Secret Clearance (Starlink),Starlink Network Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Site Reliability Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,265000,3,2026-12-29
+spacex,"Sr. Site Reliability Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,"Sr. Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,"Sr. Site Reliability Engineer, Observability (Starlink)",Starlink Site Reliability Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,Sr. Software Engineer,Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Software Engineer (AI Data Engineering),Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Software Engineer (Components),Components Test - Starship,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Software Engineer (Special Projects) - Top Secret Clearance,Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Software Engineer (Starfall),Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink Enterprise),Starlink Network Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink Ground Network),Starlink Ground Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink Regulatory),Starlink Regulatory,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Software Engineer (Starlink),Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Software Engineer (Starshield SI),Starshield Software Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,Sr. Software Engineer (Starshield),Starshield Software Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,265000,3,2026-12-29
+spacex,"Sr. Software Engineer, AI Infrastructure (Starshield)",Starshield Software Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, Additive Manufacturing (Raptor)",Raptor Software - Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Ads Product",Ads / Algo,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Ads Serving",Ads / Algo,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Beam Planning (Starlink)",Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, Beam Planning (Starlink)",Starlink Network Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,"Sr. Software Engineer, C++ (Dragon)",Falcon and Dragon Avionics & Software Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Engineer, C++ (Simulations)",Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,185000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,190000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, CDN (Starlink)",Starlink Network Engineering,,,2026,200000,280000,1,2026-12-29
+spacex,"Sr. Software Engineer, Components Test (Starshield)",Components Test - Starshield,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Engineer, Computer Vision",NonDestructive Evaluation - Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Consumer Subscriptions",SI - Software Engineering,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Data (Starlink)",Starlink Network Engineering,,,2026,160000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Data Engineering (X)",Core Product,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Data Platform",Data Platform and Storage,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Data Platform (Starlink)",Starlink Network Engineering,,,2026,160000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, DevOps (Starlink)",Starlink Network Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Engineer, Full Stack (Data & Video Analysis)",Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, HITL - Top Secret Clearance",Special Programs Missions,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, High Performance Computing (Starlink)",Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, High Performance Computing (Starlink)",Starlink Network Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,"Sr. Software Engineer, Kernels/CUDA (C++)",ML and Data Infra,,,2026,220000,357000,1,2026-12-29
+spacex,"Sr. Software Engineer, Linux Kernel",ML and Data Infra,,,2026,180000,330000,2,2026-12-29
+spacex,"Sr. Software Engineer, Low Latency Computing (Starlink)",Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, Low Latency Computing (Starlink)",Starlink Network Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,"Sr. Software Engineer, Network Observability (Starlink)",Starlink Network Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Observability",Data Platform and Storage,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Platform",Application Software,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Engineer, Platform Infrastructure",ML and Data Infra,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Propulsion Simulation & Data Analysis (Raptor)",Raptor Systems - Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Engineer, Real-Time Storage",Data Platform and Storage,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, Simulations (Vehicle Engineering)",Vehicle Engineering Software & SI,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Telemetry (Starlink)",Starlink Network Engineering,,,2026,165000,265000,1,2026-12-29
+spacex,"Sr. Software Engineer, Telemetry (Starlink)",Starlink Network Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,"Sr. Software Engineer, Training/Inference (C++)",ML and Data Infra,,,2026,220000,357000,2,2026-12-29
+spacex,"Sr. Software Engineer, Voice and Media Infrastructure",Core Product,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Software Engineer, X Developer Platform",Core Product,,,2026,180000,330000,2,2026-12-29
+spacex,"Sr. Software Engineer, X Money",X Money Engineering,,,2026,180000,330000,2,2026-12-29
+spacex,Sr. Software Infrastructure Engineer (Starlink),Starlink Site Reliability Engineering,,,2026,165000,230000,1,2026-12-29
+spacex,"Sr. Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,185000,265000,1,2026-12-29
+spacex,"Sr. Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,190000,270000,1,2026-12-29
+spacex,"Sr. Software Security Engineer, Identity and Access (Starlink)",Product Security - Starlink,,,2026,200000,280000,1,2026-12-29
+spacex,"Sr. Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,185000,265000,1,2026-12-29
+spacex,"Sr. Software Security Engineer, Infrastructure (Starlink)",Product Security - Starlink,,,2026,190000,270000,1,2026-12-29
+spacex,Sr. Sourcing Specialist (PCB/PCBA),Starship Components Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,Sr. Sourcing Specialist (Raptor),Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Sr. Sourcing Specialist (Starship),Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Sr. Sourcing Specialist (Starship),Starship Vehicle Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Sr. Sourcing Specialist, Construction",Supply Chain Management,,,2026,85000,110000,1,2026-12-29
+spacex,"Sr. Sourcing Specialist, Electronics (Starshield)",Starshield - Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Sr. Sourcing Specialist, Indirect",Starship Components Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Sr. Sourcing Specialist, Mechanical (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Sr. Sourcing Specialist, PCB/PCBA (Starshield)",Starshield - Supply Chain,,,2026,100000,135000,1,2026-12-29
+spacex,"Sr. Space Lasers Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,140000,235000,1,2026-12-29
+spacex,Sr. Starlink Government Sales Manager (Federal Civilian),Sales,,,2026,150000,205000,1,2026-12-29
+spacex,Sr. Structural Analyst (Raptor Combustion Devices),Raptor Combustion Devices - Engineering,,,2026,135000,215000,1,2026-12-29
+spacex,Sr. Structural Engineer (Civil),Facilities - Hawthorne,,,2026,155000,215000,1,2026-12-29
+spacex,"Sr. Superintelligence (SI) Engineer, Special Programs",Starshield SI Engineering,,,2026,220000,350000,2,2026-12-29
+spacex,"Sr. Superintelligence (SI) Engineer, Special Programs - Top Secret Clearance",Starshield SI Engineering,,,2026,220000,350000,3,2026-12-29
+spacex,"Sr. Superintelligence (SI) Engineer, Supercomputing, Special Programs - Top Secret Clearance",Starshield SI Engineering,,,2026,220000,350000,4,2026-12-29
+spacex,Sr. Supplier Development Engineer (PCB/PCBA),Starship Components Supply Chain,,,2026,155000,215000,1,2026-12-29
+spacex,Sr. Supplier Development Engineer (Starshield),Starshield - Supply Chain,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Supply Chain Planner (Launch Vehicle Electronic Systems),Falcon Avionics Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,Sr. Supply Chain Planner (Raptor),Starship Avionics Supply Chain,,,2026,100000,135000,1,2026-12-29
+spacex,Sr. Supply Chain Planner (Starshield),Starshield - Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,Sr. Supply Chain Planner (Starship),Starship Avionics Supply Chain,,,2026,100000,135000,1,2026-12-29
+spacex,Sr. Talent Sourcer (Starlink),Recruiting,,,2026,135000,175000,1,2026-12-29
+spacex,Sr. Tax Analyst,Finance,,,2026,120000,175000,1,2026-12-29
+spacex,"Sr. Tax Analyst, Indirect",Finance,,,2026,135000,175000,1,2026-12-29
+spacex,Sr. Technical Account Manager (Supercompute),Starlink - Global Operations,,,2026,210000,210000,1,2026-12-29
+spacex,Sr. Technical Business Development Manager (Starlink),Starlink Consumer,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Technical Project Lead (Silicon Engineering),Silicon Engineering,,,2026,165000,260000,2,2026-12-29
+spacex,Sr. Technical Project Lead (Silicon Engineering),Silicon Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Technical Recruiter,Recruiting,,,2026,115000,150000,1,2026-12-29
+spacex,Sr. Technical Recruiter (Starlink),Recruiting,,,2026,120000,175000,1,2026-12-29
+spacex,Sr. Technical Sales Architect (Starlink),Starlink Enterprise Sales & Account Management,,,2026,130000,205000,1,2026-12-29
+spacex,Sr. Terrestrial Services Sales Manager (Starlink Aviation),Starlink Enterprise Sales & Account Management,,,2026,150000,205000,1,2026-12-29
+spacex,Sr. Trajectory Analysis Engineer (Starship),Starship GNC,,,2026,140000,205000,1,2026-12-29
+spacex,"Sr. Vehicle Engineer, Aviation (Starlink)",Starlink Aviation Sales & Customer Success,,,2026,135000,220000,1,2026-12-29
+spacex,Sr. Web Engineer (X),Core Product,,,2026,180000,330000,1,2026-12-29
+spacex,"Sr. Welding Engineer, Materials (Starship)",Materials Engineering - Starship/Raptor,,,2026,135000,190000,1,2026-12-29
+spacex,Sr. Wi-Fi Software Engineer (Starlink),Starlink Product Engineering,,,2026,175000,270000,1,2026-12-29
+spacex,Sr. Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,165000,270000,1,2026-12-29
+spacex,Sr. Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,175000,280000,1,2026-12-29
+spacex,Sr. Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,160000,225000,1,2026-12-29
+spacex,Sr. Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,170000,235000,1,2026-12-29
+spacex,Starlink Communications Manager (Consumer Lifecycle),Starlink Consumer,,,2026,120000,170000,1,2026-12-29
+spacex,Starlink Communications Manager (Customer Knowledge),Starlink Consumer,,,2026,120000,170000,1,2026-12-29
+spacex,Starlink Customer Success Manager (Land Mobile),Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,Starlink Customer Success Manager (Latam Backhaul),Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,Starlink Customer Success Manager (Transit),Starlink Enterprise Sales & Account Management,,,2026,150000,196000,1,2026-12-29
+spacex,"Starlink Customer Success Manager, Africa",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,"Starlink Customer Success Manager, Latin America",Starlink Enterprise Sales & Account Management,,,2026,150000,196000,2,2026-12-29
+spacex,Starlink Customer Success Specialist,Starlink Enterprise Sales & Account Management,,,2026,85000,100000,1,2026-12-29
+spacex,Starlink Customer Success Specialist (Brazil),Starlink Enterprise Sales & Account Management,,,2026,85000,100000,1,2026-12-29
+spacex,Starlink Customer Success Specialist (LATAM Fixed-Site/Strategic Connectivity),Starlink Enterprise Sales & Account Management,,,2026,85000,100000,1,2026-12-29
+spacex,Starlink Customer Success Specialist (Latin America),Starlink Enterprise Sales & Account Management,,,2026,85000,100000,1,2026-12-29
+spacex,Starlink Enterprise Account Manager (Fixed-Site),Starlink Enterprise Sales & Account Management,,,2026,150000,196000,1,2026-12-29
+spacex,"Starlink Enterprise Account Manager, Latin America",Starlink Enterprise Sales & Account Management,,,2026,115000,180000,1,2026-12-29
+spacex,Starlink Enterprise Customer Success Lead,Starlink Enterprise Sales & Account Management,,,2026,110000,130000,1,2026-12-29
+spacex,Starlink Global Operations Manager (Country Launch),Starlink - Global Operations,,,2026,120000,175000,1,2026-12-29
+spacex,Starlink Government Sales Manager (Federal Civilian),Sales,,,2026,110000,150000,1,2026-12-29
+spacex,"Starlink Omnichannel Marketing Manager, Regional/International",Starlink Consumer,,,2026,120000,170000,2,2026-12-29
+spacex,State and Local Government Affairs Manager (Central),Global Business & Government Affairs,,,2026,130000,165000,1,2026-12-29
+spacex,State and Local Government Affairs Manager (North/Mid Atlantic),Global Business & Government Affairs,,,2026,115000,165000,1,2026-12-29
+spacex,State and Local Government Affairs Manager (North/Mid Atlantic),Global Business & Government Affairs,,,2026,125000,180000,1,2026-12-29
+spacex,State and Local Government Affairs Manager (West),Global Business & Government Affairs,,,2026,115000,165000,1,2026-12-29
+spacex,State and Local Government Affairs Manager (West),Global Business & Government Affairs,,,2026,115000,170000,1,2026-12-29
+spacex,Strategic Account Executive,SI Enterprise Sales,,,2026,175000,200000,1,2026-12-29
+spacex,"Strategic Account Executive, Enterprise - East",SI Enterprise Sales,,,2026,187500,187500,1,2026-12-29
+spacex,"Strategic Account Executive, Financial Services",SI Enterprise Sales,,,2026,200000,200000,1,2026-12-29
+spacex,"Strategic Account Executive, Global Governments",Sales,,,2026,175000,200000,1,2026-12-29
+spacex,"Strategic Account Executive, High Tech",SI Enterprise Sales,,,2026,175000,200000,1,2026-12-29
+spacex,"Strategic Account Executive, Retail, Hospitality and Entertainment",SI Enterprise Sales,,,2026,175000,200000,1,2026-12-29
+spacex,"Strategic Account Executive, SLED",SI Enterprise Sales,,,2026,175000,200000,1,2026-12-29
+spacex,Strategic Partner Manager,SI Enterprise Sales,,,2026,156000,228000,2,2026-12-29
+spacex,Structural Analyst (Raptor Combustion Devices),Raptor Combustion Devices - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,Structural Engineer (Critical Infrastructure),Facilities - Hawthorne,,,2026,110000,130000,1,2026-12-29
+spacex,Structures and Composites Engineer,Starship COPV Engineering,,,2026,110000,130000,1,2026-12-29
+spacex,"Superintelligence (SI) Engineer, Special Programs - Top Secret Clearance",Starshield SI Engineering,,,2026,135000,190000,3,2026-12-29
+spacex,"Superintelligence (SI) Engineer, Supercomputing, Special Programs - Top Secret Clearance",Starshield SI Engineering,,,2026,135000,190000,4,2026-12-29
+spacex,"Supervisor, Distribution Center - (Materials Management)",Materials Management - Hawthorne Falcon,,,2026,100000,135000,2,2026-12-29
+spacex,"Supervisor, Environmental Health & Safety (Recovery)",EHS - West Coast Recovery,,,2026,112000,150000,1,2026-12-29
+spacex,"Supervisor, Falcon Payloads (Falcon Operations West) - 3rd Shift",Falcon Operations West,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Fulfillment Center - Materials Management",Materials Management - Hawthorne Dragon,,,2026,100000,135000,1,2026-12-29
+spacex,"Supervisor, Logistics - Shipping & Outsourcing (Materials Management)",Starship Vehicle Supply Chain,,,2026,100000,140000,1,2026-12-29
+spacex,"Supervisor, Machining (Starship Components)",Starship Components Machining,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Materials Management (Starlink) - 2nd Shift",Materials Management - Redmond,,,2026,100000,145000,1,2026-12-29
+spacex,"Supervisor, Precision Machining - 2nd Shift",Starlink Satellite Machining,,,2026,115000,160000,1,2026-12-29
+spacex,"Supervisor, Production (COPV) – 2nd Shift",Hawthorne COPV Production,,,2026,120000,155000,1,2026-12-29
+spacex,"Supervisor, Production (Orbital Tube Welder)",Precision Tube Fabrication,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Production (Parachutes & Soft Goods)",Starfall Engineering,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Production (Tube Shop)",Precision Tube Fabrication,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Quality Assurance (Starlink Aviation)",Starlink - Supply Chain Engineering,,,2026,115000,160000,1,2026-12-29
+spacex,"Supervisor, Recovery Operations (West Coast Recovery) - 2nd Shift",West Coast Recovery Technicians,,,2026,115000,155000,1,2026-12-29
+spacex,"Supervisor, Security",Security - Palo Alto,,,2026,115000,160000,1,2026-12-29
+spacex,Supplier Development Engineer (PCB/PCBA),Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Hardware & Fasteners (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Harnessing (Starlink)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, Harnessing (Starshield)",Starshield - Supply Chain,,,2026,100000,117500,1,2026-12-29
+spacex,"Supplier Development Engineer, Manufacturing (Electronics)",Falcon Avionics Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Manufacturing (Falcon & Dragon)",Supply Chain Management,,,2026,100000,117500,1,2026-12-29
+spacex,"Supplier Development Engineer, Manufacturing (Raptor)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Manufacturing (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Materials & Metals (Starship)",Starship Components Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Materials and Special Processes (Satellites)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, Materials and Special Processes (Satellites)",Starshield - Supply Chain,,,2026,110000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, Mechanical (Falcon & Dragon)",Supply Chain Management,,,2026,100000,117500,1,2026-12-29
+spacex,"Supplier Development Engineer, Mechanical (Starshield)",Starshield - Supply Chain,,,2026,110000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, PCB (Starlink)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, PCB/PCBA (Starshield)",Starshield - Supply Chain,,,2026,100000,130000,1,2026-12-29
+spacex,"Supplier Development Engineer, PCBA (Starlink)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, Photonics (Starlink)",Starlink - Supply Chain Engineering,,,2026,115000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, Silicon & Packaging (Starlink)",Starlink - Supply Chain Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Supplier Development Engineer, Turbomachinery (Raptor)",Raptor Supply Chain,,,2026,110000,130000,1,2026-12-29
+spacex,Supplier Quality Specialist (Starlink Aviation),Starlink - Supply Chain Engineering,,,2026,85000,115000,1,2026-12-29
+spacex,Supplier Quality Specialist (Starlink),Starlink - Supply Chain Engineering,,,2026,95000,115000,1,2026-12-29
+spacex,Supplier Quality Specialist (Starship Supply Chain),Starship Components Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Supply Chain Planner (Falcon, Dragon, & Starfall)",Dragon Supply Chain,,,2026,85000,100000,1,2026-12-29
+spacex,Supply Chain Planner (Raptor),Starship Avionics Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,Supply Chain Planner (Starship),Starship Avionics Supply Chain,,,2026,85000,110000,1,2026-12-29
+spacex,"Supply Chain Planning Manager (Falcon, Dragon, & Starfall)",Dragon Supply Chain,,,2026,120000,160000,1,2026-12-29
+spacex,Supply Chain Planning Manager (Launch Vehicle Electronic Systems),Falcon Avionics Supply Chain,,,2026,120000,160000,1,2026-12-29
+spacex,Supply Chain Planning Manager (Raptor),Raptor Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,Supply Chain Planning Manager (Starshield),Starshield - Supply Chain,,,2026,130000,170000,1,2026-12-29
+spacex,Supply Chain Planning Manager (Starship),Raptor Supply Chain,,,2026,120000,170000,1,2026-12-29
+spacex,Supply Chain Reliability Engineer,Supplier Quality,,,2026,100000,130000,1,2026-12-29
+spacex,Talent Sourcer (Starlink),Recruiting,,,2026,95000,115000,1,2026-12-29
+spacex,"Talent Sourcer, SG&A",Recruiting,,,2026,85000,110000,1,2026-12-29
+spacex,Tax Analyst,Finance,,,2026,85000,115000,1,2026-12-29
+spacex,Tax Manager,Finance,,,2026,140000,220000,1,2026-12-29
+spacex,"Technical Operations Engineer, Customer Excellence (Starlink)",Starlink Customer Operations,,,2026,100000,115000,2,2026-12-29
+spacex,"Technical Program Manager, Safety Compliance",Safety Operations,,,2026,110000,170000,1,2026-12-29
+spacex,Technical Recruiter,Recruiting,,,2026,85000,100000,1,2026-12-29
+spacex,Technical Recruiter (Redmond),Recruiting,,,2026,95000,115000,1,2026-12-29
+spacex,Technical Recruiter (Starlink),Recruiting,,,2026,105000,125000,1,2026-12-29
+spacex,"Technical Recruiter, IT",Recruiting,,,2026,85000,110000,1,2026-12-29
+spacex,"Technical Recruiter, Infosec",Recruiting,,,2026,85000,110000,1,2026-12-29
+spacex,"Technical Recruiter, SG&A",Recruiting,,,2026,85000,110000,2,2026-12-29
+spacex,"Technical Recruiter, Vehicle Engineering",Recruiting,,,2026,90000,110000,1,2026-12-29
+spacex,"Technical Recruiter, X Engineering",Recruiting,,,2026,95000,125000,1,2026-12-29
+spacex,"Technical Trainer, CNC Machining (Starship Components)",Starship Components Machining,,,2026,95000,120000,1,2026-12-29
+spacex,"Technical Trainer, Starlink Satellite Production",Starlink Satellite Production,,,2026,95000,135000,1,2026-12-29
+spacex,Test Engineer (Avionics Test Lab),Avionics Manufacturing & Test Engineering,,,2026,105000,140000,1,2026-12-29
+spacex,Test Engineer (Starshield),Starshield Production,,,2026,115000,140000,1,2026-12-29
+spacex,"Test Engineer - Electric Propulsion, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Test Engineer, Powertrain Components (Starship)",Components Test - Starship,,,2026,100000,130000,1,2026-12-29
+spacex,"Test Engineer, Propulsion Components (Starship)",Components Test - Starship,,,2026,100000,130000,1,2026-12-29
+spacex,Test Operations Engineer (Starlink),Starlink Satellite Integration and Test,,,2026,115000,135000,1,2026-12-29
+spacex,"Thermal Engineer (Falcon, Dragon, & Starfall)",Falcon and Dragon Avionics & Software Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,Thermal Engineer (Starshield),Starshield Hardware Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Thermal Engineer, Satellites (Starlink)",Satellite Bus Engineering,,,2026,100000,135000,1,2026-12-29
+spacex,"Tooling Engineer, Starship Components (Materials Engineering)",Materials Engineering - Starship/Raptor,,,2026,100000,130000,1,2026-12-29
+spacex,Trade Compliance Analyst,Legal and Environmental Operations - Starbase,,,2026,110000,135000,2,2026-12-29
+spacex,Transfer Pricing Manager,Finance,,,2026,170000,220000,1,2026-12-29
+spacex,Treasury Analyst,Finance,,,2026,85000,115000,1,2026-12-29
+spacex,Turbomachinery Engineer (Raptor),Raptor Tube Shop - Engineering,,,2026,100000,117500,1,2026-12-29
+spacex,"Vehicle Engineer, Aviation (Starlink)",Starlink Aviation Sales & Customer Success,,,2026,100000,135000,1,2026-12-29
+spacex,Vulnerabilty Analyst,Security Engineering,,,2026,100000,198000,3,2026-12-29
+spacex,"Welding Automation Engineer, Chamber and Nozzle (Raptor)",Raptor Chamber and Nozzle - Engineering,,,2026,100000,130000,1,2026-12-29
+spacex,"Welding Engineer, Materials (Starship)",Materials Engineering - Starship/Raptor,,,2026,100000,117500,1,2026-12-29
+spacex,Welding Supervisor (Super Heavy Booster),Booster Structures Manufacturing,,,2026,110000,140000,1,2026-12-29
+spacex,Wi-Fi Software Engineer (Starlink),Starlink Product Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,125000,165000,1,2026-12-29
+spacex,Wireless Firmware Engineer (Starlink Mobile),Starlink Mobile Engineering,,,2026,135000,175000,1,2026-12-29
+spacex,Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,125000,145000,1,2026-12-29
+spacex,Wireless Software Engineer (Starlink),Starlink Network Engineering,,,2026,135000,155000,1,2026-12-29
 span,Accounting Manager,Accounting & Finance,Accounting & Finance,,2026,140000,180000,1,2026-12-19
 span,Associate General Counsel,Legal,Legal,,2026,175000,230000,1,2026-12-19
 span,"Cloud Software Engineer, XFRA",XFRA,XFRA,,2026,175000,230000,1,2026-12-19
