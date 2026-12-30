@@ -255,6 +255,13 @@ export function movedCard(card: ApplicationCard, stage: StageSlug, at: string): 
   return { ...card, stage, stage_since: at, last_activity_at: at, last_contact_at: at, ended_at_stage: endedAt };
 }
 
+/** The card an Undo of a move paints before the server answers: at the stage it
+ *  left, with the clocks it had there. */
+export function unmovedCard(card: ApplicationCard, was: ApplicationCard): ApplicationCard {
+  const { stage, stage_since, last_activity_at, last_contact_at, ended_at_stage } = was;
+  return { ...card, stage, stage_since, last_activity_at, last_contact_at, ended_at_stage };
+}
+
 /** The endings that owe nothing, as the engine holds them (`OWES_NOTHING` in
  *  `tracker/db/models.py`; `pipelineRules.test.ts` keeps the two equal). An
  *  accepted offer is not one: signing and a start date still carry dates. */

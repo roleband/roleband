@@ -513,8 +513,8 @@ _JOB = re.compile(
     r"|business partner|people partner|accountant|controller|auditor|(?<!design )lead)(?![a-z0-9])"
 )
 #: Role nouns' longer forms that name a team: "Platform Engineering", "Supply Chain
-#: Program Management".
-_TEAM_WORD = re.compile(r"(?<![a-z0-9])(?:engineering|management)(?![a-z0-9])")
+#: Program Management", "Data Science".
+_TEAM_WORD = re.compile(r"(?<![a-z0-9])(?:engineering|management|science|architecture)(?![a-z0-9])")
 
 
 def _names_job(part: str) -> bool:
@@ -526,12 +526,13 @@ def _first_job(text: str) -> str | None:
     """The family of the first part that names a job, when that part names a specific one.
 
     None sends the title to list order: the job is a generic engineer or a manager of
-    engineers (`_REFINED_LATER`), it has no family of its own, no part names a job, or a
-    later part names a business job of another family ("Data Engineer, Project Manager").
+    engineers (`_REFINED_LATER`), or a reliability engineer of a physical product
+    ("Reliability Engineer, Battery"), it has no family of its own, no part names a job, or
+    a later part names a business job of another family ("Data Engineer, Project Manager").
     A part of seniority words alone ("Principal", "Senior Manager") and an organisation
     written first ("Machine Learning - Engineering Program Manager") name no job. After
-    seniority words a function is the job ("Director, Product Management - Data
-    Science"), and list order reads it with the rank before it."""
+    seniority words a function is the job ("Director, Product Management - Data Science"),
+    and list order reads it with the rank before it."""
     parts = segments(text)
     ranked = False
     for i, part in enumerate(parts):
@@ -545,7 +546,12 @@ def _first_job(text: str) -> str | None:
             continue
         if family in _REFINED_LATER or _REFINED_JOB.search(_hay(part)):
             return None
-        second = {_first_family(later) for later in parts[i + 1:] if _names_business_role(later)}
+        if family == "infrastructure_sre" and _engineers_hardware(text):
+            return None
+        second = {
+            _first_family(later) for later in parts[i + 1:]
+            if _names_job(later) and not _ENGINEERING_WORD.search(_hay(later))
+        }
         return family if second <= {family, None} else None
     return None
 
@@ -673,16 +679,20 @@ def _first_family(text: str) -> str | None:
 SOFTWARE_WORD = re.compile(
     r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
     r"|robotic process|(?:front[- ]end|back[- ]end|web) engineer)\b", re.I)
-#: "Engineer" and nothing but a level beside it, so the next part says of what
-#: ("Sr Engineer, Process").
+#: "Engineer" and nothing but a level or a kind of work beside it, so the next part says
+#: of what ("Sr Engineer, Process", "Test Engineer, Propulsion Components"). A "systems"
+#: engineer is not here: that names the work of an infrastructure or a software job.
 _LEVEL_AND_ENGINEER = re.compile(
-    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|distinguished|fellow|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
+    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|distinguished|fellow|lead|associate|chief|new grad(?:uate)?"
+    r"|design|development|integration|launch|project|quality|reliability|test|validation"
+    r"|engineer|[iv]+|\d)\b\W*)+", re.I)
 
 
 def engineer_parts(title: str) -> list[str]:
     """The words that say what an engineer of this title works on: each part with
-    "engineer" in it, or the whole title where the part is a bare "Senior Engineer". A
-    discipline in any other part is the team's ("AI Engineer, Manufacturing")."""
+    "engineer" in it, or the whole title where the part is a bare "Senior Engineer" or
+    "Test Engineer". A discipline in any other part is the team's ("AI Engineer,
+    Manufacturing")."""
     return [
         title if _LEVEL_AND_ENGINEER.fullmatch(part) else part
         for part in segments(title) if re.search(r"\bengineer\b", part, re.I)
@@ -691,7 +701,7 @@ def engineer_parts(title: str) -> list[str]:
 
 #: Disciplines that design or test a physical product, in the words before "engineer" or
 #: after a bare one. Those that run a plant or a site are not here (`_PHYSICAL_ENGINEERS`).
-_HARDWARE_DISCIPLINE = re.compile(
+HARDWARE_DISCIPLINE = re.compile(
     r"\b(?:hardware|electrical|electronics?|photonics?|optics?|optical|laser|analog|mixed[- ]signal|circuits?"
     r"|sram|dram|vlsi|semiconductor|power (?:electronics|systems?|supply|delivery|conversion)|motors?|actuators?"
     r"|avionics|spacecraft|satellite|battery|mechatronics?|harness|packaging|pcba?|hw"
@@ -705,7 +715,7 @@ _NOT_HARDWARE_WORK = re.compile(
 
 def _engineers_hardware(title: str) -> bool:
     return any(
-        _HARDWARE_DISCIPLINE.search(part) and not SOFTWARE_WORD.search(part) and not _NOT_HARDWARE_WORK.search(part)
+        HARDWARE_DISCIPLINE.search(part) and not SOFTWARE_WORD.search(part) and not _NOT_HARDWARE_WORK.search(part)
         for part in engineer_parts(title)
     )
 
@@ -740,6 +750,7 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
 #: Functions that are not product's own. After a product leadership phrase they are what
 #: the leader leads, and the family is theirs.
 _PRODUCT_FUNCTIONS: dict[str, str] = {
+    "engineering": "engineering_management",
     "security": "security_engineering",
     "marketing": "marketing_communications",
     "design": "design_ux",
@@ -751,9 +762,10 @@ _PRODUCT_FUNCTIONS: dict[str, str] = {
     "support": "customer_success",
 }
 #: One of them right after the phrase, or after a second thing it serves ("Product &
-#: Technology Finance"). "Product and Design" is a product leader who also has design.
+#: Technology Finance"). "Product and Design" is a product leader who also has design, and
+#: so is one of "Product and Platform Engineering".
 _ANOTHER_FUNCTION = (
-    rf"(?:\s+(?:&|and)\s+[a-z]+)?\s+(?P<function>{'|'.join(_PRODUCT_FUNCTIONS)})\b"
+    rf"(?:\s+(?:&|and)\s+[a-z]+(?!\s+engineering\b))?\s+(?P<function>{'|'.join(_PRODUCT_FUNCTIONS)})\b"
 )
 _PRODUCT_AND_ANOTHER_FUNCTION = re.compile(
     "(?<![a-z0-9])(?:"

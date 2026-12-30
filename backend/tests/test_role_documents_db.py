@@ -251,35 +251,6 @@ async def test_mark_as_sent_needs_a_draft_and_a_take_back_needs_room(api_client,
     assert await db_session.scalar(select(func.count()).select_from(PursuitSubmission)) == 0
 
 
-async def test_a_move_names_the_send_it_made_so_an_undo_takes_back_that_one_alone(api_client, db_session, roles, folder):
-    """The dashboard's Undo of a move that applied: the send the move named is
-    taken back, then the stage. Every earlier send stands."""
-    job, _ = roles
-
-    async def move(stage: str) -> int | None:
-        response = await api_client.put(f"/api/jobs/{job}/pursuit", json={"stage": stage})
-        assert response.status_code == 200, response.text
-        return response.json()["submission_id"]
-
-    assert await move("researching") is None
-    earlier = await _kept(api_client, job, "cv", CV_ONE, "Jane CV.pdf")
-    first = await move("applied")
-    assert await move("interviewing") is None, "the role was applied to already: nothing is sent again"
-    assert await move("researching") is None
-    cv = await _kept(api_client, job, "cv", CV_TWO, "Jane CV v2.pdf")
-    letter = await _kept(api_client, job, "letter", LETTER_ONE, "Acme letter.txt")
-
-    sent = await move("applied")
-    documents = await _documents(api_client, job)
-    assert sent != first and [s["id"] for s in documents["submissions"]] == [sent, first]
-
-    assert (await api_client.delete(f"/api/jobs/{job}/pursuit/submissions/{sent}")).status_code == 200
-    assert await move("researching") is None
-    documents = await _documents(api_client, job)
-    assert documents["drafts"] == [cv, letter]
-    assert [(s["id"], s["documents"]) for s in documents["submissions"]] == [(first, [earlier])]
-
-
 async def test_a_role_not_in_the_pipeline_has_nothing_to_send(api_client, db_session, roles, folder):
     job, _ = roles
     response = await _send(api_client, job)

@@ -159,8 +159,6 @@ applications-move-undo = Undo
 applications-move-failed = Couldn't move { $title }. Try again.
 # kind=toast
 applications-undo-failed = Couldn't move { $title } back. Try again.
-# kind=toast note="A move into Interviewing failed, and so did taking back the interview it had saved"
-applications-move-failed-interview-kept = Couldn't move { $title }, but its interview was saved. Open the application to change or delete it.
 # kind=toast
 applications-removed = Removed { $title } from your pipeline
 # kind=toast
@@ -431,6 +429,8 @@ applications-feed-added = Added to the pipeline
 applications-feed-added-at = Added at { $stage }
 # kind=status
 applications-feed-moved = Moved to { $stage }
+# kind=status note="A recorded change: the person took back a stage move, and the role stands where it stood; $stage is the stage the move had put it in"
+applications-feed-undone = Undid the move to { $stage }
 # kind=status note="A recorded change: the person took the role out of the pipeline, keeping what it holds; $stage is the stage it was at"
 applications-feed-removed = Removed from the pipeline at { $stage }
 # kind=status note="A recorded change: the role was saved again after it was taken out of the pipeline, and came back at Considering"

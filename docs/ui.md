@@ -761,10 +761,14 @@ name on a role in the pipeline (on both its tabs, so one link has one
 behaviour), and the levels every company uses while Profile's levels are being
 chosen. Those are `newTab` on `ui/RouterLink` and on
 `patterns/companies/CompanyChip`, which draw the `external` glyph, so the
-glyph means "opens a new tab" wherever it stands. Every other move inside the
-app stays in its tab: opening a role, going back, moving between screens, and a
-trip to Settings to change something, whose result the page left behind in
-another tab would not show.
+glyph means "opens a new tab" wherever it stands. Both take `APP_NEW_TAB`
+(`ui/newTab.ts`), whose `rel="opener"` starts the new tab with a copy of this
+one's session: on an engine that authenticates, a tab without it is locked
+(`tests/ux/new-tab-signed-in.spec.ts`). A link that leaves RoleBand keeps
+`rel="noreferrer"`, so the page it opens has no hold on this one. Every other
+move inside the app stays in its tab: opening a role, going back, moving between
+screens, and a trip to Settings to change something, whose result the page left
+behind in another tab would not show.
 
 **A tag that can be neither primitive asks for the look**
 ([decision 0038](decisions/0038-a-tag-that-is-not-a-primitive-asks-for-the-button-look.md)).
@@ -912,6 +916,12 @@ Hiding a role and bringing it back is one command on every list
 as it was, and a hidden role always leaves something to press, a refused Undo
 included. One role's writes go in the order they were pressed, and only the
 newest draws and speaks. A screen brings its writes, its drawing and its words.
+
+A stage move's Undo is one write, for the Board, the role page and a list row alike
+(`features/applications/useStageMove.ts`): the engine takes back the move and all it did, and the card
+is drawn at once as it was, with the days it had. An Undo that did not land says why and leaves
+Undo to press again; one refused because the role has moved on does not
+([0080](decisions/0080-an-undo-takes-back-a-whole-move.md)).
 
 ## Text selection
 

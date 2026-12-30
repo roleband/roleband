@@ -176,7 +176,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **{
         (method, path): (
             "an application's own comments, interviews and their proposals, next steps, CV and cover "
-            "letter: the stage "
+            "letter, and the Undo of a move: the stage "
             "change is the counted action, and a new action would widen the catalogue and re-ask "
             "every sharer")
         for method, path in (
@@ -186,6 +186,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("POST", "/api/jobs/{job_id}/pursuit/interviews"),
             ("PATCH", "/api/jobs/{job_id}/pursuit/interviews/{interview_id}"),
             ("DELETE", "/api/jobs/{job_id}/pursuit/interviews/{interview_id}"),
+            ("POST", "/api/jobs/{job_id}/pursuit/moves/{move_id}/undo"),
             ("POST", "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept"),
             ("POST", "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/dismiss"),
             ("POST", "/api/jobs/{job_id}/pursuit/steps"),

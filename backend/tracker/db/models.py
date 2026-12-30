@@ -34,6 +34,7 @@ from sqlalchemy import (
     exists,
     func,
     or_,
+    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
@@ -41,6 +42,7 @@ from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     Mapper,
+    aliased,
     mapped_column,
     object_session,
     relationship,
@@ -1444,7 +1446,8 @@ class Pursuit(Base):
     # When the role was given its Tailor your CV step, or first reached an
     # applied stage without one. Set once, so a role that leaves Researching
     # and comes back, whose step was deleted, or that was applied to before it
-    # was prepared, is not given another.
+    # was prepared, is not given another. Only the Undo of the move that set it
+    # clears it.
     cv_step_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -1498,19 +1501,42 @@ PURSUIT_RETURNED = "returned"
 PURSUIT_RESTORED = "restored"
 #: A role's events that are not moves: a removal and what ends it.
 PIPELINE_LEAVES = frozenset({PURSUIT_REMOVED, PURSUIT_RETURNED, PURSUIT_RESTORED})
+#: The Undo of a move: its `detail.undoes` lists the ids of the events that
+#: move wrote. Every reader of the record leaves out both the Undo and what it
+#: names, as if neither happened; History alone lists them.
+PURSUIT_UNDONE = "undone"
+
+
+def undone():
+    """An event a later Undo took back."""
+    undo = aliased(PursuitEvent)
+    return (
+        select(undo.id)
+        .where(
+            undo.pursuit_id == PursuitEvent.pursuit_id,
+            undo.event_type == PURSUIT_UNDONE,
+            undo.detail["undoes"].contains(func.to_jsonb(PursuitEvent.id)),
+        )
+        .correlate(PursuitEvent)
+        .exists()
+    )
 
 
 def stage_changes():
     """The events that put a pursuit into a stage: its creation, a return to
     the pipeline, and every move whose stage differs from the one before it.
-    A removal and the restore that undoes it are not moves, so a role's clock
-    in its stage runs on across them."""
-    return or_(
-        PursuitEvent.event_type.in_(("created", PURSUIT_RETURNED)),
-        and_(
-            PursuitEvent.from_stage.is_distinct_from(PursuitEvent.to_stage),
-            PursuitEvent.event_type.not_in((PURSUIT_REMOVED, PURSUIT_RESTORED)),
+    A removal and the restore that undoes it are not moves, and neither are a
+    move that was undone and its Undo, so a role's clock in its stage runs on
+    across them."""
+    return and_(
+        or_(
+            PursuitEvent.event_type.in_(("created", PURSUIT_RETURNED)),
+            and_(
+                PursuitEvent.from_stage.is_distinct_from(PursuitEvent.to_stage),
+                PursuitEvent.event_type.not_in((PURSUIT_REMOVED, PURSUIT_RESTORED, PURSUIT_UNDONE)),
+            ),
         ),
+        ~undone(),
     )
 
 
@@ -1673,7 +1699,7 @@ class PursuitEvent(Base):
         ForeignKey("pursuits.id", ondelete="CASCADE"), index=True
     )
     actor: Mapped[str] = mapped_column(String(16))  # user | agent
-    event_type: Mapped[str] = mapped_column(String(24))  # created | updated | removed | returned | restored
+    event_type: Mapped[str] = mapped_column(String(24))  # created | updated | removed | returned | restored | undone
     from_stage: Mapped[str | None] = mapped_column(String(24), nullable=True)
     to_stage: Mapped[str] = mapped_column(String(24))
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)

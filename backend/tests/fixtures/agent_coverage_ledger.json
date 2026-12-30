@@ -923,6 +923,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/jobs/{job_id}/pursuit/moves/{move_id}/undo",
+   "excluded": "person_only",
+   "reason": "Takes back a stage move the person made by mistake, with all it did, from the message that names it; an agent sets the stage it means with pursuits.patch."
+  },
+  {
+   "method": "POST",
    "path": "/api/jobs/{job_id}/pursuit/proposals/{proposal_id}/accept",
    "excluded": "person_only",
    "reason": "Accepts a proposed change to a role's interview rounds; a proposal waits for the person's own answer, and an assistant proposes through pursuits.propose."
