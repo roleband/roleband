@@ -1045,7 +1045,11 @@ the new posting appeared or in the run that made its first sighting
 (`lineage.listing_time.MISSED_FIRST_SQL`,
 [0066](decisions/0066-a-role-relisted-before-its-closing-is-confirmed.md)). A
 first miss in a later run leaves the two overlapping, since a probe or a partial
-read that found the new posting says nothing of the old one. The closing marks
+read that found the new posting says nothing of the old one. For a closing on the
+provider's word
+([0043](decisions/0043-a-settled-provider-claim-closes-only-where-no-listing-can.md)),
+its first gone answer counts in place of a miss, if it came before the new posting
+appeared. The closing marks
 the later posting to be read again (`_PRIOR_CLOSED_SINCE_SQL`).
 
 When a tracked posting closes and the role is listed again, the notification
@@ -1057,8 +1061,10 @@ does not count, nor does a posting with no embedding yet, as one the same scan
 opened usually is. Where neither names one, the place-set rule may: a posting in
 the same words at the same place, judged by the same test of when the old
 posting was gone (`lineage.place_sets.relisted_in_place`). A posting listed
-beside the closed one all along is no repost, at the same place or another: the
-notification says the role is still listed and opens it.
+beside the closed one all along is no repost: the notification says the role is
+still listed, and opens one at the closed posting's own place before any other
+(`lineage.place_sets.listed_in_place`). "In another place" is kept for a role
+listed only somewhere else.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the

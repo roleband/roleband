@@ -15,7 +15,12 @@ from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, T
 from tracker.db.queries.companies import display_names
 from tracker.lineage.detect import listed_again_as
 from tracker.lineage.moved import moved_to
-from tracker.lineage.place_sets import PlaceSetReads, relisted_in_place, still_listed_elsewhere
+from tracker.lineage.place_sets import (
+    PlaceSetReads,
+    listed_in_place,
+    relisted_in_place,
+    still_listed_elsewhere,
+)
 from tracker.notifications.channels import deliver
 from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.notifications.digest import generate_due_digests
@@ -218,6 +223,7 @@ async def _notify_events(
     closing = {job.id for event, job in rows if event.event_type == "closed" and job.id in tracked}
     place_sets = PlaceSetReads()
     elsewhere = await still_listed_elsewhere(session, closing, reads=place_sets)
+    in_place = await listed_in_place(session, elsewhere)
     # Nor is one listed again at its own place, or one that moved with its
     # company to another board: its closing announces the new posting, unless
     # that one has rung already. It may not have: linking writes no event, so a
@@ -270,6 +276,7 @@ async def _notify_events(
             ]
             if event.event_type == "closed"
             else (),
+            same_place=in_place.get(job.id, ()),
             relisted_as=relisted_as,
             names=names,
         )

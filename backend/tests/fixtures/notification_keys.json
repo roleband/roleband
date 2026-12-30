@@ -234,6 +234,9 @@
   "places",
   "title"
  ],
+ "notif-saved-still-listed": [
+  "company"
+ ],
  "notif-scan-derivation-failed": [],
  "notif-scan-failed": [],
  "notif-scan-not-scanned": [

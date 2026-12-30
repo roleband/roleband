@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -137,6 +137,7 @@ def classify_event(
     long_open_days: int | None = None,
     lineage_role: str | None = None,
     listed_elsewhere: Sequence[tuple[int, str]] = (),
+    same_place: Collection[int] = (),
     relisted_as: int | None = None,
     names: Mapping[str, str] | None = None,
 ) -> ClassifiedNotif | None:
@@ -156,9 +157,10 @@ def classify_event(
     everything here is about work the user has actually committed to.
 
     `lineage_role` is the job's repost-lineage role (None|original|repost|duplicate).
-    `listed_elsewhere` is, for a closing, the open postings of the same role at
-    other places, as (job id, place), earliest first
-    (`lineage.place_sets.still_listed_elsewhere`).
+    `listed_elsewhere` is, for a closing, the other open postings of the same
+    role, as (job id, place), earliest first
+    (`lineage.place_sets.still_listed_elsewhere`), and `same_place` the ids of
+    those at the closed posting's own place (`lineage.place_sets.listed_in_place`).
     `relisted_as` is, for a closing, the open posting the role continues as: on
     its company's new board (`lineage.moved`), or listed again on the same one
     (`lineage.detect.listed_again_as`, `lineage.place_sets.relisted_in_place`).
@@ -188,8 +190,17 @@ def classify_event(
     if event_type == "closed" and listed_elsewhere:
         # One posting of a role listed once per place came down; the role did
         # not. Saying "closed" would send the person away from a
-        # role they can still apply to, so the row opens the open posting.
+        # role they can still apply to, so the row opens the open posting: one
+        # at the place they saved where there is one, and then the title does
+        # not send them to another place.
+        beside = [listed for listed in listed_elsewhere if listed[0] in same_place]
+        listed_elsewhere = [*beside, *(listed for listed in listed_elsewhere if listed not in beside)]
         places = [place for _, place in listed_elsewhere]
+        if beside:
+            places = list(dict.fromkeys(places))
+            title = S.say("notif-saved-still-listed", company=company)
+        else:
+            title = S.say("notif-saved-elsewhere", company=company, places=len(places))
         return ClassifiedNotif(
             priority="high",
             category="saved_update",
@@ -199,7 +210,7 @@ def classify_event(
                     {"job_id": job_id, "place": place} for job_id, place in listed_elsewhere
                 ],
                 "say": _said(
-                    S.say("notif-saved-elsewhere", company=company, places=len(places)),
+                    title,
                     S.say(
                         "notif-saved-elsewhere-body",
                         title=job.title,

@@ -422,6 +422,8 @@ notif-saved-elsewhere = { $places ->
     [one] { $company } still lists a role you saved in another place
    *[other] { $company } still lists a role you saved in { $places } other places
 }
+# kind=notification
+notif-saved-still-listed = { $company } still lists a role you saved
 # kind=notification wording=as-is
 notif-saved-elsewhere-body = { $more ->
     [yes] { $title }. The posting you saved closed; the role is still listed in { $places } and more.

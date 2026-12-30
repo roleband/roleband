@@ -2255,6 +2255,7 @@
  "notif-run-failed": "v2:00cbc78d7082c0930357e479b58fa891055fae59fb453865117753d1b4613779",
  "notif-saved-elsewhere": "v2:9feeaf2fa50b4d5c93404a37a11f1d752a7433a64c1f359ba22602b2f8ec1ee5",
  "notif-saved-elsewhere-body": "v2:8361da48ef3d7986cb49c4b451921dd6a3dac9541c4f326d2e787a33ae25751a",
+ "notif-saved-still-listed": "v2:a8c3f29e743371c3fb8f16b29dda5390352c7458c1cb2bcacf535ab532b0f246",
  "notif-scan-derivation-failed": "v2:3d55aa4f0d9e438101675ee192263a38860ec313a757d8c0b8dc90ba40af1b5b",
  "notif-scan-failed": "v2:07c79dcad6f667d946f8063e5b671ed5b28b6895414982acdf8d87cebb7fc505",
  "notif-scan-problems": "v2:486d7bc12fa45a260419163359396e9c37570d5b2fae83669c1b0f68960ce67b",

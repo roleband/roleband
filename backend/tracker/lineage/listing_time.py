@@ -45,8 +45,9 @@ def listing_ended(
       (`company_store.record_board_move`), though nothing lists them
       (`BOARDS_RETIRED_SQL`);
     - a posting closes on the second complete read that misses it
-      (`repo.record_absence`), and an employer can list the role again between
-      the two (`MISSED_FIRST_SQL`).
+      (`repo.record_absence`), or on its provider's second answer that it is
+      gone (`repo.close_provider_stated`), and an employer can list the role
+      again between the two (`MISSED_FIRST_SQL`).
     """
     if gone_before and (prior_closed_at is None or prior_closed_at >= job_first_seen):
         return prior_last_seen
@@ -77,8 +78,13 @@ BOARDS_RETIRED_SQL = """(EXISTS (SELECT 1 FROM job_source_identities i WHERE i.j
 #: counted only by a complete listing. A prior first missed by a later run may
 #: have been listed beside `j` until then, so it overlaps; so does one whose
 #: closing records no miss.
+#:
+#: A closing on the provider's word records its first gone answer in place of a
+#: miss (`schema.SettledClaim`). That answer is about `n` alone and comes from
+#: no scan, so it counts only when it came before `j` appeared.
 MISSED_FIRST_SQL = """(n.status = 'closed' AND coalesce((
-    SELECT (e.detail->>'first_missed_at')::timestamptz
+    SELECT coalesce((e.detail->>'first_gone_at')::timestamptz <= j.first_seen, false)
+        OR (e.detail->>'first_missed_at')::timestamptz
            <= greatest(j.first_seen, (SELECT r.finished_at
                                         FROM job_lifecycle_events o
                                         JOIN scrape_runs r ON r.id = o.run_id

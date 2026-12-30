@@ -48,6 +48,29 @@
   "title": "OpenAI still lists a role you saved in 5 other places"
  },
  {
+  "body": "Research Manager, Interpretability. The posting you saved closed; the role is still listed in New York, London.",
+  "case": "role-still-listed-at-its-own-place",
+  "say": {
+   "body": [
+    {
+     "k": "notif-saved-elsewhere-body",
+     "p": {
+      "more": "no",
+      "places": "New York, London",
+      "title": "Research Manager, Interpretability"
+     }
+    }
+   ],
+   "title": {
+    "k": "notif-saved-still-listed",
+    "p": {
+     "company": "OpenAI"
+    }
+   }
+  },
+  "title": "OpenAI still lists a role you saved"
+ },
+ {
   "body": "Research Manager, Interpretability",
   "case": "role-closed",
   "say": {

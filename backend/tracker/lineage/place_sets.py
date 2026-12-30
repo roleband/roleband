@@ -639,16 +639,9 @@ async def relisted_in_place(
     A place is each posting's own when both boards name one, as the set rule
     compares them: an employer that prints every office on every posting names
     the same offices on two openings in different ones."""
-    if not elsewhere:
-        return {}
-    closed = await _read(session, "j.id = ANY(cast(:ids AS integer[]))", {"ids": sorted(elsewhere)})
     later = {
-        posting.id: [
-            p
-            for p in elsewhere[posting.id]
-            if _one_place(posting, p) and _listed_order(p) > _listed_order(posting)
-        ]
-        for posting in closed
+        posting.id: [p for p in beside if _listed_order(p) > _listed_order(posting)]
+        for posting, beside in await _at_its_place(session, elsewhere)
     }
     replaced = await gone_pairs(session, [(job_id, p.id) for job_id, ps in later.items() for p in ps])
     found: dict[int, int] = {}
@@ -657,6 +650,28 @@ async def relisted_in_place(
         if again:
             found[job_id] = max(again, key=_listed_order).id
     return found
+
+
+async def listed_in_place(
+    session: AsyncSession, elsewhere: dict[int, list[Posting]]
+) -> dict[int, set[int]]:
+    """Of the open postings `still_listed_elsewhere` found for each closed one,
+    those at the closed one's own place, listed again there or beside it all
+    along. Postings with none are left out."""
+    return {
+        posting.id: {p.id for p in beside}
+        for posting, beside in await _at_its_place(session, elsewhere)
+        if beside
+    }
+
+
+async def _at_its_place(
+    session: AsyncSession, elsewhere: dict[int, list[Posting]]
+) -> list[tuple[Posting, list[Posting]]]:
+    if not elsewhere:
+        return []
+    closed = await _read(session, "j.id = ANY(cast(:ids AS integer[]))", {"ids": sorted(elsewhere)})
+    return [(posting, [p for p in elsewhere[posting.id] if _one_place(posting, p)]) for posting in closed]
 
 
 def _one_place(a: Posting, b: Posting) -> bool:

@@ -149,6 +149,9 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
     yield "role-still-listed-in-five-places", classify_event(
         "closed", {}, job, True, listed_elsewhere=elsewhere, names=NAMES
     )
+    yield "role-still-listed-at-its-own-place", classify_event(
+        "closed", {}, job, True, listed_elsewhere=elsewhere[:2], same_place={902}, names=NAMES
+    )
     yield "role-closed", classify_event("closed", {}, job, True, names=NAMES)
     yield "role-reposted", classify_event("reopened", {}, job, True, names=NAMES)
     yield "role-listed-again", classify_event("opened", {}, job, True, lineage_role="duplicate", names=NAMES)

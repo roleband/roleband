@@ -26,9 +26,15 @@ from tracker.db.models import (
     Notification,
     ScrapeRun,
 )
+from tracker.db.repo import close_provider_stated
 from tracker.lineage.detect import fetch_candidates
 from tracker.lineage.score import SAME_PLACE_SET_REASON
-from tracker.notifications.store import announce_run_events, generate_notifications
+from tracker.notifications.store import (
+    announce_run_events,
+    generate_notifications,
+    notify_sweep_events,
+)
+from tracker.schema import CheckEvidence, SettledClaim
 from tracker.workflows.post_passes import PostPassContext, _pass_lineage, _pass_place_sets
 
 pytestmark = pytest.mark.asyncio
@@ -360,7 +366,51 @@ async def test_the_closing_of_one_of_two_postings_listed_at_once_is_no_repost(db
     ids = saved.id, twin.id
 
     assert await _told_at_the_closing(db_session, ids[0]) == [("saved_update", ids[1])]
+    told = (await db_session.scalars(select(Notification))).one()
+    assert told.title.endswith(" still lists a role you saved"), "London is where they saved it, not another place"
+    assert told.body.endswith("; the role is still listed in London, UK.")
     assert await _run(db_session) == [], "the notice and the link agree"
+
+
+async def test_a_posting_at_the_saved_one_s_place_is_opened_before_one_elsewhere(db_session):
+    """Bristol was listed first, and the person saved London, where the role
+    is still listed twice."""
+    bristol = await _listed(db_session, 4, "Bristol", since=70)
+    saved, beside = await _relisted(db_session, first_missed=3)
+    second = await _listed(db_session, 3, "London", since=3.5)
+    ids = [beside, second.id, bristol.id]
+
+    assert await _told_at_the_closing(db_session, saved) == [("saved_update", beside)]
+    told = (await db_session.scalars(select(Notification))).one()
+    assert told.title.endswith(" still lists a role you saved")
+    assert told.body.endswith("; the role is still listed in London, UK, Bristol, UK.")
+    assert [listed["job_id"] for listed in told.meta["listed_elsewhere"]] == ids
+
+
+@pytest.mark.parametrize(("first_gone", "links"), [
+    pytest.param(4.5, 1, id="gone before the new posting"),
+    pytest.param(3, 0, id="gone only after it"),
+])
+async def test_a_closing_on_the_provider_s_word_counts_from_its_first_gone_answer(db_session, first_gone, links):
+    """No listing speaks for the old posting, so its closing records no miss:
+    the provider's first gone answer says when it was gone."""
+    old = await _listed(db_session, 1, "London", since=60)
+    new = await _listed(db_session, 2, "London", since=FOUND)
+    old.last_seen = _ago(5)
+    embedding, new.embedding = new.embedding, None
+    db_session.add(Favorite(job_id=old.id))
+    await db_session.flush()
+    ids = old.id, new.id
+    closing = await close_provider_stated(db_session, old, SettledClaim(
+        job_id=old.id, evidence=CheckEvidence.API_GONE, provider="greenhouse", first_gone_at=_ago(first_gone),
+        last_gone_at=_ago(CLOSED), answers=2))
+
+    await notify_sweep_events(db_session, [closing.id])
+
+    told = [(n.category, n.job_id) for n in await db_session.scalars(select(Notification))]
+    assert told == [("repost" if links else "saved_update", ids[1])]
+    (await db_session.get(Job, ids[1])).embedding = embedding
+    assert len(await _run(db_session)) == links, "the notice and the link agree"
 
 
 @pytest.mark.parametrize(("first_missed", "category"), [
