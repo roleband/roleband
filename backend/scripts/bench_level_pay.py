@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from statistics import median, quantiles
 
 from tracker.company_discovery import named_companies
-from tracker.enrich.level_pay import Key, LevelBase, level_bases
+from tracker.enrich.level_pay import FiledBase, Key, LevelBase, PostedBase, level_bases
 from tracker.schema import LEVEL_BAND_ORDER, LevelBand
 
 #: (company, taxonomy family, band) -> the baseline row the job page reads.
@@ -42,7 +42,7 @@ class Agreement:
     key: Key
     ours: int
     theirs: int
-    evidence: int  # filings, or anchoring postings where no filing answers
+    evidence: int  # filings, or anchoring postings where the posted range answers
 
     @property
     def ratio(self) -> float:
@@ -50,14 +50,15 @@ class Agreement:
 
 
 def figure(base: LevelBase) -> tuple[int, int] | None:
-    """(base, evidence count): the filed figure, else the posted range's middle."""
-    if base.filed is not None:
-        return base.filed.base, base.filed.filings
-    if base.posted is not None:
-        return base.posted.mid, base.posted.postings or base.posted.ranges
-    if base.estimated is not None:
-        return base.estimated.base, 0  # The collector has no submission count; never invent one.
-    return None
+    """(base, evidence count) of the evidence that prices the key."""
+    if base.filed is None and base.posted is None and base.estimated is None:
+        return None
+    found = base.evidence
+    if isinstance(found, FiledBase):
+        return base.base, found.filings
+    if isinstance(found, PostedBase):
+        return base.base, found.postings or found.ranges
+    return base.base, 0  # The collector has no submission count; never invent one.
 
 
 def agreements(shadow: Mapping[Key, LevelBase], baselines: Baselines, named: Iterable[str]) -> list[Agreement]:

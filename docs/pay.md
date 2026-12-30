@@ -202,12 +202,15 @@ one kind of evidence, never mixed:
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 
-A filed or posted base wins; a collected aggregate fills the keys left. No
-fallback to another family, year or parent company: a key with no evidence is
-absent. The published `level_base.csv` contains company, family, band, base and
-stock amounts only; the company API adds policy-based bonus and a total only
-where all components are known. It carries no source labels, original-rung
-references, collection dates or evidence counts.
+Where a key has both, the filed figure leads from five filings up
+(`FILINGS_TO_LEAD_POSTED`); below that the posted range does
+([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). Fewer
+filings still price a key with no posted range, and a collected aggregate fills
+the keys left. No fallback to another family, year or parent company: a key
+with no evidence is absent. The published `level_base.csv` contains company,
+family, band, base and stock amounts only; the company API adds policy-based
+bonus and a total only where all components are known. It carries no source
+labels, original-rung references, collection dates or evidence counts.
 
 The company baseline calls these values **Estimated**: they describe a level,
 not the salary stated for a particular posting. A posted midpoint is calculated,

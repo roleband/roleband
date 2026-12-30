@@ -27,6 +27,10 @@ Notable changes to RoleBand, newest first. The format follows
   spend hours updating which ones are similar, and started again if it was cut
   off. The update now takes minutes, saves as it goes and shows its progress in
   the log.
+- **Base pay follows the company's own ranges.** Where a company posts a pay range
+  for a level, the figure for that level now comes from the range, unless at least
+  five government filings from the latest year say otherwise. One person's offer
+  no longer stands for a whole level.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 

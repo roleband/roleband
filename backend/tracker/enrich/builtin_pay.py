@@ -7,8 +7,8 @@ and never a `company_comp_level` row (no foreign key to `company_profile`, no
 unique-key clash with a plugin).
 
 Components, and what a missing one means:
-- **base**: `level_pay.level_bases()`, filed offer > posted midpoint > estimated
-  point, never mixed. Every value is an estimate for the matched level.
+- **base**: `level_pay.level_bases()`, one kind of evidence per key
+  (`LevelBase.evidence`), never mixed. Every value is an estimate for the matched level.
 - **bonus**: only where the company's policy states a target
   (`levels.pay.bonus_ratio_for`): the target share of the rung's base, `0` for
   a company that pays no annual bonus. An unverified policy is NO row, never 0.
