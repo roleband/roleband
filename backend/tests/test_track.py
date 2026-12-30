@@ -50,6 +50,13 @@ def test_plain_ic_roles_are_technical():
     assert classify_track("Security Engineer", "security_engineering") == RoleTrack.TECHNICAL
 
 
+def test_a_leadership_word_inside_a_longer_word_leads_no_one():
+    for title in ("Active Directory Engineer", "Staff Software Engineer, DevPlatform"):
+        assert classify_track(title, "software_engineering") == RoleTrack.TECHNICAL, title
+    for title in ("Directors, Cloud", "Engineering, AVP", "EVP, Platform", "VP of Platform", "Head of Directory Services"):
+        assert classify_track(title, "software_engineering") == RoleTrack.MANAGEMENT, title
+
+
 def test_business_and_customer_ic_roles_are_not_mislabeled_technical():
     assert (
         classify_track("Enterprise Account Executive", "sales_business_development")

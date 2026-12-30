@@ -509,6 +509,7 @@ export type ProfileRouteContract = [
   Expect<Equals<Returns<typeof api.pursuits>, Ok<"list_pursuits_ep_api_pursuits_get">>>,
   Expect<Equals<Returns<typeof api.setPursuit>, Ok<"set_pursuit_ep_api_jobs__job_id__pursuit_put">>>,
   Expect<Equals<Parameters<typeof api.setPursuit>[1], Sends<"set_pursuit_ep_api_jobs__job_id__pursuit_put">>>,
+  Expect<Equals<Returns<typeof api.undoMove>, Ok<"undo_move_ep_api_jobs__job_id__pursuit_moves__move_id__undo_post">>>,
 ];
 
 export type ApplicationsRouteContract = [

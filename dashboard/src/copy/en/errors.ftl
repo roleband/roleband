@@ -54,6 +54,8 @@ error-step-not-found = That next step is gone.
 error-document-not-found = That file is gone.
 # kind=error next=none note="Undo after Mark as sent, for an application that is no longer marked sent"
 error-submission-not-found = That application isn't marked as sent anymore.
+# kind=error next=none note="Undo of a stage move the role's history no longer holds"
+error-move-not-found = That move can't be undone anymore.
 # kind=error next=none
 error-plugin-not-found = That plugin isn't installed anymore.
 
@@ -180,6 +182,8 @@ error-document-sent = That copy went with an application, so it stays as it was.
 error-nothing-to-send = There's no CV or letter waiting to be sent.
 # kind=error next=none note="Undo after Mark as sent, refused because a newer CV or letter of the same kind now waits to be sent; or Undo after Use this CV, refused because a newer draft waits for review"
 error-draft-held = A newer one is here already. Discard it first to undo.
+# kind=error next=none note="Undo of a stage move, refused because the role has moved on or left the pipeline, in another window or by the person's assistant"
+error-moved-since = This role has moved again since, so it stays where it is.
 # kind=error next=none note="An offer write that started from an offer changed elsewhere meanwhile, by the person's assistant or another window; the page reads it again"
 error-offer-moved = This offer was changed elsewhere since it was opened.
 # kind=error note="The Stock tab's offer given to a role that has an offer already; the page reads again and shows that offer with its Remove control"

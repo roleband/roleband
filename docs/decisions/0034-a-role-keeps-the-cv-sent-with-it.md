@@ -5,6 +5,8 @@ rule of one CV per role, `sent_at` on it, and the rejection of versions below:
 a role keeps a draft CV and cover letter and every copy it sent.
 [Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) lets an assistant
 read them while the person shares their pipeline and their background.
+[Decision 0080](0080-an-undo-takes-back-a-whole-move.md) lets the Undo of a move
+take back the CV step that move added or went past.
 
 ## Context
 
@@ -60,8 +62,9 @@ step of its own nor know it again later, and the words it stored were English.
 ## Consequences
 
 - Discard deletes the CV for good; the step stays ticked, since the CV was
-  made. No path deletes a pursuit, so a role's file leaves only by Discard. A
-  write that adds a CV and then rolls back deletes the file it made.
+  made. No path deletes a pursuit that holds a file, so a role's file leaves
+  only by Discard. A write that adds a CV and then rolls back deletes the file
+  it made.
 - The CV is on disk beside the database: a database backup does not hold it,
   a copy of the data folder does. [SECURITY.md](../../SECURITY.md) says where
   it is kept.

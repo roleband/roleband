@@ -61,6 +61,13 @@ describe("the feed", () => {
       .toEqual([msg("applications-feed-restored", { stage: "Offer" })]);
   });
 
+  it("tells an Undo by the move it took back, never as a move to where the role stood, nor each thing it took back", () => {
+    expect(eventChanges(event(1, {
+      event_type: "undone", from_stage: "applied", to_stage: "researching", changed: ["documents", "stage"],
+      documents: [{ kind: "cv", action: "unsent", filename: "cv.pdf" }],
+    }))).toEqual([msg("applications-feed-undone", { stage: "Applied" })]);
+  });
+
   it("names a step by its words and what was done to it, over the one-step wording", () => {
     const step = (action: NonNullable<ActivityEvent["step"]>["action"]) =>
       eventChanges(event(1, { changed: ["steps", "next_action"], step: { id: 7, action, text: "Send the portfolio", kind: null, due: null } }));

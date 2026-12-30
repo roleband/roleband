@@ -204,12 +204,19 @@ A row exists only where at least two anchoring postings agree on four of every f
 it did not re-measure, because a range stops being measurable when the postings that
 anchored it close, not when it stops being a range the company posted that year. So a
 row may name a range the company no longer posts, and one refresh measures one year
-without touching another's rows.
+and keeps the rows of another.
 
-A range the current postings disagree about is the one thing a refresh drops. Too
-little evidence to decide keeps what was measured when there was enough; evidence
-that contradicts it does not, because a range its anchors disagree on names no band
-and the dissenting postings are never guessed into agreement.
+A refresh drops what its evidence contradicts. Too little evidence to decide keeps
+what was measured when there was enough. Three things contradict a row:
+
+- The current postings disagree about the range. It then names no band, and the
+  dissenting postings are never guessed into agreement.
+- The current postings call the range on-target or total pay, and none calls it base.
+- Its `anchor` is now another family's title. Where the title names another family's
+  job, that settles it, for a row of any year. Where it names no family, the row goes
+  only when every posting of the refreshed year that carries the title and states that
+  exact range as base pay reads elsewhere. A plain software title contradicts nothing:
+  many departments post it at one range.
 
 A build leaves out a range its postings call on-target or total pay, here and in
 `posted_pay`, and a salary field nobody names at a role that may be paid commission. A row

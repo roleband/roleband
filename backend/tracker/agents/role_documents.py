@@ -52,10 +52,12 @@ from tracker.agents.pursuits import (
     TAILOR_CV,
     DocumentChange,
     DocumentKind,
+    DraftHeld,
     cv_step_done_at,
     lock_role_writes,
     record_document_change,
     reopen_review_step,
+    return_drafts,
     submit_drafts,
     tick_cv_step,
     turn_cv_step,
@@ -142,12 +144,6 @@ class DocumentSent(Exception):
 
 class NothingToSend(Exception):
     """The role holds no draft to send."""
-
-
-class DraftHeld(Exception):
-    """A document goes back to where another of its kind stands: a copy of a
-    send taken back while the role holds a draft to send, or a chosen draft
-    put back to review while a newer one waits."""
 
 
 def role_documents_dir() -> Path:
@@ -580,22 +576,8 @@ async def take_back(session: AsyncSession, job_id: int, submission_id: int) -> N
     kind the send holds is `DraftHeld`; a submission of another role is a
     `LookupError`."""
     await lock_role_writes(session, job_id)
-    submission = await session.scalar(
-        select(PursuitSubmission)
-        .join(Pursuit, Pursuit.id == PursuitSubmission.pursuit_id)
-        .where(PursuitSubmission.id == submission_id, Pursuit.job_id == job_id)
-    )
-    if submission is None:
+    pursuit_id = await session.scalar(select(Pursuit.id).where(Pursuit.job_id == job_id))
+    returned = None if pursuit_id is None else await return_drafts(session, pursuit_id, submission_id)
+    if returned is None:
         raise LookupError("submission not found")
-    copies = (await session.scalars(
-        select(PursuitDocument).where(PursuitDocument.submission_id == submission.id).order_by(PursuitDocument.kind)
-    )).all()
-    for copy in copies:
-        if await _draft_of(session, submission.pursuit_id, copy.kind) is not None:
-            raise DraftHeld(f"the role has a {copy.kind} draft already")
-    for copy in copies:
-        copy.submission_id = None
-    await session.flush()
-    await session.delete(submission)
-    await session.flush()
-    await record_document_change(session, job_id, [_change(copy, "unsent") for copy in copies], actor="user")
+    await record_document_change(session, job_id, returned, actor="user")

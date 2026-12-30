@@ -21,7 +21,7 @@ from tracker.agents.config import (
     get_agent_access,
     set_agent_access,
 )
-from tracker.agents.pursuits import ROLE_WRITE_LOCK_NAMESPACE, PursuitUpdate, upsert_pursuit
+from tracker.agents.pursuits import PursuitUpdate, upsert_pursuit
 from tracker.api.routers.intelligence import _agent_connection_state
 from tracker.cli import connect
 from tracker.db.models import (
@@ -33,6 +33,7 @@ from tracker.db.models import (
     PursuitEvent,
     PursuitStep,
 )
+from tracker.platform.locks import ROLE_WRITE_LOCK_NAMESPACE
 
 # Every test here reaches code that starts or signals a process on this
 # machine, so none of them may.
@@ -107,6 +108,8 @@ class PursuitSession:
         self.locks.append(params)
 
     async def get(self, model, key):
+        if model is AppSetting:
+            return None
         assert model is Job and key == self.job.id
         return self.job
 
@@ -133,7 +136,9 @@ class PursuitSession:
             self.favorite = value
 
     async def flush(self):
-        pass
+        # As a real flush does: what the write left to the database is read back.
+        if self.pursuit is not None:
+            self.pursuit.updated_at = datetime.now(UTC)
 
 
 def test_agent_pursuit_write_saves_job_and_appends_auditable_event(monkeypatch):

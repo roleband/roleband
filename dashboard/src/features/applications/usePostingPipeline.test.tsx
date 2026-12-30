@@ -31,6 +31,7 @@ vi.mock("../../api", async (importOriginal) => ({
   api: {
     application: vi.fn(),
     setPursuit: vi.fn(),
+    undoMove: vi.fn(),
     setFavorite: vi.fn(),
     addInterview: vi.fn(),
     deleteInterview: vi.fn(),
@@ -219,7 +220,7 @@ beforeEach(() => {
   });
   vi.mocked(api.setPursuit).mockImplementation(async (_jobId, update) => {
     if (detail) detail = { ...detail, application: { ...detail.application, ...update } as ApplicationDetail["application"] };
-    return { pursuit: { ...pursuit("saved"), ...update }, submission_id: null, ticked_step_id: null } as Awaited<ReturnType<typeof api.setPursuit>>;
+    return { pursuit: { ...pursuit("saved"), ...update }, move_id: update.stage ? 7 : null } as Awaited<ReturnType<typeof api.setPursuit>>;
   });
   vi.mocked(api.activity).mockResolvedValue({ items: [] } as Awaited<ReturnType<typeof api.activity>>);
   vi.mocked(api.setFavorite).mockImplementation(async (_jobId, on) => {
@@ -776,7 +777,7 @@ describe("starting the CV", () => {
   beforeEach(() => {
     vi.mocked(api.setPursuit).mockImplementation(async (_, update) => {
       detail = at(update.stage!);
-      return { pursuit: pursuit(update.stage!), submission_id: null, ticked_step_id: null };
+      return { pursuit: pursuit(update.stage!), move_id: update.stage ? 7 : null };
     });
   });
 
@@ -786,9 +787,15 @@ describe("starting the CV", () => {
     await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
     await start();
     await waitFor(() => expect(api.setPursuit).toHaveBeenCalledExactlyOnceWith(101, { stage: "researching" }));
+    vi.mocked(api.undoMove).mockImplementation(async () => {
+      detail = at("saved");
+      return { pursuit: pursuit("saved"), is_favorite: true };
+    });
     await userEvent.click(await undo());
-    await waitFor(() => expect(api.setPursuit).toHaveBeenLastCalledWith(101, { stage: "saved" }));
-    expect(api.setFavorite).not.toHaveBeenCalled();
+    await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
+    expect(api.undoMove).toHaveBeenCalledExactlyOnceWith(101, 7);
+    expect(api.setPursuit).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("starred"), "it was saved before").toHaveTextContent(/^starred/);
   });
 
   it("saves a role outside the pipeline with its move, and Undo takes it out again", async () => {
@@ -800,11 +807,31 @@ describe("starting the CV", () => {
     await waitFor(() => expect(screen.getByTestId("starred")).toHaveTextContent("starred"));
     await waitFor(() => expect(cv()).toBe("none"));
 
-    vi.mocked(api.setFavorite).mockImplementation(async (_, on) => ({ job_id: 101, is_favorite: on }));
+    vi.mocked(api.undoMove).mockImplementation(async () => {
+      detail = null;
+      return { pursuit: null, is_favorite: false };
+    });
     await userEvent.click(await undo());
-    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(101, false));
     await waitFor(() => expect(screen.getByTestId("starred")).toHaveTextContent("not starred"));
-    expect(api.setPursuit, "no move back to Considering, which would leave it saved").toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
+    expect(api.undoMove).toHaveBeenCalledExactlyOnceWith(101, 7);
+    expect(appState.savedChanged, "every reader is told it is not saved").toHaveBeenLastCalledWith({ jobId: 101, saved: false });
+  });
+
+  it("keeps a role saved that the person worked on before they undid its start", async () => {
+    detail = null;
+    renderPosting(posting({ is_favorite: false, pursuit: null }));
+    await start();
+    await waitFor(() => expect(cv()).toBe("none"));
+    vi.mocked(api.undoMove).mockImplementation(async () => {
+      detail = at("saved");
+      return { pursuit: pursuit("saved"), is_favorite: true };
+    });
+    await userEvent.click(await undo());
+    await waitFor(() => expect(cv(), "in Considering").toBe("none, starting moves the role"));
+    expect(screen.getByTestId("starred")).toHaveTextContent(/^starred/);
+    expect(within(bar()).getByRole("button", { name: stageNamed("Considering") })).toBeInTheDocument();
+    expect(appState.savedChanged).toHaveBeenLastCalledWith({ jobId: 101, saved: true });
   });
 
   it("keeps the Undo that takes the role out when the sentence is taken twice before the role is read again", async () => {
@@ -821,9 +848,9 @@ describe("starting the CV", () => {
     await start();
     expect(api.setPursuit, "started once").toHaveBeenCalledTimes(1);
 
-    vi.mocked(api.setFavorite).mockImplementation(async (_, on) => ({ job_id: 101, is_favorite: on }));
+    vi.mocked(api.undoMove).mockResolvedValue({ pursuit: null, is_favorite: false });
     await userEvent.click(await undo());
-    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(101, false));
+    await waitFor(() => expect(api.undoMove).toHaveBeenCalledExactlyOnceWith(101, 7));
     // Taken back, the CV can be started again.
     settle();
     startReads();
@@ -967,7 +994,7 @@ describe("the CV the posting speaks of", () => {
     vi.mocked(api.application).mockRejectedValue(new Error("offline"));
     vi.mocked(api.setPursuit).mockImplementation(async (_, { stage }) => {
       vi.mocked(api.application).mockResolvedValue(at(stage!));
-      return { pursuit: pursuit(stage!), submission_id: null, ticked_step_id: null };
+      return { pursuit: pursuit(stage!), move_id: 7 };
     });
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }));
     await waitFor(() => expect(cv()).toBe("unread"));
@@ -1331,153 +1358,72 @@ describe("the role's CV and cover letter", () => {
 
   /** The engine's side of a move that applies: it sends the drafts with
    *  submission 9, which taking back makes drafts again. */
-  const sendsOnApplying = (ticks: number | null = null) => {
+  const sendsOnApplying = () => {
     vi.mocked(api.setPursuit).mockImplementation(async (_jobId, update) => {
       const applies = update.stage === "applied" && detail!.documents.drafts.length > 0;
       detail = {
         ...detail!, documents: applies ? sent : detail!.documents,
         application: { ...detail!.application, ...update } as ApplicationDetail["application"],
       };
-      return { pursuit: { ...pursuit("saved"), ...update }, submission_id: applies ? 9 : null, ticked_step_id: applies ? ticks : null } as Awaited<ReturnType<typeof api.setPursuit>>;
+      return { pursuit: { ...pursuit("saved"), ...update }, move_id: 7 } as Awaited<ReturnType<typeof api.setPursuit>>;
     });
   };
-  const applyFromBar = async ({ ticks }: { ticks?: number } = {}) => {
+  /** The engine's side of its Undo: the role and its documents as they were. */
+  const undone = async () => {
     detail = { ...at("researching"), documents: drafted };
-    sendsOnApplying(ticks);
+    return { pursuit: pursuit("researching"), is_favorite: true };
+  };
+  const applyFromBar = async () => {
+    detail = { ...at("researching"), documents: drafted };
+    sendsOnApplying();
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
     await within(column()).findByTitle(msg("applications-cv-ready"));
     await userEvent.click(within(bar()).getByRole("button", { name: stageNamed("Researching") }));
     await userEvent.click(within(await menuOf()).getByRole("button", { name: /Applied/ }));
     await waitFor(() => expect(sentLine()).toBeInTheDocument());
   };
+  const pressUndo = async () => userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
 
-  it("Undo of the move that sent the CV makes it ready to send again", async () => {
+  it("Undo of the move that sent the CV makes it ready to send again, in one write", async () => {
     await applyFromBar();
-    vi.mocked(api.takeBack).mockImplementation(async () => {
-      detail = { ...detail!, documents: drafted };
-      return { documents: drafted };
-    });
-    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    vi.mocked(api.undoMove).mockImplementation(undone);
+    await pressUndo();
 
     expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(within(column()).queryByTitle(msg("applications-documents-sent"))).toBeNull();
-    expect(api.takeBack).toHaveBeenCalledExactlyOnceWith(101, 9);
     expect(within(bar()).getByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
+    expect(api.undoMove).toHaveBeenCalledExactlyOnceWith(101, 7);
+    for (const other of [api.takeBack, api.updateStep, api.sendDrafts]) expect(other).not.toHaveBeenCalled();
+    expect(api.setPursuit).toHaveBeenCalledTimes(1);
   });
 
-  it("says why Undo could not take the send back, and shows the role as it stands", async () => {
+  it("says why an Undo was refused, shows the role as it stands, and undoes it once the way is clear", async () => {
     await applyFromBar();
     // Another window kept a newer CV: the sent one has no room to come back.
-    vi.mocked(api.takeBack).mockRejectedValue(new ApiError("held", 409, "draft-held"));
-    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
+    vi.mocked(api.undoMove).mockRejectedValueOnce(new ApiError("held", 409, "draft-held"));
+    await pressUndo();
 
-    expect(await screen.findByText(msg("error-draft-held"))).toBeInTheDocument();
+    const said = await screen.findByRole("alert");
+    expect(said).toHaveTextContent(msg("error-draft-held"));
     expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "the role is still applied to").toBeInTheDocument();
     expect(sentLine()).toBeInTheDocument();
-    expect(api.setPursuit, "no move back behind a refused take-back").toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.undoMove).mockImplementation(undone);
+    await userEvent.click(within(said).getByRole("button", { name: msg("applications-move-undo") }));
+    expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
+    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
   });
 
-  it("Undo still moves the role back when the person already took the send back in the reader", async () => {
+  it("shows the role as it was when the Undo landed and only its answer was lost", async () => {
     await applyFromBar();
-    detail = { ...detail!, documents: drafted };
-    vi.mocked(api.takeBack).mockRejectedValue(new ApiError("gone", 404, "submission-not-found"));
-    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-
+    vi.mocked(api.undoMove).mockImplementationOnce(async () => {
+      await undone();
+      throw new ApiError("lost", 0, "offline");
+    });
+    await pressUndo();
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("error-offline"));
     expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
     expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
-    expect(api.setPursuit).toHaveBeenLastCalledWith(101, { stage: "researching" });
-    expect(screen.queryByText(msg("error-submission-not-found"))).toBeNull();
-  });
-
-  it("sends the CV again and ticks its step when the move back fails after both were taken back", async () => {
-    const writes: string[] = [];
-    vi.mocked(api.takeBack).mockImplementation(async () => {
-      writes.push("take back");
-      detail = { ...detail!, documents: drafted };
-      return { documents: drafted };
-    });
-    vi.mocked(api.sendDrafts).mockImplementation(async () => {
-      writes.push("send");
-      detail = { ...detail!, documents: sent };
-      return { documents: sent };
-    });
-    vi.mocked(api.updateStep).mockImplementation(async (_jobId, id, { done }) => {
-      writes.push(`step ${id} ${done ? "done" : "open"}`);
-      return {} as Awaited<ReturnType<typeof api.updateStep>>;
-    });
-    await applyFromBar({ ticks: 12 });
-    vi.mocked(api.setPursuit).mockImplementationOnce(async () => {
-      writes.push("move back refused");
-      throw new ApiError("down", 500);
-    });
-    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-
-    expect(await screen.findByText(msg("applications-undo-failed", { title: TITLE }))).toBeInTheDocument();
-    expect(writes).toEqual(["take back", "step 12 open", "move back refused", "step 12 done", "send"]);
-    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") })).toBeInTheDocument();
-    await waitFor(() => expect(sentLine(), "applied to, with the CV it sent").toBeInTheDocument());
-  });
-
-  it("sends nothing again when the move back landed and only its answer was lost", async () => {
-    vi.mocked(api.takeBack).mockImplementation(async () => {
-      detail = { ...detail!, documents: drafted };
-      return { documents: drafted };
-    });
-    vi.mocked(api.updateStep).mockResolvedValue({} as Awaited<ReturnType<typeof api.updateStep>>);
-    await applyFromBar({ ticks: 12 });
-    vi.mocked(api.setPursuit).mockImplementationOnce(async (_jobId, { stage }) => {
-      detail = { ...detail!, application: { ...detail!.application, stage: stage! } };
-      throw new TypeError("Failed to fetch");
-    });
-    await userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-
-    expect(await screen.findByText(msg("applications-undo-failed", { title: TITLE }))).toBeInTheDocument();
-    expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
-    expect(await within(column()).findByTitle(msg("applications-cv-ready"))).toBeInTheDocument();
-    expect(api.sendDrafts).not.toHaveBeenCalled();
-    expect(api.updateStep, "opened, and never ticked again").toHaveBeenCalledExactlyOnceWith(101, 12, { done: false });
-  });
-
-  it("Undo opens the step the move ticked, and one it cannot open keeps the role at Applied and says so", async () => {
-    const step = { id: 12, text: "Tailor your CV", kind: "tailor_cv" as const, due: null, created_at: daysAgo(3), done_at: null };
-    const withStepAt = (stage: PursuitStage, done: boolean) => {
-      const role = at(stage);
-      return {
-        ...role, application: { ...role.application, steps: done ? [] : [step] },
-        done_steps: done ? [{ ...step, done_at: daysAgo(0) }] : [],
-      };
-    };
-    vi.mocked(api.setPursuit).mockImplementation(async (_jobId, { stage }) => {
-      const applies = stage === "applied";
-      detail = withStepAt(stage!, applies || detail!.done_steps.length > 0);
-      return { pursuit: pursuit(stage!), submission_id: null, ticked_step_id: applies ? 12 : null };
-    });
-    detail = withStepAt("researching", false);
-    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
-    const tick = () => within(main()).queryByRole("button", { name: msg("applications-upnext-done-label", { step: msg("applications-step-tailor-cv") }) });
-    const apply = async () => {
-      await userEvent.click(within(bar()).getByRole("button", { name: stageNamed("Researching") }));
-      await userEvent.click(within(await menuOf()).getByRole("button", { name: /Applied/ }));
-      await waitFor(() => expect(tick(), "the move ticks the step").toBeNull());
-    };
-    const undo = async () => userEvent.click(await screen.findByRole("button", { name: msg("applications-move-undo") }));
-    await waitFor(() => expect(tick()).toBeInTheDocument());
-
-    await apply();
-    vi.mocked(api.updateStep).mockImplementationOnce(async () => {
-      detail = withStepAt("applied", false);
-      return { step, documents: detail!.documents };
-    });
-    await undo();
-    await waitFor(() => expect(tick(), "open, as it was").toBeInTheDocument());
-    expect(await within(bar()).findByRole("button", { name: stageNamed("Researching") })).toBeInTheDocument();
-
-    await apply();
-    vi.mocked(api.updateStep).mockRejectedValueOnce(new ApiError("down", 500));
-    await undo();
-    expect(await screen.findByText(msg("applications-undo-failed", { title: TITLE }))).toBeInTheDocument();
-    expect(await within(bar()).findByRole("button", { name: stageNamed("Applied") }), "never back with its step still ticked").toBeInTheDocument();
-    expect(tick()).toBeNull();
   });
 
   it("still offers the empty pages once the role has been applied to", async () => {

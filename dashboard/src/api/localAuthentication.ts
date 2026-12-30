@@ -1,4 +1,5 @@
-/* Browser credentials stay in this tab. Only request-bound signatures leave it. */
+/* Browser credentials stay in this tab and the tabs the app opens from it, which start with a copy
+ * (ui/newTab.ts). Only request-bound signatures leave them. */
 type Session = { key_id: string; secret: string; origin: string };
 const STORAGE = "roleband.local-session";
 const HANDOFF = "#roleband=";

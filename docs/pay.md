@@ -191,22 +191,25 @@ one kind of evidence, never mixed:
    filed title goes through the same `classify_family` and `read_level` a
    posting does, at use time. A filing has no department, so an engineer whose
    subject reads as marketing or legal ("Compliance Engineer") prices nothing
-   (`_filed_family`).
+   (`_filed_family`). A plain title that states no level reads entry where nine in
+   ten of its filings are at wage level I, or the one rung of a flat firm. A title
+   whose level the reader cannot place, and that ranks the person or leads people
+   ("Engineering Manager"), is not plain and prices nothing (`_is_plain`).
 2. **posted**: ranges the company posts at a known rung or band
    (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`). `posted_pay.csv`
    keeps the stated ranges of directory companies as well as named ones
    (`company_discovery.posted_pay_companies`,
    [0061](decisions/0061-our-posted-pay-covers-the-directory.md)); a directory
    title prices a level only where it states one the generic ladder reads.
-   Filed or posted, an engineer of a plant, site or supplier discipline that
+   Filed or posted, an engineer of a plant, site, supplier or physical discipline that
    `classify_family` can only call software or infrastructure ("Process
    Engineer") prices nothing
    ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)).
    A row of the two measured tables keeps the family it was measured in and one
    anchor title; where that title names another family's job, the range prices
-   nothing (`level_pay.measured_grades`). An anchor that is plain software, or
-   names no family, keeps the stored one, since the row holds no department to
-   settle it. Reading a posting's level from its range still uses every row.
+   nothing (`level_pay.measured_grades`). An anchor that is plain software, names
+   no family, or is a head of production, whom a department can overrule, keeps the
+   stored one, since the row holds no department to settle it. Reading a posting's level from its range still uses every row.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 

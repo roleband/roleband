@@ -73,7 +73,8 @@ Authenticated native control issues a browser-only ticket valid once for 60
 seconds. The ticket travels in the URL fragment and is removed before app startup
 requests or diagnostics. Its exchange returns a separate tab credential. That key
 stays in memory/sessionStorage and signs requests; it is never sent as a bearer
-or cookie. Browser credentials last as long as the engine and cannot issue another
+or cookie. A tab the dashboard itself opens on one of its screens starts with a copy
+of that storage and signs with the same key. Browser credentials last as long as the engine and cannot issue another
 handoff. The engine keeps 32; opening another ends the oldest. An API process
 records a browser key, with the origin it was issued at, before returning it, and
 adopts the recorded keys of the origin it serves when it starts, so an API restart

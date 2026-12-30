@@ -43,13 +43,15 @@ Notable changes to RoleBand, newest first. The format follows
   five government filings from the latest year say otherwise. One person's offer
   no longer stands for a whole level. Where three postings or more, no older than
   the filings, state a range that the filed figure lies outside, the range decides
-  however many filings there are.
+  however many filings there are. A manager's filing no longer counts as entry-level
+  pay.
 - **No more notifications about data being out of date.** RoleBand still queues the
   scan that refreshes it, without telling you each time. If part of your radar
   has not updated for days because something keeps failing, one notice in the app
   says so, and goes away once it works again.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
-  your place.
+  your place. On Windows, a company or levels page that opens in a new tab loads
+  again, instead of saying "Couldn't reconnect".
 
 ## [0.5.3]
 

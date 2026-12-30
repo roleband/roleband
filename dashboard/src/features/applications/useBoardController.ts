@@ -17,11 +17,11 @@ import {
   applicationsUpnextDone,
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
-import { movedCard, withoutStep } from "./board";
+import { movedCard, unmovedCard, withoutStep } from "./board";
 import { OUTCOME_LABEL } from "./interviewWords";
 import { cvChanged, useQuickChange } from "./useQuickChange";
 import { useRoleWrite } from "./useRoleWrite";
-import { useStageMove } from "./useStageMove";
+import { useStageMove, type PaintStage } from "./useStageMove";
 import { stepWords } from "./stepWords";
 
 type Outcome = NonNullable<InterviewUpdate["outcome"]>;
@@ -52,12 +52,12 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   // A star, a stage or a step set on any surface changes the board.
   useRefetchOn(favVersion, refresh);
 
-  const paint = useCallback(
-    (jobId: number, stage: StageSlug) => {
+  const paint = useCallback<PaintStage>(
+    (jobId, stage, was) => {
       const now = new Date().toISOString();
       mutate((current) => current && {
         applications: current.applications.map((card) =>
-          card.job_id === jobId ? movedCard(card, stage, now) : card,
+          card.job_id === jobId ? (was ? unmovedCard(card, was) : movedCard(card, stage, now)) : card,
         ),
       });
     },
@@ -65,8 +65,8 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
   );
 
   const reread = useCallback(() => refresh({ preserveData: true }), [refresh]);
-  const { writeRole, write } = useRoleWrite();
-  const move = useStageMove({ paint, refresh: reread, said, write });
+  const { writeRole, write, undoMove } = useRoleWrite();
+  const move = useStageMove({ paint, refresh: reread, said, write, undoMove });
   const change = useQuickChange(reread);
 
   const patch = useCallback(

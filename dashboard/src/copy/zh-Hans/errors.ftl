@@ -76,6 +76,7 @@ error-interview-not-found = 这场面试已不存在。
 error-step-not-found = 这个下一步已不存在。
 error-document-not-found = 这个文件已不存在。
 error-submission-not-found = 这次申请已不再标记为已发送。
+error-move-not-found = 这次移动已无法撤销。
 
 error-comment-not-yours = 只能更改你自己的评论。
 
@@ -100,6 +101,7 @@ error-document-held = 这个职位已有一份待发送的文件。请在它的�
 error-document-sent = 这份副本已随申请发出，因此会保持原样。
 error-nothing-to-send = 没有等待发送的简历或求职信。
 error-draft-held = 这里已有一份更新的文件。请先丢弃它再撤销。
+error-moved-since = 此职位之后又被移动过，因此保持原位。
 error-proposal-answered = 你已经回应过这条建议。
 error-proposal-changed = 你查看期间，这条建议发生了变化。请重试。
 error-proposal-not-found = 这条建议已不存在。
