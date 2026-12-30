@@ -35,13 +35,15 @@ Three kinds of evidence, kept apart because they measure different things:
   evidence survives an older direct cell. Range-to-level mapping stays under
   the two-anchor rule (`levels.pay_grades`). Each figure carries ranges and posting count.
 - **estimated**: estimated pay points (`estimated_pay.csv`). The atlas alone places
-  each original rung label, in its family ladder. A filed or posted base wins;
+  each original rung label, in its family ladder. Filed or posted evidence wins;
   estimated base fills remaining keys. Annualised equity and estimated cash bonus
   remain separate points. The collected points carry no sample counts and do
   not tell a zero component from a missing one, so neither is invented. No company policy
   is inferred; cash at a no-annual-bonus firm may be sign-on and cannot price annual bonus.
 
-No n floor: every figure carries its count. No fallback to another family,
+A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up
+(`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
+nothing better answers, and every figure carries its count. No fallback to another family,
 year or parent company, and no live source lookup: a key with no captured
 evidence is absent.
 
@@ -89,6 +91,11 @@ class PostedBase:
         return (self.base_min + self.base_max) // 2
 
 
+#: Filings a filed figure needs to lead the company's own posted range. A few filings
+#: are a few people's offers, any year's; the range is what the company says the level pays.
+FILINGS_TO_LEAD_POSTED = 5
+
+
 @dataclass(frozen=True)
 class LevelBase:
     company: str
@@ -99,15 +106,22 @@ class LevelBase:
     estimated: EstimatedPay | None = None
 
     @property
-    def base(self) -> int:
-        """Filed offer, else posted midpoint, else estimated point; never mixed."""
-        if self.filed is not None:
-            return self.filed.base
+    def evidence(self) -> FiledBase | PostedBase | EstimatedPay:
+        """The one kind of evidence that prices this key: enough filings, else the posted
+        range, else the few filings there are, else the estimated point."""
+        if self.filed is not None and (self.posted is None or self.filed.filings >= FILINGS_TO_LEAD_POSTED):
+            return self.filed
         if self.posted is not None:
-            return self.posted.mid
+            return self.posted
         if self.estimated is not None:
-            return self.estimated.base
+            return self.estimated
         raise ValueError("no base evidence")
+
+    @property
+    def base(self) -> int:
+        """The offer, the range's middle or the estimated point; never mixed."""
+        found = self.evidence
+        return found.mid if isinstance(found, PostedBase) else found.base
 
 
 def weighted_median(points: Iterable[tuple[int, int]]) -> int:

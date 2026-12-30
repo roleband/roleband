@@ -22,8 +22,9 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.bench_level_pay import agreements, coverage, inversions, job_baselines
+from scripts.bench_level_pay import agreements, coverage, figure, inversions, job_baselines
 from tracker.enrich import level_pay
+from tracker.enrich.estimated_pay import EstimatedPay
 from tracker.enrich.level_mapper import read_level
 from tracker.enrich.level_pay import (
     FiledBase,
@@ -277,6 +278,36 @@ def test_a_company_is_answered_by_two_bands_of_one_family(monkeypatch):
     assert level_pay.answers("ladder-co")
     assert not level_pay.answers("scattered-co")
     assert not level_pay.answers("absent-co")
+
+
+@pytest.mark.parametrize(("filings", "base", "count"), [
+    (1, 250_000, 1),
+    (4, 250_000, 1),
+    (5, 170_000, 5),
+    (40, 170_000, 40),
+])
+def test_a_filed_figure_leads_the_posted_range_from_five_filings(filings, base, count):
+    """The count behind the figure is the winning evidence's own."""
+    _, both = _base("co", SWE, LevelBand.SENIOR, 170_000, n=filings, posted=(200_000, 300_000))
+    assert both.base == base
+    assert figure(both) == (base, count)
+
+
+def test_one_filing_still_prices_a_level_the_company_posts_no_range_for():
+    """It leads a collected estimate too, whatever its count."""
+    key, filed = _base("co", SWE, LevelBand.SENIOR, 170_000, n=1)
+    assert filed.base == 170_000
+    assert LevelBase(*key, filed=filed.filed, posted=None,
+                     estimated=EstimatedPay("5", 230_000, None, None)).base == 170_000
+
+
+def test_the_filings_that_count_are_the_latest_years():
+    """Older filings are history, so they do not lift a thin year over the limit."""
+    filed = filed_bases([
+        _cell("senior software engineer", 2026, 1, 170_000),
+        _cell("senior software engineer", 2025, 40, 160_000),
+    ])[("google", SWE, LevelBand.SENIOR)]
+    assert LevelBase("google", SWE, LevelBand.SENIOR, filed, PostedBase(2026, 1, 200_000, 300_000)).base == 250_000
 
 
 def test_the_shipped_atlas_prices_google_engineering_in_band_order():

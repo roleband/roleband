@@ -4,8 +4,8 @@
     .venv/bin/python -m scripts.build_level_base --check    # exit 1 if the file is stale, write nothing
 
 One row per company x taxonomy family x band that `enrich.level_pay.level_bases`
-answers: the base our own evidence gives (filed offer, else posted range, else
-an estimated point; never mixed), and annualised stock where we hold it
+answers: the base our own evidence gives (`LevelBase.evidence` picks one kind, never
+a mix), and annualised stock where we hold it
 (or 0 where the policy grants none). The computation stays in
 code; this file is its published result, the dataset's per-level pay, so the
 company profile reads a file instead of rebuilding from every filing. Rebuild
