@@ -53,13 +53,16 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker.company_catalog import CATALOG
 from tracker.company_directory import (
     DIRECTORY_SOURCES,
     FOLLOWED_BY_NAME,
     FOLLOWED_WITH_SET,
+    SET_FOLLOW_KEY,
     DirectoryCompany,
     directory,
 )
+from tracker.company_discovery import company_direction, company_wall
 from tracker.company_store import follow_with_set, set_followed_with_set
 from tracker.config import get_settings
 from tracker.connectors import ReadPosition, build_adapter
@@ -89,10 +92,10 @@ from tracker.workflows.scope_filter import load_scope_filter, scope_fingerprint
 
 log = logging.getLogger(__name__)
 
-#: `app_settings` key: {"following": bool, "since": iso | None, "stopped": [slugs],
+#: The value stored under `SET_FOLLOW_KEY`: {"following": bool, "since": iso | None, "stopped": [slugs],
 #: "scope_key": the radar the last pass read with, "scope_since": iso | None,
 #: when that radar replaced another}.
-SETTING_KEY = "directory_follow"
+SETTING_KEY = SET_FOLLOW_KEY
 #: Held from reading the follow setting to commit by both of its writers: the
 #: switch (`set_follow`) and a check that follows a company (`_record`).
 #: Without it a follow committed between the switch's read and its commit
@@ -161,6 +164,10 @@ async def read_follow(session: AsyncSession) -> dict:
     }
 
 
+def _named_freely(slug: str) -> bool:
+    return slug in CATALOG and company_wall(slug) is None and company_direction(slug) is None
+
+
 async def set_follow(session: AsyncSession, following: bool, now: datetime) -> dict:
     """Follow or unfollow the whole set, as one decision.
 
@@ -168,7 +175,8 @@ async def set_follow(session: AsyncSession, following: bool, now: datetime) -> d
     following again restores exactly those: never a company the user switched
     off on its own, and never touching one they followed by name.
 
-    Only those the directory still lists come back: a board the
+    Only those the directory still lists, or the catalog now names, come back,
+    the latter unless it needs an agreement only the person can give: a board the
     monthly rebuild dropped, or a reviewed exclusion removed
     (`discover_board_tokens.EXCLUDED_BOARDS`), stays unfollowed, its row and
     postings kept. The set is the directory; a board outside it is not the
@@ -181,7 +189,7 @@ async def set_follow(session: AsyncSession, following: bool, now: datetime) -> d
     if following:
         listed = directory()
         await set_followed_with_set(
-            session, True, [slug for slug in current["stopped"] if slug in listed]
+            session, True, [slug for slug in current["stopped"] if slug in listed or _named_freely(slug)]
         )
         value = {"following": True, "since": now.isoformat(), "stopped": []}
     else:

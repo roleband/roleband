@@ -24,10 +24,20 @@ from tracker.company_discovery import (
     company_names,
     named_companies,
 )
-from tracker.company_store import company_on_board, follow_merged_companies, set_followed_with_set
-from tracker.config import COMPANIES
+from tracker.company_store import (
+    company_on_board,
+    follow_merged_companies,
+    resolve_company,
+    set_followed_with_set,
+)
+from tracker.config import COMPANIES, get_settings
 from tracker.db.models import CompanyProfile, Job, Notification, SourceBinding, TrackedCompany
+from tracker.notifications.render import company_namer
 from tracker.search.parse import parse_query
+from tracker.workflows import discover_roles, pipeline, post_passes, scheduler
+from tracker.workflows.directory_sweep import set_follow
+
+NOW = datetime(2026, 9, 24, 12, tzinfo=UTC)
 
 
 def _row(slug: str, display: str, token: str, **over) -> TrackedCompany:
@@ -63,6 +73,29 @@ def test_a_merged_company_is_offered_nowhere_and_its_data_stays_known():
 def test_every_name_it_went_by_searches_the_company_that_lists_its_roles(typed):
     parsed = parse_query(f"software engineer at {typed}", companies=company_names())
     assert parsed.company == ["spacex"]
+
+
+@pytest.mark.parametrize(("name", "url"), [
+    ("xAI", "https://boards.greenhouse.io/xaiholdings"),
+    ("xAI", "https://x.ai/careers"),
+    (None, "https://www.xai.com/jobs"),
+])
+def test_adding_a_company_by_the_merged_name_adds_the_one_that_lists_its_roles(name, url):
+    """Its slug holds SpaceXAI's postings, ladder and pay: another company
+    given it would show them as its own."""
+    fields = resolve_company(name=name, careers_url=url)
+    assert (fields["slug"], fields["board_token"], fields["status"]) == ("spacex", "spacex", "active")
+
+
+@pytest.mark.asyncio
+async def test_a_merged_company_is_still_called_by_its_name(api_client):
+    """The level table shows it as a reference on an install that never
+    tracked it."""
+    names = (await api_client.get("/api/companies/names")).json()["names"]
+    levels = (await api_client.get("/api/statistics/levels")).json()["companies"]
+    assert "xai" in {company["slug"] for company in levels}
+    assert not [company["slug"] for company in levels if company["slug"] not in names]
+    assert names["xai"] == company_namer(None)("xai") == "SpaceXAI"
 
 
 # --- passing the follow ------------------------------------------------------ #
@@ -141,6 +174,69 @@ async def test_a_follow_passed_on_outlives_the_whole_set(db_session):
     assert (await _follows(db_session))["spacex"] is True
 
 
+@pytest.mark.asyncio
+async def test_turning_the_whole_set_off_is_no_choice_about_one_company(db_session):
+    db_session.add_all([
+        _xai(), _row("spacex", "SpaceX", "spacex", source="directory-set"),
+        _row("crusoe", "Crusoe", "Crusoe", adapter="ashby", source="directory-set"),
+    ])
+    await set_follow(db_session, True, NOW)
+    await set_follow(db_session, False, NOW)
+    assert (await _follows(db_session))["spacex"] is False
+
+    assert await follow_merged_companies(db_session) == ["xai"]
+
+    assert await _follows(db_session) == {"xai": False, "spacex": True, "crusoe": False}
+
+
+@pytest.mark.asyncio
+async def test_one_company_of_the_set_turned_off_alone_stays_off(db_session):
+    db_session.add_all([_xai(), _row("spacex", "SpaceX", "spacex", source="directory-set", enabled=False)])
+    await set_follow(db_session, True, NOW)
+    await set_follow(db_session, False, NOW)
+
+    assert await follow_merged_companies(db_session) == []
+    assert await _follows(db_session) == {"xai": True, "spacex": False}
+
+
+@pytest.mark.asyncio
+async def test_the_set_turned_on_again_brings_back_a_company_the_catalog_now_names(db_session):
+    db_session.add(_row("spacex", "SpaceX", "spacex", source="directory-set"))
+    await set_follow(db_session, True, NOW)
+    await set_follow(db_session, False, NOW)
+
+    await set_follow(db_session, True, NOW)
+
+    assert await _follows(db_session) == {"spacex": True}
+
+
+@pytest.mark.asyncio
+async def test_a_row_that_never_got_a_board_passes_on_too(db_session):
+    db_session.add(_xai(adapter=None, board_token=None, status="pending"))
+    await db_session.commit()
+    assert await follow_merged_companies(db_session) == ["xai"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["scan", "scheduler", "discovery"])
+async def test_every_way_a_scan_starts_passes_the_follow_on_first(db_session, scratch_scope, monkeypatch, path):
+    """The engine can run for weeks between startups."""
+    db_session.add(_xai())
+    await db_session.commit()
+
+    if path == "scheduler":
+        targets, _ = await scheduler._ensure_state(db_session, NOW, get_settings())
+        assert "spacex" in targets and "xai" not in targets
+    elif path == "discovery":
+        await discover_roles.discover(companies=["no-such-company"])
+    else:
+        monkeypatch.setattr(post_passes, "POST_PASSES", ())
+        await pipeline.run_pipeline(companies=["no-such-company"], hydrate=False)
+
+    follows = await _follows(db_session)
+    assert follows["spacex"] is True and follows["xai"] is False
+
+
 # --- finding it -------------------------------------------------------------- #
 
 
@@ -169,6 +265,17 @@ async def test_while_still_followed_the_merged_company_stays_in_the_list(db_sess
     assert "xai" in listed
 
 
+@pytest.mark.asyncio
+async def test_one_pointed_at_a_board_of_its_own_can_be_found_again_after_an_unfollow(db_session):
+    row = _xai(adapter="ashby", board_token="their-own-choice", enabled=False)
+    listed = {company["slug"] for company in build_company_discovery(tracked={"xai": row})["companies"]}
+    assert "xai" in listed
+
+    db_session.add(row)
+    await db_session.commit()
+    assert "xai" in {company.slug for company in (await search(db_session, "SpaceXAI", limit=10)).companies}
+
+
 # --- whose board is it ------------------------------------------------------- #
 
 
@@ -188,6 +295,10 @@ async def test_a_board_is_another_companys_wherever_we_know_that_company_from(db
     assert await owner("parentco", slug="parentco", display="Parent Co") is None, "its own board"
     # The directory lists this very company under the board it moved to.
     assert await owner("remotecom", slug="remote-inc", display="Remote") is None
+    # Listed there as "Mercari, inc.".
+    mercari = directory()["mercari-inc"]
+    assert await owner(mercari.board_token, slug="mercari", display="Mercari", adapter=mercari.adapter) is None
+    assert await owner(mercari.board_token, adapter=mercari.adapter) == mercari.display
 
 
 # --- at startup -------------------------------------------------------------- #

@@ -406,10 +406,32 @@ def is_curated(slug: str, tracked: Any | None = None) -> bool:
     return False
 
 
-def is_merged_away(slug: str, tracked: Any | None) -> bool:
+def reads_merged_board(slug: str, tracked: Any) -> bool:
+    """Whether a merged company's row still reads the board that is gone, the
+    board of the company that lists its roles, or none. One the person pointed
+    at another board is a company of their own."""
+    merged = MERGED_COMPANIES[slug]
+    into = CATALOG[merged["into"]]
+    return (tracked.adapter, tracked.board_token) in {
+        (merged["adapter"], merged["board_token"]), (into["adapter"], into["board_token"]), (None, None),
+    }
+
+
+def is_merged_away(slug: str, tracked: Any) -> bool:
     """A merged company nobody follows: its history stays, and the company that
     lists its roles is offered in its place (`MERGED_COMPANIES`)."""
-    return slug in MERGED_COMPANIES and not (tracked is not None and tracked.enabled)
+    return slug in MERGED_COMPANIES and not tracked.enabled and reads_merged_board(slug, tracked)
+
+
+def merged_names(slug: str) -> tuple[str, ...]:
+    """What a merged company went by, lowercased, for what is kept under it: its
+    own name and those the company that lists its roles carries for it. Empty
+    for any other company."""
+    merged = MERGED_COMPANIES.get(slug)
+    if merged is None:
+        return ()
+    aliases = COMPANY_DISCOVERY[merged["into"]].aliases
+    return tuple(sorted({name.lower() for name in (slug, merged["display"], *aliases)}))
 
 
 def discovery_company_fields(slug: str) -> dict[str, Any] | None:

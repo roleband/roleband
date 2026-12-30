@@ -465,3 +465,13 @@ def test_a_careers_page_names_the_one_board_its_links_lead_to(html, board):
 ])
 def test_a_page_whose_links_name_no_single_board_names_none(html):
     assert detect_links(html) is None
+
+
+@pytest.mark.parametrize("known", [("greenhouse", "acme"), ("greenhouse", "Acme")])
+def test_a_page_still_linking_to_the_board_it_left_names_the_other_one(known):
+    html = """<a href="https://boards.greenhouse.io/acme/jobs/1">Old</a>
+              <a href="https://jobs.ashbyhq.com/acmehq/1">New</a>"""
+    found = detect_links(html, besides=known)
+    assert found is not None and (found.adapter, found.board_token) == ("ashby", "acmehq")
+    assert detect_links(html) is None
+    assert detect_links('<a href="https://boards.greenhouse.io/ACME/jobs/1">Old</a>', besides=known) is None

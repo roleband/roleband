@@ -1007,7 +1007,8 @@ a listing request, so `source_policy.may_ask_board` decides that read: a search
 nobody started never asks a source read at its user's direction whether a board
 is there. A gone page rings a Coverage notice that offers the board found, and
 the person's answer is `PUT /api/companies/{company}/board`. A careers page can
-link to a parent's board, so one that another company we know is read from
+link to a partner's or a parent's board, so a linked one needs the evidence a
+guessed name needs, and one that another company we know is read from
 (`company_store.company_on_board`) never moves the company on its own, and the
 offer says whose it is.
 An empty page rings nothing, since it is far more often a company between

@@ -36,6 +36,7 @@ from tracker.api.schemas.text_class import text as text_class
 from tracker.ats_detect import DetectedBoard
 from tracker.board_relocate import check_address, find_moved_board
 from tracker.board_resolve import board_answers, resolve_pasted_board
+from tracker.company_catalog import MERGED_COMPANIES
 from tracker.company_directory import directory_company, directory_size, search_directory
 from tracker.company_discovery import (
     COMPANY_DISCOVERY,
@@ -298,9 +299,10 @@ async def companies_names(session: SessionDep) -> dict:
     one, whose stored name wins. The dashboard reads it once, before its first
     render, so every screen names a company the way the company does ("PwC",
     "CrowdStrike") rather than by its slug, including the level table's
-    reference companies on an install that follows none of them. The
-    directory's thousands of other companies are not in it."""
-    names = {slug: company.display for slug, company in COMPANY_DISCOVERY.items()}
+    reference companies on an install that follows none of them, a merged
+    company among them. The directory's thousands of other companies are not in it."""
+    names = {slug: company["display"] for slug, company in MERGED_COMPANIES.items()}
+    names.update({slug: company.display for slug, company in COMPANY_DISCOVERY.items()})
     names.update(await display_names(session))
     return {"names": names}
 

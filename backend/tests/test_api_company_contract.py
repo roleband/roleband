@@ -33,6 +33,7 @@ from tracker import board_resolve, company_discovery
 from tracker.api import scan_requests
 from tracker.api.routers import companies as companies_router
 from tracker.api.schemas import companies as contract
+from tracker.company_catalog import MERGED_COMPANIES
 from tracker.company_discovery import COMPANY_DISCOVERY
 from tracker.db.models import (
     Job,
@@ -123,7 +124,8 @@ async def test_names_answer_every_tracked_and_catalog_company_as_it_names_itself
     its own name table knows only a few companies. This is the rest, read once before
     it renders. A name is not a posting, so hidden, unfollowed, pending and
     URL-added companies are all named, and so is every catalog company, followed
-    or not: the level table names them on a fresh install. A stored name wins;
+    or not, and every merged one: the level table names them on a fresh
+    install. A stored name wins;
     the directory's thousands are not in it."""
     stripe = await db_session.get(TrackedCompany, "stripe")
     stripe.display = "Stripe, Inc."
@@ -142,7 +144,7 @@ async def test_names_answer_every_tracked_and_catalog_company_as_it_names_itself
     assert await db_session.get(TrackedCompany, "coinbase") is None
     assert names["coinbase"] == "Coinbase"
     assert names["1password"] == "1Password"
-    assert set(names) == set(COMPANY_DISCOVERY) | {"acme-labs", "hidden-co"}
+    assert set(names) == set(COMPANY_DISCOVERY) | set(MERGED_COMPANIES) | {"acme-labs", "hidden-co"}
 
 
 @pytest.mark.asyncio

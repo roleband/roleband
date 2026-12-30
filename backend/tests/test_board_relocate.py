@@ -558,3 +558,39 @@ async def test_a_linked_board_that_does_not_answer_is_not_suggested():
             page, slug="amigo", adapter="ashby", board_token="amigo", known=[], client=client,
         ) is None
     assert f"{ASHBY}concurrence" in seen, "it was asked"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("linked", "answer"), [
+    (["Nurse", "Clinic Manager"], "hightouch-inc"),
+    ([*HIGHTOUCH_SEEN[:3], "Barista"], "hightouch-inc"),
+    (HIGHTOUCH_SEEN, "partnerco"),
+], ids=["shares-nothing", "shares-less", "shares-as-much"])
+async def test_a_linked_board_is_the_answer_unless_a_guess_shows_more_of_the_company(linked, answer):
+    """A careers page links to partners as well, so one link must not hide the
+    board that lists the company's roles."""
+    page = "https://hightouch.example/careers"
+    async with _client({
+        page: httpx.Response(200, text='<a href="https://jobs.ashbyhq.com/partnerco/1">Hiring too</a>'),
+        f"{ASHBY}partnerco": _jobs(*linked),
+        f"{ASHBY}hightouch-inc": _jobs(*HIGHTOUCH_SEEN),
+    }, []) as client:
+        found = await find_moved_board(
+            slug="hightouch", display="Hightouch", adapter="greenhouse", board_token="hightouch",
+            careers_url=page, known=HIGHTOUCH_SEEN, client=client,
+        )
+    assert found is not None and found.board_token == answer
+
+
+@pytest.mark.asyncio
+async def test_a_linked_board_is_still_offered_when_no_name_leads_anywhere():
+    page = "https://hightouch.example/careers"
+    async with _client({
+        page: httpx.Response(200, text='<a href="https://jobs.ashbyhq.com/partnerco/1">Hiring too</a>'),
+        f"{ASHBY}partnerco": _jobs("Nurse"),
+    }, []) as client:
+        found = await find_moved_board(
+            slug="hightouch", display="Hightouch", adapter="greenhouse", board_token="hightouch",
+            careers_url=page, known=HIGHTOUCH_SEEN, client=client,
+        )
+    assert found is not None and (found.board_token, found.shared, found.linked) == ("partnerco", 0, True)

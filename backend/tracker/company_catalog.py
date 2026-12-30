@@ -36,17 +36,18 @@ default follow.
 
 from __future__ import annotations
 
-# slug -> {display, adapter, board_token[, board_region][, curated]}
 #: Companies whose roles are listed on another company's board, and which are
 #: no longer offered: slug -> the catalog company that lists them (`into`), and
-#: the board that is gone. Their rows, postings and reference data stay under
-#: their own slug, so the slug is never given to another company. A follow
+#: the board that is gone; `display` names what stays. Their rows, postings and
+#: reference data stay under their own slug, so the slug is never given to
+#: another company (`company_store.resolve_company`). A follow
 #: passes to `into` (`company_store.follow_merged_companies`), which carries
 #: their names as aliases in `company_discovery`.
 MERGED_COMPANIES: dict[str, dict[str, str]] = {
-    "xai": {"into": "spacex", "adapter": "greenhouse", "board_token": "xai"},
+    "xai": {"into": "spacex", "display": "SpaceXAI", "adapter": "greenhouse", "board_token": "xai"},
 }
 
+# slug -> {display, adapter, board_token[, board_region][, curated]}
 CATALOG: dict[str, dict] = {
     # --- Greenhouse boards (boards-api.greenhouse.io/v1/boards/{token}) ------
     "stripe": {"curated": True, "display": "Stripe", "adapter": "greenhouse", "board_token": "stripe"},

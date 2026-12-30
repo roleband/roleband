@@ -21,8 +21,9 @@ Which companies are searched (`wants_search`, `due`):
   longest unsearched first.
 
 What moves (`board_relocate.moves_on_its_own`): a board the company's own
-careers page names whose roles overlap what RoleBand read there, or a board
-found under its name that repeats most of what the company last listed. Where
+careers page turns out to be, whose roles overlap what RoleBand read there, or
+a board that page links to, or found under the company's name, that repeats
+most of what the company last listed. Where
 the titles fall short, a board either way that lists one of the very roles
 the company left open, judged by duplicate detection's rules
 (`workflows.moved_roles`), moves it too: a small company cannot pass a title

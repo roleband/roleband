@@ -24,13 +24,20 @@ which never reaches a parent's.
   other company is followed and the merged one unfollowed. The person's own
   choices win. Nothing passes on from a company they do not follow, hid, or
   pointed at another board, and where they turned the other company off, both
-  stay as they are and the notice stays for them to answer.
+  stay as they are and the notice stays for them to answer. Turning "every
+  other company" off is no choice about one company, so it holds nothing back.
 - **Nothing the merged company holds is moved, closed or deleted.** Its slug is
-  never given to another company, and its ladder and pay stay readable for the
-  postings kept under it.
+  never given to another company: adding one by that name adds the company that
+  lists the roles. Its name, ladder and pay stay readable for the postings kept
+  under it, and calendar invites naming it still find an application there.
 - **The search for a moved board reads the page's links**
-  (`ats_detect.detect_links`). One board linked is an answer; two are none. The
-  links are read only in that search, not when a company is added by its address.
+  (`ats_detect.detect_links`), the board the company already reads aside. One
+  board linked is offered; two are none. The links are read only in that search,
+  not when a company is added by its address.
+- **A link is no proof of whose board it is.** Pages link to partners and
+  portfolio companies too, so a linked board moves the company on its own only on
+  the evidence a guessed name needs, and a guess that shows more of the company's
+  roles is the answer instead.
 - **A linked board that is another company's is only offered, never followed
   without asking** (`company_store.company_on_board`), and the offer says whose
   it is and that all of its roles would show here. This narrows
@@ -44,6 +51,8 @@ which never reaches a parent's.
   of the other company's roles that fit their radar.
 - An application at the merged company stays on its old posting. The role listed
   again belongs to another company, so duplicate detection does not link the two.
+- A top picks rule that avoids the merged company does not cover the roles listed
+  again: avoiding all of the other company would be more than the person said.
 - The company that takes the roles needs its own identity, ladder and pay facts
   in the dataset; until then `backend/tests/fixtures/atlas_gaps.json` lists it.
 - `tests/test_merged_companies.py` holds the choices that must not be overruled,

@@ -406,19 +406,23 @@ _VENDOR_HOST_SUFFIXES = (".eightfold.ai", ".greenhouse.io", ".ashbyhq.com", ".le
 _LINK = re.compile(r"https?://[^\s\"'<>\\]+", re.IGNORECASE)
 
 
-def detect_links(html: str) -> DetectedBoard | None:
+def detect_links(html: str, *, besides: tuple[str | None, str | None] = (None, None)) -> DetectedBoard | None:
     """The one board a careers page's links lead to, or None.
 
     For a page the company built itself, whose roles open on its job board.
     A page linking to two boards names neither: which one is the company's is
     not on the page. The page may link to a board that is not its own (a
-    parent's), so the caller judges whose board it is.
+    parent's, a partner's), so the caller judges whose board it is.
+
+    `besides` is the (adapter, token) the company already reads, in any case:
+    a page that still links to it as well names the other one.
     """
+    known = (besides[0], (besides[1] or "").casefold())
     text = unescape(html).replace("\\/", "/").replace("\\u002F", "/")
     boards: dict[tuple[str, str, BoardRegion | None], DetectedBoard] = {}
     for url in dict.fromkeys(_LINK.findall(text)):
         board = detect_ats(url)
-        if board is not None:
+        if board is not None and (board.adapter, board.board_token.casefold()) != known:
             boards.setdefault((board.adapter, board.board_token.casefold(), board.region), board)
     return next(iter(boards.values())) if len(boards) == 1 else None
 

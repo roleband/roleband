@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from functools import cache
 
-from tracker.company_catalog import CATALOG
+from tracker.company_catalog import CATALOG, MERGED_COMPANIES
 from tracker.company_discovery import COMPANY_DISCOVERY
 from tracker.config import COMPANIES
 
@@ -20,7 +20,8 @@ def _known_names() -> dict[str, str]:
     built-in its blueprint's (`ensure_builtins`), and any other listed company
     its discovery entry's. Built once: these tables are code.
     """
-    names = {slug: company.display for slug, company in COMPANY_DISCOVERY.items()}
+    names = {slug: company["display"] for slug, company in MERGED_COMPANIES.items()}
+    names.update({slug: company.display for slug, company in COMPANY_DISCOVERY.items()})
     names.update({slug: cfg["display"] for slug, cfg in COMPANIES.items()})
     names.update({slug: entry["display"] for slug, entry in CATALOG.items()})
     return names

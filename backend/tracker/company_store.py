@@ -26,8 +26,10 @@ from tracker.company_catalog import CATALOG, MERGED_COMPANIES
 from tracker.company_directory import (
     FOLLOWED_BY_NAME,
     FOLLOWED_WITH_SET,
+    SET_FOLLOW_KEY,
     directory,
     directory_company,
+    same_name,
 )
 from tracker.company_discovery import (
     COMPANY_DISCOVERY,
@@ -36,6 +38,7 @@ from tracker.company_discovery import (
     discovery_company_fields,
     has_consented,
     is_curated,
+    reads_merged_board,
 )
 from tracker.config import COMPANIES
 from tracker.connectors import ADAPTER_REGISTRY, route_family_of
@@ -44,6 +47,7 @@ from tracker.db.models import ConnectorRecipe, SourceBinding, TrackedCompany
 from tracker.db.queries.companies import is_followed
 from tracker.db.recipe_store import ensure_bundled_recipes
 from tracker.platform.language_tags import is_locale_tag
+from tracker.settings_store import get_setting_dict
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +162,10 @@ def resolve_company(
     slug = slugify(display) or slugify(_display_from_url(careers_url))
     if not slug:
         raise CompanyError("could not derive a company slug")
+    if slug in MERGED_COMPANIES:
+        # Its postings and pay are kept under this slug, so it names no other
+        # company: what it names now is the company that lists its roles.
+        return resolve_company(catalog_slug=MERGED_COMPANIES[slug]["into"])
 
     detected = detect_ats(careers_url)
     if detected is not None:
@@ -711,7 +719,8 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
     passes nothing on; one they pointed at another board is theirs. Where they
     already unfollowed or hid the company that lists the roles, nothing
     changes, and the merged company keeps its Coverage notice for them to
-    answer.
+    answer. Turning "every other company" off is no choice about one company,
+    so a company only that unfollowed is followed.
 
     Returns the merged slugs whose follow was passed on.
     """
@@ -722,19 +731,19 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
         if row is None or not row.enabled or not row.visible:
             continue
         into = merged["into"]
-        entry = CATALOG[into]
-        if (row.adapter, row.board_token) not in {
-            (merged["adapter"], merged["board_token"]), (entry["adapter"], entry["board_token"]),
-        }:
+        if not reads_merged_board(slug, row):
             continue
         await session.execute(
             pg_insert(TrackedCompany)
             .values(**resolve_company(catalog_slug=into), enabled=True, visible=True, role_catalog_status="pending")
             .on_conflict_do_nothing(index_elements=[TrackedCompany.slug])
         )
-        target = await session.get(TrackedCompany, into, populate_existing=True)
-        if target is None or not target.enabled or not target.visible:
+        target = await session.get(TrackedCompany, into, populate_existing=True, with_for_update=True)
+        if target is None or not target.visible:
             continue
+        if not target.enabled and not await _only_the_set_unfollowed(session, target):
+            continue
+        target.enabled = True
         if target.source == FOLLOWED_WITH_SET:
             # A company chosen by name: turning the whole set off must not
             # unfollow it.
@@ -747,14 +756,21 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
     return passed
 
 
+async def _only_the_set_unfollowed(session: AsyncSession, row: TrackedCompany) -> bool:
+    """Whether the row is off only because the whole set was turned off."""
+    follow = await get_setting_dict(session, SET_FOLLOW_KEY) or {}
+    return row.source == FOLLOWED_WITH_SET and row.slug in (follow.get("stopped") or [])
+
+
 async def company_on_board(
     session: AsyncSession, slug: str, display: str, *, adapter: str, board_token: str,
 ) -> str | None:
     """The name of another company whose board this is, or None.
 
     Another tracked company that reads it, else the catalog's, else the
-    directory's. A directory row of the same name is not another company: the
-    directory lists boards, and this one may be where the company moved.
+    directory's. A directory row of the same name (`same_name`) is not another
+    company: the directory lists boards, and this one may be where the company
+    moved.
     """
     board = (adapter, board_token.casefold())
     tracked = await session.scalars(
@@ -770,7 +786,7 @@ async def company_on_board(
             return entry["display"]
     for listed in directory().values():
         if (listed.adapter, listed.board_token.casefold()) == board and listed.slug != slug:
-            return None if slugify(listed.display) == slugify(display) else listed.display
+            return None if same_name(listed.display, display) else listed.display
     return None
 
 

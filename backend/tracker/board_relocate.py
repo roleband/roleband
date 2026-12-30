@@ -9,9 +9,11 @@ Where it looks, in order:
 
 1. **The company's own careers page**, when one is stored. The page is the
    company's word, so a verified board behind it needs no other evidence
-   (`board_resolve.detect_by_page`): the board the page is, or the one board
-   its links lead to. Whether that board is another company's is the caller's
-   to say (`company_store.company_on_board`).
+   (`board_resolve.read_page`). A board the page only links to is weaker:
+   a page links to partners and parents too. It is offered, but a board found
+   by name that shows more of the company's roles is the answer instead.
+   Whether the board is another company's is the caller's to say
+   (`company_store.company_on_board`).
 2. **The same name on the families keyed by a name**: Ashby, Greenhouse,
    Workable, Lever and SmartRecruiters, whose board address is a token like
    `hex` or `hightouch-inc` (SmartRecruiters reads it in any case). Where a
@@ -57,7 +59,8 @@ from typing import Literal
 import httpx
 
 from tracker.ats_detect import DetectedBoard, detect_ats
-from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, detect_by_page
+from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, read_page
+from tracker.company_directory import name_words
 from tracker.connectors import ADAPTER_REGISTRY, build_adapter
 from tracker.connectors.detail.base import sections_to_text
 from tracker.platform.clock import SourceClock
@@ -98,12 +101,6 @@ MAX_ROLES_READ = 500
 READ_SECONDS = 90.0
 STALL_SECONDS = 30.0
 
-#: Words a company name carries that its board address often drops:
-#: "Hex Technologies" is Ashby `hex`.
-_GENERIC_WORDS = frozenset({
-    "inc", "llc", "ltd", "co", "corp", "corporation", "company", "technologies", "technology",
-    "labs", "hq", "io", "ai", "software", "systems", "careers", "jobs", "group",
-})
 #: Endings tenants add to a taken name: Hightouch is Ashby `hightouch-inc`.
 _SUFFIXES = ("", "-inc", "hq")
 #: Board tokens are short ASCII names; anything else is no address to try.
@@ -143,6 +140,8 @@ class MovedBoard:
     #: guess then moves it on its own: the two claims are equal, and which one
     #: this is was decided by the order the guesses were tried in.
     rivalled: bool = False
+    #: True when the careers page is not this board but links to it.
+    linked: bool = False
 
     def suggestion(self) -> dict[str, object]:
         """What a person is shown: the board and the evidence, not the read."""
@@ -172,8 +171,7 @@ def token_guesses(slug: str, display: str, board_token: str | None) -> list[str]
         if value and value not in bases and _TOKEN.fullmatch(value):
             bases.append(value)
 
-    words = re.findall(r"[a-z0-9]+", display.casefold())
-    core = [word for word in words if word not in _GENERIC_WORDS]
+    words, core = name_words(display)
     add(board_token or "")
     add(slug)
     add("".join(words))
@@ -338,14 +336,17 @@ async def _from_page(
     fetched whoever asked. What `may_ask_board` governs is the provider's own
     board route, the listing surface a verification request lands on.
     """
-    board = detect_ats(url)
+    board, linked = detect_ats(url), False
     if board is not None and not (
         may_ask_board(board.adapter, slug, person_asked=person_asked)
         and await board_answers(board, client)
     ):
         board = None
     if board is None:
-        board = await detect_by_page(url, slug=slug, client=client, person_asked=person_asked, links=True)
+        reading = await read_page(
+            url, slug=slug, client=client, person_asked=person_asked, moved_from=current,
+        )
+        board, linked = reading.board, reading.linked
     if board is None or (board.adapter, board.board_token) == current:
         return None
     read = await _read_board(board, client, slug=slug)
@@ -359,6 +360,7 @@ async def _from_page(
         found_by=found_by,
         titles=tuple(titles) if titles is not None else None,
         complete=read[1] if read is not None else True,
+        linked=linked,
     )
 
 
@@ -402,15 +404,17 @@ async def find_moved_board(
     leaves such a board alone until its user chooses it.
     """
     current = (adapter, board_token)
+    linked: MovedBoard | None = None
     if careers_url:
         found = await _from_page(
             careers_url, slug=slug, current=current, known=known, client=client, found_by="page",
             person_asked=person_asked,
         )
-        if found is not None:
+        if found is not None and not found.linked:
             return found
+        linked = found
     if not known:
-        return None
+        return linked
 
     lanes = {
         family: [
@@ -460,6 +464,8 @@ async def find_moved_board(
             best, best_rank, rivalled = candidate, rank, False
         elif rank == best_rank:
             rivalled = True
+    if linked is not None and (best is None or linked.shared >= best.shared):
+        return linked
     if best is None:
         logger.info("board relocation: nothing found for %s over %d guesses", slug, len(guesses))
         return None
@@ -491,10 +497,11 @@ def moves_on_its_own(
     the company listed at its last read that found roles; `ever_read` every
     title RoleBand has read there.
 
-    - `page`: the company's own careers page names the board. It must list
+    - `page`: the company's own careers page is the board. It must list
       roles that overlap what RoleBand read there (`shared_titles`): a careers
       page can name a parent's, a sister company's or a region's board.
-    - `name`: a guess. At least `AUTO_MOVE_MIN_SHARED` titles must be on both
+    - `page`, where the page only links to the board (`linked`), and `name`:
+      no proof of whose board it is, so its roles must be. At least `AUTO_MOVE_MIN_SHARED` titles must be on both
       the board and the company's last listing, and they must be half of each:
       a namesake lists a few common titles, a company that moved lists most of
       the roles it listed before. A board read only in part (up to
@@ -510,9 +517,9 @@ def moves_on_its_own(
     theirs = _distinct(board)
     if not theirs:
         return False
-    if found.found_by == "page":
+    if found.found_by == "page" and not found.linked:
         return shared_titles(ever_read, theirs) > 0
-    if found.found_by == "name":
+    if found.found_by in ("page", "name"):
         if not found.complete or found.rivalled:
             return False
         mine = _distinct(last_listed)

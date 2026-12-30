@@ -57882,7 +57882,7 @@
   },
   "/api/companies/names": {
    "get": {
-    "description": "Each company's name by slug: every catalog company, and every tracked\none, whose stored name wins. The dashboard reads it once, before its first\nrender, so every screen names a company the way the company does (\"PwC\",\n\"CrowdStrike\") rather than by its slug, including the level table's\nreference companies on an install that follows none of them. The\ndirectory's thousands of other companies are not in it.",
+    "description": "Each company's name by slug: every catalog company, and every tracked\none, whose stored name wins. The dashboard reads it once, before its first\nrender, so every screen names a company the way the company does (\"PwC\",\n\"CrowdStrike\") rather than by its slug, including the level table's\nreference companies on an install that follows none of them, a merged\ncompany among them. The directory's thousands of other companies are not in it.",
     "operationId": "companies_names_api_companies_names_get",
     "responses": {
      "200": {

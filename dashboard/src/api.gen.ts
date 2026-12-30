@@ -1584,8 +1584,8 @@ export interface paths {
          *     one, whose stored name wins. The dashboard reads it once, before its first
          *     render, so every screen names a company the way the company does ("PwC",
          *     "CrowdStrike") rather than by its slug, including the level table's
-         *     reference companies on an install that follows none of them. The
-         *     directory's thousands of other companies are not in it.
+         *     reference companies on an install that follows none of them, a merged
+         *     company among them. The directory's thousands of other companies are not in it.
          */
         get: operations["companies_names_api_companies_names_get"];
         put?: never;
