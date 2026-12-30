@@ -130,6 +130,20 @@ PHYSICAL_ENGINEERING_CONTROLS = {
 #: The same engineers under the longer names employers print: a discipline that designs or
 #: tests a product, up to the "engineer" it qualifies.
 PHYSICAL_ENGINEERING_IN_MORE_WORDS = (
+    # A kind of work beside "engineer" says no more of the subject than a level does.
+    "New Graduate Engineer, Mechanical (Starlink)",
+    "New Grad Engineer, Mechanical",
+    "Integration Engineer, Avionics Test",
+    "Launch Engineer, Spacecraft Integration (Payloads)",
+    "Reliability Engineer, Satellite Systems (Starshield)",
+    "Sr. Reliability Engineer, Power Conversion",
+    "Test Engineer, Propulsion Components (Starship)",
+    "Quality Engineer, Electronics",
+    "Senior Design Engineer, Solid Rocket Motor Cases",
+    "Chief Engineer, Electronic Warfare Payload",
+    "Validation Engineer, Power Electronics",
+    "Development Engineer II, Solid Rocket Motors",
+    "Project Engineer - Electrical",
     "Photonics Hardware Validation Engineer",
     "Senior Principal Photonics Test Engineer",
     "Hardware Design Engineer",
@@ -150,6 +164,13 @@ PHYSICAL_ENGINEERING_IN_MORE_WORDS = (
 )
 #: Near misses: the word names what the work serves, or the software in the product.
 PHYSICAL_ENGINEERING_IN_MORE_WORDS_CONTROLS = {
+    "Test Engineer, Payments": "software_engineering",
+    "Reliability Engineer, Payments": "infrastructure_sre",
+    "Site Reliability Engineer, Satellite Network": "infrastructure_sre",
+    "Test Engineer, Satellite Ground Software": "software_engineering",
+    "Product Engineer, Satellite Imagery": "software_engineering",
+    "Systems Engineer, Avionics": "infrastructure_sre",
+    "Sr. System Development Engineer, AWS EC2 Manufacturing Infrastructure": "software_engineering",
     "Senior Satellite Software Engineer": "software_engineering",
     "Software Engineer, Satellite Platform": "software_engineering",
     "Senior AI Engineer, Battery Systems": "software_engineering",
@@ -178,6 +199,10 @@ THE_JOB_COMES_FIRST = {
     "Product Manager, Engineering Productivity": "product_management",
     "Program Manager, Engineering": "program_management",
     "Technical Recruiter, Machine Learning": "people_recruiting",
+    "Technical Recruiter, Data Science": "people_recruiting",
+    "Recruiter, Product Management": "people_recruiting",
+    "UX Designer, Data Science": "design_ux",
+    "Account Executive, Data Science": "sales_business_development",
     "Senior Product Designer, AI/ML Platform": "design_ux",
     "Customer Success Manager, Data Platform": "customer_success",
 }
@@ -189,6 +214,8 @@ THE_JOB_COMES_FIRST_CONTROLS = {
     # The organisation is written first and names no job.
     "Machine Learning - Engineering Program Manager": "program_management",
     "User Experience - Quality Engineering Manager": "engineering_management",
+    "Data Science - Engineering Manager": "engineering_management",
+    "Security Architecture - Engineering Manager": "engineering_management",
     # Seniority alone names no job.
     "Senior Manager, Applied Science - Manipulation & Autonomy": "ml_ai_research",
     "Manager, Engineering": "engineering_management",
@@ -209,10 +236,15 @@ THE_JOB_COMES_FIRST_CONTROLS = {
     "Principal Architect, SoC and Systems Modelling": "hardware_engineering",
     # A second business job keeps list order.
     "Tax Manager - Foundry - Group Product Manager": "product_management",
+    "Data Engineer, Project Manager": "program_management",
+    # An engineering manager in a later part is the team's, not a second business job.
+    "Technical Program Manager, Engineering Manager": "technical_program_management",
 }
 
 #: "Director of Product" followed by another function leads that function.
 PRODUCT_AND_ANOTHER_FUNCTION = {
+    "Head of Product Engineering": "engineering_management",
+    "Director, Product Engineering": "engineering_management",
     "Director of Product Marketing": "marketing_communications",
     "Director, Product Marketing, AI": "marketing_communications",
     "Head of Product Marketing": "marketing_communications",
@@ -231,6 +263,10 @@ PRODUCT_AND_ANOTHER_FUNCTION = {
     "Director of Product Support": "customer_success",
 }
 PRODUCT_LEADERSHIP_CONTROLS = (
+    "Director of Product and Engineering",
+    "Director of Product and Platform Engineering",
+    "Head of Product & Design Engineering",
+    "Head of Product, Engineering Tools",
     "Director of Product",
     "Director, Product, Payments",
     "Director of Product Management, Marketing Cloud",

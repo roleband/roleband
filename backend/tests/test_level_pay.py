@@ -3,7 +3,8 @@
 Contracts:
 - A filed title is read at use time by the posting reader: a title that states
   no level ("Software Engineer") or one we cannot place ("Engineering Manager")
-  answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions;
+  answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions, the last
+  two for plain titles alone, never a rank or someone who leads people;
   a product title files under product management.
 - An engineer of another discipline, filed or posted, prices that discipline's family
   where the reader names one and no family where it does not, never software or
@@ -197,6 +198,8 @@ def _posting(title: str, *, department: str = "") -> dict[str, str]:
 @pytest.mark.parametrize("title", [
     "Senior Manufacturing Engineer", "Sr. Process Engineer", "Senior Staff Geotechnical Engineer",
     "Senior Supplier Quality Engineer", "Senior Manufacturing Systems Engineer",
+    # The product is physical, and running it is not designing it.
+    "Senior Spacecraft Operations Engineer", "Senior Quality Engineer, Battery Manufacturing",
 ])
 def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert level_pay.posted_title_grades([_posting(title)]) == []
@@ -211,6 +214,7 @@ def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title)
     ("Senior Manufacturing Site Reliability Engineer", "infrastructure_sre"),
     ("Senior Manufacturing DevOps Engineer", "infrastructure_sre"),
     ("Senior Hardware Design Engineer", HW),
+    ("Sr. System Development Engineer, AWS EC2 Manufacturing Infrastructure", SWE),
 ])
 def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(title, family):
     assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
@@ -558,6 +562,51 @@ def test_wage_levels_ii_to_iv_place_nothing_outside_a_flat_firm():
     assert level_pay._place_filing(_filed("anthropic", "Software Engineer", ii=65, iii=47, iv=78)) is None
     # Below the level I share, a mostly-entry cell does not read entry either.
     assert level_pay._place_filing(_filed("palantir", "Software Engineer", i=8, ii=2)) is None
+
+
+@pytest.mark.parametrize("title", [
+    "manager, ios mobile software engineering",
+    "engineering manager",
+    "sales manager",
+    "sr. manager, field engineering",
+    "data science senior manager",
+    "validation/verification engineering, sr engineer",
+    "lead customer service engineer",
+    "data analyst lead - customer experience advanced analytics",
+    "manager, product management",
+    "mgr ii, support engineer-ext",
+    "head, data science",
+    "supervisor, software engineering",
+    "team leader, software engineering",
+])
+@pytest.mark.parametrize("company", ["fortinet", "jane-street"])  # several rungs, and one
+def test_a_title_that_ranks_the_person_or_leads_people_is_not_plain(company, title):
+    """The wage level is the job's floor in law, not its rung: it says nothing of a manager,
+    and neither does the one rung of a flat firm."""
+    assert level_pay._place_filing(_filed(company, title, i=1)) is None
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    ("software engineer, customer support tech", SWE),
+    ("member of technical staff", "ml_ai_research"),
+    ("active directory engineer", SWE),
+    # "Manager" names the work here, and a first job can have it.
+    ("product manager", PM),
+    ("technical program manager", "technical_program_management"),
+    ("product marketing manager, training", "marketing_communications"),
+    ("strategic account manager", "sales_business_development"),
+])
+def test_a_plain_title_whose_manager_leads_no_one_still_reads_entry(title, family):
+    assert level_pay._place_filing(_filed("fortinet", title, i=1)) == (family, LevelBand.ENTRY)
+
+
+def test_a_managers_filing_does_not_price_the_entry_level():
+    """One filed manager is no evidence of what a first job pays."""
+    manager = {**_cell("manager, ios mobile software engineering", 2024, 1, 185_000, company="fortinet"),
+               "level_i": "1"}
+    engineer = {**_cell("software engineer", 2024, 1, 105_000, company="fortinet"), "level_i": "1"}
+    assert filed_bases([manager]) == {}
+    assert filed_bases([manager, engineer])[("fortinet", SWE, LevelBand.ENTRY)].base == 105_000
 
 
 def test_a_title_the_reader_places_keeps_its_band_whatever_the_wage_level():

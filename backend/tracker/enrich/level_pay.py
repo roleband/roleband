@@ -15,13 +15,14 @@ Three kinds of evidence, kept apart because they measure different things:
   cannot place (basis `none` or `unmapped`: "Software Engineer", "Engineering
   Manager") answers no band, exactly as it passes no level gate, with these
   filing-only rules: an exact code at the title head names a rung of the
-  applicable family ladder, without changing posting readings; a cell whose filings
-  are 90%+ at wage level I reads entry, and at a flat firm (an entry hire plus
-  one rung) a plain title reads that one rung. A filed engineer of communications or
-  compliance has no family and prices nothing. Postings never read these rules. The figure is
-  the median of the cells' medians weighted by filings, over the latest filing
-  year the key has; an older year is history. A filing states the offered base
-  FROM, which sits at or below the posted range's middle.
+  applicable family ladder, without changing posting readings; a plain title, which
+  ranks nobody and leads nobody, reads entry where 90%+ of the cell's filings are at
+  wage level I, and else the one rung of a flat firm (an entry hire plus one rung). A
+  filed engineer of communications or compliance has no family and prices nothing.
+  Postings never read these rules. The figure is the median of the cells' medians
+  weighted by filings, over the latest filing year the key has; an older year is
+  history. A filing states the offered base FROM, which sits at or below the posted
+  range's middle.
 - **posted**: ranges the company posts at one rung or band (`pay_grades.csv`,
   `pay_bands.csv`), latest year; each end is the median of the
   ranges' ends weighted by their anchoring postings, so the range most
@@ -65,11 +66,13 @@ from functools import cache
 from tracker.enrich.classify import classify_family, department_can_overrule
 from tracker.enrich.estimated_pay import EstimatedPay, estimated_bases
 from tracker.enrich.level_mapper import read_level, title_states_band
+from tracker.enrich.track import classify_track, manager_phrase
 from tracker.levels.atlas import ESTIMATED_PAY, POSTED_PAY, TITLE_PAY, read_rows
 from tracker.levels.ladder import band_for, reading_ladder
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES, PayGrade
-from tracker.schema import UNPLACED_BASES, LevelBand, RawJob
-from tracker.taxonomy.roles import SOFTWARE_WORD, engineer_parts
+from tracker.levels.vocabulary import has_word, rung_word_band
+from tracker.schema import UNPLACED_BASES, LevelBand, RawJob, RoleTrack
+from tracker.taxonomy.roles import HARDWARE_DISCIPLINE, SOFTWARE_WORD, engineer_parts
 
 Key = tuple[str, str, LevelBand]  # company, taxonomy family, band
 
@@ -186,8 +189,12 @@ _SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 
 
 def _engineers_another_discipline(title: str) -> bool:
-    """What the engineer of this title works on names a discipline other than software."""
-    return any(_OTHER_DISCIPLINE.search(part) for part in engineer_parts(title))
+    """What the engineer of this title works on names a discipline other than software: one
+    the reader does not file as hardware, or one it does, where the work keeps the engineer
+    out of it ("Spacecraft Operations Engineer")."""
+    return any(
+        _OTHER_DISCIPLINE.search(part) or HARDWARE_DISCIPLINE.search(part) for part in engineer_parts(title)
+    )
 
 
 def _only_the_word_engineer(family: str | None, title: str) -> bool:
@@ -237,11 +244,24 @@ def _flat_rung(company: str, family: str) -> LevelBand | None:
     return above[0].band if len(above) == 1 else None
 
 
+def _is_plain(title: str, family: str) -> bool:
+    """A title that ranks nobody and leads nobody ("Software Engineer", "Product Marketing
+    Manager"). The title reader leaves "Engineering Manager" unplaced too, but because it
+    cannot say which rung that is, not because the title is silent."""
+    text = f" {title.lower()} "
+    return (classify_track(title, family) is not RoleTrack.MANAGEMENT
+            # "Manager, Product Management" leads product managers.
+            and manager_phrase(title) != ""
+            and rung_word_band(text) is None
+            and not has_word(text, ("lead", "leader", "head", "supervisor", "mgr")))
+
+
 def _place_filing(row: dict[str, str]) -> tuple[str, LevelBand] | None:
-    """(family, band) for one filed cell: the title reader first; a title it cannot place
-    (a plain "Software Engineer") reads entry when its filings are at wage level I, else the
-    flat ladder's one rung. A literal atlas code at the head
-    reads its applicable family rung. Filings only: postings never read this."""
+    """(family, band) for one filed cell: the title reader first. A literal atlas code at
+    the head reads its applicable family rung. A plain title the reader cannot place
+    ("Software Engineer") reads entry when its filings are at wage level I, else the flat
+    ladder's one rung; one that is not plain (`_is_plain`) prices nothing. Filings only:
+    postings never read this."""
     placed = _read_title(row["company"], row["title"])
     if placed is not None:
         return placed
@@ -259,6 +279,8 @@ def _place_filing(row: dict[str, str]) -> tuple[str, LevelBand] | None:
         for rung in ladder.rungs:
             if rung.code.isupper() and parts[0].casefold() == rung.code.casefold():
                 return family, rung.band
+    if not _is_plain(row["title"], family):
+        return None
     levels = [int(row.get(k) or 0) for k in _WAGE_LEVELS]
     if sum(levels) and levels[0] >= WAGE_LEVEL_I_SHARE * sum(levels):
         return family, LevelBand.ENTRY

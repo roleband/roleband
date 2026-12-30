@@ -28,10 +28,12 @@ pay for a job it is not.
 - An assistant to an executive runs an office. Neither the executive's function
   nor their rank is the assistant's.
 - An engineer whose words name a discipline that designs or tests a physical
-  product is hardware.
-- An engineer of a discipline that runs a plant, a site or a supplier has no
-  family of their own. The posting keeps the one the word "engineer" gives it, so
-  a Board can still show it, and its pay, posted or filed, prices nothing.
+  product is hardware. Where the words before "engineer" name only a rank or a
+  kind of work, the next part says of what ("Test Engineer, Propulsion").
+- An engineer of a discipline that runs a plant, a site or a supplier, or who
+  runs a physical product rather than designs it, has no family of their own. The
+  posting keeps the one the word "engineer" gives it, so a Board can still show
+  it, and its pay, posted or filed, prices nothing.
 
 ## Consequences
 
