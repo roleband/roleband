@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/roleband/roleband-data",
-  "commit": "9614730f4f19ffdbf54cf64474f5c76b04c3a81b",
+  "commit": "8437c244d855baeb83d6bba9d049224de76e951a",
   "trial": false,
   "datasets": {
     "atlas": {
@@ -35,8 +35,8 @@
           "size": 12362
         },
         "level_base.csv": {
-          "sha256": "3a44b16b87daa571c1cad688fe9c84d923c57d105efeefc5c8b9002e1a19122d",
-          "size": 305716
+          "sha256": "8de0570e985e442d1af8936a504bfdd164760a6a942a88310db9e69020ed89bc",
+          "size": 305549
         },
         "pay_bands.csv": {
           "sha256": "70bb12175719b834f2e7cb8dc1860aca8eaf1f9fe142471b04b65d0613ba7ded",

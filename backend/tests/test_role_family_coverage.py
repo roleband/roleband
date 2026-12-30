@@ -57,6 +57,87 @@ def test_role_subject_and_physical_engineering_keep_their_family(title, departme
                                   department=department)) == family
 
 
+#: Physical engineering named by its discipline, with no department to say so. Without
+#: a keyword of its own each falls to software's bare "engineer", or to the business
+#: word it carries. One title per keyword, so a dropped keyword fails.
+PHYSICAL_ENGINEERING = (
+    "Principal Materials Engineer",
+    "Thermal Engineer",
+    "Structures Engineer",
+    "Vehicle Structures Design Engineer I",
+    "Senior Antenna Engineer",
+    "Principal RF Design Engineer",
+    "RFIC Engineer",
+    "RFIC Layout Engineer",
+    "RFIC Layout Designer",
+    "Senior RFIC Design Engineer",
+    "RFIC Test Engineer",
+    "RF/Analog Circuit Engineer",
+    "RF/Analog/Mixed Signal Engineer",
+    "RF/Analog/Mixed Sig Engineer",
+    "RF/Analog/Mixed Signal Design Engineer",
+    "RF/Analog Mixed Signal Design Engineer",
+    "RF/Analog/Mixed-Signal Circuit Design Engineer",
+    "Senior Mechanical Design Engineer",
+    "Mechanical Test Engineer",
+    "Thermal Design Engineer",
+    "Thermal Analysis Engineer",
+    "Thermal Test Engineer",
+    "Structures Test Engineer",
+    "Structures Analysis Engineer",
+    "Propulsion Design Engineer",
+    "Propulsion Test Engineer",
+    "Propulsion Development Engineer",
+    "Propulsion Integration Engineer",
+    "Antenna Design Engineer",
+    "Antenna Test Engineer",
+    "RF Test Engineer",
+    "RF Compliance Engineer",
+    "Sr. WiFi & RF Compliance Test Engineer",
+    "Sr. Tooling Designer",
+)
+#: The same words where they do not name the role: each keeps its family.
+PHYSICAL_ENGINEERING_CONTROLS = {
+    "Senior RF Software Engineer": "software_engineering",
+    "Senior Wireless Protocol Software Engineer": "software_engineering",
+    "Propulsion Software Engineer (Falcon Engineering)": "software_engineering",
+    "Software Dev Engineer, Antenna Calibration, Amazon Leo": "software_engineering",
+    "Software Engineer, Thermal Engineering": "software_engineering",
+    "Software Engineer, Materials Engineering": "software_engineering",
+    "Manufacturing Software Engineer": "software_engineering",
+    "Senior Product Designer, Internal Tools": "design_ux",
+    # A plant discipline is also office work, so a title alone does not file it as
+    # hardware, and the posting stays in view.
+    "Process Engineer, Workforce Staffing": "software_engineering",
+    # The chip or the test is what these roles are about, not what they do.
+    "RFIC Software Engineer": "software_engineering",
+    "Software Engineer, RF Compliance": "software_engineering",
+    "Technical Recruiter - RFIC": "people_recruiting",
+    "Sales Manager, RFIC": "sales_business_development",
+    "Senior Software Engineer, RFIC Design": "software_engineering",
+    "Technical Recruiter - RFIC Design": "people_recruiting",
+    "Sales Manager, RFIC Test": "sales_business_development",
+    "Software Engineer, RF/Analog": "software_engineering",
+    "Technical Recruiter - RF/Analog/Mixed Signal Engineering": "people_recruiting",
+    "RF Compliance Manager": "legal_policy",
+    "AI Tool Designer": "design_ux",
+    # A posting says its department, so its own words keep the business family.
+    "Compliance Engineer": "legal_policy",
+    "Communications Manager for Engineers": "marketing_communications",
+}
+
+
+@pytest.mark.parametrize("title", PHYSICAL_ENGINEERING)
+def test_a_physical_engineer_is_hardware_with_no_department(title):
+    assert _family(title) == "hardware_engineering"
+    assert _family(title.lower()) == "hardware_engineering"  # as filings write it
+
+
+@pytest.mark.parametrize(("title", "family"), PHYSICAL_ENGINEERING_CONTROLS.items())
+def test_a_discipline_word_that_is_not_the_role_moves_nothing(title, family):
+    assert _family(title) == family
+
+
 SORTED = {
     # A keyword at the very end of the title still matches ("engineer ").
     "Software Test Engineer": "software_engineering",
