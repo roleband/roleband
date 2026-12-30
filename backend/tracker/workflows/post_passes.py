@@ -568,9 +568,8 @@ async def _pass_embeddings(ctx: PostPassContext) -> dict:
     work no later failure can take back, and `stale_predicate` makes the
     remainder its own queue next run.
 
-    The pass is the only post-pass that self-commits mid-way besides
-    `reference`; `run_post_passes` tolerates that (`expire_on_commit=False`)
-    and still commits after it returns.
+    `run_post_passes` tolerates a pass that commits mid-way
+    (`expire_on_commit=False`) and still commits after it returns.
     """
     # Adopt the shared tier choice before encoding anything. The
     # decision file is per-checkout while the vectors land in the one shared
@@ -745,6 +744,7 @@ async def _pass_twins(ctx: PostPassContext) -> None:
 async def _pass_similarity(ctx: PostPassContext) -> None:
     # Precomputed nearest-neighbor sets (within/cross company), refreshed for
     # what changed since the last run; whole-corpus, so capped runs keep it too.
+    # It commits in batches, so a run cut short keeps what it saved.
     ctx.results["similarity_rows"] = await refresh_similarity(ctx.session)
 
 

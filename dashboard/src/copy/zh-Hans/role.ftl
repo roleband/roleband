@@ -82,6 +82,7 @@ role-job-detail-back-to = 返回{ $view }
 role-job-detail-tabs = 职位和工作区
 role-job-detail-tab-posting = 职位
 role-job-detail-tab-workspace = 工作区
+role-job-detail-tab-cv = 简历
 role-job-detail-compare-is-full-max = 对比已满：最多 { $compareCap } 个
 role-job-detail-compare = { $choice ->
     [yes] 对比中

@@ -12,10 +12,21 @@ Notable changes to RoleBand, newest first. The format follows
   assistant puts its draft on the role. Read it there and press Use this CV, or
   ask for changes. A draft is never recorded as sent until you choose it, and it
   waits beside any CV you chose before.
+- **See how a CV fits the role.** A CV your assistant made has a tab of its own on
+  the role. It shows a score beside what your usual CV scored, the questions only
+  you can answer, and what the posting asks for: strong, thin or missing. Press
+  one to see its lines marked on the CV's pages. RoleBand checks that every quote
+  is really in the posting and in the CV, and tells you when it could not read the
+  CV to check. Your assistant finds its notes again in
+  a new conversation, so you can stop and go on another day.
 - **On-target pay is no longer shown as base salary.** Many sales postings put base
   plus commission in the job board's salary field. RoleBand now reads the
   employer's label there and shows such a range as total pay. A posting
   corrects itself the next time its company is scanned.
+- **Scans no longer stall on similar jobs.** With a long list of jobs, a scan could
+  spend hours updating which ones are similar, and started again if it was cut
+  off. The update now takes minutes, saves as it goes and shows its progress in
+  the log.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 

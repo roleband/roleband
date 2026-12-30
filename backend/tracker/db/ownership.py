@@ -590,6 +590,13 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/role_documents.py", "tracker/agents/pursuits.py"),
         readers=("tracker/agents/role_documents.py", "tracker/agents/pursuits.py", "tracker/agents/applications.py"),
     ),
+    # What an assistant noted while it made the role's CV: replaced whole by each save.
+    "pursuit_cv_notes": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/agents/cv_notes.py",),
+        readers=("tracker/agents/cv_notes.py",),
+    ),
     # Each time the person sent an application for a role.
     "pursuit_submissions": TableOwnership(
         claim="user",

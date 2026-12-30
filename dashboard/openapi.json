@@ -1433,6 +1433,94 @@
     "title": "ApplicationCommentResponse",
     "type": "object"
    },
+   "ApplicationCvNotes": {
+    "additionalProperties": false,
+    "description": "What the person's assistant noted while it made the role's CV.",
+    "properties": {
+     "document_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Id"
+     },
+     "of_earlier_draft": {
+      "title": "Of Earlier Draft",
+      "type": "boolean"
+     },
+     "open": {
+      "items": {
+       "$ref": "#/components/schemas/CvNoteQuestion"
+      },
+      "title": "Open",
+      "type": "array"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/CvNotePoint"
+      },
+      "title": "Points",
+      "type": "array"
+     },
+     "quotes": {
+      "enum": [
+       "checked",
+       "not_checked"
+      ],
+      "title": "Quotes",
+      "type": "string",
+      "x-text": "code"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "saved_at": {
+      "format": "date-time",
+      "title": "Saved At",
+      "type": "string"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "usual_score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Usual Score"
+     }
+    },
+    "required": [
+     "revision",
+     "saved_at",
+     "document_id",
+     "of_earlier_draft",
+     "quotes",
+     "open",
+     "points",
+     "score",
+     "usual_score"
+    ],
+    "title": "ApplicationCvNotes",
+    "type": "object"
+   },
    "ApplicationDeleted": {
     "additionalProperties": false,
     "properties": {
@@ -1458,6 +1546,16 @@
     "properties": {
      "application": {
       "$ref": "#/components/schemas/ApplicationCard"
+     },
+     "cv_notes": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationCvNotes"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "documents": {
       "$ref": "#/components/schemas/ApplicationDocuments"
@@ -1497,7 +1595,8 @@
      "proposals",
      "stages_reached",
      "done_steps",
-     "documents"
+     "documents",
+     "cv_notes"
     ],
     "title": "ApplicationDetailResponse",
     "type": "object"
@@ -8066,6 +8165,235 @@
     "title": "CvDrafted",
     "type": "object"
    },
+   "CvNoteLine": {
+    "additionalProperties": false,
+    "description": "A line of the CV, as the file has it.",
+    "properties": {
+     "page": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page"
+     },
+     "place": {
+      "title": "Place",
+      "type": "string",
+      "x-text": "content"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "place",
+     "page",
+     "text"
+    ],
+    "title": "CvNoteLine",
+    "type": "object"
+   },
+   "CvNotePoint": {
+    "additionalProperties": false,
+    "description": "One thing the posting asks, in its words, and how it stands in the CV.",
+    "properties": {
+     "asks": {
+      "title": "Asks",
+      "type": "string",
+      "x-text": "content"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/CvNoteLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string",
+      "x-text": "content"
+     },
+     "standing": {
+      "enum": [
+       "strong",
+       "thin",
+       "missing"
+      ],
+      "title": "Standing",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "asks",
+     "standing",
+     "lines",
+     "note"
+    ],
+    "title": "CvNotePoint",
+    "type": "object"
+   },
+   "CvNoteQuestion": {
+    "additionalProperties": false,
+    "description": "What only the person can settle, as their assistant asked it.",
+    "properties": {
+     "question": {
+      "title": "Question",
+      "type": "string",
+      "x-text": "content"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "question",
+     "why"
+    ],
+    "title": "CvNoteQuestion",
+    "type": "object"
+   },
+   "CvNotesSaved": {
+    "additionalProperties": false,
+    "properties": {
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "quotes": {
+      "enum": [
+       "checked",
+       "not_checked"
+      ],
+      "title": "Quotes",
+      "type": "string",
+      "x-text": "code"
+     },
+     "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "revision",
+     "quotes"
+    ],
+    "title": "CvNotesSaved",
+    "type": "object"
+   },
+   "CvNotesView": {
+    "additionalProperties": false,
+    "properties": {
+     "document_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Id"
+     },
+     "of_earlier_draft": {
+      "default": false,
+      "title": "Of Earlier Draft",
+      "type": "boolean"
+     },
+     "open": {
+      "items": {
+       "$ref": "#/components/schemas/NotedQuestion"
+      },
+      "title": "Open",
+      "type": "array"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/NotedPoint"
+      },
+      "title": "Points",
+      "type": "array"
+     },
+     "quotes": {
+      "default": "not_checked",
+      "enum": [
+       "checked",
+       "not_checked"
+      ],
+      "title": "Quotes",
+      "type": "string",
+      "x-text": "code"
+     },
+     "revision": {
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "saved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Saved At"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "told": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Told",
+      "type": "array",
+      "x-text": "content"
+     },
+     "usual_score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Usual Score"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "revision"
+    ],
+    "title": "CvNotesView",
+    "type": "object"
+   },
    "DecideResult": {
     "additionalProperties": false,
     "properties": {
@@ -12062,6 +12390,162 @@
      "error"
     ],
     "title": "Envelope[CvDrafted]",
+    "type": "object"
+   },
+   "Envelope_CvNotesSaved_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CvNotesSaved"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CvNotesSaved]",
+    "type": "object"
+   },
+   "Envelope_CvNotesView_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CvNotesView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CvNotesView]",
     "type": "object"
    },
    "Envelope_DecideResult_": {
@@ -29058,6 +29542,100 @@
      "members"
     ],
     "title": "NoLineage",
+    "type": "object"
+   },
+   "NotedLine": {
+    "additionalProperties": false,
+    "properties": {
+     "page": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page"
+     },
+     "place": {
+      "title": "Place",
+      "type": "string",
+      "x-text": "content"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "text",
+     "place",
+     "page"
+    ],
+    "title": "NotedLine",
+    "type": "object"
+   },
+   "NotedPoint": {
+    "additionalProperties": false,
+    "properties": {
+     "asks": {
+      "title": "Asks",
+      "type": "string",
+      "x-text": "content"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/NotedLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string",
+      "x-text": "content"
+     },
+     "standing": {
+      "enum": [
+       "strong",
+       "thin",
+       "missing"
+      ],
+      "title": "Standing",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "asks",
+     "standing",
+     "lines",
+     "note"
+    ],
+    "title": "NotedPoint",
+    "type": "object"
+   },
+   "NotedQuestion": {
+    "additionalProperties": false,
+    "properties": {
+     "question": {
+      "title": "Question",
+      "type": "string",
+      "x-text": "content"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "question",
+     "why"
+    ],
+    "title": "NotedQuestion",
     "type": "object"
    },
    "NotesVersion": {
@@ -55816,6 +56394,260 @@
      "agent"
     ],
     "x-operation": "pursuits.save"
+   }
+  },
+  "/api/agent/v1/pursuits/{opportunity_id}/cv-notes": {
+   "get": {
+    "operationId": "pursuit_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_get",
+    "parameters": [
+     {
+      "description": "The opportunity the CV is for.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CvNotesView_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Cv Notes",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.cv_notes"
+   },
+   "put": {
+    "operationId": "pursuit_save_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_put",
+    "parameters": [
+     {
+      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "document_id": {
+          "anyOf": [
+           {
+            "minimum": 1,
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.",
+          "title": "Document Id"
+         },
+         "if_revision": {
+          "description": "The revision pursuits.cv_notes gave; 0 for the first notes.",
+          "minimum": 0,
+          "title": "If Revision",
+          "type": "integer"
+         },
+         "open": {
+          "description": "What only the person can settle: the question, and why it matters.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "question": {
+             "maxLength": 400,
+             "minLength": 1,
+             "title": "Question",
+             "type": "string",
+             "x-text": "content"
+            },
+            "why": {
+             "default": "",
+             "maxLength": 400,
+             "title": "Why",
+             "type": "string",
+             "x-text": "content"
+            }
+           },
+           "required": [
+            "question"
+           ],
+           "title": "OpenQuestion",
+           "type": "object"
+          },
+          "maxItems": 5,
+          "title": "Open",
+          "type": "array"
+         },
+         "points": {
+          "description": "What the posting asks, in its exact words; strong, thin or missing in the CV; the CV's exact lines that show it, with the employer or section they stand under; and what is lacking.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "asks": {
+             "maxLength": 800,
+             "minLength": 1,
+             "title": "Asks",
+             "type": "string",
+             "x-text": "content"
+            },
+            "lines": {
+             "items": {
+              "additionalProperties": false,
+              "properties": {
+               "place": {
+                "default": "",
+                "maxLength": 200,
+                "title": "Place",
+                "type": "string",
+                "x-text": "content"
+               },
+               "text": {
+                "maxLength": 800,
+                "minLength": 1,
+                "title": "Text",
+                "type": "string",
+                "x-text": "content"
+               }
+              },
+              "required": [
+               "text"
+              ],
+              "title": "CvLine",
+              "type": "object"
+             },
+             "maxItems": 4,
+             "title": "Lines",
+             "type": "array"
+            },
+            "note": {
+             "default": "",
+             "maxLength": 400,
+             "title": "Note",
+             "type": "string",
+             "x-text": "content"
+            },
+            "standing": {
+             "enum": [
+              "strong",
+              "thin",
+              "missing"
+             ],
+             "title": "Standing",
+             "type": "string",
+             "x-text": "code"
+            }
+           },
+           "required": [
+            "asks",
+            "standing"
+           ],
+           "title": "Point",
+           "type": "object"
+          },
+          "maxItems": 24,
+          "title": "Points",
+          "type": "array"
+         },
+         "score": {
+          "anyOf": [
+           {
+            "maximum": 100,
+            "minimum": 0,
+            "multipleOf": 5,
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.",
+          "title": "Score"
+         },
+         "told": {
+          "description": "Each fact the person told you that their files do not hold, in their words.",
+          "items": {
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string",
+           "x-text": "content"
+          },
+          "maxItems": 60,
+          "title": "Told",
+          "type": "array"
+         },
+         "usual_score": {
+          "anyOf": [
+           {
+            "maximum": 100,
+            "minimum": 0,
+            "multipleOf": 5,
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The same reader's score of the CV the person had before.",
+          "title": "Usual Score"
+         }
+        },
+        "required": [
+         "if_revision"
+        ],
+        "title": "SaveCvNotesInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CvNotesSaved_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Save Cv Notes",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.save_cv_notes"
    }
   },
   "/api/agent/v1/pursuits/{opportunity_id}/documents": {

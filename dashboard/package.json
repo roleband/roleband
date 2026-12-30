@@ -56,6 +56,7 @@
     "echarts": "^6.1.0",
     "lucide-react": "^1.66.0",
     "motion": "^12.42.2",
+    "pdfjs-dist": "^6.5.438",
     "posthog-js": "1.434.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -21,7 +21,7 @@ const VIEW_NAME: Record<string, () => string> = {
   "/pipeline/week": shellTabPipelineWeek,
 };
 
-const isTab = (value: string | null): value is PostingTab => value === "posting" || value === "workspace";
+const isTab = (value: string | null): value is PostingTab => value === "posting" || value === "workspace" || value === "cv";
 
 /* Routed full-screen detail. Canonical URL nests under the company
    (/company/:slug/job/:id); /job/:id is the short form. Works both as an

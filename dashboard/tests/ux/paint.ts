@@ -109,6 +109,9 @@ function decodePng(png: Buffer): { at: (x: number, y: number) => number[] } {
  *  black one, read just inside its corners, clear of its words. Zero for an
  *  opaque ground. */
 export async function showsThrough(page: Page, element: Locator): Promise<number> {
+  // The screenshots below end the element's entrance, so its box is read at the
+  // same end: one read mid-slide puts a point on the shadow outside the element.
+  await element.evaluate((el) => el.getAnimations().forEach((animation) => animation.finish()));
   const box = (await element.boundingBox())!;
   const points = [
     [box.x + 6, box.y + box.height / 2],
