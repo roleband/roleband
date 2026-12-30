@@ -1,18 +1,23 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error - eslint.config.js is plain JS outside the project's include;
-// the shape is asserted below rather than declared upstream.
-import { FEATURES, LEGACY_EDGES } from "../../eslint.config.js";
-
-/* `eslint.config.js` is plain JS and outside the project's `include`, so the
-   import arrives untyped. Naming the shape here is the boundary: a row that
-   loses a field fails to compile rather than silently reading `undefined`. */
-type LegacyEdge = { file: string; imports: string; why: string };
-const EDGES = LEGACY_EDGES as LegacyEdge[];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/* `eslint.config.js` is plain JS and outside the project's `include`, so it
+   arrives untyped. Naming the shape here is the boundary: a row that loses a
+   field fails to compile rather than silently reading `undefined`.
+
+   Node loads it in one synchronous `require`, not vite through `import`: its
+   plugins import and require the same packages, and Node refuses to require a
+   module whose import has not finished. */
+type LegacyEdge = { file: string; imports: string; why: string };
+const { FEATURES, LEGACY_EDGES: EDGES } = createRequire(import.meta.url)(join(ROOT, "eslint.config.js")) as {
+  FEATURES: string[];
+  LEGACY_EDGES: LegacyEdge[];
+};
 
 /* The exception list `eslint.config.js` applies to its boundary zones.
  *
@@ -32,11 +37,8 @@ describe("the feature list the sibling zones are built from", () => {
      `import-x/no-restricted-paths` reports neither, so a list that drifts both
      ways (a deleted feature still named, new ones never added) says nothing.
 
-     The read lives here rather than in the config on purpose. Doing it there is
-     what one reaches for first, and it breaks this file: the config is imported
-     through vite, `import.meta.url` is not a file: URL, and the throw arrives
-     at import time — which vitest reports as a suite with no tests rather than
-     as a failure. The gate would disappear instead of failing. */
+     The list is literal in the config, so a new feature is named in the change
+     that adds it, and the disk read lives here. */
   it("names every directory in src/features, and only those", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const onDisk = readdirSync(join(here, "..", "features"), { withFileTypes: true })
@@ -44,7 +46,7 @@ describe("the feature list the sibling zones are built from", () => {
       .map((entry) => entry.name)
       .sort();
     expect(
-      [...(FEATURES as string[])].sort(),
+      [...FEATURES].sort(),
       "FEATURES in eslint.config.js is out of step with src/features/. A new " +
         "feature needs its name here in the same change, or it gets no " +
         "sibling-isolation zone and nothing says so; a name with no directory " +
