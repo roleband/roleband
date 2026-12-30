@@ -611,3 +611,7 @@ uber,software_engineering,L5,senior,Sr|Level 5,senior,false,,,,2026-10-09,pay_la
 uber,software_engineering,L5B,staff,Staff|Level 5B,staff,false,,,,2026-10-09,pay_label is the band word: pay is looked up by the band asked for (`pay.pay_label`).
 uber,software_engineering,L6,principal,Sr Staff|Level 6,principal,false,,,,2026-10-09,pay_label is the band word: pay is looked up by the band asked for (`pay.pay_label`).
 uber,software_engineering,L7,principal,Principal Engineer|Level 7,principal,false,,,,2026-10-09,pay_label is the band word: pay is looked up by the band asked for (`pay.pay_label`).
+spacex,software_engineering,Level 1,entry,Level I,,false,,,,2026-12-29,An untitled engineer posting prints Level 1 and Level 2 together.
+spacex,software_engineering,Level 2,mid,Level II,,false,,,,2026-12-29,
+spacex,software_engineering,Sr,senior,Senior,senior,false,,,,2026-12-29,pay_label is the band word: pay is looked up by the band asked for (`pay.pay_label`).
+spacex,software_engineering,Principal,principal,,principal,false,,,,2026-12-29,pay_label is the band word: pay is looked up by the band asked for (`pay.pay_label`).
