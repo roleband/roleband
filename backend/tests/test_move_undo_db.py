@@ -817,14 +817,19 @@ async def test_what_a_later_move_said_besides_stays_past_both_undos(api_client, 
     assert answer["pursuit"]["stage"] == "saved"
 
 
-@pytest.mark.parametrize("more", [{"notes": "Sam referred me"}, {"next_action": "Email Ann"}])
-async def test_what_the_moving_write_said_besides_keeps_its_day(api_client, db_session, roles, more):
+@pytest.mark.parametrize("more", [{"notes": "Sam referred me"}, {"priority": 5}, {"next_action": "Email Ann"}])
+@pytest.mark.parametrize("with_the_move", [True, False])
+async def test_what_an_undo_leaves_keeps_the_moment_it_was_written(api_client, db_session, roles, more, with_the_move):
+    """Said in the moving write or after it, the edit is the role's last
+    activity. The Undo is none."""
     job, _ = roles
     await _preparing(api_client, job)
-    await _three_weeks_later(db_session)
-    await _ok(_undo(api_client, job, await _move(api_client, job, "applied", **more)))
-    detail = await _detail(api_client, job)
-    assert datetime.fromisoformat(detail["application"]["last_activity_at"]) >= NOW
+    move = await _move(api_client, job, "applied", **(more if with_the_move else {}))
+    if not with_the_move:
+        await _ok(api_client.put(f"/api/jobs/{job}/pursuit", json=more))
+    written = (await _seen(api_client, db_session, job))["posting"]["pursuit"]["updated_at"]
+    answer = await _ok(_undo(api_client, job, move))
+    assert answer["pursuit"]["updated_at"] == written
 
 
 async def test_what_a_role_holds_is_never_deleted_whatever_its_date_says(api_client, db_session, roles):

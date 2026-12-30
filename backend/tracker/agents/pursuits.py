@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, BaseModel, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import Column, and_, case, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.orm.attributes import flag_modified, set_committed_value
 
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import (
@@ -766,6 +766,10 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
             setattr(pursuit, field, value)
     if did.updated_before is not None and pursuit.updated_at == did.updated_at and not _said_more(move):
         pursuit.updated_at = did.updated_before
+    else:
+        # Written as it stands, or the update would stamp the Undo's own time
+        # over the last edit the role keeps.
+        flag_modified(pursuit, "updated_at")
     pursuit.stage = back_to
     said = plan.said()
     session.add(
