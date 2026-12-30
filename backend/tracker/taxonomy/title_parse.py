@@ -128,6 +128,21 @@ def title_head(title: str, separators: re.Pattern[str] | None = None) -> str:
     return candidates[0]
 
 
+#: "Assistant to" the person assisted, by the words that name an executive. A firm's grades
+#: also run "Assistant to Senior Consultant", which assists nobody.
+ASSISTANT_TO_AN_EXECUTIVE = (
+    r"assistant to (?:(?:the|our) )?(?:c[a-z]o|chief|[se]?vp|(?:senior |executive )?vice president|president"
+    r"|head of|director|managing|founder|co-?founder|general counsel|partner)"
+)
+
+
+def is_seniority_only(segment: str) -> bool:
+    """Whether every word of this segment ranks a role and none names it ("Senior
+    Manager", "VP"): the role is in another segment."""
+    words = [w for w in re.split(r"[\s/()]+", segment.lower()) if w]
+    return bool(words) and all(w in _SENIORITY_ONLY for w in words)
+
+
 def org_path(title: str, separators: re.Pattern[str] | None = None) -> str:
     """Everything that is not the role head — the org/product the role sits in.
 
@@ -161,8 +176,6 @@ def head_with_seniority(title: str, separators: re.Pattern[str] | None = None) -
     prefix = [
         part
         for part in parts
-        if part != head
-        and (words := [w for w in re.split(r"[\s/()]+", part.lower()) if w])
-        and all(w in _SENIORITY_ONLY for w in words)
+        if part != head and is_seniority_only(part)
     ]
     return " ".join([*prefix, head])

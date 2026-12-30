@@ -1430,7 +1430,9 @@ descriptions are fetched, so only kept postings cost a detail request.
   `company_comp_level`. Tickers come from the atlas's `company_identity.csv`; a
   price feed answers prices, never identity.
 - **Roles.** The taxonomy is `backend/tracker/taxonomy/roles.py`; which roles are
-  tracked lives in the settings store. No dashboard-only role filters. Titles
+  tracked lives in the settings store. No dashboard-only role filters. The job a
+  title names decides its family, not the team or product beside it
+  ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)). Titles
   are read in English and, for the families most people track, in German,
   Spanish and Chinese
   ([0059](decisions/0059-a-title-in-german-spanish-or-chinese-names-its-family.md)).

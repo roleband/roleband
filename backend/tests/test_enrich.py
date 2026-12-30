@@ -292,7 +292,7 @@ def test_role_classification():
     ("Senior Hydromechanical Engineer", "hardware_engineering"),
     # A controller an engineer builds is not a finance title...
     ("Memory Controller Engineer", "software_engineering"),
-    ("Battery Controller Engineer", "software_engineering"),
+    ("Battery Controller Engineer", "hardware_engineering"),
     ("Flight Controller Software Engineer", "software_engineering"),
     ("Document Controller", None),
     # ...and a finance controller still is.
