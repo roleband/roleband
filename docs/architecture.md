@@ -1368,7 +1368,7 @@ recommends, searched by name.
 
 A company whose roles another company's board lists is merged into that company
 (`company_catalog.MERGED_COMPANIES`,
-[0073](decisions/0073-a-company-on-anothers-board-merges-into-it.md)): it is no
+[0076](decisions/0076-a-company-on-anothers-board-merges-into-it.md)): it is no
 longer offered, its names become aliases of the company that lists its roles,
 and `company_store.follow_merged_companies` passes a follow on at startup and
 before a scan, unless the person turned that company off. Its slug, postings and
