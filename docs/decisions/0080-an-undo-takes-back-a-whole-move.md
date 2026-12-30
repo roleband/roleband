@@ -47,7 +47,9 @@ of that. Undone means it did not happen.
   edited or proposed on: each stays as they left it, and the rest is undone. A CV
   step that stays keeps its mark, so the role is not given a second. A role the
   move saved stays saved, at Considering, once anything was put on it: taken out,
-  it would hide what they wrote.
+  it would hide what they wrote. The move keeps a digest of what the role held,
+  and the Undo compares contents, never times: a save that began before the move
+  and waited for it lands after it with an earlier date.
 - **An Undo never takes back more than its move.** A role that moved again, or
   left the pipeline, since that move is refused (`moved-since`) and stays where
   it is; a later move that was itself undone, or a removal that was, does not

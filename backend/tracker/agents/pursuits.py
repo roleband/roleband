@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -373,10 +375,15 @@ class MoveDid(BaseModel):
     saved: bool
     #: The event of its coming back, for a role that had been taken out.
     returned_id: int | None
+    #: All the role held before the move (`_holdings`), for a role it brought
+    #: back.
+    held: str | None
     #: The submission the role's drafts were sent with.
     submission_id: int | None
-    #: The CV step it ticked, with when.
+    #: The CV step it ticked, with when, and the CVs of the person's own the
+    #: role had then: one more since finishes the step whatever ticked it.
     ticked: StampedRow | None
+    own_cvs: list[int]
     cv_step: CvStepMark | None
     #: The interview added with it.
     interview: StampedRow | None
@@ -511,6 +518,11 @@ async def _write_pursuit(
     submission_id: int | None = None
     ticked: PursuitStep | None = None
     before, marked, updated_before = pursuit.stage, pursuit.cv_step_added_at, pursuit.updated_at
+    # Read before anything changes, for a move that may bring the role back.
+    held: str | None = None
+    if not created and ("stage" in values or interview is not None):
+        if await session.scalar(select(Favorite.id).where(Favorite.job_id == job_id)) is None:
+            held = await _holdings(session, pursuit.id)
     changed: dict[str, object] = {}
     replaced: dict[str, object] = {}
     values = dict(values)
@@ -577,8 +589,10 @@ async def _write_pursuit(
         did = MoveDid(
             saved=saved,
             returned_id=returned.id if returned is not None else None,
+            held=held,
             submission_id=submission_id,
             ticked=StampedRow(id=ticked.id, at=ticked.done_at) if ticked is not None and ticked.done_at is not None else None,
+            own_cvs=await _own_cvs(session, pursuit.id) if ticked is not None else [],
             cv_step=(
                 CvStepMark(at=pursuit.cv_step_added_at, step_id=added_step.id if added_step is not None else None)
                 if marked is None and pursuit.cv_step_added_at is not None else None
@@ -695,7 +709,7 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
         raise MovedSince("the role moved after the move this undoes")
 
     plan = _StepPlan(await open_steps(session, pursuit.id))
-    if did.ticked is not None and not await _cv_kept_since(session, pursuit.id, did.ticked.at):
+    if did.ticked is not None and set(await _own_cvs(session, pursuit.id)) <= set(did.own_cvs):
         step = await session.get(PursuitStep, did.ticked.id)
         if step is not None and step.done_at == did.ticked.at:
             plan.change(step, {"done": False})
@@ -713,13 +727,14 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
         await _remove_round(session, round_)
     await session.flush()
 
-    # The role is the person's own by now when anything was put on it since, or
-    # by the write that moved it: an Undo takes back the move alone.
+    # The role is the person's own by now when anything on it changed since, or
+    # by the write that moved it: an Undo takes back the move alone. What the
+    # move did is gone by here, so an untouched role holds what it held.
     worked_on = (
         not {"notes", "priority"}.isdisjoint(move.detail["changed"])
         or any(one.id not in taken_back and one.event_type not in _NO_WORK for one in later)
         or (round_ is not None and not round_removed)
-        or await _written_after(session, pursuit.id, move.created_at)
+        or (did.held is not None and await _holdings(session, pursuit.id) != did.held)
     )
     created = move.event_type == "created"
     if created and not worked_on:
@@ -801,13 +816,6 @@ async def _go_on_from_last_revision(session: AsyncSession, pursuit: Pursuit) -> 
 _NO_WORK = frozenset({PURSUIT_REMOVED, PURSUIT_RESTORED, PURSUIT_UNDONE})
 
 
-#: The columns that say when a row was made or last written, in the tables that
-#: hang from a pursuit. A date someone plans for is none of them.
-_WRITTEN_AT = frozenset({
-    "created_at", "updated_at", "edited_at", "saved_at", "attached_at", "chosen_at", "done_at", "sent_at", "resolved_at",
-})
-
-
 def hanging_from_a_pursuit() -> list[Column[Any]]:
     """The key to its pursuit of every table that holds something for one, the
     events aside. Read from the schema, so a table added later counts from its
@@ -819,14 +827,20 @@ def hanging_from_a_pursuit() -> list[Column[Any]]:
     ]
 
 
-async def _written_after(session: AsyncSession, pursuit_id: int, moment: datetime) -> bool:
-    """Whether anything the pursuit holds was made or written after `moment`:
-    a comment, a round, an offer or a proposal writes no event of its own."""
-    return bool(await session.scalar(select(or_(*(
-        exists().where(key == pursuit_id, column > moment)
-        for key in hanging_from_a_pursuit()
-        for column in key.table.columns if column.name in _WRITTEN_AT
-    )))))
+async def _holdings(session: AsyncSession, pursuit_id: int) -> str:
+    """A digest of all the pursuit holds, the same exactly while nothing on it
+    was added, changed or taken away. Contents are compared, never times: a row
+    is stamped when its request began, which can be before a move it waited
+    for."""
+    held = hashlib.sha256()
+    for key in sorted(hanging_from_a_pursuit(), key=lambda key: key.table.fullname):
+        rows = await session.execute(
+            select(key.table).where(key == pursuit_id).order_by(*key.table.primary_key.columns)
+        )
+        held.update(json.dumps(
+            [key.table.fullname, [dict(row) for row in rows.mappings()]], default=str, sort_keys=True
+        ).encode())
+    return held.hexdigest()
 
 
 async def _holds_anything(session: AsyncSession, pursuit_id: int) -> bool:
@@ -836,14 +850,16 @@ async def _holds_anything(session: AsyncSession, pursuit_id: int) -> bool:
     )))))
 
 
-async def _cv_kept_since(session: AsyncSession, pursuit_id: int, moment: datetime) -> bool:
-    """Whether the person kept or chose a CV for the role after `moment`, which
-    finishes its CV step whatever ticked it first."""
-    return bool(await session.scalar(select(exists().where(
-        PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv",
-        PursuitDocument.awaiting_review.is_(False),
-        func.greatest(PursuitDocument.attached_at, PursuitDocument.chosen_at) > moment,
-    ))))
+async def _own_cvs(session: AsyncSession, pursuit_id: int) -> list[int]:
+    """The CVs the person kept or chose for the role, sent ones included."""
+    return list((await session.scalars(
+        select(PursuitDocument.id)
+        .where(
+            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv",
+            PursuitDocument.awaiting_review.is_(False),
+        )
+        .order_by(PursuitDocument.id)
+    )).all())
 
 
 async def _round_untouched(session: AsyncSession, interview: PursuitInterview, as_added: StampedRow) -> bool:

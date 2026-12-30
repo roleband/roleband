@@ -290,14 +290,17 @@ async def test_a_role_the_move_put_in_the_pipeline_leaves_it_again(api_client, d
     assert [(m["from_stage"], m["to_stage"]) for m in week["moved"]] == [(None, "saved")]
 
 
-async def test_a_removed_role_the_move_brought_back_is_out_again(api_client, db_session, roles):
+@pytest.mark.parametrize(("start", "stage", "more"), [
+    (_preparing, "applied", {}), (_with_documents, "interviewing", {"interview": ROUND}), (_considering, "researching", {}),
+])
+async def test_a_removed_role_the_move_brought_back_is_out_again(api_client, db_session, roles, start, stage, more):
     job, _ = roles
-    await _preparing(api_client, job)
+    await start(api_client, job)
     await _ok(api_client.delete(f"/api/jobs/{job}/favorite"))
     await _three_weeks_later(db_session)
     before = await _seen(api_client, db_session, job)
 
-    await _ok(_undo(api_client, job, await _move(api_client, job, "applied")))
+    await _ok(_undo(api_client, job, await _move(api_client, job, stage, **more)))
     assert await _seen(api_client, db_session, job) == before and before["role"] is None
 
     # Saved again, it comes back that day, not the day of the move undone.
@@ -785,9 +788,13 @@ async def test_a_role_worked_on_since_the_move_that_saved_it_stays_saved(api_cli
         assert (await _detail(api_client, job))["application"]["stage"] == "saved"
 
 
+@pytest.mark.parametrize("returned", [False, True])
 @pytest.mark.parametrize("more", [{"notes": "Sam referred me"}, {"priority": 5}, {"next_action": "Call Sam"}])
-async def test_what_the_moving_write_said_besides_stays(api_client, db_session, roles, more):
+async def test_what_the_moving_write_said_besides_stays(api_client, db_session, roles, more, returned):
     job, _ = roles
+    if returned:
+        await _considering(api_client, job)
+        await _ok(api_client.delete(f"/api/jobs/{job}/favorite"))
     move = await _move(api_client, job, "applied", **more)
     answer = await _ok(_undo(api_client, job, move))
     assert answer["is_favorite"] is True
@@ -806,15 +813,58 @@ async def test_what_a_role_holds_is_never_deleted_whatever_its_date_says(api_cli
 
 
 async def test_every_table_that_hangs_from_a_pursuit_counts_as_something_on_it():
-    """An Undo reads them from the schema. A key or a date it could not see
-    would let it hide, or delete, what the table holds."""
+    """An Undo reads them from the schema. A key it could not see would let it
+    hide, or delete, what the table holds."""
     hanging = {
         table.name for table in Pursuit.metadata.tables.values()
         if any(key.column.table is Pursuit.__table__ for key in table.foreign_keys)
     } - {"pursuit_events"}
-    read = {key.table.name: key.table for key in store.hanging_from_a_pursuit()}
-    assert set(read) == hanging and {"pursuit_comments", "pursuit_documents", "pursuit_offers", "pursuit_steps"} <= hanging
-    assert [name for name, table in read.items() if not store._WRITTEN_AT & set(table.columns.keys())] == []
+    read = {key.table.name for key in store.hanging_from_a_pursuit()}
+    assert read == hanging and {"pursuit_comments", "pursuit_documents", "pursuit_offers", "pursuit_steps"} <= hanging
+
+
+async def _landing_behind(db_session, job: int, stage: str, save) -> int:
+    """A save whose request began before the move and waited for it: it lands
+    after the move and is dated before it. Answers the move's id."""
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as saving, factory() as moving:
+        assert await saving.get(Job, job) is not None
+        began = datetime.now(UTC)
+        written = await store.write_pursuit(moving, job, store.PursuitUpdate(stage=stage), actor="user")
+        late = asyncio.create_task(save(saving, began))
+        await until_waiting(db_session.bind, late)
+        assert not late.done()
+        await moving.commit()
+        await late
+        await saving.commit()
+    assert written.move_id is not None
+    return written.move_id
+
+
+async def test_a_round_saved_as_the_role_came_back_keeps_it_in_view(api_client, db_session, roles):
+    job, _ = roles
+    await _considering(api_client, job)
+    await _ok(api_client.delete(f"/api/jobs/{job}/favorite"))
+    move = await _landing_behind(
+        db_session, job, "researching",
+        lambda session, _: store.add_interview(session, job, store.InterviewWrite(**ROUND), actor="user"),
+    )
+    assert (await _ok(_undo(api_client, job, move)))["is_favorite"] is True
+    assert len((await _detail(api_client, job))["interviews"]) == 1
+
+
+async def test_a_cv_saved_as_the_role_was_applied_to_leaves_its_step_done(api_client, db_session, roles):
+    job, _ = roles
+    await _considering(api_client, job)
+    await _move(api_client, job, "researching")
+    payload = role_documents.DocumentWrite(kind="cv", filename="cv.pdf", content_base64=base64.b64encode(CV).decode())
+    move = await _landing_behind(
+        db_session, job, "applied", lambda session, began: role_documents.attach_document(session, job, payload, now=began)
+    )
+    await _ok(_undo(api_client, job, move))
+    detail = await _detail(api_client, job)
+    assert len(detail["documents"]["drafts"]) == 1
+    assert detail["application"]["steps"] == [] and len(detail["done_steps"]) == 1
 
 
 # --- reminders ------------------------------------------------------------------------------
