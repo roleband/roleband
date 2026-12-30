@@ -21,7 +21,8 @@ level look better paid than the one above it.
 - The count is the filings behind the figure: those of the latest year the key has.
 - Fewer filings still price a key the company posts no range for, ahead of a
   collected aggregate.
-- A posted range needs no count of its own to lead a few filings.
+- A posted range needs no count of its own to lead a few filings, and it leads them
+  when it is the older of the two.
 
 ## Consequences
 
@@ -30,8 +31,8 @@ level look better paid than the one above it.
 - A ladder can hold filed and posted figures side by side, as before. Moving a key
   from one kind to the other can still leave a step where the higher level reads
   less, only fewer of them.
-- `level_base.csv` changes with the rule, so both are pinned together, and the
-  data change moves the estimate fingerprint
+- `level_base.csv` changes with the rule, so both are pinned together. The rule's
+  code is part of the estimate fingerprint, so every role is re-estimated once
   ([pay.md](../pay.md#re-estimating)).
 - `backend/tests/test_level_pay.py` holds the limit from both sides.
 

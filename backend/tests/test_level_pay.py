@@ -293,6 +293,14 @@ def test_a_filed_figure_leads_the_posted_range_from_five_filings(filings, base, 
     assert figure(both) == (base, count)
 
 
+def test_a_few_filings_yield_to_an_older_range_and_never_to_an_estimate_beside_it():
+    """The range answers for the level whatever its year; an estimate only fills a gap."""
+    key, filed = _base("co", SWE, LevelBand.SENIOR, 170_000, n=4)
+    assert filed.filed.year > 2020
+    assert LevelBase(*key, filed=filed.filed, posted=PostedBase(2020, 1, 200_000, 300_000),
+                     estimated=EstimatedPay("5", 230_000, None, None)).base == 250_000
+
+
 def test_one_filing_still_prices_a_level_the_company_posts_no_range_for():
     """It leads a collected estimate too, whatever its count."""
     key, filed = _base("co", SWE, LevelBand.SENIOR, 170_000, n=1)

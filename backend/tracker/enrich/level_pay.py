@@ -92,7 +92,8 @@ class PostedBase:
 
 
 #: Filings a filed figure needs to lead the company's own posted range. A few filings
-#: are a few people's offers, any year's; the range is what the company says the level pays.
+#: are a few people's offers, perhaps years old; the range is what the company says the
+#: level pays.
 FILINGS_TO_LEAD_POSTED = 5
 
 
