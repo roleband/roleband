@@ -101,10 +101,11 @@ async def refresh_place_sets(session: AsyncSession) -> dict:
     a run that was cut short leaves the next one only the rest. The md5s are
     read first: a posting or a verdict that changes after that leaves its
     company to the next run."""
+    rule = _rule()
     now = await _inputs(session)
     stored = await get_setting_dict(session, PLACE_SETS_READ_KEY) or {}
     formed: dict[str, str] = stored.get("companies") or {}
-    if stored.get("rule") != _rule():
+    if stored.get("rule") != rule:
         # Every company that holds a set, one with no posting left included.
         formed = dict.fromkeys((await session.scalars(text("SELECT DISTINCT company FROM job_place_set"))).all(), "")
     changed = sorted(company for company in now.keys() | formed.keys() if now.get(company) != formed.get(company))
@@ -117,7 +118,7 @@ async def refresh_place_sets(session: AsyncSession) -> dict:
             formed.pop(company, None)
             if company in now:
                 formed[company] = now[company]
-        await set_setting_dict(batch_session, PLACE_SETS_READ_KEY, {"rule": _rule(), "companies": dict(formed)})
+        await set_setting_dict(batch_session, PLACE_SETS_READ_KEY, {"rule": rule, "companies": dict(formed)})
         return len(companies)
 
     await commit_in_batches(
