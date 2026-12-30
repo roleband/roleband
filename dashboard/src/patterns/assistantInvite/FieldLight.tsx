@@ -97,6 +97,10 @@ export function FieldLight({ mood, dot, answered, picks, card }: {
   useLayoutEffect(() => {
     const node = layer.current!;
     const place = () => {
+      // The field can be mounted before its styles apply: WebKit holds a new sheet back while another
+      // loads. It has no height then, and placed by it he would walk in from the corner. The observer
+      // calls again once the field has its size.
+      if (node.offsetHeight === 0) return;
       const wanted = (mood === "waits" ? led.current : null) ?? dotAt(node, dot);
       const lantern = onField(wanted, { width: node.offsetWidth, height: node.offsetHeight });
       walk.current?.set({ mood, lantern, answered, picks, still: reduced });
