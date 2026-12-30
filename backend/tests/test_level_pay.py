@@ -12,7 +12,8 @@ Contracts:
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
-  an older year never moves it.
+  an older year never moves it. Outside the range the company posts now, on three
+  postings or more, it gives way to the range however many filings made it.
 - A posted figure takes the range most anchoring postings carry, and a rung
   code reads its band through the company's ladder.
 - A company is answered only with a figure at two bands of one family.
@@ -339,6 +340,51 @@ def test_a_filed_figure_leads_the_posted_range_from_five_filings(filings, base, 
     _, both = _base("co", SWE, LevelBand.SENIOR, 170_000, n=filings, posted=(200_000, 300_000))
     assert both.base == base
     assert figure(both) == (base, count)
+
+
+def _filed_beside_a_range(filed: int, *, filings: int = 12, postings: int = 3, posted_year: int = 2026) -> LevelBase:
+    return LevelBase("co", SWE, LevelBand.SENIOR, FiledBase(2026, filings, 1, filed),
+                     PostedBase(posted_year, 1, 200_000, 300_000, postings))
+
+
+@pytest.mark.parametrize(("filed", "base"), [
+    (199_999, 250_000),
+    (200_000, 200_000),  # an end of the range is inside it
+    (240_000, 240_000),
+    (300_000, 300_000),
+    (300_001, 250_000),
+])
+def test_a_filed_figure_outside_the_range_the_company_posts_yields_to_it(filed, base):
+    assert _filed_beside_a_range(filed).base == base
+
+
+@pytest.mark.parametrize("filings", [5, 354])
+def test_no_number_of_filings_keeps_a_figure_the_company_no_longer_posts(filings):
+    assert _filed_beside_a_range(160_000, filings=filings).base == 250_000
+
+
+@pytest.mark.parametrize("postings", [1, 2])
+def test_a_range_on_fewer_than_three_postings_does_not_overrule_enough_filings(postings):
+    assert _filed_beside_a_range(160_000, postings=postings).base == 160_000
+
+
+def test_a_range_older_than_the_filings_does_not_overrule_them():
+    """It says what the level paid before the filings were made, not after."""
+    assert _filed_beside_a_range(160_000, posted_year=2025).base == 160_000
+
+
+def test_filings_below_what_the_postings_state_do_not_price_the_level():
+    """From the rows themselves: twelve filings, and three postings at two ranges above them."""
+    filed = filed_bases([_cell("senior hardware engineer", 2025, 12, 161_550, company="amazon")])
+    rows = [{**_posting("Senior Hardware Engineer"), "company": "amazon", "raw_level": "",
+             "base_min": low, "base_max": high} for low, high in (
+                ("183000", "247600"), ("183000", "247600"), ("213000", "287500"))]
+    posted = posted_bases(level_pay.posted_title_grades(rows))
+    [key] = filed
+    assert key == ("amazon", HW, LevelBand.SENIOR) and set(posted) == {key}
+    both = LevelBase(*key, filed=filed[key], posted=posted[key])
+    assert both.base == (183_000 + 247_600) // 2
+    assert figure(both) == (both.base, 3)
 
 
 def test_a_few_filings_yield_to_an_older_range_and_never_to_an_estimate_beside_it():

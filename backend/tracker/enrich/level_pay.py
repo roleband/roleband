@@ -40,7 +40,8 @@ Three kinds of evidence, kept apart because they measure different things:
   not tell a zero component from a missing one, so neither is invented. No company policy
   is inferred; cash at a no-annual-bonus firm may be sign-on and cannot price annual bonus.
 
-A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up
+A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up, and
+only inside the range that `POSTINGS_TO_REFUTE_FILED` postings or more state
 (`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
 nothing better answers, and every figure carries its count. No fallback to another family,
 year or parent company, and no live source lookup: a key with no captured
@@ -97,6 +98,8 @@ class PostedBase:
 #: are a few people's offers, perhaps years old; the range is what the company says the
 #: level pays.
 FILINGS_TO_LEAD_POSTED = 5
+#: Postings a range needs to say what the company pays now, against enough filings.
+POSTINGS_TO_REFUTE_FILED = 3
 
 
 @dataclass(frozen=True)
@@ -108,11 +111,22 @@ class LevelBase:
     posted: PostedBase | None
     estimated: EstimatedPay | None = None
 
+    def _filed_leads(self, filed: FiledBase, posted: PostedBase) -> bool:
+        """Enough filings, and nothing the company posts since says the level no longer
+        pays that: an offer below the range's lower end, or above its upper one, is one
+        the company would not make today."""
+        if filed.filings < FILINGS_TO_LEAD_POSTED:
+            return False
+        refuted = (posted.postings >= POSTINGS_TO_REFUTE_FILED and posted.year >= filed.year
+                   and not posted.base_min <= filed.base <= posted.base_max)
+        return not refuted
+
     @property
     def evidence(self) -> FiledBase | PostedBase | EstimatedPay:
-        """The one kind of evidence that prices this key: enough filings, else the posted
-        range, else the few filings there are, else the estimated point."""
-        if self.filed is not None and (self.posted is None or self.filed.filings >= FILINGS_TO_LEAD_POSTED):
+        """The one kind of evidence that prices this key: enough filings the company's
+        postings do not refute, else the posted range, else the filings there are, else
+        the estimated point."""
+        if self.filed is not None and (self.posted is None or self._filed_leads(self.filed, self.posted)):
             return self.filed
         if self.posted is not None:
             return self.posted

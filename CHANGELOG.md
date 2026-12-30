@@ -38,8 +38,9 @@ Notable changes to RoleBand, newest first. The format follows
   follow, and plant and site engineers no longer count towards software pay.
 - **Base pay follows the company's own ranges.** Where a company posts a pay range
   for a level, the figure for that level now comes from the range, unless at least
-  five government filings from the latest year say otherwise. One person's offer
-  no longer stands for a whole level.
+  five government filings from the latest year say otherwise and lie within it.
+  One person's offer no longer stands for a whole level, nor do offers below the
+  lowest salary the company posts now.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 
