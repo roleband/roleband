@@ -1026,7 +1026,7 @@ postings close by the ordinary rule once the new one is read in full. A role the
 new board lists again appears while its old posting is still open. When the
 detector checks the new posting, an old posting whose every board retired before
 the new one appeared, and that nothing has seen since, counts as gone from its
-last sighting (`lineage.detect._listing_ended`): the pair is a repost, not a
+last sighting (`lineage.listing_time.listing_ended`): the pair is a repost, not a
 duplicate, and it links on its own when it passes the ordinary scoring rules
 (`lineage.score.score_pair`), so the role keeps its history. A pair the scoring
 gates or demotes is rejected or waits for review as any other.
@@ -1042,7 +1042,7 @@ A posting closes on its second complete miss, so an employer can list a role
 again while its old posting is still open. Once that closing is confirmed, the
 old posting counts as gone from its last sighting if the first miss came before
 the new posting appeared or in the run that made its first sighting
-(`lineage.detect._MISSED_FIRST_SQL`,
+(`lineage.listing_time.MISSED_FIRST_SQL`,
 [0066](decisions/0066-a-role-relisted-before-its-closing-is-confirmed.md)). A
 first miss in a later run leaves the two overlapping, since a probe or a partial
 read that found the new posting says nothing of the old one. The closing marks
@@ -1055,8 +1055,10 @@ the open posting already linked as following it, or one the detector links on
 its own (`lineage.detect.listed_again_as`). A pair that would wait for review
 does not count, nor does a posting with no embedding yet, as one the same scan
 opened usually is. Where neither names one, the place-set rule may: a posting in
-the same words at the same place (`lineage.place_sets.relisted_in_place`). "In
-another place" is kept for a posting somewhere else.
+the same words at the same place, judged by the same test of when the old
+posting was gone (`lineage.place_sets.relisted_in_place`). A posting listed
+beside the closed one all along is no repost, at the same place or another: the
+notification says the role is still listed and opens it.
 
 A role the person tracks is kept from the new board by its title, inside their
 scope or not (`lineage.moved`), so it can be linked to its old posting, and the

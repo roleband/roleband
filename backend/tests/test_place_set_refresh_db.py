@@ -192,9 +192,10 @@ async def test_a_proposal_inside_an_unchanged_set_is_withdrawn(db_session, monke
 
 
 #: What the rule's modules import that decides no set: where the rows and the
-#: setting come from, the lock and the machine's time zone.
+#: setting come from, the lock, the machine's time zone, and when a closed
+#: posting stopped being listed, which only a closing's notification asks.
 _NOT_THE_RULE = {
-    "tracker.config", "tracker.lineage.decision_history", "tracker.lineage.lock",
+    "tracker.config", "tracker.lineage.decision_history", "tracker.lineage.listing_time", "tracker.lineage.lock",
     "tracker.platform.local_zone", "tracker.platform.locks",
 }
 

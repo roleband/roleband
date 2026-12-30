@@ -347,6 +347,53 @@ async def test_a_closing_the_detector_would_not_link_is_told_as_closed(db_sessio
     assert await _told_at_the_closing(db_session, old) == [("closed", old)]
 
 
+async def test_the_closing_of_one_of_two_postings_listed_at_once_is_no_repost(db_session):
+    """One scan first lists two postings of the role at one place, moments
+    apart. The saved one closes; the other was there all along."""
+    saved = await _listed(db_session, 1, "London", since=FOUND)
+    twin = await _listed(db_session, 2, "London", since=FOUND - 0.0001)
+    run = await _scan(db_session, since=FOUND + AN_HOUR / 2)
+    db_session.add_all([JobLifecycleEvent(job_id=job.id, run_id=run.id, event_type="opened", created_at=job.first_seen)
+                        for job in (saved, twin)])
+    saved.last_seen = saved.first_seen
+    await _close(db_session, saved, first_missed=3)
+    ids = saved.id, twin.id
+
+    assert await _told_at_the_closing(db_session, ids[0]) == [("saved_update", ids[1])]
+    assert await _run(db_session) == [], "the notice and the link agree"
+
+
+@pytest.mark.parametrize(("first_missed", "category"), [
+    pytest.param(4.5, "repost", id="missed by an earlier scan"),
+    pytest.param(FOUND - AN_HOUR / 4, "repost", id="missed by the scan that found the new posting"),
+    pytest.param(3, "saved_update", id="missed only by a later scan"),
+])
+async def test_the_same_words_are_a_repost_only_once_the_old_posting_was_gone(db_session, first_missed, category):
+    """The new posting has no embedding yet, so the place-set rule answers
+    alone, and answers as the detector does once it can read the pair."""
+    old, new = await _relisted(db_session, first_missed=first_missed)
+    job = await db_session.get(Job, new)
+    embedding, job.embedding = job.embedding, None
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [(category, new)]
+
+    job.embedding = embedding
+    assert len(await _run(db_session)) == (category == "repost")
+
+
+async def test_a_repost_is_told_over_a_posting_that_stood_beside_the_closed_one(db_session):
+    """The employer's date on the one listed all along is the latest of the
+    three, so by order alone it would be the one opened."""
+    old, new = await _relisted(db_session, first_missed=4.5)
+    beside = await _listed(db_session, 3, "London", since=50)
+    beside.first_posted_at = _ago(1)
+    (await db_session.get(Job, new)).embedding = None
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
+
+
 async def _person_links(session, new: int, old: int) -> None:
     session.add(JobLineageLink(job_id=new, prior_job_id=old, relation="duplicate", method="title+embedding",
                                score=0.99, title_similarity=1.0, confidence="suspected", status="confirmed",
