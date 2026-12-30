@@ -2130,7 +2130,7 @@ replaces it whole against the revision read, and refuses quotes that are not in 
 posting's text or in the draft it names, whose words `tracker/agents/document_text.py`
 reads for that alone. `document_id` goes null when another draft takes the place of
 that one (`about_draft` stays), so its score is never read as the new draft's
-([0073](decisions/0073-an-assistant-leaves-notes-on-a-cv.md)). A role's one CV
+([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)). A role's one CV
 step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
 or choosing a CV ticks it. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,

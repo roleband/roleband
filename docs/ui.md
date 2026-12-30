@@ -2034,7 +2034,7 @@ the way, offered at the end of the read and by the Workspace's step.
   opening the role again.
 - **The CV tab** (`CvTab.tsx`) follows Workspace once the person's assistant put a
   CV or notes on the role, and shows what those notes say of the CV against the
-  posting ([0073](decisions/0073-an-assistant-leaves-notes-on-a-cv.md)). The app
+  posting ([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)). The app
   judges nothing and offers no field to write in: the work goes on in the
   person's chat, and *Back to chat* is the way there. The open questions lead;
   then each thing the posting asks under Strong, Thin or Missing, with the CV's

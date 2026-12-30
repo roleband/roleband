@@ -81,7 +81,7 @@ RoleBand is a single-user application that runs on your own computer.
   assistant quotes from it, and keeps none of them; it never reads a file of your
   own. The assistant's notes on that CV, with what you told it, are in the database
   and so in its backups
-  ([decision 0073](docs/decisions/0073-an-assistant-leaves-notes-on-a-cv.md)).
+  ([decision 0076](docs/decisions/0076-an-assistant-leaves-notes-on-a-cv.md)).
   An assistant can read these files, and which reading of your
   background each was made from. Both need your pipeline and your background
   shared with assistants

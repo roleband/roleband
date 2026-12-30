@@ -215,7 +215,7 @@ def _checked(notes: CvNotes, posting: str, cv: DocumentText | None) -> list[dict
 
 async def _file_of(session: AsyncSession, job_id: int, document_id: int) -> PursuitDocument:
     """The CV of this role the notes may be about: one an assistant made, not
-    sent yet. A file of the person's own is never read (docs/decisions/0073)."""
+    sent yet. A file of the person's own is never read (docs/decisions/0076)."""
     row = await role_documents.document_on(session, job_id, document_id)
     # As it is now: the session may hold it from before another one sent it.
     await session.refresh(row)

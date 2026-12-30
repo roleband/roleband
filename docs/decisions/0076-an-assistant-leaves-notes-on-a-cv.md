@@ -1,4 +1,4 @@
-# 0073: An assistant leaves notes on a CV, and a score
+# 0076: An assistant leaves notes on a CV, and a score
 
 An assistant saves with a role what it knows of the CV it makes: what is still
 open, what the person told it, how each thing the posting asks stands in the CV,
