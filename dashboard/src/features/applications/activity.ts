@@ -36,6 +36,7 @@ import {
   applicationsFeedRoundCancelled,
   applicationsFeedRoundDated,
   applicationsFeedStepAdded,
+  applicationsFeedUndone,
   applicationsFeedStepDone,
   applicationsFeedStepEdited,
   applicationsFeedStepRemoved,
@@ -127,6 +128,8 @@ const ROUND_PHRASE: Record<NonNullable<ActivityEvent["interview"]>["action"], (a
  *  the move that sent them and before the step a CV's arrival ticked. A change written before steps were listed names no step, only
  *  that the one next step changed. */
 export function eventChanges(event: ActivityEvent): string[] {
+  // An Undo took back the move and all it did: the move's own entry says what.
+  if (event.event_type === "undone") return [applicationsFeedUndone({ stage: STAGE_LABEL[event.from_stage ?? event.to_stage] })];
   const changes: string[] = [];
   if (event.event_type === "created") {
     changes.push(event.to_stage === "saved" ? applicationsFeedAdded() : applicationsFeedAddedAt({ stage: STAGE_LABEL[event.to_stage] }));

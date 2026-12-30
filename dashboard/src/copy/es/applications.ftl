@@ -148,7 +148,6 @@ applications-move-failed = No se pudo mover { $title }. Inténtalo de nuevo.
 
 applications-undo-failed = No se pudo devolver { $title } a donde estaba. Inténtalo de nuevo.
 
-applications-move-failed-interview-kept = No se pudo mover { $title }, pero su entrevista quedó guardada. Abre la candidatura para cambiarla o eliminarla.
 
 applications-removed = Se quitó { $title } de tu seguimiento
 
@@ -419,6 +418,7 @@ applications-feed-added = Añadido a tu seguimiento
 applications-feed-added-at = Añadido en la etapa { $stage }
 
 applications-feed-moved = Movido a { $stage }
+applications-feed-undone = Se deshizo el movimiento a { $stage }
 applications-feed-removed = Quitado de tu seguimiento en la etapa { $stage }
 applications-feed-returned = De vuelta en tu seguimiento
 applications-feed-restored = De vuelta en tu seguimiento en la etapa { $stage }

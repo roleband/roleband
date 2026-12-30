@@ -174,7 +174,8 @@ async def test_a_row_a_removal_keeps_is_still_found_by_the_next_removal_on_the_r
     assert "Recruiter says the budget is tight" not in await _kept(db_session)
 
 
-async def test_deleting_a_round_takes_what_an_assistant_proposed_for_the_role(api_client, roles, db_session):
+@pytest.mark.parametrize("how", ["deleted", "undone with its move"])
+async def test_a_round_gone_takes_what_an_assistant_proposed_for_the_role(api_client, roles, db_session, how):
     acme, globex = roles["acme"], roles["globex"]
     for job, link in ((acme, "https://meet.example.com/acme-secret"), (globex, "https://meet.example.com/globex-room")):
         await _write(api_client, "POST", f"/pursuits/{job}/proposals", {
@@ -182,11 +183,19 @@ async def test_deleting_a_round_takes_what_an_assistant_proposed_for_the_role(ap
             "round": {"label": "Panel", "link": link},
         })
     await _strip_roles(db_session)
-    response = await api_client.post(f"/api/jobs/{acme}/pursuit/interviews", json={"label": "Panel"})
+    if how == "deleted":
+        response = await api_client.post(f"/api/jobs/{acme}/pursuit/interviews", json={"label": "Panel"})
+    else:
+        response = await api_client.put(
+            f"/api/jobs/{acme}/pursuit", json={"stage": "interviewing", "interview": {"label": "Panel"}}
+        )
     assert response.status_code == 200, response.text
     assert "acme-secret" in await _kept(db_session)
 
-    response = await api_client.delete(f"/api/jobs/{acme}/pursuit/interviews/{response.json()['interview']['id']}")
+    if how == "deleted":
+        response = await api_client.delete(f"/api/jobs/{acme}/pursuit/interviews/{response.json()['interview']['id']}")
+    else:
+        response = await api_client.post(f"/api/jobs/{acme}/pursuit/moves/{response.json()['move_id']}/undo")
     assert response.status_code == 200, response.text
 
     kept = await _kept(db_session)

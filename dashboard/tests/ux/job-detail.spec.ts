@@ -2712,7 +2712,7 @@ test("a message on a posting ends where Apply ends, inside the side column, at e
   await mockGet(page, "/api/applications/101", (route) => route.fulfill({ json: application(stage) }));
   await mockApi(page, "PUT", "/api/jobs/101/pursuit", (route) => {
     stage = "researching";
-    return route.fulfill({ json: { pursuit: { ...appliedPursuit, stage } } });
+    return route.fulfill({ json: { pursuit: { ...appliedPursuit, stage }, move_id: 7 } });
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });

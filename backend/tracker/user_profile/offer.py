@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import Job, Pursuit, PursuitOffer
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
-from tracker.platform.locks import advisory_xact_lock, advisory_xact_lock_pair
+from tracker.platform.locks import advisory_xact_lock, advisory_xact_lock_pair, lock_role_writes
 from tracker.settings_store import delete_setting, get_setting_dict, set_setting_dict
 
 VALUATIONS_KEY = "private_valuations"
@@ -162,7 +162,10 @@ async def read_application_offer(session: AsyncSession, job_id: int) -> PursuitO
 
 
 async def _held_offer(session: AsyncSession, job_id: int) -> tuple[Pursuit, Job, PursuitOffer | None]:
-    """The application's offer, or None, read under its lock."""
+    """The application's offer, or None, read under its lock, and under the
+    role's: an Undo that takes a role's pursuit away waits for the offer being
+    saved on it, and sees it."""
+    await lock_role_writes(session, job_id)
     pursuit, job = await _pursuit_of(session, job_id)
     await advisory_xact_lock_pair(session, OFFER_LOCK_NAMESPACE, pursuit.id)
     return pursuit, job, await _offer_on(session, pursuit.id)

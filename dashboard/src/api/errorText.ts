@@ -76,6 +76,8 @@ import {
   errorPicksScopeRefused,
   errorDocumentNotFound,
   errorSubmissionNotFound,
+  errorMoveNotFound,
+  errorMovedSince,
   errorDocumentRefused,
   errorDocumentHeld,
   errorDocumentSent,
@@ -126,6 +128,7 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "step-not-found": () => errorStepNotFound(),
   "document-not-found": () => errorDocumentNotFound(),
   "submission-not-found": () => errorSubmissionNotFound(),
+  "move-not-found": () => errorMoveNotFound(),
   "plugin-not-found": () => errorPluginNotFound(),
   "plugin-not-runnable": () => errorPluginNotRunnable(),
   "plugin-running": () => errorPluginRunning(),
@@ -145,6 +148,7 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "document-sent": () => errorDocumentSent(),
   "nothing-to-send": () => errorNothingToSend(),
   "draft-held": () => errorDraftHeld(),
+  "moved-since": () => errorMovedSince(),
   "schedule-refused": () => errorScheduleRefused(),
   "scheduling-unavailable": (p) => {
     const named = names(p.companies);

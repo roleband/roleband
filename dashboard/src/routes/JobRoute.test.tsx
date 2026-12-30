@@ -102,7 +102,7 @@ beforeEach(() => {
     } as NonNullable<JobDetail["pursuit"]>;
     job = { ...job, pursuit };
     detail = { ...detail, application: { ...detail.application, pursuit_id: 10, stage: pursuit.stage } };
-    return { pursuit, submission_id: null, ticked_step_id: null };
+    return { pursuit, move_id: null };
   });
 });
 afterEach(() => {
@@ -190,7 +190,7 @@ describe("one role giving place to another", () => {
     }));
     let land!: () => void;
     vi.mocked(api.setPursuit).mockImplementationOnce((_jobId, { notes }) => new Promise((resolve) => {
-      land = () => resolve({ pursuit: pursuit(101, notes ?? ""), submission_id: null, ticked_step_id: null });
+      land = () => resolve({ pursuit: pursuit(101, notes ?? ""), move_id: null });
     }));
 
     openWorkspace();

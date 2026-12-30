@@ -54,3 +54,17 @@ it("never makes two roles wait on each other", async () => {
   await act(async () => {});
   expect(state.sent).toEqual([true, true]);
 });
+
+it("shows and tells what the answer says where only the server knows whether the role stays saved", async () => {
+  const { result } = renderHook(() => useRoleSaves());
+  const shown: boolean[] = [];
+  const told: boolean[] = [];
+  const undo = (stays: boolean) => result.current({
+    jobId: 9, was: true, next: false, show: (on) => shown.push(on), send: async () => ({ stays }),
+    holds: (answer) => answer.stays, announce: (saved) => told.push(saved),
+  });
+  await act(async () => { await undo(true); });
+  expect([shown, told], "taken for gone, and back once the answer said it stays").toEqual([[false, true], [true]]);
+  await act(async () => { await undo(false); });
+  expect([shown, told]).toEqual([[false, true, false], [true, false]]);
+});

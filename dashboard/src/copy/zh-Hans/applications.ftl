@@ -140,7 +140,6 @@ applications-move-failed = 无法移动 { $title }。请重试。
 
 applications-undo-failed = 无法将 { $title } 移回。请重试。
 
-applications-move-failed-interview-kept = 无法移动 { $title }，但面试已保存。打开该申请即可更改或删除这场面试。
 
 applications-removed = 已将 { $title } 从你的求职进展中移除
 
@@ -399,6 +398,7 @@ applications-feed-added = 已加入求职进展
 applications-feed-added-at = 加入时阶段：{ $stage }
 
 applications-feed-moved = 移至 { $stage }
+applications-feed-undone = 已撤销移至 { $stage }
 applications-feed-removed = 已移出求职进展（移出时阶段：{ $stage }）
 applications-feed-returned = 已重新加入求职进展
 applications-feed-restored = 已重新加入求职进展，阶段：{ $stage }
