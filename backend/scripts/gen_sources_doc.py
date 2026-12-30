@@ -35,6 +35,7 @@ from tracker.source_review import (
 )
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "sources.md"
+RECOVERY_DECISION = "0072-provider-recovery-stays-in-collection.md"
 COMMAND = "cd backend && .venv/bin/python -m scripts.gen_sources_doc"
 
 _ACCESS = {
@@ -101,19 +102,19 @@ which raises `CollectionPolicyDenied`, a local decision and never evidence that
 a source failed.
 
 Each board is read paced per host (`scraper_min_delay_seconds` in
-`backend/tracker/config.py`), with retries that honour `Retry-After`. Within a
-read a wait is capped at the retry policy's backoff; across runs the latest
-`Retry-After` a source received (seconds or an HTTP date) holds every binding on
-that provider until then, capped at `sync_provider_blocked_cooldown_seconds`. A
-board that answers 404 is that company's, and pauses nothing else. A failed read
-backs its provider off for `sync_provider_backoff_seconds`, doubled for each
-later run that fails there, up to the blocked cooldown; a run counts once per
-provider, however many of its companies failed there. A run that fails on its
-own, an error of ours rather than a provider's answer, backs no provider off:
-the companies it did not finish are due again after the same delay. Each source
-run records its completed requests, retries and response bytes
-(`scrape_source_runs`), or NULL when its reads never reached the shared
-transports.
+`backend/tracker/config.py`), with retries that honour `Retry-After` in seconds
+or as an HTTP date. A wait beyond the inline retry limit ends the request and
+pauses that transport scope for the stated interval. Across runs the scheduler
+keeps the pause on the shared service or the independent tenant host, capped
+at `sync_provider_blocked_cooldown_seconds`. A successful read does not shorten
+an outstanding requested pause. Missing boards and listing drift stay with the
+binding. Ambiguous connection failures on a shared provider require evidence
+from another binding before backing off the service. When service pressure
+backs off, `sync_provider_backoff_seconds` doubles on each affected run up to
+the blocked cooldown. Each source run records its completed requests, retries
+and response bytes (`scrape_source_runs`), or NULL when its reads never reached
+the shared transports. [Provider recovery](decisions/{RECOVERY_DECISION})
+describes the alternative methods and their authority.
 
 ## Walled and user-directed sources
 

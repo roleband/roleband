@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from tracker.config import get_settings
 from tracker.connectors.listing.base import BaseAdapter
 from tracker.connectors.recipes import ExecutablePlan, RecipeRunResult, run_plan, runtime_problems
+from tracker.connectors.recipes.recovery import MAX_RECOVERY_POSTINGS
 from tracker.connectors.sdk import FetchRequest
 from tracker.platform.safe_fetch import BlockedDestination
 from tracker.schema import RawJob
@@ -44,10 +45,12 @@ class RecipeAdapter(BaseAdapter):
         # `plan` is this adapter's only extra argument; every injected bound
         # (limiter/breaker/deadline) forwards verbatim to the base.
         self.plan = plan
+        if plan.pinned_route:
+            self.max_retries = 0
         # One pacer per recipe host, never one for every recipe: two
         # recipes are two sites. A recipe may ask to go SLOWER than the global
         # pacing (`delay_ms`), never faster.
-        self.rate_limit_scope = f"recipe:{plan.domains[0]}"
+        self.rate_limit_scope = plan.pacing_scope or f"recipe:{plan.domains[0]}"
         self.min_delay = max(get_settings().scraper_min_delay_seconds, plan.delay_ms / 1000)
         super().__init__(company_slug, **kwargs)
         #: The last run's result, for a caller that inspects it after fetch().
@@ -56,6 +59,10 @@ class RecipeAdapter(BaseAdapter):
     def validate_destination(self, url: str) -> None:
         if not self.plan.host_allowed(url):
             raise BlockedDestination("URL is outside the recipe's declared hosts")
+        if self.plan.pinned_route and urlsplit(url).path not in {
+            "/robots.txt", urlsplit(self.plan.start_url).path,
+        }:
+            raise BlockedDestination("URL is outside the approved recovery route")
 
     async def robots_allows(self) -> bool:
         """Does the site's robots.txt allow the recipe's start URL for us?
@@ -72,7 +79,7 @@ class RecipeAdapter(BaseAdapter):
             ))
         except BlockedDestination:
             return False
-        if resp.status in (401, 403) or resp.status >= 500:
+        if resp.status in (401, 403, 429) or resp.status >= 500:
             return False
         if resp.status != 200:
             return True
@@ -101,7 +108,10 @@ class RecipeAdapter(BaseAdapter):
                 walled=True,
             ))
 
-        result = await run_plan(self.plan, self.context, self.company, access=self.access)
+        result = await run_plan(
+            self.plan, self.context, self.company, access=self.access,
+            max_items=MAX_RECOVERY_POSTINGS if self.plan.pinned_route else None,
+        )
         self.last_result = result
 
         if not result.list_complete:

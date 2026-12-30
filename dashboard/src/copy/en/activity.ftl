@@ -132,6 +132,10 @@ activity-refused-credential = { $state ->
 }
 # kind=status note="$title is a role's title and $company its company, as written"
 activity-saved-role = Saved { $title } at { $company }
+# kind=status note="The assistant made a CV for the role and put it there for the person to review; $title is a role's title and $company its company, as written"
+activity-drafted-cv-role = Drafted your CV for { $title } at { $company }
+# kind=status note="The same, by an app the person does not share postings with, so no role is named"
+activity-drafted-cv = Drafted a CV for a role
 # kind=status note="$stage is a stage of a role the person pursues, such as Interviewing"
 activity-moved-role = Moved { $title } at { $company } to { $stage }
 # kind=status

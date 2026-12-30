@@ -25,6 +25,7 @@ export function JobDescription({
   arrived = false,
   company,
   postingUrl,
+  underTabs = false,
 }: {
   sections?: DrawnSection[];
   fallback?: string | null;
@@ -38,9 +39,11 @@ export function JobDescription({
   company?: string;
   /** The posting on the employer's site, offered when the read is slow or failed. */
   postingUrl?: string | null;
+  /** The posting has tabs, which its headings stick under. */
+  underTabs?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  useStuckHeadings(list, sections);
+  useStuckHeadings(list, sections, underTabs);
   const landing = arrived ? " jd-arrived" : "";
   const hasText = Boolean(sections?.length || fallback);
   // One live region from the read's first line to the text: it stays mounted

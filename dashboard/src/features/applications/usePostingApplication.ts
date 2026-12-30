@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api, isNotFound, type ApplicationCard, type ApplicationDetail, type Job } from "../../api";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useSaveCommand } from "../../context/useSaveCommand";
 import type { StageSlug } from "../../copy/vocabulary";
 import { useAsyncResource, useRefetchOn, type AsyncResource } from "../../hooks/useAsyncResource";
 import { holdRead } from "../../hooks/useRoleSaves";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useToast } from "../../ui";
 import {
   applicationsMoveUndo,
@@ -12,7 +13,7 @@ import {
   applicationsRemoved,
   applicationsUndoFailed,
 } from "../../copy/gen/applications";
-import { movedCard } from "./board";
+import { boardStage, movedCard } from "./board";
 import { useRoleWrite, type PostingPursuit, type RoleWrite } from "./useRoleWrite";
 import { useStageMove, type PursuitWrite } from "./useStageMove";
 
@@ -63,6 +64,9 @@ function provisionalCard(job: Job): ApplicationCard {
   };
 }
 
+/** How often the open role is read again for what the person's assistant put on it. */
+const ROLE_POLL_MS = 15_000;
+
 export interface PostingApplication {
   /** The board shows the role. */
   onBoard: boolean;
@@ -75,6 +79,13 @@ export interface PostingApplication {
   move: ReturnType<typeof useStageMove>;
   /** Takes the role out of the pipeline at any stage, with Undo. */
   remove: () => void;
+  /** Starting to prepare the role would move it to Researching: it is in
+   *  Considering, or not in the pipeline. */
+  unprepared: boolean;
+  /** Starts preparing the role: one still in Considering, or outside the
+   *  pipeline, moves to Researching, and Undo puts it back where it was. A
+   *  role further on stays where it is. */
+  prepare: () => void;
   /** The application as read, once it has loaded; null before and off the board. */
   detail: ApplicationDetail | null;
   /** The read of `detail`, for a screen that says it is loading or failed and
@@ -85,6 +96,11 @@ export interface PostingApplication {
   paintDetail: (change: (current: ApplicationDetail) => ApplicationDetail) => void;
   /** Reads the application again. */
   reread: () => Promise<unknown>;
+  /** The role is on the board and its application could not be read yet, so
+   *  what it holds is not known. */
+  unread: boolean;
+  /** Why the last read of an unread role failed; null while one is on its way. */
+  readFailed: Error | null;
   /** Reads the application again if the role is still the one open: what a
    *  change made on an earlier role asks for once it has failed. */
   rereadRole: (jobId: number) => Promise<unknown>;
@@ -151,6 +167,10 @@ export function usePostingApplication(
   );
   // A star or a stage set on any other surface changes the application.
   useRefetchOn(favVersion, reread);
+  // Nothing here announces what the person's assistant writes, such as the CV
+  // it was asked for: the role reads again while it is on screen, and at once
+  // when the person comes back to it.
+  useVisibleInterval(reread, ROLE_POLL_MS, { enabled: wanted, leading: false });
 
   const loaded = detail.data && detail.data.application.job_id === jobId ? detail.data : null;
   const card = useMemo(() => {
@@ -230,6 +250,63 @@ export function usePostingApplication(
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
   }, [card?.starred, jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
 
+  const place = useCallback((target: number, on: boolean, at: StageSlug) => {
+    if (openJob.current !== target) return;
+    paintPosting(on ? at : "saved");
+    showSaved(on);
+  }, [paintPosting, showSaved]);
+  const unprepared = job != null && (!onBoard || stage === "saved");
+  // The role whose start is on its way. A role that was outside the pipeline
+  // has no stage to paint until it is read again: a second start in between
+  // would move it as a role in Considering, whose Undo leaves it saved.
+  const starting = useRef<number | null>(null);
+  const movedOn = useRef(!unprepared);
+  movedOn.current = !unprepared;
+  useEffect(() => {
+    if (!unprepared) starting.current = null;
+  }, [unprepared]);
+  useEffect(() => () => { starting.current = null; }, [jobId]);
+  const prepare = useCallback(() => {
+    if (!job || !unprepared || starting.current === job.id) return;
+    const over = () => {
+      if (starting.current === job.id) starting.current = null;
+    };
+    starting.current = job.id;
+    const start = async (): Promise<boolean> => {
+      // The person took the sentence, they did not pick a stage: a role moved
+      // on from another window since this page read it stays where it is. A
+      // role that cannot be read starts from what the page shows.
+      const now = await api.application(job.id).then(
+        (read) => read.application,
+        (error: unknown) => (isNotFound(error) ? null : undefined),
+      );
+      if (now && boardStage(now.stage) !== "saved") {
+        failed(job.id);
+        return false;
+      }
+      // Moved on from this page while the read was on its way: the read may be
+      // older than that move.
+      if (openJob.current === job.id && movedOn.current) return false;
+      const listed = now === undefined ? (onBoard ? card : null) : now;
+      if (listed && (listed.starred || listed.stage !== "saved")) return move(listed, "researching");
+      // Outside the pipeline the move saves the role too, so Undo takes it out
+      // again: moved back alone, it would stay as a role the person never saved.
+      return move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () => {
+        over();
+        return saveRole({
+          jobId: job.id, was: true, next: false,
+          show: (on) => place(job.id, on, "researching"),
+          send: () => api.setFavorite(job.id, false),
+        });
+      });
+    };
+    void start().then((moved) => { if (!moved) over(); });
+  }, [card, failed, job, move, onBoard, place, saveRole, unprepared]);
+
+  const unread = onBoard && wanted && !loaded
+    && (detail.loading || detail.refreshing || detail.error != null || detail.refreshError != null);
+  const readFailed = unread && !detail.refreshing ? detail.refreshError ?? detail.error : null;
+
   const history = useMemo(
     () => ({ stages_reached: loaded?.stages_reached ?? [], interviews: loaded?.interviews ?? [] }),
     [loaded],
@@ -246,10 +323,14 @@ export function usePostingApplication(
     history,
     move,
     remove,
+    unprepared,
+    prepare,
     detail: onBoard ? loaded : null,
     load: { data: onBoard ? loaded : null, error: detail.error, loading: detail.loading, retry: detail.retry },
     paintDetail,
     reread,
+    unread,
+    readFailed,
     rereadRole,
     write,
     writeRole,

@@ -47,14 +47,15 @@ const moved = (title: string, stage: StageSlug) => applicationsMoved({ title, st
  * A stage move, the same from a board card and from the application page.
  * It paints at once and the server catches up. Undo is one move back, and
  * takes back what the move did with it: the interview it added, the send of
- * the role's drafts and the tick of its Tailor your CV step (decision 0047).
+ * the role's drafts and the tick of its CV step (decision 0047).
  * A failed move re-reads rather than restoring a remembered copy: another tab
  * may have changed it.
  *
  * An interview the move asks for is saved first, while its form is still
  * open: if it fails nothing has changed, and the form keeps what was typed
  * and says so. The card moves once the interview is in. Resolves true when
- * the move landed.
+ * the move landed. `undoMove` is the whole Undo of a move that did more than
+ * change the stage, in place of the one here.
  *
  * A move that landed is announced by `write` (the save command), and every
  * reader of the role reads it again; `refresh` is only for what no
@@ -70,7 +71,7 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
   const { toast } = useToast();
 
   return useCallback(
-    async (card: ApplicationCard, stage: StageSlug, interview?: InterviewWrite): Promise<boolean> => {
+    async (card: ApplicationCard, stage: StageSlug, interview?: InterviewWrite, undoMove?: () => Promise<unknown>): Promise<boolean> => {
       // Networking shows as Researching, so picking Researching changes nothing.
       if (boardStage(card.stage) === stage) return true;
       const from = card.stage;
@@ -107,12 +108,16 @@ export function useStageMove({ paint, refresh, said = moved, write }: {
         action: {
           label: applicationsMoveUndo(),
           onClick: () => {
-            paint(card.job_id, from);
             const jobId = card.job_id;
             const failed = (error: unknown, words: string) => {
               toast({ key: "applications", tone: "error", text: errorText(error, words) });
               return refresh();
             };
+            if (undoMove) {
+              void undoMove().catch((error: unknown) => failed(error, applicationsUndoFailed({ title })));
+              return;
+            }
+            paint(jobId, from);
             let left: { error: unknown } | null = null;
             const undo = async (moveBack: () => Promise<PursuitAnswer>) => {
               // What the move did is taken back ahead of the move back: a

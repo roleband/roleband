@@ -10,6 +10,7 @@ from sqlalchemy import delete, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
+from tracker.connectors.recipes.outcome import STOPPED_BY_USER_NOTE
 from tracker.db.models import Job, JobLifecycleEvent, Notification, ScrapeRun, TrackedCompany
 from tracker.db.queries.companies import display_names
 from tracker.lineage.detect import listed_again_as
@@ -20,7 +21,11 @@ from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.notifications.digest import generate_due_digests
 from tracker.notifications.events import classify_event
 from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
-from tracker.notifications.run_result import classify_sync_result, classify_sync_started
+from tracker.notifications.run_result import (
+    classify_sync_result,
+    classify_sync_started,
+    has_source_incident,
+)
 from tracker.notifications.top_picks import reconcile_picks_stalled
 from tracker.notifications.tracked import tracked_job_ids
 
@@ -118,6 +123,10 @@ async def generate_sync_result_notification(
     """
 
     await _retire_sync_started(session, run.id)
+    if failure is None and run.notes != STOPPED_BY_USER_NOTE and has_source_incident(run.per_source or {}):
+        # A provider report stays in scan history and Coverage while the
+        # scheduler decides when another read is useful.
+        return 0
 
     # The names the user knows its companies by, the ones Coverage copy uses.
     slugs = list(run.per_source or {})

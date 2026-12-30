@@ -125,6 +125,13 @@ class Assistant:
         await self.do("POST", f"/pursuits/{job}/steps",
                       {"if_revision": _revision(held), "text": words, "due": self.person.moment_of(due).isoformat()})
 
+    async def drafts_cv(self, key: str, cv: File) -> None:
+        """A CV made for the role, which waits for the person to choose it."""
+        job = await self.person.job(key)
+        await self.do("POST", f"/pursuits/{job}/documents/cv-draft", {
+            "filename": cv.name, "content_base64": base64.b64encode(cv.content).decode(),
+        })
+
     async def from_mail(self, key: str, kind: str, message: str, reason: str, *, label: str | None = None,
                         when: When | None = None, form: str | None = None, link: str | None = None,
                         of: str | None = None) -> None:

@@ -21,6 +21,8 @@ Upstream behaviours this module compensates for:
   `--locale`, so an unpinned first run bakes host-dependent collation into the
   cluster permanently, changing every text ORDER BY. Pinned here at initdb
   time, the only moment it can be chosen.
+* **macOS can deny command-line reads for unrelated processes.** Before
+  initdb, inspect only Postgres processes and refuse a directory still in use.
 * **A SIGKILLed holder leaks its PID** into `<pgdata>/.handle_pids.json`, and
   upstream stops the server only when that list drains to the caller's own PID.
   One leaked entry disables shutdown for the cluster's lifetime, so
@@ -629,7 +631,17 @@ def _quoted_server(pgserver, pgdata: Path, postgres_version: int, server_setting
     if pgdata.resolve() in pgserver.PostgresServer._instances:
         return handle
     with handle._lock:
-        handle.ensure_pgdata_inited()
+        if sys.platform == "darwin" and handle.system_user is None and not (handle.pgdata / "PG_VERSION").exists():
+            if serving := _processes_serving(handle.pgdata):
+                raise EmbeddedDbError(f"cannot initialize {handle.pgdata}: Postgres still serves it ({sorted(serving)})")
+            pgexec(
+                "initdb",
+                ("--auth=trust", "--auth-local=trust", "--encoding=utf8",
+                 "-U", handle.postgres_user, "-D", str(handle.pgdata)),
+                bin_path=handle.bin_path,
+            )
+        else:
+            handle.ensure_pgdata_inited()
         info = PostmasterInfo.read_from_pgdata(handle.pgdata)
         if info is None or not info.is_running():
             if info is not None:

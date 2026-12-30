@@ -40,7 +40,7 @@ from tracker.agents.operations.envelope import OperationError
 from tracker.agents.operations.offer import fitting
 from tracker.agents.operations.pursuits import PursuitNextStep
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
-from tracker.agents.pursuits import PursuitStage
+from tracker.agents.pursuits import PursuitStage, StepKind
 
 _STAGE_ORDER = {stage: index for index, stage in enumerate(get_args(PursuitStage))}
 
@@ -163,8 +163,9 @@ class CalendarStepEntry(Shape):
     #: The day the step is due by.
     at: datetime
     step: str = Field(json_schema_extra=CONTENT)
-    #: As a next step's `kind`: `tailor_cv` for the Tailor your CV step.
-    step_kind: Literal["tailor_cv"] | None = Field(json_schema_extra=CODE)
+    #: As a next step's `kind`: `tailor_cv` for the Tailor your CV step, and
+    #: `review_cv` while a CV their assistant made waits for the person.
+    step_kind: StepKind | None = Field(json_schema_extra=CODE)
 
 
 CalendarItem = Annotated[CalendarInterviewEntry | CalendarStepEntry, Field(discriminator="kind")]

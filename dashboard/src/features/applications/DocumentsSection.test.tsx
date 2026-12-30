@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, type ApplicationDocument, type ApplicationDocuments, type ApplicationSubmission } from "../../api";
 import { time } from "../../copy/format";
+import { agentAccessFixture } from "../../test/fixtures";
 import { historyDays, localMoment } from "../../test/historyDays";
 import { msg } from "../../test/msg";
 import { ToastProvider } from "../../ui";
 import { recordDay, recordMoment } from "./recordDays";
-import { DocumentsSection } from "./DocumentsSection";
+import { CvReader, DocumentsSection } from "./DocumentsSection";
+import type { Chosen } from "./usePostingWorkspace";
 
 /* The CV and cover letter kept with a role, under Pipeline in the side
  * column: two pages for the drafts while the role is prepared for or applied
@@ -17,7 +19,7 @@ import { DocumentsSection } from "./DocumentsSection";
 
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
-  api: { documentFile: vi.fn() },
+  api: { documentFile: vi.fn(), agentAccess: vi.fn() },
 }));
 
 const NOW = new Date("2026-11-21T12:00:00Z");
@@ -47,7 +49,9 @@ function letterDoc(overrides: Partial<ApplicationDocument> = {}): ApplicationDoc
   };
 }
 
-const drafted = (...drafts: ApplicationDocument[]): ApplicationDocuments => ({ drafts, submissions: [] });
+const ROLE = { title: "Staff Engineer, Storage", company: "openai" };
+
+const drafted = (...drafts: ApplicationDocument[]): ApplicationDocuments => ({ drafts, for_review: [], submissions: [] });
 const submission = (id: number, sentAt: string, ...documents: ApplicationDocument[]): ApplicationSubmission => ({
   id, sent_at: sentAt, documents,
 });
@@ -57,10 +61,13 @@ function renderSection(props: { documents?: ApplicationDocuments; preparing?: bo
   const onSend = vi.fn(async () => true);
   const onTakeBack = vi.fn(async () => true);
   const onDiscard = vi.fn(async () => true);
+  const onChoose = vi.fn(async (): Promise<Chosen> => true);
+  const onUnchoose = vi.fn(async () => true);
   const tree = (documents: ApplicationDocuments) => (
     <ToastProvider>
       <DocumentsSection
         jobId={101}
+        role={ROLE}
         documents={documents}
         preparing={props.preparing ?? true}
         applied={props.applied ?? false}
@@ -70,11 +77,13 @@ function renderSection(props: { documents?: ApplicationDocuments; preparing?: bo
         onSend={onSend}
         onTakeBack={onTakeBack}
         onDiscard={onDiscard}
+        onChoose={onChoose}
+        onUnchoose={onUnchoose}
       />
     </ToastProvider>
   );
   const view = render(tree(props.documents ?? drafted()));
-  return { onKeep, onSend, onTakeBack, onDiscard, show: (documents: ApplicationDocuments) => view.rerender(tree(documents)) };
+  return { onKeep, onSend, onTakeBack, onDiscard, onChoose, onUnchoose, show: (documents: ApplicationDocuments) => view.rerender(tree(documents)) };
 }
 
 const emptyCv = () => screen.queryByRole("button", { name: msg("applications-cv-empty") });
@@ -195,7 +204,7 @@ describe("what was sent", () => {
   const historyClock = () => screen.getByRole("button", { name: msg("applications-documents-history-title") });
 
   it("shows the copies that went with the latest application, each named alone and marked sent, and one row says when", () => {
-    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv, letter)] }, preparing: false, applied: true });
+    renderSection({ documents: { drafts: [], for_review: [], submissions: [submission(9, went, cv, letter)] }, preparing: false, applied: true });
     expect(cvPage()).toHaveAttribute("title", msg("applications-documents-sent"));
     expect(letterPage()).toHaveAttribute("title", msg("applications-documents-sent"));
     expect(cvPage().closest(".app-docs-slot")).toHaveTextContent(new RegExp(`^${msg("applications-cv-name")}$`));
@@ -209,7 +218,7 @@ describe("what was sent", () => {
   });
 
   it("brings the empty pages back on New version, with the keyboard on the CV's, and the row then says Last sent", async () => {
-    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: true });
+    renderSection({ documents: { drafts: [], for_review: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: true });
     await userEvent.click(screen.getByRole("button", { name: msg("applications-documents-new-version") }));
     expect(emptyCv()).not.toBeNull();
     expect(emptyLetter()).not.toBeNull();
@@ -221,7 +230,7 @@ describe("what was sent", () => {
   });
 
   it("offers no new version for a role ended after applying, and still says when it went", () => {
-    renderSection({ documents: { drafts: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: false });
+    renderSection({ documents: { drafts: [], for_review: [], submissions: [submission(9, went, cv)] }, preparing: false, applied: false });
     expect(cvPage()).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: msg("applications-documents-new-version") })).toBeNull();
     expect(factRow().label).toBe(msg("applications-documents-sent"));
@@ -236,6 +245,7 @@ describe("what was sent", () => {
     const nextLetter = { ...letter, id: 15, filename: "Ana Ruiz letter, next.txt", attached_at: when.letterDraft };
     const documents = {
       drafts: [next, nextLetter],
+      for_review: [],
       submissions: [submission(12, when.cvOnly, second), submission(9, when.both, first, letter)],
     };
     renderSection({ documents, preparing: false, applied: true });
@@ -348,7 +358,7 @@ describe("the reader", () => {
     await waitFor(() => expect(api.documentFile).toHaveBeenLastCalledWith(101, replacement.id, expect.any(AbortSignal)));
 
     // Sent, the replacement leaves no draft of its kind: the reader stays on the copy that went.
-    show({ drafts: [], submissions: [submission(9, "2026-11-21T11:59:00Z", replacement)] });
+    show({ drafts: [], for_review: [], submissions: [submission(9, "2026-11-21T11:59:00Z", replacement)] });
     expect(reader(replacement)).not.toBeNull();
   });
 
@@ -406,7 +416,7 @@ describe("the reader", () => {
 
     await userEvent.click(within(reader(cv)!).getByRole("button", { name: msg("applications-documents-mark-sent", { held: "cv" }) }));
     expect(onSend).toHaveBeenCalledTimes(1);
-    show({ drafts: [], submissions: [submission(9, "2026-11-21T11:59:00Z", cv)] });
+    show({ drafts: [], for_review: [], submissions: [submission(9, "2026-11-21T11:59:00Z", cv)] });
     expect(within(reader(cv)!).queryByRole("group", { name: msg("applications-cv-discard-confirm") })).toBeNull();
     // Escape is no longer held by the question: it closes the reader.
     await userEvent.keyboard("{Escape}");
@@ -441,7 +451,7 @@ describe("the reader", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
     // The role read again: both went, and Undo holds the keyboard in Mark as sent's place.
     const went = submission(9, "2026-11-21T11:59:00Z", cv, letter);
-    show({ drafts: [], submissions: [went] });
+    show({ drafts: [], for_review: [], submissions: [went] });
     expect(within(reader(cv)!).getByText(msg("applications-documents-sent"))).toBeInTheDocument();
     expect(within(reader(cv)!).getByText(recordMoment(went.sent_at, NOW))).toBeInTheDocument();
     expect(mark).toHaveTextContent(msg("applications-cv-mark-sent-undo"));
@@ -524,6 +534,251 @@ describe("the reader", () => {
   });
 });
 
+describe("a CV the person's assistant made", () => {
+  const waitingDoc = cvDoc({ id: 21, filename: "Ana Ruiz CV, drafted.pdf" });
+  const waiting = (chosen: ApplicationDocument[] = []): ApplicationDocuments => ({ drafts: chosen, for_review: [waitingDoc], submissions: [] });
+  const draftPage = () => screen.getByRole("button", { name: msg("applications-cv-draft-open") });
+  const open = async () => {
+    await userEvent.click(draftPage());
+    return within(reader(waitingDoc)!);
+  };
+  const use = { name: msg("applications-cv-use") };
+  const question = (doc: ApplicationDocument, since: "yes" | "no" = "no") =>
+    ({ name: msg("applications-cv-use-confirm", { file: doc.filename, since }) });
+
+  it("stands where the empty page would, named a draft and with no mark that says it is ready", () => {
+    renderSection({ documents: waiting() });
+    expect(screen.getByText(msg("applications-cv-draft"))).toBeInTheDocument();
+    expect(emptyCv()).toBeNull();
+    expect(draftPage()).toHaveAttribute("title", msg("applications-cv-draft-waits"));
+    expect(draftPage().querySelector(".ui-file-mark")).toBeNull();
+  });
+
+  it("stands beside the CV the person chose, and after the copies that went", () => {
+    const { show } = renderSection({ documents: waiting([cvDoc()]) });
+    const names = () => Array.from(document.querySelectorAll(".app-docs-slot .app-cv-state"), (el) => el.textContent);
+    expect(names()).toEqual([msg("applications-cv-name"), msg("applications-cv-draft"), msg("applications-letter-name")]);
+    show({ drafts: [], for_review: [waitingDoc], submissions: [submission(9, "2026-11-20T10:00:00Z", cvDoc(), letterDoc())] });
+    expect(names()).toEqual([msg("applications-cv-name"), msg("applications-cv-draft"), msg("applications-letter-name")]);
+  });
+
+  it("shows at a stage that takes no file, with no empty page beside it", () => {
+    renderSection({ documents: waiting(), preparing: false, applied: false });
+    expect(draftPage()).toBeInTheDocument();
+    expect(document.querySelectorAll(".app-docs-slot")).toHaveLength(1);
+  });
+
+  it("is chosen in its reader, which then says it is ready and takes the choice back in the same place", async () => {
+    const { onChoose, onUnchoose, show } = renderSection({ documents: waiting() });
+    const inside = await open();
+    expect(inside.getByText(msg("applications-cv-draft"))).toBeInTheDocument();
+    // Nothing that belongs to a file the person chose is offered before they choose.
+    expect(inside.queryByRole("button", { name: msg("applications-document-replace") })).toBeNull();
+
+    await userEvent.click(inside.getByRole("button", use));
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(waitingDoc, null);
+    show(drafted(waitingDoc));
+    expect(await inside.findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    const undo = inside.getByRole("button", { name: msg("applications-cv-mark-sent-undo") });
+    expect(undo, "the keyboard stays on the control it pressed").toHaveFocus();
+    await userEvent.click(undo);
+    expect(onUnchoose).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+    show(waiting());
+    expect(await inside.findByRole("button", use)).toHaveFocus();
+  });
+
+  it("keeps offering the choice when it did not land", async () => {
+    const { onChoose } = renderSection({ documents: waiting() });
+    onChoose.mockResolvedValue(false);
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    expect(inside.getByRole("button", use)).toBeInTheDocument();
+    expect(inside.getByText(msg("applications-cv-draft"))).toBeInTheDocument();
+  });
+
+  it("asks before it deletes the CV the person chose, and offers no Undo of that", async () => {
+    const { onChoose, show } = renderSection({ documents: waiting([cvDoc()]) });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    expect(onChoose, "nothing is chosen by the first press").not.toHaveBeenCalled();
+    const asked = within(inside.getByRole("group", question(cvDoc())));
+    await userEvent.click(asked.getByRole("button", { name: msg("applications-interview-cancel") }));
+    expect(inside.queryByRole("group")).toBeNull();
+    expect(inside.getByRole("button", use)).toHaveFocus();
+
+    await userEvent.click(inside.getByRole("button", use));
+    await userEvent.click(within(inside.getByRole("group", question(cvDoc()))).getByRole("button", use));
+    expect(onChoose, "named with the CV it was seen to delete").toHaveBeenCalledExactlyOnceWith(waitingDoc, 5);
+    show(drafted(waitingDoc));
+    expect(await inside.findByText(msg("applications-cv-ready"))).toBeInTheDocument();
+    expect(inside.queryByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeNull();
+    expect(inside.getByRole("button", { name: msg("applications-cv-download") })).toHaveFocus();
+  });
+
+  it("asks when the engine holds a CV this page was not showing, and names it once it is read", async () => {
+    const { onChoose, show } = renderSection({ documents: waiting() });
+    onChoose.mockResolvedValueOnce("held");
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    expect(inside.queryByRole("group"), "there is no file to name yet").toBeNull();
+    show(waiting([cvDoc()]));
+    await userEvent.click(within(await inside.findByRole("group", question(cvDoc(), "yes"))).getByRole("button", use));
+    expect(onChoose.mock.calls).toEqual([[waitingDoc, null], [waitingDoc, 5]]);
+  });
+
+  it("asks again, by name, when another CV took the place of the one it asked about", async () => {
+    const other = cvDoc({ id: 6, filename: "Ana Ruiz CV, from the other window.pdf" });
+    const { onChoose, show } = renderSection({ documents: waiting([cvDoc()]) });
+    onChoose.mockResolvedValueOnce("held");
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    // The role is read again under the open question: the answer is still about the file it names.
+    show(waiting([other]));
+    await userEvent.click(within(inside.getByRole("group", question(cvDoc()))).getByRole("button", use));
+    expect(onChoose.mock.calls, "never the file the person was not asked about").toEqual([[waitingDoc, 5]]);
+    const again = await inside.findByRole("group", question(other, "yes"));
+    expect(within(again).getByRole("alert")).toHaveTextContent(other.filename);
+    await userEvent.click(within(again).getByRole("button", use));
+    expect(onChoose).toHaveBeenLastCalledWith(waitingDoc, 6);
+  });
+
+  it("is chosen once by a double click, which does not press the Undo that takes its place", async () => {
+    const { onChoose, onUnchoose, show } = renderSection({ documents: waiting() });
+    onChoose.mockImplementation(async () => {
+      show(drafted(waitingDoc));
+      return true;
+    });
+    const inside = await open();
+    await userEvent.dblClick(inside.getByRole("button", use));
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(onUnchoose).not.toHaveBeenCalled();
+  });
+
+  it("gives the keyboard to its page when the reader that chose it closes", async () => {
+    const { show } = renderSection({ documents: waiting() });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    show(drafted(waitingDoc));
+    await inside.findByText(msg("applications-cv-ready"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: msg("applications-cv-open") })).toHaveFocus());
+  });
+
+  it("gives the keyboard back to Ask for changes, never to the button that chooses", async () => {
+    vi.mocked(api.agentAccess).mockResolvedValue({ ...agentAccessFixture, enabled: true, allow_writes: true });
+    const { onChoose } = renderSection({ documents: waiting() });
+    const inside = await open();
+    const ask = inside.getByRole("button", { name: msg("applications-cv-ask-changes") });
+    await userEvent.click(ask);
+    await inside.findByRole("group", { name: msg("applications-cv-ask-changes") });
+    await userEvent.keyboard("{Escape}");
+    expect(inside.queryByRole("group")).toBeNull();
+    expect(ask).toHaveFocus();
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, "yes"], [false, "no"]] as const)("promises the new draft here only where the settings let one land (%s)", async (allow_writes, adds) => {
+    vi.mocked(api.agentAccess).mockResolvedValue({
+      ...agentAccessFixture, enabled: true, allow_writes,
+      apps: agentAccessFixture.apps.map((app) => (app.app === "codex" ? { ...app, connection: "connected" } : app)),
+    });
+    renderSection({ documents: waiting() });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", { name: msg("applications-cv-ask-changes") }));
+    expect(await inside.findByText(msg("applications-cv-changes-say", { adds }))).toBeInTheDocument();
+  });
+
+  it("closes at once on a role with no CV, so the next one opens", () => {
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <CvReader
+          jobId={101} role={ROLE} documents={drafted()} applied={false} now={NOW} onClose={onClose}
+          onKeep={vi.fn(async () => true)} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)}
+          onDiscard={vi.fn(async () => true)} onChoose={vi.fn(async () => true)} onUnchoose={vi.fn(async () => true)}
+        />
+      </ToastProvider>,
+    );
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("has one Undo at a time once the role is applied to: the send's, then the choice's", async () => {
+    const undo = { name: msg("applications-cv-mark-sent-undo") };
+    const markSent = { name: msg("applications-documents-mark-sent", { held: "cv" }) };
+    const { onSend, onTakeBack, onUnchoose, show } = renderSection({ documents: waiting(), preparing: false, applied: true });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", use));
+    show(drafted(waitingDoc));
+    await userEvent.click(await inside.findByRole("button", markSent));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    const went = submission(9, "2026-11-21T11:59:00Z", waitingDoc);
+    show({ drafts: [], for_review: [], submissions: [went] });
+    // A copy that went is no longer a choice to take back.
+    await userEvent.click(inside.getByRole("button", undo));
+    expect(onTakeBack).toHaveBeenCalledExactlyOnceWith(went);
+    expect(onUnchoose).not.toHaveBeenCalled();
+
+    show(drafted(waitingDoc));
+    await userEvent.click(inside.getByRole("button", undo));
+    expect(onUnchoose).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+    show(waiting());
+    expect(await inside.findByRole("button", use)).toBeInTheDocument();
+    expect(inside.queryByRole("button", markSent), "a CV that waits is not one to send").toBeNull();
+  });
+
+  it("closes its reader when another draft takes its place, never turning to one the person has not read", async () => {
+    const { show } = renderSection({ documents: waiting([cvDoc()]) });
+    await open();
+    const next = cvDoc({ id: 22, filename: "Ana Ruiz CV, second.pdf" });
+    show({ drafts: [cvDoc()], for_review: [next], submissions: [] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(draftPage());
+    expect(reader(next)).toBeInTheDocument();
+  });
+
+  it("tells the step's reader's owner that it closed, so the step opens the next draft", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const onClose = vi.fn();
+    const tree = (documents: ApplicationDocuments) => (
+      <ToastProvider>
+        <CvReader
+          jobId={101} role={ROLE} documents={documents} applied={false} now={NOW} onClose={onClose}
+          onKeep={vi.fn(async () => true)} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)}
+          onDiscard={vi.fn(async () => true)} onChoose={vi.fn(async () => true)} onUnchoose={vi.fn(async () => true)}
+        />
+      </ToastProvider>
+    );
+    const { rerender } = render(tree(waiting()));
+    expect(reader(waitingDoc)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(tree({ drafts: [], for_review: [cvDoc({ id: 22 })], submissions: [] }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("gives the sentence that asks the assistant for a change to this role's draft", async () => {
+    vi.mocked(api.agentAccess).mockResolvedValue({
+      ...agentAccessFixture, enabled: true, allow_writes: true,
+      apps: agentAccessFixture.apps.map((app) => (app.app === "codex" ? { ...app, connection: "connected" } : app)),
+    });
+    renderSection({ documents: waiting() });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", { name: msg("applications-cv-ask-changes") }));
+    const sentence = msg("applications-cv-changes-sentence", { id: 101, title: ROLE.title, company: "OpenAI" });
+    expect(await inside.findByRole("button", { name: msg("shared-copy-text", { text: sentence }) })).toBeInTheDocument();
+    expect(await inside.findByRole("link", { name: msg("shared-hand-off-open", { app: "Codex" }) }))
+      .toHaveAttribute("href", `codex://new?prompt=${encodeURIComponent(sentence)}`);
+  });
+
+  it("is discarded after a question, like any draft", async () => {
+    const { onDiscard } = renderSection({ documents: waiting() });
+    const inside = await open();
+    await userEvent.click(inside.getByRole("button", { name: msg("applications-cv-discard-label") }));
+    expect(onDiscard).not.toHaveBeenCalled();
+    await userEvent.click(inside.getByRole("button", { name: msg("applications-cv-discard") }));
+    expect(onDiscard).toHaveBeenCalledExactlyOnceWith(waitingDoc);
+  });
+});
+
 describe("the keyboard, and files let go elsewhere", () => {
   /** The section as the posting draws it, drawn again with the documents it reads next. */
   function drawn(
@@ -534,8 +789,9 @@ describe("the keyboard, and files let go elsewhere", () => {
     const tree = (shown: ApplicationDocuments) => (
       <ToastProvider>
         <DocumentsSection
-          jobId={101} documents={shown} preparing applied={false} now={NOW} column={null}
+          jobId={101} role={ROLE} documents={shown} preparing applied={false} now={NOW} column={null}
           onKeep={onKeep} onSend={vi.fn(async () => true)} onTakeBack={vi.fn(async () => true)} onDiscard={onDiscard}
+          onChoose={vi.fn(async () => true)} onUnchoose={vi.fn(async () => true)}
         />
       </ToastProvider>
     );

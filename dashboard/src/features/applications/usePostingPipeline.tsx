@@ -1,10 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApplicationInterview, InterviewWrite, Job } from "../../api";
 import { useViewChoicesAnswered } from "../../hooks/viewChoices";
-import { applicationsWsLoadFailed } from "../../copy/gen/applications";
+import { errorText } from "../../api/errorText";
+import { applicationsCvReadFailed, applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
-import { AsyncBoundary } from "../../ui";
-import { DocumentsSection } from "./DocumentsSection";
+import { AsyncBoundary, useToast } from "../../ui";
+import { CvReader, DocumentsSection, currentCv } from "./DocumentsSection";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage, type StageMenuAt } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
@@ -14,6 +15,7 @@ import { loadPostingWorkspace, postingWorkspaceNow } from "./postingWorkspaceChu
 import { usePostingWorkspace } from "./usePostingWorkspace";
 import type { PostingPursuit } from "./useRoleWrite";
 import { notesToStartFrom } from "./interviewWords";
+import { recordMoment } from "./recordDays";
 
 const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
 
@@ -40,6 +42,20 @@ export interface PostingPipeline {
   tab: RoleTab | null;
   /** The Workspace, the main column's while its tab is on screen. */
   workspace: ReactNode;
+  /** The CV made for the role: none to speak of, one the person's assistant
+   *  made that waits for them since `when`, one they chose to send, or not
+   *  known while the role could not be read. */
+  cv: { state: "none" | "unread" | "ready" } | { state: "review"; when: string };
+  /** Opens that CV to read, over the posting or the Workspace. */
+  openCv: () => void;
+  /** Reads the role whose CV is not known, then opens the CV it has, or calls
+   *  `none` when it has none. A read that failed says so, and the next press
+   *  asks again. */
+  readCv: (none: () => void) => void;
+  /** Starting the CV would move the role to Researching. */
+  cvMoves: boolean;
+  /** The person took the CV to their assistant: the role is being prepared. */
+  startCv: () => void;
 }
 
 type Asking = { kind: "add" } | { kind: "edit"; interview: ApplicationInterview; at?: "notes" };
@@ -158,6 +174,37 @@ export function usePostingPipeline(
   const [stageOpenAt, setStageOpenAt] = useStateForJob<StageMenuAt>(jobId);
   const [stageRow, setStageRow] = useState<HTMLButtonElement | null>(null);
   const [asking, setAsking] = useStateForJob<Asking>(jobId);
+  const [readingCv, setReadingCv] = useStateForJob<true>(jobId);
+  const openCv = useCallback(() => setReadingCv(true), [setReadingCv]);
+  const { toast } = useToast();
+  // A press on the CV of an unread role waits for the page's own read of it,
+  // which a newer change to the role overtakes as it does any read.
+  const { unread, readFailed, reread } = application;
+  const [cvAsked, setCvAsked] = useStateForJob<{ none: () => void }>(jobId);
+  const readCv = useCallback((none: () => void) => {
+    setCvAsked({ none });
+    void reread();
+  }, [setCvAsked, reread]);
+  useEffect(() => {
+    if (!cvAsked) return;
+    if (!unread) {
+      setCvAsked(null);
+      if (detail && currentCv(detail.documents)) openCv();
+      else cvAsked.none();
+    } else if (readFailed) {
+      setCvAsked(null);
+      toast({ key: "applications", tone: "error", text: errorText(readFailed, applicationsCvReadFailed()) });
+    }
+  }, [cvAsked, unread, readFailed, detail, setCvAsked, openCv, toast]);
+  const closeCv = () => {
+    setReadingCv(null);
+    // The step a choice ticked has left the list, and the keyboard with it:
+    // the CV's own page takes it.
+    window.requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      column?.querySelector<HTMLElement>('[data-kind="cv"] .ui-file-sheet')?.focus();
+    });
+  };
 
   const onBoard = card != null;
   useEffect(() => {
@@ -188,6 +235,7 @@ export function usePostingPipeline(
     return saved;
   };
 
+  const cv = detail ? currentCv(detail.documents) : null;
   // Until the application is read the tab holds its place; a failed read says
   // so and offers Try again.
   const waiting = <div className="jd-workspace-wait" aria-hidden="true" />;
@@ -211,6 +259,7 @@ export function usePostingPipeline(
             onReopenStep={actions.reopenStep}
             onRemoveStep={actions.removeStep}
             onTailor={onTailor}
+            onReview={openCv}
             onSaveNotes={actions.saveNotes}
             onLoadNotesVersions={actions.notesVersions}
             onAddInterview={() => setAsking({ kind: "add" })}
@@ -251,6 +300,7 @@ export function usePostingPipeline(
           <DocumentsSection
             key={card.job_id}
             jobId={card.job_id}
+            role={card}
             documents={detail.documents}
             preparing={PREPARING.has(card.stage)}
             applied={APPLIED.has(card.stage)}
@@ -260,6 +310,24 @@ export function usePostingPipeline(
             onSend={actions.sendDrafts}
             onTakeBack={actions.takeBack}
             onDiscard={actions.discardDraft}
+            onChoose={actions.chooseDraft}
+            onUnchoose={actions.unchooseDraft}
+          />
+        )}
+        {readingCv && detail && (
+          <CvReader
+            jobId={card.job_id}
+            role={card}
+            documents={detail.documents}
+            applied={APPLIED.has(card.stage)}
+            now={now}
+            onClose={closeCv}
+            onKeep={actions.keepDocument}
+            onSend={actions.sendDrafts}
+            onTakeBack={actions.takeBack}
+            onDiscard={actions.discardDraft}
+            onChoose={actions.chooseDraft}
+            onUnchoose={actions.unchooseDraft}
           />
         )}
         {asking && (
@@ -287,5 +355,10 @@ export function usePostingPipeline(
     applied: card != null && !BEFORE_APPLYING.has(card.stage),
     tab,
     workspace: workspace || null,
+    cv: !cv ? { state: application.unread ? "unread" : "none" } : cv.waiting ? { state: "review", when: recordMoment(cv.doc.attached_at, now) } : { state: "ready" },
+    openCv,
+    readCv,
+    cvMoves: application.unprepared,
+    startCv: application.prepare,
   };
 }

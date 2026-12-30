@@ -379,15 +379,29 @@ async def test_orphaned_carrier_from_a_crashed_run_is_swept(db_session):
     assert [r.source_id for r in rows] == [live.id]
 
 
-async def test_failed_run_still_reports_once(db_session):
+@pytest.mark.parametrize("incident", [
+    {"scanned": 0, "kept": 0, "errors": ["TimeoutError"]},
+    {"unattempted": True, "service_hold": "cooling down", "errors": []},
+])
+async def test_a_provider_failure_retires_live_progress_without_ringing(db_session, incident):
     run = await _run(db_session, status="error")
-    run.per_source = {"google": {"scanned": 0, "kept": 0, "errors": ["TimeoutError"]}}
+    await generate_sync_started_notification(db_session, run, ["google"])
+    run.per_source = {"google": incident}
     await db_session.flush()
 
     await generate_notifications(db_session, run, include_run=True)
 
     cats = await _categories(db_session)
-    assert cats.get("sync_failed") == 1
+    assert "sync_failed" not in cats and "sync_started" not in cats
+    assert run.per_source["google"] == incident
+
+
+async def test_a_pipeline_failure_still_reports_once(db_session):
+    run = await _run(db_session, status="error")
+    await generate_notifications(db_session, run, include_run=True, failure="post-pass failed")
+
+    cats = await _categories(db_session)
+    assert cats.get("sync_warning") == 1
     assert cats.get("scraper_health") is None  # the duplicate row is gone
 
 

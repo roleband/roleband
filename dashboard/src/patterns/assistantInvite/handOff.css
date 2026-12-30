@@ -1,0 +1,6 @@
+/* The assistants a hand-off can open, on one line while there is room. */
+.hand-off-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}

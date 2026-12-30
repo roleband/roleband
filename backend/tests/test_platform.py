@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx
 import pytest
 
+from tracker.platform.breaker import CircuitBreaker, CircuitOpenError
 from tracker.platform.clock import SourceClock
 from tracker.platform.http import (
     RetryDeadlineExceeded,
     RetryPolicy,
     make_client,
     request_with_retry,
+    stream_with_retry,
 )
 from tracker.platform.locks import AlreadyRunning, run_lock
 from tracker.platform.paging import expand_saturated, paginate
+from tracker.platform.transport_tally import tally_transport
 
 
 class _FakeClock:
@@ -239,14 +244,8 @@ def test_run_lock_excludes_second_holder(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_retry_after_is_capped_so_a_remote_header_cannot_park_the_process(
-    monkeypatch,
-):
-    """A remote party must not choose how long our process blocks.
-
-    Unbounded, `Retry-After: 3600` is a literal one-hour sleep on any path that
-    passes no deadline. The signal is kept, the bound is ours.
-    """
+@pytest.mark.parametrize("streamed", [False, True])
+async def test_a_long_retry_after_holds_the_scope_without_blocking_the_worker(monkeypatch, streamed):
     sleeps: list[float] = []
 
     async def fake_sleep(seconds: float) -> None:
@@ -259,16 +258,42 @@ async def test_retry_after_is_capped_so_a_remote_header_cannot_park_the_process(
             httpx.Response(200, json={"ok": True}),
         ]
     )
+    clock = _FakeClock()
+    breaker = CircuitBreaker(5, clock=clock)
     async with httpx.AsyncClient(transport=transport) as client:
-        resp = await request_with_retry(
-            client,
-            "GET",
-            "https://x.test/",
-            retry=RetryPolicy(max_retries=2, max_backoff=30.0),
-        )
+        async def read(breaker):
+            args = (client, "GET", "https://x.test/")
+            options = {"retry": RetryPolicy(max_retries=2), "breaker": breaker}
+            if streamed:
+                async with stream_with_retry(*args, **options) as response:
+                    return response.status_code
+            return (await request_with_retry(*args, **options)).status_code
 
-    assert resp.status_code == 200
-    assert sleeps == [30.0]  # capped, not 3600
+        assert await read(breaker) == 429
+        clock.advance(3599)
+        with tally_transport() as tally, pytest.raises(CircuitOpenError) as refused:
+            await read(breaker)
+        assert not refused.value.blocked and refused.value.retry_after == 1
+        assert tally.requests == 0 and tally.retry_after_until is not None
+        clock.advance(1)
+        assert await read(breaker) == 200
+    assert sleeps == []
+
+
+@pytest.mark.asyncio
+async def test_a_retry_after_http_date_is_used_for_an_inline_wait(monkeypatch):
+    sleeps = []
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    until = format_datetime(datetime.now(UTC) + timedelta(seconds=12), usegmt=True)
+    transport = _transport([httpx.Response(503, headers={"Retry-After": until}), httpx.Response(200)])
+    async with httpx.AsyncClient(transport=transport) as client:
+        response = await request_with_retry(client, "GET", "https://x.test/", retry=RetryPolicy())
+    assert response.status_code == 200 and len(sleeps) == 1
+    assert 8 < sleeps[0] <= 12
 
 
 @pytest.mark.asyncio
@@ -311,14 +336,18 @@ async def test_a_deadline_that_stops_a_retry_reports_the_request_it_made(monkeyp
     # hand is the last one this call gets.
     sc = SourceClock(stall_seconds=10.0, hard_deadline=1_000_000.0, clock=clock)
     transport = _transport([httpx.Response(503, headers={"Retry-After": "15"})])
+    breaker = CircuitBreaker(5, clock=clock)
 
     async with httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(RetryDeadlineExceeded) as stopped:
             await request_with_retry(
-                client, "GET", "https://x.test/", retry=RetryPolicy(max_retries=2), deadline=sc
+                client, "GET", "https://x.test/", retry=RetryPolicy(max_retries=2), deadline=sc, breaker=breaker,
             )
+        with pytest.raises(CircuitOpenError) as deferred:
+            await request_with_retry(client, "GET", "https://x.test/", retry=RetryPolicy(), breaker=breaker)
 
     assert stopped.value.attempted is True
+    assert deferred.value.retry_after == 15 and not deferred.value.attempted
 
 
 @pytest.mark.asyncio

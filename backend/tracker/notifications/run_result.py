@@ -506,6 +506,18 @@ def classify_sync_started(
 SYNC_UNFINISHED = "sync_unfinished"
 
 
+def has_source_incident(per_source: Mapping) -> bool:
+    """Whether the run recorded trouble reading a provider or reaching the network."""
+    return any(
+        isinstance(stats, Mapping)
+        and (stats.get("service_hold") or stats.get("offline") or classify_source_outcome(stats) in {
+            SourceOutcome.DEGRADED, SourceOutcome.FAILED, SourceOutcome.BLOCKED,
+            SourceOutcome.LOSSY, SourceOutcome.TRUNCATED, SourceOutcome.SUSPENDED,
+        })
+        for stats in per_source.values()
+    )
+
+
 def classify_sync_result(
     run: ScrapeRun, *, failure: str | None = None, names: Mapping[str, str] | None = None
 ) -> ClassifiedNotif | None:

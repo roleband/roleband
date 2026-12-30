@@ -33,10 +33,12 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import dataclass, field
 from functools import partial
 from typing import NamedTuple
 
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap, country_manifest
+from tracker.connectors.recipes.outcome import loss_is_negligible
 from tracker.platform.paging import StopReason, expand_saturated
 from tracker.platform.util import clean_location, parse_datetime
 from tracker.schema import RawJob, WorkplaceType
@@ -189,6 +191,20 @@ class _Query(NamedTuple):
     facets: tuple[tuple[str, str], ...] = ()
 
 
+@dataclass
+class _QueryRead:
+    ids: set[str] = field(default_factory=set)
+    short_page: bool = False
+    repeated_page: bool = False
+    request_failed: bool = False
+    missing: int = 0
+
+    def lost_rows(self, total: int | None) -> bool:
+        """Whether its pages left out more than a posting or two taken down
+        while they were read, which `close_listing` counts and forgives."""
+        return self.repeated_page or (self.short_page and not loss_is_negligible(self.missing, total or 0))
+
+
 def _facet_dimensions(facets: object) -> Iterator[tuple[str, dict[str, int]]]:
     pending = list(facets) if isinstance(facets, list) else []
     while pending:
@@ -234,7 +250,22 @@ def _refine(query: _Query, facets: object) -> list[_Query]:
     return [_Query(query.term, (*query.facets, (name, value))) for value in values[:_MAX_FACET_VALUES]]
 
 
+def _covers(children: list[_Query], facets: object, total: int, requests_left: int) -> bool:
+    """Whether the facet counts say `children` can list a whole search in the
+    requests left. Counts can be wrong, so the reader still compares what it got."""
+    if not children:
+        return False
+    name = children[0].facets[-1][0]
+    return any(
+        len(counts) == len(children)
+        and sum(counts.values()) >= total
+        and sum(-(-count // _PAGE) for count in counts.values()) <= requests_left
+        for found, counts in _facet_dimensions(facets) if found == name
+    )
+
+
 class WorkdayAdapter(BaseAdapter):
+    recovered_by_facets = False
     name = "workday"
     posted_date = "published"  # the detail's `startDate`, else `postedOn`
     listing_scope = "windowed"  # refine capped location terms with their own facets
@@ -275,44 +306,30 @@ class WorkdayAdapter(BaseAdapter):
         board = self._resolve()
         jobs_url = board.cxs + "/jobs"
         facet_requests_left = _MAX_FACET_REQUESTS
+        failed_reads = 0
 
         async def read(query: _Query, offset: int) -> _Page | None:
-            nonlocal facet_requests_left
+            nonlocal facet_requests_left, failed_reads
             if query.facets:
                 if facet_requests_left == 0:
                     return None
                 facet_requests_left -= 1
-            return await self._read_listing_page(jobs_url, query, offset)
+            page = await self._read_listing_page(jobs_url, query, offset)
+            failed_reads += page is None
+            return page
 
         async def fetch_term(term: str, seen: set[str]) -> AsyncIterator[RawJob]:
             root = _Query(term)
             parent_ids: set[str] = set()
             facet_ids: set[str] = set()
+            read_ids: set[str] = set()
             pending = [root]
             saturated = False
-            while pending:
-                query = pending.pop()
-                first = await read(query, 0)
-                if first is None:
-                    continue
-                if query == root:
-                    saturated = first.total is not None and first.total >= _WINDOW
-                    if saturated:
-                        self.truncated = True
+            shortcut: _Page | None = None
+            failed_before = failed_reads
 
-                async def total(_: _Query, declared: int | None = first.total) -> int | None:
-                    return declared
-
-                children = (
-                    await expand_saturated(
-                        [query], declared_total=total, refine=partial(_refine, facets=first.facets),
-                        window=_WINDOW,
-                    )
-                    if saturated and not self._discovery and facet_requests_left else [query]
-                )
-                split = children != [query]
-                ids = parent_ids if query == root else None if split else facet_ids
-                async for item in self._query_rows(query, first, read, ids):
+            async def rows(query: _Query, first: _Page, result: _QueryRead, *, head_only: bool = False) -> AsyncIterator[RawJob]:
+                async for item in self._query_rows(query, first, read, result, head_only=head_only):
                     job = self._to_rawjob(item, board)
                     if job is None or job.req_id in seen:
                         continue
@@ -321,10 +338,60 @@ class WorkdayAdapter(BaseAdapter):
                     if COUNT_ONLY_LOCATION.fullmatch(str(item.get("locationsText") or "").strip()):
                         await self.place_from_page(job, partial(self._read_places, board=board))
                     yield job
-                if split:
+                read_ids.update(result.ids)
+
+            while pending:
+                query = pending.pop()
+                first = await read(query, 0)
+                if first is None:
+                    continue
+                preferred = []
+                if query == root:
+                    saturated = first.total is not None and first.total >= _WINDOW
+                    if saturated:
+                        self.truncated = True
+                    elif self.prefer_recovery_facets and not self._discovery and (first.total or 0) > _PAGE:
+                        children = _refine(query, first.facets)
+                        if _covers(children, first.facets, first.total or 0, facet_requests_left):
+                            preferred, shortcut = children, first
+                            self.drift.invalidate_listing("reading the listing through its facets", term=term)
+
+                result = _QueryRead()
+                async for job in rows(query, first, result, head_only=bool(preferred)):
+                    yield job
+
+                children = preferred or [query]
+                if not (preferred or self._discovery or result.request_failed) and facet_requests_left:
+                    if result.lost_rows(first.total) and not saturated:
+                        fallback = _refine(query, first.facets)
+                        if fallback:
+                            self.drift.invalidate_listing("recovering a short jobs search with facets", term=term)
+                            children = fallback
+                    else:
+                        async def total(_: _Query, declared: int | None = first.total) -> int | None:
+                            return declared
+
+                        children = await expand_saturated(
+                            [query], declared_total=total, refine=partial(_refine, facets=first.facets),
+                            window=_WINDOW,
+                        )
+                if query == root:
+                    parent_ids = result.ids
+                elif children == [query]:
+                    facet_ids.update(result.ids)
+                if children != [query]:
                     pending.extend(reversed(children))
-            if saturated:
-                self._audit_partition(term, parent_ids, facet_ids)
+            if shortcut is not None and failed_reads == failed_before and len(read_ids) < (shortcut.total or 0):
+                # The facets left out postings the search itself counts. After a
+                # failed request the rest waits for the next scan.
+                whole = _QueryRead()
+                async for job in rows(root, shortcut, whole):
+                    yield job
+                parent_ids = whole.ids
+            if facet_ids:
+                self.recovered_by_facets |= bool(facet_ids - parent_ids)
+                if parent_ids and not self.prefer_recovery_facets:
+                    self._audit_partition(term, parent_ids, facet_ids)
 
         async for job in self.scan_location_queries(self.planned_location_terms(), fetch_term):
             yield job
@@ -359,10 +426,11 @@ class WorkdayAdapter(BaseAdapter):
         query: _Query,
         first: _Page,
         read: Callable[[_Query, int], Awaitable[_Page | None]],
-        audit_ids: set[str] | None,
+        result: _QueryRead,
+        *,
+        head_only: bool = False,
     ) -> AsyncIterator[dict]:
         total = first.total
-        query_ids: set[str] = set()
         unkeyed = 0
         page_ids: set[tuple[str, ...]] = set()
         saturated = total is not None and total >= _WINDOW
@@ -375,17 +443,21 @@ class WorkdayAdapter(BaseAdapter):
             page = first if index == 0 else await read(query, offset)
             if page is None:
                 read_stopped = True
+                result.request_failed = True
                 stop()
                 return []
             keys = tuple(sorted(posting_key(item) if isinstance(item, dict) else "" for item in page.postings))
             if keys and all(keys):
                 if keys in page_ids:
                     read_stopped = True
+                    result.repeated_page = True
                     self.drift.invalidate_listing("repeated jobs page", offset=offset, **context)
                     stop()
                     return []
                 page_ids.add(keys)
-            if total is None or offset + _PAGE >= min(total, _WINDOW):
+            if total is not None and not saturated and len(page.postings) < min(_PAGE, total - offset):
+                result.short_page = True
+            if head_only or total is None or offset + _PAGE >= min(total, _WINDOW):
                 stop()
             return page.postings
 
@@ -404,20 +476,19 @@ class WorkdayAdapter(BaseAdapter):
                 self.drift.drop_record("invalid posting row", **context)
                 continue
             if key := posting_key(item):
-                query_ids.add(key)
+                result.ids.add(key)
             else:
                 unkeyed += 1
             yield item
-        if audit_ids is not None:
-            audit_ids.update(query_ids)
+        result.missing = max(0, (total or 0) - len(result.ids) - unkeyed)
         observation = self.query_observations[-1]
-        if query.facets or saturated or read_stopped or total is None:
+        if query.facets or head_only or saturated or read_stopped or total is None:
             # Only configured terms have stable keys. An inaccessible remainder
             # cannot teach a new pagination bound for them either.
             self.query_observations.pop()
         self.close_listing(
-            declared=total, unique=len(query_ids) + unkeyed,
-            query_cut=(saturated or read_stopped or
+            declared=total, unique=len(result.ids) + unkeyed,
+            query_cut=(head_only or saturated or read_stopped or
                        observation.stop_reason in (StopReason.CEILING, StopReason.FRONTIER)),
             term=query.term, facets=query.facets,
         )

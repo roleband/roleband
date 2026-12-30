@@ -291,7 +291,7 @@ def test_a_skill_that_was_there_before_connect_is_the_persons(home):
     status, envelope = home.connect("codex", "apply")
     assert status == 0
     assert skill.read_text() == "my own roleband notes\n"
-    assert _skill_of(envelope)["action"] == "kept_edited"
+    assert _actions(_skill_of(envelope))["SKILL.md"] == "kept_edited"
     assert _skill_of(envelope, TOP_PICKS)["action"] == "install"
 
 
@@ -319,8 +319,9 @@ def test_a_skill_saved_after_connect_read_it_is_kept(tmp_path, monkeypatch):
     (directory / "SKILL.md").write_text("written by the person meanwhile\n")
     connect._install_skill(plan, [])
     assert (directory / "SKILL.md").read_text() == "written by the person meanwhile\n"
-    assert plan.action == "kept_edited"
-    assert not (directory / ".roleband-skill.json").exists()
+    assert _plan_actions(plan)["SKILL.md"] == "kept_edited"
+    # The file is theirs, so no later version takes it for one connect wrote.
+    assert "SKILL.md" not in _record(directory / "SKILL.md")["files"]
 
 
 # --------------------------------------------------------------------------- #
@@ -543,8 +544,12 @@ def test_capabilities_updates_an_unedited_older_skill_for_each_host(home):
     assert status == 0 and envelope["ok"] is True
     for skill in (claude, codex):
         assert skill.read_bytes() == SHIPPED_SKILL.read_bytes()
+        # The files new in this version come with it, the CV's among them.
+        shipped = {name: _shipped("roleband", name) for name in agent_hosts.ROLEBAND_SKILL.files}
+        assert {"SKILL.md", "cv.md"} < set(shipped)
+        assert {name: (skill.parent / name).read_bytes() for name in shipped} == shipped
         assert _record(skill) == {"format": 2, "version": SKILL_VERSION,
-                                  "files": {"SKILL.md": _sha(SHIPPED_SKILL.read_bytes())}}
+                                  "files": {name: _sha(content) for name, content in shipped.items()}}
         # A skill connect never installed here is left to connect.
         assert not (skill.parent.parent / TOP_PICKS).exists()
     assert _notices(envelope) == ["skill_updated", "skill_updated"]
@@ -558,12 +563,15 @@ def test_capabilities_updates_an_unedited_older_skill_for_each_host(home):
 def test_capabilities_keeps_an_edited_older_skill_and_says_so(home):
     edited = OLDER_SKILL + b"Always answer in French.\n"
     skill = _installed(home, "claude-code", edited, version=SKILL_VERSION - 1, recorded=OLDER_SKILL)
-    before = home.files()
     status, envelope = home.run("capabilities", "--offline")
     assert status == 0
-    assert home.files() == before
-    assert _notices(envelope) == ["skill_outdated"]
-    assert str(skill) in envelope["warnings"][0]["message"]
+    assert skill.read_bytes() == edited
+    assert _notices(envelope) == ["skill_updated"]
+    assert "You edited SKILL.md, so it stays as you wrote it." in envelope["warnings"][0]["message"]
+    # Nothing is written again.
+    before = home.files()
+    status, envelope = home.run("capabilities", "--offline")
+    assert status == 0 and home.files() == before
 
 
 @pytest.mark.parametrize("case", ["newer", "unrecorded", "deleted", "other_command"])

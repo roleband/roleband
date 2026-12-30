@@ -1,0 +1,69 @@
+import type { ApplicationDetail, ApplicationDocument, ApplicationDocuments, ApplicationStep } from "../../api";
+import { withoutStep, withStep } from "./board";
+
+/* A role's one CV step follows its CVs. The engine moves it in the write that
+   changes them; these paint the same move with that write, so the step and the
+   CV never disagree on the page while the role is read again. */
+
+/** The step is done: from the open steps to the done ones, the latest first. */
+export function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
+  return {
+    ...detail,
+    application: { ...detail.application, ...withoutStep(detail.application, step.id) },
+    done_steps: [{ ...step, done_at: at }, ...detail.done_steps.filter((one) => one.id !== step.id)],
+  };
+}
+
+/** The open step to review the role's CV. */
+const reviewStep = (steps: readonly ApplicationStep[]) => steps.find((one) => one.kind === "review_cv");
+
+/** The CV that waited is chosen, and the step the engine says that finished is
+ *  done. It may say none: another window chose this CV before, and the step
+ *  open here is about a draft that came since. */
+export function cvChosen(detail: ApplicationDetail, documents: ApplicationDocuments, step: ApplicationStep | null): ApplicationDetail {
+  return step?.done_at ? stepDone({ ...detail, documents }, step, step.done_at) : { ...detail, documents };
+}
+
+/** The choice is taken back: the step it finished (`finished`, null where it
+ *  finished none) is open again, unless the role has an open step for its CV.
+ *  A review step done for an earlier CV stays done. */
+export function cvUnchosen(detail: ApplicationDetail, documents: ApplicationDocuments, finished: number | null): ApplicationDetail {
+  const step = detail.done_steps.find((one) => one.id === finished);
+  if (!step || detail.application.steps.some((one) => one.kind != null)) return { ...detail, documents };
+  return {
+    ...detail,
+    documents,
+    application: { ...detail.application, ...withStep(detail.application, { ...step, done_at: null }) },
+    done_steps: detail.done_steps.filter((one) => one.id !== step.id),
+  };
+}
+
+/** A document is discarded. Once no CV waits, the step to review one is the
+ *  step to make one again; the page words a step of either kind by its kind. */
+export function documentDiscarded(detail: ApplicationDetail, documents: ApplicationDocuments): ApplicationDetail {
+  const step = reviewStep(detail.application.steps);
+  if (!step || documents.for_review.some((doc) => doc.kind === "cv")) return { ...detail, documents };
+  return {
+    ...detail,
+    documents,
+    application: { ...detail.application, ...withStep(detail.application, { ...step, kind: "tailor_cv" }) },
+  };
+}
+
+/** A done step is open again, with the role's documents, as the engine answered
+ *  them: the CV its tick chose may wait again. */
+export function stepReopened(detail: ApplicationDetail, step: ApplicationStep, documents: ApplicationDocuments): ApplicationDetail {
+  return {
+    ...detail,
+    documents,
+    application: { ...detail.application, ...withStep(detail.application, { ...step, done_at: null }) },
+    done_steps: detail.done_steps.filter((one) => one.id !== step.id),
+  };
+}
+
+/** The CV that ticking `step` chooses: the one that waits, where no other
+ *  stands in its place. Only the reader puts one CV in place of another. */
+export function chosenByTick(documents: ApplicationDocuments, step: ApplicationStep): ApplicationDocument | null {
+  if (step.kind !== "review_cv" || documents.drafts.some((doc) => doc.kind === "cv")) return null;
+  return documents.for_review.find((doc) => doc.kind === "cv") ?? null;
+}

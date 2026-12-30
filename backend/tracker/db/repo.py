@@ -439,6 +439,33 @@ async def record_source_identity(
     return (await session.execute(stmt)).scalar_one()
 
 
+async def _seen_again(session: AsyncSession, run: ScrapeRun, job: Job, now: datetime) -> None:
+    """A held posting is listed now: move its last sight, and reopen it if closed."""
+    job.last_seen = now
+    job.total_days_open = max(0, (now - job.first_seen).days)
+    if job.status != "closed":
+        return
+    job.status = "open"
+    job.closed_at = None
+    # The basis is evidence for a closure, so it dies with the closure.
+    # A re-listed posting still carrying "absent from a complete
+    # listing" would assert that about a job the source is listing right
+    # now. Every closure keeps its own basis in the lifecycle event; the
+    # row only ever describes the CURRENT state.
+    job.closure_basis = None
+    job.closure_run_id = None
+    job.repost_count += 1
+    _add_event(session, run, job, "reopened", {})
+    # The posting sweep's ladder for the closure that ended is over: its
+    # next closing starts a new one, and must not be left out of the
+    # queue by a settlement that belongs to the last.
+    await session.execute(
+        update(PostingCheck)
+        .where(PostingCheck.job_id == job.id)
+        .values(settled_at=None, settled_as=None, escalated_at=None, gone_streak=0, gone_since=None)
+    )
+
+
 async def upsert_job(
     session: AsyncSession,
     run: ScrapeRun,
@@ -478,6 +505,8 @@ async def upsert_job(
         session.add(job)
         await session.flush()
         _add_event(session, run, job, "opened", {})
+    elif e.raw.sighting_only:
+        await _seen_again(session, run, job, now)
     else:
         # Detect material changes before overwriting.
         changes = {}
@@ -517,7 +546,6 @@ async def upsert_job(
                 attribute_names=["status", "closed_at", "closure_basis", "closure_run_id", "source_facts"],
                 with_for_update=True,
             )
-        reopened = job.status == "closed"
         text_before = job.description_text
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         # A band scanned from the posting's text can move because the scanner
@@ -543,28 +571,7 @@ async def upsert_job(
                 session, run, job, "redated",
                 {"from": posted_before.isoformat(), "to": posted_after.isoformat()},
             )
-        job.last_seen = now
-        job.total_days_open = max(0, (now - job.first_seen).days)
-        if reopened:
-            job.status = "open"
-            job.closed_at = None
-            # The basis is evidence for a closure, so it dies with the closure.
-            # A re-listed posting still carrying "absent from a complete
-            # listing" would assert that about a job the source is listing right
-            # now. Every closure keeps its own basis in the lifecycle event; the
-            # row only ever describes the CURRENT state.
-            job.closure_basis = None
-            job.closure_run_id = None
-            job.repost_count += 1
-            _add_event(session, run, job, "reopened", {})
-            # The posting sweep's ladder for the closure that ended is over: its
-            # next closing starts a new one, and must not be left out of the
-            # queue by a settlement that belongs to the last.
-            await session.execute(
-                update(PostingCheck)
-                .where(PostingCheck.job_id == job.id)
-                .values(settled_at=None, settled_as=None, escalated_at=None, gone_streak=0, gone_since=None)
-            )
+        await _seen_again(session, run, job, now)
         if changes:
             _add_event(session, run, job, "changed", changes)
 

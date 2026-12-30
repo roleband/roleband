@@ -461,6 +461,12 @@ applications-feed-cv-unsent = CV marked not sent: { $file }
 applications-feed-cv-discarded = CV discarded: { $file }
 # kind=status note="A recorded change: the person put another CV in place of the one waiting to be sent; $file is the new file's name"
 applications-feed-cv-replaced = CV replaced: { $file }
+# kind=status note="A recorded change: the person's assistant put a CV it made on the role for them to review; $file is its file name"
+applications-feed-cv-drafted = CV drafted: { $file }
+# kind=status note="A recorded change: the person chose the CV their assistant made as the one to send; $file is its file name"
+applications-feed-cv-chosen = CV chosen: { $file }
+# kind=status note="A recorded change: the person took that choice back, so the CV waits for their review again; $file is its file name"
+applications-feed-cv-unchosen = CV back to review: { $file }
 # kind=status note="A recorded change: the person kept a cover letter they wrote with the role; $file is its file name"
 applications-feed-letter-added = Cover letter added: { $file }
 # kind=status note="A recorded change: the person put another cover letter in place of the one waiting to be sent; $file is the new file's name"
@@ -752,6 +758,8 @@ applications-comment-submit = Comment
 ## The Tailor your CV step, and the CV kept with a role, under Pipeline in the side column
 # kind=label note="The words of the next step a role gets the first time it reaches Researching or Networking; pressed, it hands the role to the person's assistant to tailor their CV"
 applications-step-tailor-cv = Tailor your CV
+# kind=label note="The same next step while a CV the person's assistant made waits for them; pressed, it opens the CV"
+applications-step-review-cv = Review your CV
 # kind=heading note="The side column's section under Pipeline holding the CV and cover letter kept with the role, and those sent"
 applications-documents-title = CV and cover letter
 # kind=label note="Under the CV's page in the section, naming it beside the cover letter's"
@@ -766,6 +774,30 @@ applications-cv-empty = Drop your own CV
 applications-cv-drop = Drop to add
 # kind=aria note="The page drawing of the role's CV: opens it to read"
 applications-cv-open = Open the CV
+# kind=label note="Under the page of a CV the person's assistant made that they have not chosen yet, and in its reader's head"
+applications-cv-draft = CV draft
+# kind=status note="On hover over the page of a CV draft: it waits for the person to read and choose it"
+applications-cv-draft-waits = Waiting for your review
+# kind=aria note="The page drawing of a CV draft: opens it to read"
+applications-cv-draft-open = Open the CV draft
+# kind=button note="In a CV draft's reader head: the person chooses this CV as the one to send"
+applications-cv-use = Use this CV
+# kind=sentence note="Asked in the reader before a drafted CV takes the place of one the person chose earlier, whose file is then deleted; $file is that file's name. $since is yes when it was chosen in another window after the person was last asked, so the question is asked again about another file"
+applications-cv-use-confirm = { $since ->
+        [yes] Your CV for this role is now { $file }. Use this in its place? That one is deleted for good.
+       *[no] Use this in place of { $file }? That one is deleted for good.
+    }
+# kind=error note="A toast when choosing a drafted CV failed and the API said nothing more"
+applications-cv-use-failed = Couldn't use this CV. Try again.
+# kind=button note="In a CV draft's reader head: shows what to say to the assistant to have it changed"
+applications-cv-ask-changes = Ask for changes
+# kind=sentence note="Under the reader's head after Ask for changes: how a changed draft arrives. $adds is no when no assistant app can put the file on the role: the person's settings let none make changes, or none is connected"
+applications-cv-changes-say = { $adds ->
+        [no] Tell your assistant what to change. It can't add files here, so it gives you the CV to add yourself.
+       *[yes] Tell your assistant what to change. The new draft takes this one's place.
+    }
+# kind=sentence note="Copied and said to the person's assistant; the role's number lets it find the draft through the roleband command, and the person adds what to change"
+applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: { $title } at { $company }.
 # kind=button note="In the CV reader's head: saves the file to the computer"
 applications-cv-download = Download
 # kind=aria note="The round button on the CV page's corner, shown on hover: saves the file to the computer"
@@ -850,6 +882,8 @@ applications-documents-history-sent = { $held ->
 applications-documents-history-letter = letter
 # kind=status note="A line in Document history: a CV or letter kept and not sent yet; $file is applications-cv-name or applications-documents-history-letter, a link that opens it. Short, so the line fits one row with the file name whole"
 applications-documents-history-ready = Ready to send: { $file }
+# kind=status note="A line in Document history: a CV the person's assistant made that waits for their review; $file is applications-cv-name, a link that opens it"
+applications-documents-history-review = To review: { $file }
 # kind=error note="A toast when marking the CV and letter sent failed"
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
 

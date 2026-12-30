@@ -55,6 +55,7 @@ from tracker.agents.pursuits import (
     PursuitListKey,
     PursuitStage,
     PursuitUpdate,
+    StepKind,
     StepNeedsWords,
     list_pursuits,
     lock_role_writes,
@@ -136,9 +137,10 @@ class PursuitNextStep(Shape):
     id: int
     text: str = Field(json_schema_extra=CONTENT)
     #: `tailor_cv` for the step a role is given when it first reaches
-    #: Researching, ticked once the role has its CV or is applied to; null
-    #: for every other step.
-    kind: Literal["tailor_cv"] | None = Field(default=None, json_schema_extra=CODE)
+    #: Researching, ticked once the role has its CV or is applied to;
+    #: `review_cv` for the same step while a CV their assistant made waits for
+    #: the person; null for every other step.
+    kind: StepKind | None = Field(default=None, json_schema_extra=CODE)
     #: The day it is due by; none for a step with no day.
     due: datetime | None
     created_at: datetime
