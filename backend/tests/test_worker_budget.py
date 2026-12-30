@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +58,26 @@ def test_an_explicit_count_is_left_to_xdist(monkeypatch):
     assert budget.pytest_xdist_auto_num_workers(config=None) == budget.worker_budget(
         os.cpu_count() or 1, budget._memory_gib()
     )
+
+
+@pytest.mark.parametrize(("callers", "seen"), [(None, "1"), ("3", "3")])
+def test_workers_and_what_they_start_run_blas_on_one_thread_unless_the_caller_says_otherwise(tmp_path, callers, seen):
+    shutil.copy(BACKEND / "conftest.py", tmp_path / "conftest.py")
+    (tmp_path / "test_threads.py").write_text(
+        "import os, subprocess, sys\n\n"
+        "def test_threads():\n"
+        "    assert os.environ['PYTEST_XDIST_WORKER']\n"
+        "    show = \"import os; print(os.environ['OPENBLAS_NUM_THREADS'])\"\n"
+        "    child = subprocess.run([sys.executable, '-c', show], capture_output=True, text=True, check=True)\n"
+        f"    assert child.stdout.strip() == {seen!r}\n"
+    )
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("PYTEST_") and key != "OPENBLAS_NUM_THREADS"}
+    if callers:
+        env["OPENBLAS_NUM_THREADS"] = callers
+    done = subprocess.run([sys.executable, "-m", "pytest", "-n", "1", "-p", "no:cacheprovider", "test_threads.py"],
+                          cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_a_run_started_like_preflight_uses_the_pinned_count():

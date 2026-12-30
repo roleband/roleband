@@ -319,7 +319,7 @@ def test_output_is_written_whole_and_reported_by_size_and_hash(home, tmp_path):
     assert [name for name in os.listdir(tmp_path) if name.endswith(".partial")] == []
 
 
-def test_output_never_replaces_a_file_or_follows_a_link_unless_told(home, tmp_path):
+def test_output_never_replaces_a_file_unless_told(home, tmp_path):
     out = tmp_path / "tools.json"
     out.write_text("mine", encoding="utf-8")
     refused = cli(home, "tools", "export", "--dialect", "openai", "--offline", "--output", str(out), "--json")
@@ -328,6 +328,12 @@ def test_output_never_replaces_a_file_or_follows_a_link_unless_told(home, tmp_pa
     assert "--overwrite" in refused.envelope["error"]["message"]
     assert out.read_text(encoding="utf-8") == "mine"
 
+    _export(home, "--dialect", "anthropic", "--offline", "--output", str(out), "--overwrite")
+    assert json.loads(out.read_text(encoding="utf-8"))["dialect"] == "anthropic"
+
+
+@pytest.mark.usefixtures("symlinks")
+def test_output_never_follows_a_link(home, tmp_path):
     elsewhere = tmp_path / "elsewhere.txt"
     elsewhere.write_text("theirs", encoding="utf-8")
     link = tmp_path / "link.json"
@@ -340,8 +346,6 @@ def test_output_never_replaces_a_file_or_follows_a_link_unless_told(home, tmp_pa
     _export(home, "--dialect", "openai", "--offline", "--output", str(link), "--overwrite")
     assert not link.is_symlink() and json.loads(link.read_text(encoding="utf-8"))["dialect"] == "openai"
     assert elsewhere.read_text(encoding="utf-8") == "theirs"
-    _export(home, "--dialect", "anthropic", "--offline", "--output", str(out), "--overwrite")
-    assert json.loads(out.read_text(encoding="utf-8"))["dialect"] == "anthropic"
 
 
 def test_overwrite_without_output_is_refused(home):
@@ -350,6 +354,7 @@ def test_overwrite_without_output_is_refused(home):
     assert result.envelope["error"]["code"] == "invalid_arguments"
 
 
+@pytest.mark.usefixtures("symlinks")
 def test_dot_dot_after_a_linked_folder_is_resolved_by_the_filesystem(tmp_path, monkeypatch):
     real = tmp_path / "exports" / "nested"
     real.mkdir(parents=True)

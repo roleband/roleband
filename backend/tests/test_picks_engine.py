@@ -779,6 +779,7 @@ async def test_a_document_whose_write_fails_leaves_no_part_of_it(db_session, scr
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.usefixtures("symlinks")
 async def test_remove_deletes_every_file_in_the_documents_folder_and_nothing_a_link_points_to(
     db_session, scratch_scope, tmp_path,
 ):

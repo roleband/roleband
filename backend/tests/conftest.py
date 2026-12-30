@@ -288,6 +288,21 @@ async def api_client(db_session) -> AsyncIterator[AsyncClient]:
         app.dependency_overrides.update(previous)
 
 
+@pytest.fixture
+def symlinks(tmp_path) -> None:
+    """For a test that makes a symbolic link. Windows lets an account do so only
+    with Developer Mode on or as an administrator; without that the test skips.
+    No list in `tests/skip_policy.py` allows the skip, so CI has to run the test."""
+    probe = tmp_path / "symlink-probe"
+    try:
+        probe.symlink_to(tmp_path / "symlink-target")
+    except OSError as refused:
+        if getattr(refused, "winerror", None) != 1314:  # ERROR_PRIVILEGE_NOT_HELD
+            raise
+        pytest.skip("this Windows account may not create symbolic links (Developer Mode is off)")
+    probe.unlink()
+
+
 class EscapeRefused(RuntimeError):
     """A test tried to act outside its process: spawn, signal, or connect."""
 
