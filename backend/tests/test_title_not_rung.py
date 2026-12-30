@@ -52,6 +52,21 @@ def test_a_vice_president_elsewhere_is_still_an_executive(company, title):
     assert _read(company, title).band is LevelBand.DIRECTOR_PLUS
 
 
+@pytest.mark.parametrize(("title", "band"), [
+    # The rung is the assisted person's, or one the role may reach.
+    ("Senior Executive Assistant to SVP of Product (SASE)", LevelBand.SENIOR),
+    ("Executive Assistant to CEO and VP of Sales", LevelBand.MID),
+    ("Recruiter (Path to Head of Talent)", LevelBand.MID),
+    # The controls: a rung that is the role's own.
+    ("Assistant Vice President, Operations", LevelBand.DIRECTOR_PLUS),
+    ("VP of Product", LevelBand.DIRECTOR_PLUS),
+    ("Assistant to Senior Consultant - Tax", LevelBand.SENIOR),
+    ("Director, Path Planning", LevelBand.DIRECTOR_PLUS),
+])
+def test_another_persons_rung_is_not_the_roles(title, band):
+    assert _read("acme", title).band is band
+
+
 def test_a_rung_word_beside_the_masked_phrase_still_reads():
     # Only the declared phrase is masked: the rest of the title keeps its words.
     reading = _read("icapital", "Senior Software Engineer - Vice President")

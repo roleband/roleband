@@ -5,8 +5,10 @@ Contracts:
   no level ("Software Engineer") or one we cannot place ("Engineering Manager")
   answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions;
   a product title files under product management.
-- A filed engineer of another discipline prices that discipline's family where the
-  reader names one and no family where it does not, never software, marketing or legal.
+- An engineer of another discipline, filed or posted, prices that discipline's family
+  where the reader names one and no family where it does not, never software or
+  infrastructure. A filed one, which has no department to correct it, prices no
+  marketing or legal either.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
@@ -83,12 +85,7 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior mfg engineer",
     "senior materials integration engineer",
     "senior chemical engineer",
-    "senior mechanical integration engineer",
-    "senior thermal integration engineer",
     "senior aerospace engineer",
-    "senior propulsion valves engineer",
-    "senior antenna integration engineer",
-    "senior rf integration engineer",
     "senior rfic validation engineer",
     "senior tooling engineer",
     "sr engineer, process",  # a bare "engineer": the next part says of what
@@ -98,6 +95,13 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior front end process engineer",  # half of a chip line, not a web page
     "senior back-end manufacturing engineer",
     "senior web handling process engineer",  # a roll of film
+    "senior geotechnical engineer",
+    "senior supplier quality engineer",
+    "senior equipment engineer",
+    "senior fire protection engineer",
+    "senior field service engineer",
+    "senior facilities reliability engineer",  # no server is what it keeps running
+    "senior manufacturing systems engineer",
 ])
 def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert filed_bases([_cell(title, 2026, 5, 120_000, company="spacex")]) == {}
@@ -111,6 +115,11 @@ def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     "senior rfic engineer",
     "sr. wifi & rf compliance test engineer",
     "sr. tooling designer",
+    "senior mechanical integration engineer",
+    "senior thermal integration engineer",
+    "senior propulsion valves engineer",
+    "senior antenna integration engineer",
+    "senior rf integration engineer",
 ])
 def test_a_filed_physical_engineer_prices_hardware(title):
     assert set(filed_bases([_cell(title, 2026, 1, 160_000, company="spacex")])) == {
@@ -144,6 +153,9 @@ def test_a_filed_physical_engineer_prices_hardware(title):
     "senior backend engineer, compliance",
     "senior engineer",
     "senior database engineer",
+    "senior quality engineer",
+    "senior software engineer, facilities",
+    "senior production engineer",
 ])
 def test_a_filed_software_title_still_prices_software(title):
     assert set(filed_bases([_cell(title, 2026, 1, 190_000, company="spacex")])) == {
@@ -172,6 +184,37 @@ def test_a_posted_compliance_engineer_prices_no_software():
     assert [g.family for g in level_pay.posted_title_grades([row])] == ["legal_policy"]
 
 
+def _posting(title: str, *, department: str = "") -> dict[str, str]:
+    return {"company": "spacex", "title": title, "department": department, "team": "", "raw_level": "",
+            "year": "2026", "base_min": "100000", "base_max": "140000", "n": "1"}
+
+
+@pytest.mark.parametrize("title", [
+    "Senior Manufacturing Engineer", "Sr. Process Engineer", "Senior Staff Geotechnical Engineer",
+    "Senior Supplier Quality Engineer", "Senior Manufacturing Systems Engineer",
+])
+def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
+    assert level_pay.posted_title_grades([_posting(title)]) == []
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    ("Senior Manufacturing Software Engineer", SWE),
+    ("Senior Software Engineer, Manufacturing", SWE),
+    ("Senior Site Reliability Engineer, Facilities", "infrastructure_sre"),
+    ("Senior Hardware Design Engineer", HW),
+])
+def test_a_posted_engineer_the_reader_can_place_prices_the_family(title, family):
+    assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
+
+
+def test_an_assistant_never_prices_the_job_of_the_person_assisted():
+    """The range is the assistant's, so it stays out of product leadership's figure."""
+    director = {**_posting("Director of Product Management"), "base_min": "238300", "base_max": "327025"}
+    assistant = {**_posting("Senior Executive Assistant to SVP of Product (SASE)"), "base_max": "163000"}
+    placed = {(g.family, g.band) for g in level_pay.posted_title_grades([director, assistant])}
+    assert placed == {(PM, LevelBand.DIRECTOR_PLUS), ("business_operations_strategy", LevelBand.SENIOR)}
+
+
 def test_a_materials_filing_does_not_move_the_software_figure():
     software = _cell("principal software engineer", 2025, 3, 242_500, company="spacex")
     materials = _cell("principal materials engineer", 2026, 1, 180_000, company="spacex")
@@ -180,7 +223,7 @@ def test_a_materials_filing_does_not_move_the_software_figure():
 
 
 def test_a_posting_of_a_discipline_we_cannot_place_keeps_its_family():
-    """Only a filing goes unpriced: a posting still needs a family to be found."""
+    """It prices nothing, and still needs a family to be found by."""
     job = RawJob(company="spacex", req_id="1", title="Sr. Process Engineer", url="")
     assert level_pay.classify_family(job) == SWE
 

@@ -36,9 +36,12 @@ management), a business keyword spanning parts retains precedence unless it name
 Product Security specialization, and a later part may still say WHICH engineering
 ("Software Engineer, Machine Learning" is ML).
 
-The team rule extends to earlier named business roles: a recruiter
-serving Business Development recruits. Short Product leadership phrases
-exclude Production and Product Security; physical RF/radar/propulsion/PCB
+The first part that names a specific job decides the family (`_first_job`): a
+recruiter for Machine Learning recruits, and a "Technical Program Manager,
+Engineering Infrastructure" manages programs. A generic engineer or an
+engineering manager is not specific, so a later part still says which kind.
+Short Product leadership phrases exclude Production, Product Security and a
+product function of another family ("Director of Product Marketing"); physical RF/radar/propulsion/PCB
 titles name hardware. Manufacturing production heads require department
 corroboration in `enrich.classify`, never a title-only guess.
 """
@@ -50,7 +53,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from tracker.taxonomy.title_parse import names_a_role, segments
+from tracker.taxonomy.title_parse import (
+    ASSISTANT_TO_AN_EXECUTIVE,
+    is_seniority_only,
+    names_a_role,
+    segments,
+)
 
 
 @dataclass(frozen=True)
@@ -419,12 +427,23 @@ def is_frontline_associate(title: str) -> bool:
     return bool(_FRONTLINE_ASSOCIATE_RE.search(title))
 
 
+#: A role that runs somebody's office, whichever discipline the office leads: "Chief of
+#: Staff to the VP of Applied Science" is not a science role, and "Executive Assistant to
+#: SVP of Product" is no product leader. "Assistant" alone is also a product ("Applied AI
+#: Engineer, Assistant") and a rank ("Assistant Controller").
+_OFFICE_ROLE = re.compile(
+    r"(?<![a-z0-9])(?:chief of staff|(?:executive|administrative|personal) assistant"
+    rf"|{ASSISTANT_TO_AN_EXECUTIVE})(?![a-z0-9])"
+)
+
+
 def classify_role(text: str) -> str | None:
     """Return the canonical role-group slug for a title/haystack, or None."""
-    # A Chief of Staff runs an office, whichever discipline the office leads:
-    # "Chief of Staff to the VP of Applied Science" is not a science role.
-    if _word_start("chief of staff").search(text.lower()):
+    if _OFFICE_ROLE.search(text.lower()):
         return "business_operations_strategy"
+    job = _first_job(text)
+    if job is not None:
+        return job
     family = _first_family(text)
     if family == "developer_relations":
         # "Developer Experience" is also a team of tooling engineers: after
@@ -457,6 +476,56 @@ def classify_role(text: str) -> str | None:
         if own is not None and _names_business_role(part):
             return own
     return family
+
+
+#: Families whose job a later part may still specify: "Software Engineer, Machine
+#: Learning" is ML, and "Engineering Manager, Forward Deployed" is forward deployed.
+_REFINED_LATER = frozenset({"software_engineering", "engineering_management"})
+#: So may this architect: a customer's, unless a later part names what is designed
+#: ("Principal Architect, SoC").
+_REFINED_JOB = re.compile(r"(?<![a-z0-9])principal architect(?![a-z0-9])")
+#: Jobs named by a word that is no role noun elsewhere ("Executive Producer", "Partner
+#: Engineering", "Lead Generation"). A design lead designs a screen or a chip.
+_JOB = re.compile(
+    r"(?<![a-z0-9])(?:account executive|(?:sales|account|business development) representative"
+    r"|business partner|people partner|accountant|controller|auditor|(?<!design )lead)(?![a-z0-9])"
+)
+#: Role nouns' longer forms that name a team: "Platform Engineering", "Supply Chain
+#: Program Management".
+_TEAM_WORD = re.compile(r"(?<![a-z0-9])(?:engineering|management)(?![a-z0-9])")
+
+
+def _names_job(part: str) -> bool:
+    hay = _TEAM_WORD.sub(" ", _hay(part))
+    return _names_role(hay) or bool(_JOB.search(hay))
+
+
+def _first_job(text: str) -> str | None:
+    """The family of the first part that names a job, when that part names a specific one.
+
+    None sends the title to list order: the job is a generic engineer or a manager of
+    engineers (`_REFINED_LATER`), it has no family of its own, no part names a job, or a
+    later part names a business job of another family ("Data Engineer, Project Manager").
+    A part of seniority words alone ("Principal", "Senior Manager") and an organisation
+    written first ("Machine Learning - Engineering Program Manager") name no job. After
+    seniority words a function is the job ("Director, Product Management - Data
+    Science"), and list order reads it with the rank before it."""
+    parts = segments(text)
+    ranked = False
+    for i, part in enumerate(parts):
+        family = _first_family(part)
+        if family is None and is_seniority_only(part):
+            ranked = True
+            continue
+        if not _names_job(part):
+            if ranked:
+                return None
+            continue
+        if family in _REFINED_LATER or _REFINED_JOB.search(_hay(part)):
+            return None
+        second = {_first_family(later) for later in parts[i + 1:] if _names_business_role(later)}
+        return family if second <= {family, None} else None
+    return None
 
 
 def _without(part: str, phrases: tuple[str, ...]) -> str:
@@ -556,7 +625,16 @@ def _first_family(text: str) -> str | None:
     """The first group whose keyword the text carries, as module order says."""
     hay = _hay(text)
     for group in _MATCH_ORDER:
-        if any(_title_keyword(hay, kw, group.slug) for kw in group.keywords):
+        # Ahead of infrastructure, whose "systems engineer" and "reliability engineer"
+        # name a kind of work and not what is worked on.
+        if group.slug == "infrastructure_sre" and _engineers_hardware(text):
+            return "hardware_engineering"
+        named = any(_title_keyword(hay, kw, group.slug) for kw in group.keywords)
+        if not named and group.slug == "product_management":
+            other = _PRODUCT_AND_ANOTHER_FUNCTION.search(hay)
+            if other is not None:
+                return _PRODUCT_FUNCTIONS[other.group("function")]
+        if named:
             # Engineering Management sits first in the list, so its keyword wins
             # any title that is *also* a specialization. Give the specialization
             # its title back; every other group keeps plain list precedence.
@@ -564,6 +642,50 @@ def _first_family(text: str) -> str | None:
                 return _management_qualifier(hay) or group.slug
             return group.slug
     return None
+
+
+#: Words that make an engineer's work software whatever it is for ("Manufacturing Software
+#: Engineer"). Robotic process automation is software too. "Front end" and "back end" in
+#: two words are also the halves of a chip line, and a "web" is also a roll of film, so
+#: those say software only right before "engineer".
+SOFTWARE_WORD = re.compile(
+    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
+    r"|robotic process|(?:front[- ]end|back[- ]end|web) engineer)\b", re.I)
+#: "Engineer" and nothing but a level beside it, so the next part says of what
+#: ("Sr Engineer, Process").
+_LEVEL_AND_ENGINEER = re.compile(
+    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|distinguished|fellow|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
+
+
+def engineer_parts(title: str) -> list[str]:
+    """The words that say what an engineer of this title works on: each part with
+    "engineer" in it, or the whole title where the part is a bare "Senior Engineer". A
+    discipline in any other part is the team's ("AI Engineer, Manufacturing")."""
+    return [
+        title if _LEVEL_AND_ENGINEER.fullmatch(part) else part
+        for part in segments(title) if re.search(r"\bengineer\b", part, re.I)
+    ]
+
+
+#: Disciplines that design or test a physical product, in the words before "engineer" or
+#: after a bare one. Those that run a plant or a site are not here (`_PHYSICAL_ENGINEERS`).
+_HARDWARE_DISCIPLINE = re.compile(
+    r"\b(?:hardware|electrical|electronics?|photonics?|optics?|optical|laser|analog|mixed[- ]signal|circuits?"
+    r"|sram|dram|vlsi|semiconductor|power (?:electronics|systems?|supply|delivery|conversion)|motors?|actuators?"
+    r"|avionics|spacecraft|satellite|battery|mechatronics?|harness|packaging|pcba?|hw"
+    r"|mechanical|thermal|propulsion|antenna|rf)\b", re.I)
+#: Work on the product that another family owns, or that makes or runs it.
+_NOT_HARDWARE_WORK = re.compile(
+    r"\b(?:process|manufacturing|mfg|supplier|facilit(?:y|ies)|construction|operations"
+    r"|network|site reliability|devops|security|data|solutions?|sales|customer|support|field|partner"
+    r"|documentation)\b", re.I)
+
+
+def _engineers_hardware(title: str) -> bool:
+    return any(
+        _HARDWARE_DISCIPLINE.search(part) and not SOFTWARE_WORD.search(part) and not _NOT_HARDWARE_WORK.search(part)
+        for part in engineer_parts(title)
+    )
 
 
 def _title_keyword(hay: str, keyword: str, family: str) -> bool:
@@ -574,9 +696,10 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     except a keyword in `_WHOLE_WORDS`. A keyword in Chinese, which writes no
     space between words, matches wherever it stands.
 
-    Product leadership names a product role, never production or security.
-    The exact Product Manager head still wins over a Security team qualifier;
-    only the short leadership phrases need this distinction.
+    Product leadership names a product role, never production, security or
+    another function of the product ("Director of Product Marketing"). The exact
+    Product Manager head still wins over a Security team qualifier; only the
+    short leadership phrases need this distinction.
 
     "controller" is finance only as a finance title ("Financial Controller",
     "Assistant Controller", "Controller"): a memory, flight or battery
@@ -592,11 +715,39 @@ def _title_keyword(hay: str, keyword: str, family: str) -> bool:
     return bool(found)
 
 
+#: Functions that are not product's own. After a product leadership phrase they are what
+#: the leader leads, and the family is theirs.
+_PRODUCT_FUNCTIONS: dict[str, str] = {
+    "security": "security_engineering",
+    "marketing": "marketing_communications",
+    "design": "design_ux",
+    "data science": "data_science", "analytics": "data_science",
+    "finance": "finance_accounting",
+    "counsel": "legal_policy", "legal": "legal_policy", "compliance": "legal_policy",
+    "partnership": "sales_business_development", "partnerships": "sales_business_development",
+    "operations": "business_operations_strategy",
+    "support": "customer_success",
+}
+#: One of them right after the phrase, or after a second thing it serves ("Product &
+#: Technology Finance"). "Product and Design" is a product leader who also has design.
+_ANOTHER_FUNCTION = (
+    rf"(?:\s+(?:&|and)\s+[a-z]+)?\s+(?P<function>{'|'.join(_PRODUCT_FUNCTIONS)})\b"
+)
+_PRODUCT_AND_ANOTHER_FUNCTION = re.compile(
+    "(?<![a-z0-9])(?:"
+    + "|".join(re.escape(kw) for kw in _BY_SLUG["product_management"].keywords if kw.endswith("product"))
+    + rf")s?\b{_ANOTHER_FUNCTION}"
+)
+
+
 @functools.cache
 def _keyword_pattern(keyword: str, family: str) -> re.Pattern[str]:
     """What `keyword` matches in a padded title as this family's keyword."""
     if family == "product_management" and keyword.endswith("product"):
-        return re.compile(re.escape(keyword) + r"s?\b(?!\s+security\b)")
+        return re.compile(rf"(?<![a-z0-9]){re.escape(keyword)}s?\b(?!{_ANOTHER_FUNCTION})")
+    if family == "marketing_communications" and keyword == "communications":
+        # "Communications, Media & Technology" is an industry a consultant serves.
+        return re.compile(r"(?<![a-z0-9])communications(?!, media,? (?:&|and)\s)")
     if family == "finance_accounting" and keyword == "controller":
         return _FINANCE_CONTROLLER
     return _word_start(keyword)

@@ -189,9 +189,8 @@ one kind of evidence, never mixed:
 
 1. **filed**: government wage filings (`levels/atlas/title_pay.csv`). The
    filed title goes through the same `classify_family` and `read_level` a
-   posting does, at use time. A filing has no department, so an engineer of
-   another discipline that `classify_family` can only call software, marketing
-   or legal ("Process Engineer", "Compliance Engineer") prices nothing
+   posting does, at use time. A filing has no department, so an engineer whose
+   subject reads as marketing or legal ("Compliance Engineer") prices nothing
    (`_filed_family`).
 2. **posted**: ranges the company posts at a known rung or band
    (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`). `posted_pay.csv`
@@ -199,6 +198,10 @@ one kind of evidence, never mixed:
    (`company_discovery.posted_pay_companies`,
    [0061](decisions/0061-our-posted-pay-covers-the-directory.md)); a directory
    title prices a level only where it states one the generic ladder reads.
+   Filed or posted, an engineer of a plant, site or supplier discipline that
+   `classify_family` can only call software or infrastructure ("Process
+   Engineer") prices nothing
+   ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)).
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 

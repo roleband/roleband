@@ -30,6 +30,12 @@ Notable changes to RoleBand, newest first. The format follows
 - **Scans finish sooner when little has changed.** Every scan compared all your
   postings again to find the ones that are the same role in several places. It now
   looks only at the companies where something changed.
+- **A title is read for the job it names.** The job now decides where a role is
+  filed, ahead of the team or product beside it: a Director of Product Marketing
+  is in marketing, a recruiter for a machine learning team is in recruiting, and
+  an engineer who designs hardware is in hardware. Roles you already have are
+  filed again after the update, so a Board can gain or lose a few. Pay figures
+  follow, and plant and site engineers no longer count towards software pay.
 - **Base pay follows the company's own ranges.** Where a company posts a pay range
   for a level, the figure for that level now comes from the range, unless at least
   five government filings from the latest year say otherwise. One person's offer
