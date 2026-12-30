@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/roleband/roleband-data",
-  "commit": "14f71336ca6cb7cb2902f83ecefb5fd56599f5a5",
+  "commit": "d9bd98bf86b8fb3e36ab4bdf75f299a0a3be921d",
   "trial": false,
   "datasets": {
     "atlas": {
@@ -11,16 +11,16 @@
           "size": 21114
         },
         "companies.csv": {
-          "sha256": "cd1dd01e6e74b338b1a1328a5992652f5adc73e279cbd2f328901288395ba6df",
-          "size": 19070
+          "sha256": "b18e7effa8fd081fda08a39a412cd5cc8ebae3e733565c7d57c686089159dc55",
+          "size": 19194
         },
         "company_facts.csv": {
-          "sha256": "30425455864dd296899b94831d8e6dd8d6c7720ebf7673219d4133d32d59b355",
-          "size": 28408
+          "sha256": "113a9a64afa9817f25bd65043801a657dedfa3e3071fcc4b64f99cd76fe29abc",
+          "size": 28619
         },
         "company_identity.csv": {
-          "sha256": "73e87c9d45ee59721471384329a92c743f520e68674bda5d3883d245d8cacf81",
-          "size": 390980
+          "sha256": "9433afffea2915f51358a4f7049abbfd5d0aaa1587b45b5ec65477f91628b1f0",
+          "size": 391078
         },
         "datapackage.json": {
           "sha256": "13a031651d65741642fc637828abfa12028d204b5ac0da3b03f2bf7e3a951d40",
@@ -31,12 +31,12 @@
           "size": 55
         },
         "ladders.csv": {
-          "sha256": "537245ab1a2dd0553d8bf86206f970e01e79bd9e0e908616345e767712989b28",
-          "size": 12362
+          "sha256": "9eb66e02e10437405bbd930ba7385bf68cb4b450870d63f7224c8df456da6385",
+          "size": 12562
         },
         "level_base.csv": {
-          "sha256": "0281e06fb8a73ec1c8d4eeda4e0026493edf6f4b6316238dc307596d5b8c6b7d",
-          "size": 305554
+          "sha256": "50d96783b7f1cb4dcf31fc452d1e715086f09b2271cdc8066c227b07023d139b",
+          "size": 305757
         },
         "pay_bands.csv": {
           "sha256": "70bb12175719b834f2e7cb8dc1860aca8eaf1f9fe142471b04b65d0613ba7ded",
@@ -59,12 +59,12 @@
           "size": 1362
         },
         "rungs.csv": {
-          "sha256": "df7fae08eb652dd9af880d5d34098d36b88ab1eca8435279c9a93bcdaf44be30",
-          "size": 67039
+          "sha256": "4cb5afad39275ed6a02fdf4138f8396ba3c5ab2762da5ffe4e9c22b461748dd0",
+          "size": 67570
         },
         "title_pay.csv": {
-          "sha256": "3359f5b25ad02cf3b363da3a5886455243068b9c3fd97acc71d8429ad0895cc5",
-          "size": 7868815
+          "sha256": "689ce9174b2959c30b3638a0d1d73e7d2b086ca2b2ba3db762677057e69785e4",
+          "size": 7875233
         }
       }
     },

@@ -1,13 +1,7 @@
 {
-  "annual_refresh": [
-    "spacex"
-  ],
-  "bonus_rule": [
-    "spacex"
-  ],
-  "equity_rule": [
-    "spacex"
-  ],
+  "annual_refresh": [],
+  "bonus_rule": [],
+  "equity_rule": [],
   "filed_base": [
     "ami-labs",
     "anduril",
@@ -17,17 +11,13 @@
     "hugging-face",
     "linear",
     "revolut",
-    "spacex",
     "supercell",
     "wiz"
   ],
-  "identity": [
-    "spacex"
-  ],
+  "identity": [],
   "ladder": [
     "broadcom",
     "snyk",
-    "spacex",
     "ubisoft"
   ],
   "level_base": [
@@ -45,7 +35,5 @@
     "wiz",
     "xtx-markets"
   ],
-  "vesting": [
-    "spacex"
-  ]
+  "vesting": []
 }
