@@ -27,11 +27,15 @@ describe("a quoted line on a CV's page", () => {
 
   it("is found whatever its case, spacing and marks, with an accent given apart from its letter", () => {
     expect(on1(lines("• Re\u0301sume\u0301 — front‑end work"), "résumé, front-end WORK")).toHaveLength(1);
-    expect(on1(lines("Hauptstraße 5"), "Hauptstrasse 5")).toHaveLength(1);
+    for (const written of ["Hauptstraße 5", "HAUPTSTRAẞE 5", "Hauptstrasse 5", "HAUPTSTRASSE 5"]) {
+      expect(on1(lines("Hauptstraße 5"), written), written).toHaveLength(1);
+      expect(on1(lines("HAUPTSTRAẞE 5"), written), written).toHaveLength(1);
+    }
   });
 
   it("tells letters apart by their accents, as the engine does", () => {
     expect(on1(lines("resume résumé"), "résumé")[0]).toMatchObject({ x: 70, width: 60 });
+    expect(on1(lines("kiz kız"), "kız")[0].x).toBeCloseTo(40);
   });
 
   it("stands at its letters after a character of two units", () => {
