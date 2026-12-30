@@ -208,8 +208,9 @@ one kind of evidence, never mixed:
 Where a key has both, the filed figure leads from five filings up
 (`FILINGS_TO_LEAD_POSTED`); below that the posted range does
 ([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). A filed
-figure outside the range that three postings or more state
-(`POSTINGS_TO_REFUTE_FILED`) gives way to it, however many filings made it
+figure outside the range gives way to it, however many filings made it, when the
+range rests on three postings or more (`POSTINGS_TO_REFUTE_FILED`) and is no older
+than the filings
 ([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)). Fewer
 filings still price a key with no posted range, and a collected aggregate fills
 the keys left. No fallback to another family, year or parent company: a key
