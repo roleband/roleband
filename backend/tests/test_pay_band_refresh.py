@@ -328,6 +328,21 @@ def test_a_title_of_no_family_is_settled_by_the_postings_that_carry_it(stored, d
     assert refiled == ({band_key(held): f"its postings read {reads}"} if reads else {})
 
 
+@pytest.mark.parametrize(("department", "kept"), [("Manufacturing", True), (None, False)])
+def test_a_head_of_production_is_settled_by_the_postings_department(stored, department, kept):
+    """Read alone the title names no family; in a manufacturing department, operations."""
+    title = "Head of Production, Maritime"
+    held = [row(family="operations_facilities", band="director_plus", anchor=title)]
+
+    assert (refiled_rows(held, [stored(title, department=department)], 2026) == {}) is kept
+
+
+def test_the_postings_of_one_year_do_not_speak_against_another_years_row(stored):
+    held = [row(family="hardware_engineering", anchor=NO_FAMILY, year=2025)]
+
+    assert refiled_rows(held, [stored(NO_FAMILY)], 2026) == {}
+
+
 def test_one_posting_still_filed_in_the_family_keeps_the_row(stored):
     held = [row(family="hardware_engineering", anchor=NO_FAMILY)]
 
