@@ -313,13 +313,10 @@ def test_the_store_and_its_manifest_are_written(tmp_path):
 
 
 def test_every_mapped_company_is_one_we_name():
-    from tracker import config
-    from tracker.company_catalog import CATALOG
-    from tracker.company_discovery import COMPANY_DISCOVERY
+    from tracker.company_discovery import named_companies
 
-    named = set(config.COMPANIES) | set(CATALOG) | set(COMPANY_DISCOVERY)
     mapped = json.loads(build.EMPLOYERS.read_text(encoding="utf-8"))
-    assert sorted(set(mapped) - named) == []
+    assert sorted(set(mapped) - named_companies()) == []
 
 
 def test_a_filing_name_belongs_to_one_company(tmp_path):

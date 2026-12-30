@@ -180,6 +180,8 @@ notifications-model-s-own-careers-page-links = { $choice ->
     [yes] { $display } links to it from its own careers page.
    *[no] { $display2 } links to it from its own careers page: { $roles }.
 }
+# kind=sentence note="The careers page found is another company's ($owner), and using it would read that company's roles as this one's ($display). Follows one of the other found sentences."
+notifications-model-page-of-another-company = It's the careers page of { $owner }, so all of its roles would show under { $display }.
 # kind=sentence
 notifications-model-found-it-roleband-saw-at = Found it: { $shared } seen at { $display } before.
 # kind=label

@@ -1041,3 +1041,25 @@ async def test_a_write_left_unsent_is_never_mistaken_for_a_later_calendar_move(a
 
     assert datetime.fromisoformat((await _rounds(api_client, acme))["Technical"]["scheduled_at"]) == NOW + timedelta(days=6)
     assert calendar.events[ref].event.start == NOW + timedelta(days=6)
+
+
+@pytest.mark.parametrize(
+    ("title", "organizer"),
+    [("SpaceX AI interview", "someone@mail.example"), ("Onsite", "jobs@spacexsi.com"), ("xAI interview", None)],
+    ids=["an-old-name", "the-names-domain", "its-slug"],
+)
+async def test_an_invite_still_finds_an_application_kept_at_a_merged_company(
+    api_client, db_session, acme, account, title, organizer,
+):
+    """The names moved to the company that lists the roles; the application
+    stays where it was made."""
+    job = await db_session.get(Job, acme)
+    job.company = "xai"
+    await db_session.commit()
+    await _interviewing(api_client, acme)
+    calendar = StandInCalendar()
+    calendar.invite("inv-1", title, NOW + timedelta(days=5), organizer or "someone@mail.example")
+
+    await _sync(db_session, account, calendar)
+
+    assert len(await _proposals(api_client, acme)) == 1

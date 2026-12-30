@@ -42,16 +42,15 @@ def _pending(slug: str, display: str, **over) -> TrackedCompany:
 
 @pytest.mark.asyncio
 async def test_a_pending_row_gains_the_connector_the_catalog_now_has(db_session):
-    """`xai`: added from the discovery screen before a Greenhouse token for it
-    existed."""
-    db_session.add(_pending("xai", "SpaceXAI"))
+    """Added from the discovery screen before a Greenhouse token for it existed."""
+    db_session.add(_pending("spacex", "SpaceX"))
     await db_session.flush()
 
     upgraded = await ensure_catalog_connectors(db_session)
 
-    assert upgraded == ["xai"]
-    row = await db_session.get(TrackedCompany, "xai")
-    assert (row.adapter, row.board_token, row.status) == ("greenhouse", "xai", "active")
+    assert upgraded == ["spacex"]
+    row = await db_session.get(TrackedCompany, "spacex")
+    assert (row.adapter, row.board_token, row.status) == ("greenhouse", "spacex", "active")
 
 
 @pytest.mark.asyncio

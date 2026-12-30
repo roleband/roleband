@@ -1619,8 +1619,8 @@ export interface paths {
          *     one, whose stored name wins. The dashboard reads it once, before its first
          *     render, so every screen names a company the way the company does ("PwC",
          *     "CrowdStrike") rather than by its slug, including the level table's
-         *     reference companies on an install that follows none of them. The
-         *     directory's thousands of other companies are not in it.
+         *     reference companies on an install that follows none of them, a merged
+         *     company among them. The directory's thousands of other companies are not in it.
          */
         get: operations["companies_names_api_companies_names_get"];
         put?: never;
@@ -14193,7 +14193,9 @@ export interface components {
          *     family is not read here, or only part of it was read);
          *     `shared` how many of those RoleBand read at the company before. `found_by`:
          *     `page` the company's own careers page names it, `name` guessed from the
-         *     company's name and its roles overlap, `address` the person gave it.
+         *     company's name and its roles overlap, `address` the person gave it. `company` is another company whose board
+         *     it is, whose roles would all be read as this one's; null when it is nobody
+         *     else's we know.
          */
         MovedBoard: {
             /** Adapter */
@@ -14201,6 +14203,8 @@ export interface components {
             board_region: components["schemas"]["BoardRegion"] | null;
             /** Board Token */
             board_token: string;
+            /** Company */
+            company: string | null;
             /**
              * Found By
              * @enum {string}

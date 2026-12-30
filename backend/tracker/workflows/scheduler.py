@@ -39,7 +39,9 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
+    slugs_to_scan,
 )
 from tracker.config import Settings, get_settings
 from tracker.connectors.recipes.outcome import SourceOutcome, board_missing
@@ -461,6 +463,7 @@ async def _ensure_state(
     flushed, so a dry run plans from it and its caller rolls it back."""
     await ensure_builtins(session)
     await ensure_catalog_connectors(session)
+    await follow_merged_companies(session)
     await ensure_source_bindings(session)
     targets = await get_active_targets(session)
     if not targets:
@@ -910,7 +913,7 @@ async def queue_manual_reconciliation(
     settings = get_settings()
     now = now or datetime.now(UTC)
     targets, bindings = await _ensure_state(session, now, settings)
-    requested = set(companies or targets)
+    requested = slugs_to_scan(companies or targets, targets)
     pressure = {
         row.pressure_key: row.state
         for row in (await session.scalars(select(ProviderPressureState))).all()

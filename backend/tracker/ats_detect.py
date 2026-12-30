@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
+from html import unescape
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlparse
 
@@ -226,7 +227,9 @@ def detect_surface(url: str) -> DetectedSurface | None:
     query = parse_qs(parsed.query, keep_blank_values=True)
 
     if host in {"boards.greenhouse.io", "job-boards.greenhouse.io"}:
-        if parts == ["embed", "job_board"]:
+        if parts[:1] == ["embed"]:
+            # The board, its script and its application form, each under
+            # `/embed/`, name the tenant in the query and never in the path.
             values = query.get("for", [])
             token = _token(values[0]) if len(values) == 1 else None
         else:
@@ -397,6 +400,45 @@ _PAGE_MARKERS = (("jibe", "jibeapply"), ("radancy", "talentbrew"), ("avature", "
 _VENDOR_HOST_SUFFIXES = (".eightfold.ai", ".greenhouse.io", ".ashbyhq.com", ".lever.co",
                          ".myworkdayjobs.com", ".myworkdaysite.com", ".smartrecruiters.com",
                          ".workable.com", ".avature.net", ".icims.com", ".oraclecloud.com")
+
+
+#: A URL as a page holds it: in a link, a frame, a script tag or inline data.
+_LINK = re.compile(r"https?://[^\s\"'<>\\]+", re.IGNORECASE)
+
+
+#: One board's whole address, as `board_address` writes it.
+BoardAddress = tuple[str | None, str | None, str]
+
+
+def board_address(adapter: str | None, board_token: str | None, region: str | None) -> BoardAddress:
+    """What tells one board from another: the same token names another tenant in
+    another region (`BoardRegion`). A board with no region stated is read on its
+    family's global host."""
+    return adapter, board_token, BoardRegion(region).value if region else BoardRegion.GLOBAL.value
+
+
+def detect_links(html: str, *, besides: BoardAddress | None = None) -> DetectedBoard | None:
+    """The one board a careers page's links lead to, or None.
+
+    For a page the company built itself, whose roles open on its job board.
+    A page linking to two boards names neither: which one is the company's is
+    not on the page. The page may link to a board that is not its own (a
+    parent's, a partner's), so the caller judges whose board it is.
+
+    `besides` is the board the company already reads, its token in any case: a
+    page that still links to it as well names the other one.
+    """
+    known = (besides[0], (besides[1] or "").casefold(), besides[2]) if besides else None
+    text = unescape(html).replace("\\/", "/").replace("\\u002F", "/")
+    boards: dict[BoardAddress, DetectedBoard] = {}
+    for url in dict.fromkeys(_LINK.findall(text)):
+        board = detect_ats(url)
+        if board is None:
+            continue
+        address = board_address(board.adapter, board.board_token.casefold(), board.region)
+        if address != known:
+            boards.setdefault(address, board)
+    return next(iter(boards.values())) if len(boards) == 1 else None
 
 
 def detect_page(final_url: str, html: str) -> DetectedBoard | None:

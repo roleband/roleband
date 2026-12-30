@@ -19,7 +19,9 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
+    slugs_to_scan,
 )
 from tracker.config import get_settings
 from tracker.connectors import BreakerPool, RateLimiterPool, build_adapter
@@ -85,6 +87,7 @@ async def discover(
         try:
             await ensure_builtins(session)
             await ensure_catalog_connectors(session)
+            await follow_merged_companies(session)
             # Same reconciliation as the scrape: discovery also seeds company
             # rows, so it must not be able to leave one binding-less.
             await ensure_source_bindings(session)
@@ -94,7 +97,7 @@ async def discover(
                 canonical_location_slugs(locations or [])
             )
             if companies:
-                requested = set(companies)
+                requested = slugs_to_scan(companies, targets)
                 targets = {slug: cfg for slug, cfg in targets.items() if slug in requested}
 
             for index, (company, cfg) in enumerate(targets.items()):

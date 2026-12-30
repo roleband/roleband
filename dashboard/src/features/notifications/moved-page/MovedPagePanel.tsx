@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { MovedBoard } from "../../../api";
 import { Button } from "../../../ui";
-import { foundSentence, type MovedPage } from "./model";
+import { foundSentence, sharedSentence, type MovedPage } from "./model";
 import "./moved-page.css";
 import {
   notificationsMovedPagePanelCareersPageLink,
@@ -93,7 +93,9 @@ export function MovedPagePanel({ page, verbs }: { page: MovedPage; verbs: MovedP
       )}
       {step.kind === "found" && (
         <>
-          <p className="moved-page-note" role="status">{foundSentence(step.board, page.display)}</p>
+          <p className="moved-page-note" role="status">
+            {[foundSentence(step.board, page.display), sharedSentence(step.board, page.display)].filter(Boolean).join(" ")}
+          </p>
           <div className="moved-page-actions">
             <Button size="sm" variant="primary" onClick={() => void use(step.board)} disabled={busy}>
               {notificationsMovedPagePanelUseThisCareersPage({ choice: (busy) ? "yes" : "no" })}

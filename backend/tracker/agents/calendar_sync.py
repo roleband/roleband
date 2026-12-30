@@ -51,7 +51,7 @@ from tracker.agents.proposals import (
     withdraw,
 )
 from tracker.agents.pursuits import InterviewUpdate, record_round_change, update_interview
-from tracker.company_discovery import company_names
+from tracker.company_discovery import company_names, merged_names
 from tracker.db.models import (
     CalendarAccount,
     CalendarEventLink,
@@ -376,7 +376,10 @@ async def _invited_role(
     known = company_names()
     matches = {
         row.id for row in rows
-        if _named(row.company, (*known.get(row.company, ()), names.get(row.company, "")), title_words, title, domains)
+        if _named(
+            row.company, (*(known.get(row.company) or merged_names(row.company)), names.get(row.company, "")),
+            title_words, title, domains,
+        )
     }
     if len(matches) != 1:
         return None
