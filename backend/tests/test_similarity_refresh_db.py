@@ -272,3 +272,43 @@ async def test_a_stored_score_is_the_database_s_own(db_session, monkeypatch):
     asked = _spy(monkeypatch)
     await _refresh(db_session, at=T0 + timedelta(minutes=2))
     assert asked == []
+
+
+def _beside(offset: float) -> list[float]:
+    vec = [0.0] * get_settings().embedding_dim
+    vec[0], vec[1] = 1.0, offset
+    return vec
+
+
+@pytest.mark.parametrize("offsets", [(0.0001, 0.0003, 0.0004), (0.0004, 0.0003, 0.0001)])
+async def test_the_nearer_of_two_almost_equal_postings_is_kept(db_session, offsets):
+    """Single precision scores all of these 1: only the database tells them apart."""
+    source = _posting("source", "solo", 0)
+    near = {offset: make_job(f"n{offset}", company="other", dedupe_key=f"n{offset}", embedded_at=T0,
+                             embedding=_beside(offset)) for offset in offsets}
+    db_session.add_all([source, *near.values()])
+    await db_session.commit()
+    await refresh_similarity(db_session, k=1, now=T0 + timedelta(minutes=1))
+    kept = select(JobSimilarity.neighbor_job_id).where(JobSimilarity.job_id == source.id)
+    assert (await db_session.scalars(kept)).all() == [near[0.0001].id]
+
+
+async def test_an_arrival_nearer_by_a_hair_takes_the_place(db_session):
+    source, listed = _posting("source", "solo", 0), _posting("listed", "one", 0.10)
+    db_session.add_all([source, listed])
+    await db_session.commit()
+    await refresh_similarity(db_session, k=1, now=T0 + timedelta(minutes=1))
+    later = T0 + timedelta(hours=1)
+    arrival = _posting("arrival", "two", 0.08, embedded_at=later)
+    db_session.add(arrival)
+    await db_session.commit()
+    await refresh_similarity(db_session, k=1, now=later + timedelta(minutes=1))
+    kept = select(JobSimilarity.neighbor_job_id).where(JobSimilarity.job_id == source.id)
+    assert (await db_session.scalars(kept)).all() == [arrival.id]
+
+
+async def test_no_neighbours_asked_for_writes_none(db_session):
+    db_session.add_all([_posting("a", "one", 0), _posting("b", "two", 5)])
+    await db_session.commit()
+    assert await refresh_similarity(db_session, k=0, now=T0) == 0
+    assert await _table(db_session) == set()

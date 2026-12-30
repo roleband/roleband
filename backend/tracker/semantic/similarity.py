@@ -94,6 +94,10 @@ FULL_EVERY = timedelta(days=7)
 #: Sources recomputed in one transaction.
 _BATCH = 2000
 
+#: Neighbours found in memory beyond the ones kept. Single precision cannot
+#: order two that are nearly as near, so the database chooses among these.
+_SPARE = 5
+
 #: Vectors read from the database at a time.
 _READ = 4000
 
@@ -197,9 +201,9 @@ async def _read_vectors(session: AsyncSession) -> VectorTable:
 async def _recompute(session: AsyncSession, vectors: VectorTable, ids: Collection[int], k: int) -> int:
     """Replace each source's rows with its current neighbours. Returns rows written.
 
-    The database scores and ranks what `vectors` found: the cache compares a
-    stored score with the database's own cosine (`_SCORE_TOLERANCE`)."""
-    sources, neighbours = await asyncio.to_thread(vectors.nearest, ids, k)
+    The database scores and ranks what `vectors` found, and keeps `k`: the cache
+    compares a stored score with the database's own cosine (`_SCORE_TOLERANCE`)."""
+    sources, neighbours = await asyncio.to_thread(vectors.nearest, ids, k + _SPARE)
     await session.execute(delete(JobSimilarity).where(among(JobSimilarity.job_id, ids)))
     written = await session.scalars(
         text(
@@ -212,15 +216,16 @@ async def _recompute(session: AsyncSession, vectors: VectorTable, ids: Collectio
                 JOIN jobs j ON j.id = found.job_id
                 JOIN jobs n ON n.id = found.neighbor_id
                 WHERE {_SOURCE} AND n.status = 'open' AND n.in_scope IS true AND n.embedding IS NOT NULL
+            ), ranked AS (
+                SELECT *, row_number() OVER (PARTITION BY job_id, scope ORDER BY score DESC, neighbor_job_id) - 1 AS rank
+                FROM scored
             )
             INSERT INTO job_similarity (job_id, neighbor_job_id, scope, rank, score)
-            SELECT job_id, neighbor_job_id, scope,
-                   row_number() OVER (PARTITION BY job_id, scope ORDER BY score DESC, neighbor_job_id) - 1, score
-            FROM scored
+            SELECT job_id, neighbor_job_id, scope, rank, score FROM ranked WHERE rank < :k
             RETURNING id
             """
         ),
-        {"sources": sources, "neighbours": neighbours},
+        {"sources": sources, "neighbours": neighbours, "k": k},
     )
     return len(written.all())
 

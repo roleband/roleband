@@ -81,15 +81,17 @@ class VectorTable:
 
         `within` and `cross` give the score a neighbour must beat, for each
         posting that keeps a full list in that scope; any arrival belongs in a
-        list that is not full. `listed` holds the (posting, neighbour) pairs
-        already kept, which displace nothing."""
+        list that is not full. One that comes within `tolerance` of the score
+        counts, as single precision cannot tell whether it beats it. `listed`
+        holds the (posting, neighbour) pairs already kept, which displace
+        nothing."""
         rows = [self._row[a] for a in arrivals if self._row.get(a, self._offered) < self._offered]
         kept: dict[int, list[int]] = {}
         for source, neighbour in listed:
             if source in self._row:
                 kept.setdefault(neighbour, []).append(self._row[source])
-        to_beat_within = np.array([within.get(int(i), -np.inf) for i in self.ids]) + tolerance
-        to_beat_cross = np.array([cross.get(int(i), -np.inf) for i in self.ids]) + tolerance
+        to_beat_within = np.array([within.get(int(i), -np.inf) for i in self.ids]) - tolerance
+        to_beat_cross = np.array([cross.get(int(i), -np.inf) for i in self.ids]) - tolerance
         hit = np.zeros(len(self.ids), dtype=bool)
         for at in range(0, len(rows), _BLOCK):
             block = rows[at:at + _BLOCK]
