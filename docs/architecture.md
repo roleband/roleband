@@ -1333,6 +1333,13 @@ request to the price feed is reserved in `price_feed_requests` before it is sent
 and the hour, the New York day and the month's symbols are counted from those
 rows (limits are settings, the free plan's by default).
 
+Place sets are formed a company at a time, and comparing its texts is the cost, so
+the pass (`lineage/place_set_refresh.py`) keeps one md5 per company of everything
+the rule reads of it: its postings, open and closed, and what a person decided
+about them. Only a company whose md5 moved is formed again; a change to the rule's
+code or its setting forms them all. Each batch commits its sets with their md5s, so
+a run that is cut off resumes.
+
 Groupings stack postings, never merge them: lineage, duplicates, twins and place
 sets leave every posting and its history in place, and the detector never
 overwrites a human review decision.

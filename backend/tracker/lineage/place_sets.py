@@ -63,8 +63,7 @@ from sqlalchemy import CursorResult, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.config import get_settings
-from tracker.lineage.content_diff import passage_key
-from tracker.lineage.content_diff import passages as passages_of
+from tracker.lineage.content_diff import Description
 from tracker.lineage.decision_history import holds_history_sql
 from tracker.lineage.explained_text import differs_by_explained_passages, requirements_conflict
 from tracker.lineage.lock import LINEAGE_LOCK_KEY
@@ -396,7 +395,7 @@ class PlaceSetReads:
 
     open_postings: dict[str, list[Posting]] = field(default_factory=dict)
     recurrence: dict[str, Counter[str]] = field(default_factory=dict)
-    texts: dict[int, tuple[str | None, list[dict] | None]] = field(default_factory=dict)
+    texts: dict[int, tuple[str | None, Description]] = field(default_factory=dict)
     #: (representative id, representative id) to "place", "explained" or None.
     same: dict[tuple[int, int], str | None] = field(default_factory=dict)
     conflicts: dict[tuple[int, int], bool] = field(default_factory=dict)
@@ -432,16 +431,16 @@ async def _read(session: AsyncSession, rows: str, params: dict) -> list[Posting]
 
 def _same_way(a: Posting, b: Posting, reads: PlaceSetReads) -> str | None:
     """How two representatives' texts are one role's text, or None."""
-    (a_text, a_sections), (b_text, b_sections) = (
-        reads.texts.get(a.id, (None, None)),
-        reads.texts.get(b.id, (None, None)),
+    unread = (None, Description(None, None))
+    (a_text, a_description), (b_text, b_description) = (
+        reads.texts.get(a.id, unread),
+        reads.texts.get(b.id, unread),
     )
     if differs_only_by_place(a_text, a.locations, b_text, b.locations):
         return "place"
     counts = reads.recurrence.get(a.company, Counter())
     if differs_by_explained_passages(
-        a_sections, a_text, a.locations, b_sections, b_text, b.locations,
-        counts.__getitem__,
+        a_description, a.locations, b_description, b.locations, counts.__getitem__,
     ):
         return "explained"
     return None
@@ -500,7 +499,10 @@ async def _classed(
                 {"ids": unread},
             )
             reads.texts.update(
-                {r.id: (r.description_text, r.description_sections) for r in rows_read.all()}
+                {
+                    r.id: (r.description_text, Description(r.description_sections, r.description_text))
+                    for r in rows_read.all()
+                }
             )
         uncounted = {p.company for p in reps.values()} - reads.recurrence.keys()
         if uncounted:
@@ -558,7 +560,7 @@ async def _passage_recurrence(session: AsyncSession, companies: set[str]) -> dic
     )
     for r in rows.all():
         found[r.company].update(
-            {passage_key(p)[1] for p in passages_of(r.description_sections, r.description_text)}
+            {p.key[1] for p in Description(r.description_sections, r.description_text).passages}
         )
     return found
 
@@ -751,20 +753,23 @@ async def place_set_groups(
     return groups, by_id
 
 
+#: The pairs of postings a person has given any lineage or twin verdict.
+DECIDED_PAIRS_SQL = """
+    SELECT job_id AS a, prior_job_id AS b FROM job_lineage_link WHERE status IN ('confirmed', 'rejected')
+    UNION
+    SELECT job_a_id, job_b_id FROM job_twin_link WHERE status IN ('confirmed', 'rejected')
+"""
+
+
 async def _decided_pairs(session: AsyncSession, ids: list[int]) -> set[frozenset[int]]:
     if not ids:
         return set()
     rows = (
         await session.execute(
             text(
-                """
-                SELECT job_id AS a, prior_job_id AS b FROM job_lineage_link
-                 WHERE status IN ('confirmed', 'rejected')
-                   AND job_id = ANY(cast(:ids AS integer[])) AND prior_job_id = ANY(cast(:ids AS integer[]))
-                UNION
-                SELECT job_a_id, job_b_id FROM job_twin_link
-                 WHERE status IN ('confirmed', 'rejected')
-                   AND job_a_id = ANY(cast(:ids AS integer[])) AND job_b_id = ANY(cast(:ids AS integer[]))
+                f"""
+                SELECT a, b FROM ({DECIDED_PAIRS_SQL}) pairs
+                 WHERE a = ANY(cast(:ids AS integer[])) AND b = ANY(cast(:ids AS integer[]))
                 """
             ),
             {"ids": ids},
@@ -797,7 +802,8 @@ async def rebuild_place_sets(
     Idempotent. Writes only `auto` memberships, never a person's `rejected`
     one, and withdraws pending machine proposals between members of one set.
 
-    Takes `LINEAGE_LOCK_KEY` before it reads a decision: the
+    Takes `LINEAGE_LOCK_KEY` once the texts are compared, which takes long and
+    reads no decision, and before it reads a decision: the
     rejections and decided pairs it groups by, and the relationship rows it
     withdraws, are what the verdict commands and the place-set review write
     under the same lock, so a decision is either read here or made after this
@@ -806,8 +812,8 @@ async def rebuild_place_sets(
     verdict's twin-then-lineage row order cannot meet this pass's
     lineage-then-twin deletes.
     """
-    await advisory_xact_lock(session, LINEAGE_LOCK_KEY)
     postings = await load_postings(session, companies=companies)
+    await advisory_xact_lock(session, LINEAGE_LOCK_KEY)
     ids = [p.id for p in postings]
     sets, skipped = form_place_sets(
         postings,
@@ -921,6 +927,26 @@ async def rebuild_place_sets(
             {"companies": sorted(companies)} if companies is not None else {},
         )
     )
+    withdrawn = await withdraw_proposals(session)
+    if commit:
+        await session.commit()
+
+    by_reason: dict[str, int] = defaultdict(int)
+    for skip in skipped:
+        by_reason[skip.reason] += 1
+    return {
+        "sets": len(sets),
+        "members": len(kept_members),
+        "memberships_dropped": dropped,
+        "sets_dropped": emptied,
+        "skipped": dict(by_reason),
+        **withdrawn,
+    }
+
+
+async def withdraw_proposals(session: AsyncSession) -> dict[str, int]:
+    """Delete each pending machine proposal between two members of one set.
+    Under `LINEAGE_LOCK_KEY`, held by the caller."""
     withdrawn_lineage = _rowcount(
         await session.execute(
             text(
@@ -949,21 +975,7 @@ async def rebuild_place_sets(
             )
         )
     )
-    if commit:
-        await session.commit()
-
-    by_reason: dict[str, int] = defaultdict(int)
-    for skip in skipped:
-        by_reason[skip.reason] += 1
-    return {
-        "sets": len(sets),
-        "members": len(kept_members),
-        "memberships_dropped": dropped,
-        "sets_dropped": emptied,
-        "skipped": dict(by_reason),
-        "withdrawn_lineage": withdrawn_lineage,
-        "withdrawn_twins": withdrawn_twins,
-    }
+    return {"withdrawn_lineage": withdrawn_lineage, "withdrawn_twins": withdrawn_twins}
 
 
 # --------------------------------------------------------------------------- #

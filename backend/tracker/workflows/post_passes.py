@@ -60,7 +60,8 @@ from tracker.intelligence_runtime.disclosed_comp import (
     settle_open_bands,
 )
 from tracker.lineage.detect import detect_lineage, rebuild_lineage_projection
-from tracker.lineage.place_sets import PlaceSetReads, rebuild_place_sets
+from tracker.lineage.place_set_refresh import refresh_place_sets
+from tracker.lineage.place_sets import PlaceSetReads
 from tracker.lineage.twins import detect_twins
 from tracker.platform.util import describe_exception
 from tracker.plugins import reestimate as reestimate_module
@@ -689,10 +690,10 @@ async def _pass_profile_inference(ctx: PostPassContext) -> None:
 
 
 async def _pass_place_sets(ctx: PostPassContext) -> None:
-    # One role listed once per place: whole-corpus and pure over
-    # stored rows, so a capped run may refresh it. Before lineage, so the
+    # One role listed once per place: any company whose stored rows moved, and
+    # pure over them, so a capped run may refresh it. Before lineage, so the
     # detector's same-set gate reads this run's sets.
-    ctx.results["place_sets"] = await rebuild_place_sets(ctx.session)
+    ctx.results["place_sets"] = await refresh_place_sets(ctx.session)
 
 
 async def _pass_lineage(ctx: PostPassContext) -> None:

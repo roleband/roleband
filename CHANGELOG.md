@@ -27,6 +27,9 @@ Notable changes to RoleBand, newest first. The format follows
   spend hours updating which ones are similar, and started again if it was cut
   off. The update now takes minutes, saves as it goes and shows its progress in
   the log.
+- **Scans finish sooner when little has changed.** Every scan compared all your
+  postings again to find the ones that are the same role in several places. It now
+  looks only at the companies where something changed.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 
