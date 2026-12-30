@@ -298,8 +298,9 @@ IDENTITY = Table(
 LEVEL_BASE = Table(
     "level_base",
     "Estimated annual US base and stock per company, family and band, built by scripts.build_level_base. "
-    "Base prefers five or more employer filings that lie within the posted range, then posted ranges, "
-    "then fewer filings, then collected pay aggregates.",
+    "Base prefers five or more employer filings, unless their figure lies outside the range that three "
+    "or more postings no older than them state; then posted ranges, then fewer filings, then collected "
+    "pay aggregates.",
     (
         Field("company", required=True),
         Field("family", required=True),
