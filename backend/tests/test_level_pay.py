@@ -9,10 +9,13 @@ Contracts:
   where the reader names one and no family where it does not, never software or
   infrastructure. A filed one, which has no department to correct it, prices no
   marketing or legal either.
+- A measured range prices its row's family unless its anchor title names another
+  family's job, or an engineer the reader can only call software or infrastructure.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
-  an older year never moves it.
+  an older year never moves it. Outside the range the company posts now, on three
+  postings or more, it gives way to the range however many filings made it.
 - A posted figure takes the range most anchoring postings carry, and a rung
   code reads its band through the company's ladder.
 - A company is answered only with a figure at two bands of one family.
@@ -21,6 +24,8 @@ Contracts:
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 
@@ -212,6 +217,56 @@ def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(titl
     assert {f for _, f, _ in filed_bases([_cell(title.lower(), 2026, 1, 160_000, company="spacex")])} == {family}
 
 
+def _measured(anchor: str, family: str, *, company: str = "co", band: LevelBand = LevelBand.STAFF) -> PayGrade:
+    return PayGrade(company, family, 150_000, 200_000, 2026, None, anchor, 5, band)
+
+
+@pytest.mark.parametrize(("anchor", "family"), [
+    ("Director, Head of Product Marketing", PM),
+    ("Director of Product Design", PM),
+    ("Principal Counsel, IP \u2014 IP Special Deals & Analytics", "data_science"),
+    ("Principal Analog Design Engineer", SWE),
+    ("Principal Mechanical Systems Engineer, IPT Lead", "infrastructure_sre"),
+    # An engineer of a discipline the reader cannot place, as for a posting.
+    ("Staff Civil Engineer", SWE),
+    ("Staff Engineer, Manufacturing Equipment Design", SWE),
+    ("Critical Environment Industrial Control Systems Engineer [IC3]", "infrastructure_sre"),
+])
+def test_a_measured_range_anchored_by_another_job_prices_nothing(anchor, family):
+    assert level_pay.measured_grades([_measured(anchor, family)]) == []
+
+
+@pytest.mark.parametrize(("anchor", "family"), [
+    ("Director, Product Management", PM),
+    # The department says which engineering a plain software title does.
+    ("staff software engineer", "ml_ai_research"),
+    ("Staff Software Engineer, Detection & Response", "security_engineering"),
+    ("Staff Manufacturing Software Engineer", SWE),
+    ("Staff Site Reliability Engineer, Facilities", "infrastructure_sre"),
+    # The title alone names no family; the department did.
+    ("Head of Production, Maritime", "operations_facilities"),
+    # A plant engineer a department filed in hardware is hardware's own.
+    ("Staff Manufacturing Engineer", HW),
+])
+def test_a_measured_range_its_anchor_can_stand_for_prices_the_family(anchor, family):
+    row = _measured(anchor, family)
+    assert level_pay.measured_grades([row]) == [row]
+
+
+def test_a_level_priced_only_by_another_jobs_range_has_no_figure(monkeypatch):
+    """Through the function every reader asks: the misfiled range neither prices a level
+    alone nor moves the figure of the ranges beside it."""
+    monkeypatch.setattr(level_pay, "read_rows", lambda table: [])
+    monkeypatch.setattr(level_pay, "PAY_GRADES", (_measured("Staff Product Designer", SWE, company="ladder"),))
+    monkeypatch.setattr(level_pay, "PAY_BANDS", (
+        _measured("Staff Civil Engineer", SWE, company="alone"),
+        _measured("Staff Civil Engineer", SWE, company="beside"),
+        replace(_measured("Staff Software Engineer", SWE, company="beside"), base_min=200_000, base_max=260_000),
+    ))
+    found = level_pay.level_bases.__wrapped__()
+    assert {key: base.base for key, base in found.items()} == {("beside", SWE, LevelBand.STAFF): 230_000}
+
+
 def test_an_assistant_never_prices_the_job_of_the_person_assisted():
     """The range is the assistant's, so it stays out of product leadership's figure."""
     director = {**_posting("Director of Product Management"), "base_min": "238300", "base_max": "327025"}
@@ -339,6 +394,51 @@ def test_a_filed_figure_leads_the_posted_range_from_five_filings(filings, base, 
     _, both = _base("co", SWE, LevelBand.SENIOR, 170_000, n=filings, posted=(200_000, 300_000))
     assert both.base == base
     assert figure(both) == (base, count)
+
+
+def _filed_beside_a_range(filed: int, *, filings: int = 12, postings: int = 3, posted_year: int = 2026) -> LevelBase:
+    return LevelBase("co", SWE, LevelBand.SENIOR, FiledBase(2026, filings, 1, filed),
+                     PostedBase(posted_year, 1, 200_000, 300_000, postings))
+
+
+@pytest.mark.parametrize(("filed", "base"), [
+    (199_999, 250_000),
+    (200_000, 200_000),  # an end of the range is inside it
+    (240_000, 240_000),
+    (300_000, 300_000),
+    (300_001, 250_000),
+])
+def test_a_filed_figure_outside_the_range_the_company_posts_yields_to_it(filed, base):
+    assert _filed_beside_a_range(filed).base == base
+
+
+@pytest.mark.parametrize("filings", [5, 354])
+def test_no_number_of_filings_keeps_a_figure_the_company_no_longer_posts(filings):
+    assert _filed_beside_a_range(160_000, filings=filings).base == 250_000
+
+
+@pytest.mark.parametrize("postings", [1, 2])
+def test_a_range_on_fewer_than_three_postings_does_not_overrule_enough_filings(postings):
+    assert _filed_beside_a_range(160_000, postings=postings).base == 160_000
+
+
+def test_a_range_older_than_the_filings_does_not_overrule_them():
+    """It says what the level paid before the filings were made, not after."""
+    assert _filed_beside_a_range(160_000, posted_year=2025).base == 160_000
+
+
+def test_filings_below_what_the_postings_state_do_not_price_the_level():
+    """From the rows themselves: twelve filings, and three postings at two ranges above them."""
+    filed = filed_bases([_cell("senior hardware engineer", 2025, 12, 161_550, company="amazon")])
+    rows = [{**_posting("Senior Hardware Engineer"), "company": "amazon", "raw_level": "",
+             "base_min": low, "base_max": high} for low, high in (
+                ("183000", "247600"), ("183000", "247600"), ("213000", "287500"))]
+    posted = posted_bases(level_pay.posted_title_grades(rows))
+    [key] = filed
+    assert key == ("amazon", HW, LevelBand.SENIOR) and set(posted) == {key}
+    both = LevelBase(*key, filed=filed[key], posted=posted[key])
+    assert both.base == (183_000 + 247_600) // 2
+    assert figure(both) == (both.base, 3)
 
 
 def test_a_few_filings_yield_to_an_older_range_and_never_to_an_estimate_beside_it():

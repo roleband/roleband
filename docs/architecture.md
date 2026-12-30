@@ -1440,8 +1440,11 @@ descriptions are fetched, so only kept postings cost a detail request.
   or the posting is shown to nobody (`backend/tests/contracts/test_place_classification.py`,
   `python -m scripts.check_location_coverage`). Fixtures carry the shape the
   board really sends.
-- **Pay** is in [pay.md](pay.md); an estimate for a role's own family leads one
-  borrowed from another ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)),
+- **Pay** is in [pay.md](pay.md); a filed figure outside the range a company posts
+  on enough postings gives way to it
+  ([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)), an
+  estimate for a role's own family leads one borrowed from another
+  ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)),
   and our posted ranges cover directory companies as well as named ones
   ([0061](decisions/0061-our-posted-pay-covers-the-directory.md)).
   Who may write a posting's level, description, places or pay is in

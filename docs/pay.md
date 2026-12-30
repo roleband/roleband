@@ -202,12 +202,21 @@ one kind of evidence, never mixed:
    `classify_family` can only call software or infrastructure ("Process
    Engineer") prices nothing
    ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)).
+   A row of the two measured tables keeps the family it was measured in and one
+   anchor title; where that title names another family's job, the range prices
+   nothing (`level_pay.measured_grades`). An anchor that is plain software, or
+   names no family, keeps the stored one, since the row holds no department to
+   settle it. Reading a posting's level from its range still uses every row.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 
 Where a key has both, the filed figure leads from five filings up
 (`FILINGS_TO_LEAD_POSTED`); below that the posted range does
-([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). Fewer
+([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). A filed
+figure outside the range gives way to it, however many filings made it, when the
+range rests on three postings or more (`POSTINGS_TO_REFUTE_FILED`) and is no older
+than the filings
+([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)). Fewer
 filings still price a key with no posted range, and a collected aggregate fills
 the keys left. No fallback to another family, year or parent company: a key
 with no evidence is absent. The published `level_base.csv` contains company,
