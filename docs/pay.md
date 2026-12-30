@@ -47,8 +47,8 @@ and only reports what the posting literally says.
   $150,000 an hour or a month. Where the size fits more than one period, a word
   that contradicts it gives `unclear`: shown with no unit, never split, never
   counted. "Annual salary: $25,000 - $30,000 with monthly pay" is yearly: a
-  "monthly pay" that a word such as "with" joins to the amount, or that follows an
-  amount called annual, says how often it is paid, where the size can be a year's.
+  "monthly pay" that "with" adds to the amount, or that follows an amount called
+  annual pay, says how often it is paid, where the size can be a year's.
   A range stated over several years ("2 YEAR" on Ashby) is divided to
   one year; one stored whole and `unclear` is divided by the `pay_periods`
   pass, by the count its quote names ("per 2 years"), when that share can be
@@ -88,8 +88,8 @@ and only reports what the posting literally says.
   the nearest figure to it, in whatever spelling. "Base salary range: $150,000 -
   $190,000. OTE range: $300,000 - $380,000" states a base and another figure,
   and "not eligible for OTE" names nothing. A year is no figure: "This is the
-  2026 OTE range" names the band. Four digits with a currency or a period beside
-  them are an amount.
+  2026 OTE range" names the band. Four digits with a currency, a period or "gross"
+  beside them, or joined to an amount as a range, are an amount.
 - **A salary field** (Ashby) is base pay unless the employer's words around it
   say more, because sellers' on-target earnings are entered there too:
   `basis_of_field` reads the amount's label and its tier's title, then the tier's

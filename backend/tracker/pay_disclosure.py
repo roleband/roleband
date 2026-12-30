@@ -478,23 +478,40 @@ _OTHER_AMOUNT_RE = re.compile(
     SIGN + r"\s*\d|\d{1,3},\d{3}|" + GROUPED_WITHOUT_COMMA + r"|\d{4,}|\d\s?" + TRAILING_SIGN
     + r"|(?<!\d)(?!401\s*\(?[kK])\d{1,3}(?:\.\d+)?\s*+[kKmM](?![A-Za-z])"
 )
+#: A dash or a word between the two ends of a range, less "and": "$330,000 and
+#: 2026 OTE" joins nothing.
+_RANGE_DASH = r"\s*(?:[-–—]|to\b|bis\b|à)\s*"
 #: A year of the calendar ("the 2026 OTE range"), not an amount: four digits with
-#: no currency beside them and no period after them, on either end of a range
-#: ("OTE is 2030 - 2040 EUR" is money).
+#: no currency beside them and no period or "gross" after them, on either end of a
+#: range ("OTE is 2030 - 2040 EUR" is money).
 _YEAR_RE = re.compile(
     r"(?<!\d)(?<!\d[.,])" + "".join(rf"(?<!{code})(?<!{code}\s)" for code in sorted(USD_PER_UNIT))
     + r"20[0-4]\d(?!\d|[.,]\d)"
-    r"(?!(?:\s*[-–—]\s*\d[\d.,]*)?(?:\s*(?:" + TRAILING_SIGN + r"|" + CURRENCY_CODE + r")"
-    r"|\s*(?:/\s*|per\s+|an?\s+)" + _PERIOD_WORD + r"))",
+    r"(?!(?:" + _RANGE_DASH + r"\d[\d.,]*)?(?:\s*(?:" + TRAILING_SIGN + r"|" + CURRENCY_CODE + r")"
+    r"|\s*(?:/\s*|per\s+|an?\s+)" + _PERIOD_WORD + r"|\s*(?:monthly|hourly|annually|gross|net)\b))"
+    # Joined to a number of its size that is no year: "OTE 2000 - 2500".
+    r"(?!" + _RANGE_DASH + r"(?!20[0-4]\d(?!\d))\d,?\d{3}(?!\d))",
     re.IGNORECASE,
 )
+#: The first end of a range, before a number that would read as a year: money by
+#: its currency ("EUR 2000 - 2040"), or a number that is no year ("1500 - 2000").
+_FIRST_END_RE = re.compile(
+    r"(?:(?:" + CURRENCY_CODE + r"|" + SIGN + r")\s*|(?<![\d.,])(?!20[0-4]\d(?!\d)))\d,?\d{3}"
+    r"(?:\s*(?:" + TRAILING_SIGN + r"|" + CURRENCY_CODE + r"))?" + _RANGE_DASH + r"$",
+    re.IGNORECASE,
+)
+_FIRST_END_REACH = 24
 
 
 def _amounts_in(words: str) -> list[re.Match[str]]:
     """The amounts `words` state, for a reader that asks which figure a name is
     beside. Not for one that asks whether a lone figure stands alone: there a
     number that may be a year may as well be the range's other end."""
-    return [m for m in _OTHER_AMOUNT_RE.finditer(words) if _YEAR_RE.match(words, m.start()) is None]
+    return [
+        m for m in _OTHER_AMOUNT_RE.finditer(words)
+        if _YEAR_RE.match(words, m.start()) is None
+        or _FIRST_END_RE.search(words[max(0, m.start() - _FIRST_END_REACH) : m.start()])
+    ]
 
 
 #: Words that open a bound AFTER the amount: "$120,000 minimum", "$120,000 or

@@ -193,12 +193,16 @@ _SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
 _OWN_MONTHLY_RE = _words(
     r"(?<=\d)((?:\s*+k\b)?(?:\s*+" + TRAILING_SIGN + r")?(?:\s*+\(?" + CURRENCY_CODE + r"\)?)?)\s*+monthly\b"
 )
-#: "monthly pay" after an amount is not its unit where another word hands the
-#: amount off to it, or the amount is called yearly: it says how often the pay is
-#: paid ("Annual salary: $25,000 - $30,000 with monthly pay").
+#: "monthly pay" after an amount is not its unit where "with" adds it, or the pay
+#: itself is called yearly: it says how often the pay is paid ("Annual salary:
+#: $25,000 - $30,000 with monthly pay"). "Annual leave" or "annual salary review"
+#: before the amount calls no pay yearly.
 _MONTHLY_PAY_RE = _words(_MONTHLY_PAY)
-_HANDS_OFF_RE = _words(r"\b(?:with|and|plus|including)\b")
-_CALLED_YEARLY_RE = _words(r"\b(?:annual|yearly)\b")
+_WITH_RE = _words(r"\bwith\s+(?:a\s+)?(?:(?:semi|bi)[-\s]?)?$")
+_CALLED_YEARLY_RE = _words(
+    r"\b(?:annual|yearly)\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+    r"(?!\s+(?:review|increase|adjustment|raise)s?\b)"
+)
 _LAST_DIGIT_RE = re.compile(r".*\d", re.DOTALL)
 #: The next amount after a band's own: what follows it is said of that one
 #: ("$18,000 - $24,000 plus $500 monthly pay supplement").
@@ -238,7 +242,7 @@ def attached_words(
     after = _LAST_DIGIT_RE.match(amount)
     paid = _MONTHLY_PAY_RE.search(stated, after.end()) if may_be_yearly and after else None
     if paid is not None and after is not None and (
-        _HANDS_OFF_RE.search(stated, after.end(), paid.start()) or _CALLED_YEARLY_RE.search(lead + amount)
+        _WITH_RE.search(stated[after.end() : paid.start()]) or _CALLED_YEARLY_RE.search(lead + amount)
     ):
         stated = stated[: paid.start()] + stated[paid.end() :]
     return period_words(lead + stated)

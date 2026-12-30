@@ -83,6 +83,12 @@ def test_a_dollar_is_whose_the_posting_says(text, currency):
     ("Salary: $25,000 - $30,000 monthly pay", (25_000, 30_000, "USD", "month")),
     ("Compensation: SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
     ("Salary: €5,000 - €6,000 with monthly pay", (5_000, 6_000, "EUR", "month")),
+    # "annual" about something else, and a joining word that is not the schedule's.
+    ("14 days annual leave, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Yearly contract, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Annual salary review, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Salary: SGD 18,000 - 24,000 basic and fixed monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Salary: SGD 18,000 - 24,000 with 13th monthly salary", (18_000, 24_000, "SGD", "month")),
 ])
 def test_monthly_names_the_unit_only_of_its_own_amount(text, band):
     assert _read(text) == band
@@ -135,6 +141,14 @@ def test_one_end_of_a_range_is_no_figure_however_its_thousands_are_parted(mark):
     assert _read(f"Salary: EUR 60{mark}000 for juniors") == (60_000, 60_000, "EUR", "year")
 
 
+@pytest.mark.parametrize("share", [
+    "0.125% - 0.250% equity", "plus 0.250% equity", "plus 1.125 % equity", "for a level 1 100% remote role",
+    "plus 0.10% equity", "plus 0.125 points of equity",
+])
+def test_a_share_beside_a_figure_is_no_second_amount(share):
+    assert _read(f"Compensation: $140,000 base salary, {share}") == (140_000, 140_000, "USD", "year")
+
+
 # --- base or on-target
 
 
@@ -159,6 +173,10 @@ def test_another_figures_on_target_name_is_not_the_bands_however_it_is_written(m
     ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is EUR 2030.", "unclear"),
     ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is €2030.", "unclear"),
     ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 - 2040 EUR.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 per month.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 monthly.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 gross.", "unclear"),
+    ("Salary range: $150,000 - $180,000. This is the OTE range with 0.125% equity.", "total"),
 ])
 def test_a_year_beside_an_on_target_name_is_no_other_figure(text, basis):
     band = extract_grounded_band(text, text)
@@ -169,6 +187,18 @@ def test_a_year_beside_an_on_target_name_is_no_other_figure(text, basis):
 @pytest.mark.parametrize("label", ["OTE", "2026 OTE"])
 def test_a_salary_field_labelled_with_a_year_is_named_like_one_without(label):
     assert basis_of_field([FieldWords((label,), None, (200_000, 250_000))], [200_000, 250_000]).value == "total"
+
+
+@pytest.mark.parametrize(("note", "own"), [
+    ("OTE 2000 to 2500 EUR", (2_000, 2_500)),
+    ("OTE 2000 - 2500", (2_000, 2_500)),
+    ("OTE 1500 - 2000", (1_500, 2_000)),
+    ("OTE EUR 2000 - 2040", (2_000, 2_040)),
+    ("OTE, 0.125% equity", (200_000, 250_000)),
+    ("2025 - 2026 OTE", (200_000, 250_000)),
+])
+def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
+    assert basis_of_field([FieldWords((None,), note, own)], own).value == "total"
 
 
 def test_a_bare_number_the_size_of_a_year_still_leaves_a_range_unread():

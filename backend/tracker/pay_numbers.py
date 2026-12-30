@@ -50,9 +50,11 @@ _MARKED_THOUSANDS = (
     r"(?<!\d)(?<!\d[.,])\d{1,3}(?:" + _GROUP_MARK + r"(?!" + _PLAN + r")\d{3}(?!\d|,\d{3}))+"
 )
 
-#: A number whose thousands are parted by anything but a comma: "66 000",
-#: "120'000", "104.800".
-GROUPED_WITHOUT_COMMA = r"(?:" + _MARKED_THOUSANDS + r"|(?<![\d.,])\d{1,3}(?:\.\d{3})+(?!\.?\d))"
+#: An amount whose thousands are parted by anything but a comma: "66 000",
+#: "120'000", "104.800". Not a share ("0.125% equity", "1 100% remote role").
+GROUPED_WITHOUT_COMMA = (
+    r"(?:" + _MARKED_THOUSANDS + r"|(?<![\d.,])(?!0)\d{1,3}(?:\.\d{3})+(?!\.?\d))(?!\s*%)"
+)
 
 #: One written number. Either groups of exactly three digits after a space or an
 #: apostrophe, or digits and comma groups, then dot groups of exactly three
