@@ -82,8 +82,10 @@ from tracker.company_store import (
     ensure_builtins,
     ensure_catalog_connectors,
     ensure_source_bindings,
+    follow_merged_companies,
     get_active_targets,
     record_route,
+    slugs_to_scan,
 )
 from tracker.config import Settings, get_settings
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
@@ -746,7 +748,6 @@ async def run_pipeline(
             heartbeat_task = _heartbeat_task(run.id, settings.run_heartbeat_seconds, progress)
 
             scope = await load_scope_filter(session)
-            picks = await load_picks_collection_filter(session, scope)
 
             # Every company (built-in + user-added) is a tracked_company row, so the
             # targets are simply the active, enabled, adapter-backed rows. Seed the
@@ -757,6 +758,10 @@ async def run_pipeline(
             # company added before its connector existed keeps `adapter=None`
             # and is dropped by `get_active_targets` with no error.
             await ensure_catalog_connectors(session)
+            await follow_merged_companies(session)
+            # Read once the roster is settled: it leaves out the companies the
+            # person does not follow.
+            picks = await load_picks_collection_filter(session, scope)
             # Must follow ensure_builtins (it can create the company row this
             # binds) and precede collection: the persist loop's closure
             # resolution and per-source health both need the binding to exist.
@@ -765,9 +770,8 @@ async def run_pipeline(
             await ensure_source_bindings(session)
             await ensure_company_profiles(session)
             roster = await get_active_targets(session)
-            targets = (
-                {k: v for k, v in roster.items() if k in companies} if companies else roster
-            )
+            requested = slugs_to_scan(companies, roster) if companies else None
+            targets = roster if requested is None else {k: v for k, v in roster.items() if k in requested}
             # Recipe-bound companies carry their pinned, compiled plan.
             await attach_recipe_plans(session, targets)
             # Derived from coverage, never from the caller — see

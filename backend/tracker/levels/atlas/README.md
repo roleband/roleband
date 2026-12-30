@@ -261,7 +261,8 @@ at use time, and a range alone never places a level.
 ### level_base.csv
 
 Built from `title_pay`, `pay_grades`, `pay_bands`, `posted_pay` and `estimated_pay`.
-Base prefers a filed offer, then a posted range, then an estimated aggregate.
+Base prefers a filed offer that five or more filings make, then a posted range, then
+fewer filings, then an estimated aggregate.
 Annualised equity comes from the aggregate, or is zero where the company grants
 none. An empty equity cell is unknown, never zero.
 

@@ -58,7 +58,9 @@ class MovedBoard(Built):
     family is not read here, or only part of it was read);
     `shared` how many of those RoleBand read at the company before. `found_by`:
     `page` the company's own careers page names it, `name` guessed from the
-    company's name and its roles overlap, `address` the person gave it."""
+    company's name and its roles overlap, `address` the person gave it. `company` is another company whose board
+    it is, whose roles would all be read as this one's; null when it is nobody
+    else's we know."""
 
     adapter: str
     board_token: str
@@ -66,6 +68,7 @@ class MovedBoard(Built):
     roles: int | None
     shared: int
     found_by: Literal["page", "name", "address"]
+    company: str | None = Field(json_schema_extra=text("content"))
 
 
 class BoardSearchResponse(Built):

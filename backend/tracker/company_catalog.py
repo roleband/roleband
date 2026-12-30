@@ -36,6 +36,17 @@ default follow.
 
 from __future__ import annotations
 
+#: Companies whose roles are listed on another company's board, and which are
+#: no longer offered: slug -> the catalog company that lists them (`into`), and
+#: the board that is gone; `display` names what stays. Their rows, postings and
+#: reference data stay under their own slug, so the slug is never given to
+#: another company (`company_store.resolve_company`). A follow
+#: passes to `into` (`company_store.follow_merged_companies`), which carries
+#: their names as aliases in `company_discovery`.
+MERGED_COMPANIES: dict[str, dict[str, str]] = {
+    "xai": {"into": "spacex", "display": "SpaceXAI", "adapter": "greenhouse", "board_token": "xai"},
+}
+
 # slug -> {display, adapter, board_token[, board_region][, curated]}
 CATALOG: dict[str, dict] = {
     # --- Greenhouse boards (boards-api.greenhouse.io/v1/boards/{token}) ------
@@ -75,7 +86,8 @@ CATALOG: dict[str, dict] = {
     # Each token below was resolved from the employer's own board, and
     # `check_catalog_tokens` confirms it. Greenhouse states its tenant, so every
     # Greenhouse row is identity CONFIRMED and not merely live.
-    "xai": {"curated": True, "display": "SpaceXAI", "adapter": "greenhouse", "board_token": "xai"},
+    # The board lists SpaceXSI's roles (xAI) beside its own (`MERGED_COMPANIES`).
+    "spacex": {"curated": True, "display": "SpaceX", "adapter": "greenhouse", "board_token": "spacex"},
     "nintendo": {"curated": True, "display": "Nintendo", "adapter": "greenhouse", "board_token": "nintendo"},
     "epic-games": {"display": "Epic Games", "adapter": "greenhouse", "board_token": "epicgames"},
     "riot-games": {"display": "Riot Games", "adapter": "greenhouse", "board_token": "riotgames"},

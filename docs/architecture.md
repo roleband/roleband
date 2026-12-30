@@ -987,7 +987,8 @@ without a comparison still refuses an adapter-collected company.
 
 A company that moves its roles to another job board leaves its page gone from
 its address (`board_missing`) or listing nothing. `board_relocate.find_moved_board`
-looks for the new board: the board the company's careers page names, then the
+looks for the new board: the board the company's careers page names (the page
+itself, or the one board its links lead to, `ats_detect.detect_links`), then the
 company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
 guess counting only if its roles overlap what RoleBand read there. Where a
 family's probe only proves a board is there (Lever, SmartRecruiters), a board
@@ -1005,7 +1006,11 @@ since reading it is how a move is found at all; each provider's board route is
 a listing request, so `source_policy.may_ask_board` decides that read: a search
 nobody started never asks a source read at its user's direction whether a board
 is there. A gone page rings a Coverage notice that offers the board found, and
-the person's answer is `PUT /api/companies/{company}/board`.
+the person's answer is `PUT /api/companies/{company}/board`. A careers page can
+link to a partner's or a parent's board, so a linked one needs the evidence a
+guessed name needs, and one that another company we know is read from
+(`company_store.company_on_board`) never moves the company on its own, and the
+offer says whose it is.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
 both on its own, for companies the run read, once a week at most, and moves a
@@ -1367,6 +1372,14 @@ enabled at once, each with its adapter and token; `backend/tracker/company_direc
 read through `company_directory.py`, is the larger set of live boards nobody
 recommends, searched by name.
 `tracked_company` is the single record of what the user follows.
+
+A company whose roles another company's board lists is merged into that company
+(`company_catalog.MERGED_COMPANIES`,
+[0077](decisions/0077-a-company-on-anothers-board-merges-into-it.md)): it is no
+longer offered, its names become aliases of the company that lists its roles,
+and `company_store.follow_merged_companies` passes a follow on at startup and
+before a scan, unless the person turned that company off. Its slug, postings and
+reference data stay.
 
 **Board tokens are guesses** until `python -m scripts.check_catalog_tokens`
 confirms them live and naming the right company. A dead token is loud (404, and

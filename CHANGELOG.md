@@ -30,6 +30,10 @@ Notable changes to RoleBand, newest first. The format follows
 - **Scans finish sooner when little has changed.** Every scan compared all your
   postings again to find the ones that are the same role in several places. It now
   looks only at the companies where something changed.
+- **Base pay follows the company's own ranges.** Where a company posts a pay range
+  for a level, the figure for that level now comes from the range, unless at least
+  five government filings from the latest year say otherwise. One person's offer
+  no longer stands for a whole level.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 

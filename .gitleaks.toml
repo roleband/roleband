@@ -14,7 +14,9 @@ condition = "AND"
 targetRules = ["generic-api-key"]
 paths = ['''(^|/)backend/tracker/company_directory\.json$''']
 regexTarget = "line"
-regexes = ['''^\s*\{"adapter": "[a-z_]+", "board_region": (null|"[a-z]+"), "board_token": "[A-Za-z0-9._-]+", ''']
+# A whole row, or the rest of one: gitleaks reads a file in pieces, and a piece can start
+# mid-row. The rest of a row has lost its brace and its indent, and still has the display name.
+regexes = ['''^(\s*\{"adapter": "[a-z_]+", "board_region": (null|"[a-z]+"), "| ?"?|[^\s{][^{]*")board_token": "[A-Za-z0-9._-]+", "display": "''']
 
 [[allowlists]]
 description = "Evaluation sets: a case key is a company slug and the board's posting id"

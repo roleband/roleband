@@ -30,6 +30,7 @@ from tracker.connectors.listing import base as listing_base
 from tracker.connectors.listing import lever
 from tracker.connectors.listing.lever import LeverAdapter
 from tracker.connectors.listing.smartrecruiters import SmartRecruitersAdapter
+from tracker.platform.safe_fetch import DEFAULT_MAX_BYTES
 
 ASHBY = "https://api.ashbyhq.com/posting-api/job-board/"
 GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/"
@@ -286,6 +287,49 @@ async def test_guesses_reach_each_provider_one_at_a_time_on_its_pace(monkeypatch
     assert first[-1] - first[0] < pace, "the providers are read side by side, not one after another"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", ["address", "page"])
+@pytest.mark.parametrize("reads", ["global", "eu"])
+async def test_a_board_of_another_region_is_asked_there_and_is_a_move(monkeypatch, given, reads):
+    """Lever's regions are separate: the global host answers 404 for an EU board."""
+    page = "https://jobs.eu.lever.co/acme" if given == "address" else "https://acme.example/careers"
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host == "acme.example":
+            return httpx.Response(200, text='<a href="https://jobs.eu.lever.co/acme/1">Role</a>')
+        if request.url.host == "api.eu.lever.co":
+            return httpx.Response(200, json=[_lever_posting("Nurse", 1)])
+        return httpx.Response(404, json={"ok": False, "error": "Document not found"})
+
+    transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(listing_base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(transport=transport))
+    async with httpx.AsyncClient(transport=transport) as client:
+        found = await check_address(
+            page, slug="acme", adapter="lever", board_token="acme", board_region=reads, known=[], client=client,
+        )
+    if reads == "eu":
+        assert found is None, "the board it already reads"
+        return
+    assert found is not None and (found.board_token, found.board_region) == ("acme", "eu")
+    assert "api.lever.co" not in asked
+
+
+@pytest.mark.asyncio
+async def test_a_page_cut_short_names_no_board_by_its_links():
+    """The second board is past the cut, so the page does not say which is the company's."""
+    page = "https://amigo.example/careers"
+    other = '<a href="https://jobs.ashbyhq.com/partnerco/1">Partner</a>'
+    async with _client({
+        page: httpx.Response(200, text=LINKING_PAGE + " " * DEFAULT_MAX_BYTES + other),
+        f"{ASHBY}concurrence": _jobs("Head of Engineering"),
+    }, []) as client:
+        assert await check_address(
+            page, slug="amigo", adapter="ashby", board_token="amigo", known=[], client=client,
+        ) is None
+
+
 # --- families whose probe proves only that a board is there ------------------ #
 #
 # Lever's probe asks for one posting and SmartRecruiters' counts its first
@@ -522,3 +566,75 @@ async def test_an_address_the_person_gives_is_verified_and_counted():
     assert (found.board_token, found.found_by, found.roles, found.shared) == ("concurrence", "address", 2, 1)
     assert same is None, "the address it already reads is no move"
     assert dead is None, "an address that does not answer is never suggested"
+
+
+#: A careers page the company built itself, whose roles open on its job board.
+LINKING_PAGE = """<h1>Open roles</h1>
+<a href="https://jobs.ashbyhq.com/concurrence/1">Head of Engineering</a>
+<a href="https://jobs.ashbyhq.com/concurrence/2">Sales Engineer</a>"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", ["address", "page"])
+async def test_a_careers_page_that_links_to_its_job_board_finds_that_board(given):
+    """No name guess reaches `concurrence`; the page's own links do."""
+    page = "https://amigo.example/careers"
+    routes = {
+        page: httpx.Response(200, text=LINKING_PAGE, headers={"content-type": "text/html"}),
+        f"{ASHBY}concurrence": _jobs("Head of Engineering", "Sales Engineer"),
+    }
+    company = {"slug": "amigo", "adapter": "ashby", "board_token": "amigo", "known": ["Head of Engineering"]}
+    async with _client(routes, []) as client:
+        found = (
+            await check_address(page, client=client, **company) if given == "address"
+            else await find_moved_board(display="Amigo", careers_url=page, client=client, **company)
+        )
+    assert found is not None
+    assert (found.board_token, found.found_by, found.roles) == ("concurrence", given, 2)
+
+
+@pytest.mark.asyncio
+async def test_a_linked_board_that_does_not_answer_is_not_suggested():
+    page = "https://amigo.example/careers"
+    seen: list[str] = []
+    async with _client({page: httpx.Response(200, text=LINKING_PAGE)}, seen) as client:
+        assert await check_address(
+            page, slug="amigo", adapter="ashby", board_token="amigo", known=[], client=client,
+        ) is None
+    assert f"{ASHBY}concurrence" in seen, "it was asked"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("linked", "answer"), [
+    (["Nurse", "Clinic Manager"], "hightouch-inc"),
+    ([*HIGHTOUCH_SEEN[:3], "Barista"], "hightouch-inc"),
+    (HIGHTOUCH_SEEN, "partnerco"),
+], ids=["shares-nothing", "shares-less", "shares-as-much"])
+async def test_a_linked_board_is_the_answer_unless_a_guess_shows_more_of_the_company(linked, answer):
+    """A careers page links to partners as well, so one link must not hide the
+    board that lists the company's roles."""
+    page = "https://hightouch.example/careers"
+    async with _client({
+        page: httpx.Response(200, text='<a href="https://jobs.ashbyhq.com/partnerco/1">Hiring too</a>'),
+        f"{ASHBY}partnerco": _jobs(*linked),
+        f"{ASHBY}hightouch-inc": _jobs(*HIGHTOUCH_SEEN),
+    }, []) as client:
+        found = await find_moved_board(
+            slug="hightouch", display="Hightouch", adapter="greenhouse", board_token="hightouch",
+            careers_url=page, known=HIGHTOUCH_SEEN, client=client,
+        )
+    assert found is not None and found.board_token == answer
+
+
+@pytest.mark.asyncio
+async def test_a_linked_board_is_still_offered_when_no_name_leads_anywhere():
+    page = "https://hightouch.example/careers"
+    async with _client({
+        page: httpx.Response(200, text='<a href="https://jobs.ashbyhq.com/partnerco/1">Hiring too</a>'),
+        f"{ASHBY}partnerco": _jobs("Nurse"),
+    }, []) as client:
+        found = await find_moved_board(
+            slug="hightouch", display="Hightouch", adapter="greenhouse", board_token="hightouch",
+            careers_url=page, known=HIGHTOUCH_SEEN, client=client,
+        )
+    assert found is not None and (found.board_token, found.shared, found.linked) == ("partnerco", 0, True)

@@ -64,7 +64,7 @@ def test_level_base_needs_a_priced_ladder_not_filings_alone():
     assert "broadcom" in found["level_base"]  # filings and unmapped aggregates are not a priced ladder
 
 
-def test_the_named_set_is_the_136():
+def test_the_named_set_is_the_137():
     named = named_companies()
-    assert len(named) == 136
+    assert len(named) == 137
     assert {"google", "servicenow", "meta", "netflix"} <= named

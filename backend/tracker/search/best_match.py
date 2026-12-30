@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from sqlalchemy import Select, func, nullslast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.company_discovery import company_names
+from tracker.company_catalog import MERGED_COMPANIES
+from tracker.company_discovery import company_names, merged_names
 from tracker.config import get_settings
 from tracker.db.models import Job, JobRelevanceReview, TrackedCompany
 from tracker.db.queries.companies import is_followed
@@ -266,6 +267,8 @@ async def board_company_names(
     A name the Board does not show stays in the remainder. Search reads only
     the Board's companies, so filtering to any other could only empty it, and
     many company names are also the name of a skill ("snowflake", "docker").
+    A merged company the Board still shows, as on a board the person pointed it
+    at, answers to its own names; otherwise they name the company it is merged into.
 
     With `named_in`, only the companies the text names as the parser reads a
     name (`companies_mentioned`), so a query that names no company reads
@@ -275,14 +278,19 @@ async def board_company_names(
         names = companies_mentioned(named_in, names)
         if not names:
             return {}
+    merged = {slug: merged_names(slug) for slug, into in MERGED_COMPANIES.items() if into["into"] in names}
     shown = set(
         await session.scalars(
             select(TrackedCompany.slug).where(
-                TrackedCompany.slug.in_(sorted(names)), TrackedCompany.visible.is_(True), is_followed()
+                TrackedCompany.slug.in_(sorted({*names, *merged})), TrackedCompany.visible.is_(True), is_followed()
             )
         )
     )
-    return {slug: typed for slug, typed in names.items() if slug in shown}
+    own = {slug: typed for slug, typed in merged.items() if slug in shown}
+    taken = {name for typed in own.values() for name in typed}
+    return own | {
+        slug: tuple(name for name in typed if name not in taken) for slug, typed in names.items() if slug in shown
+    }
 
 
 async def relevance_search(

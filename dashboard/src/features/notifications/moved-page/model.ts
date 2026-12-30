@@ -8,6 +8,7 @@ import {
   notificationsModelFoundItRolebandSawAt,
   notificationsModelFoundItRolebandSawAt2,
   notificationsModelOfThemRoles,
+  notificationsModelPageOfAnotherCompany,
   notificationsModelRoles,
   notificationsModelSOwnCareersPageLinks,
   notificationsModelThatPageLists,
@@ -33,6 +34,13 @@ export function movedPageOf(
 }
 
 const roles = (count: number) => notificationsModelRoles({ count: count, count2: count });
+
+/** Whose careers page it is, when it is another company's: what using it would
+ *  do, or null when it is nobody else's. */
+export function sharedSentence(board: MovedBoard, display: string): string | null {
+  if (board.company === null) return null;
+  return notificationsModelPageOfAnotherCompany({ owner: board.company, display: String(display) });
+}
 
 /** What RoleBand found, said as the evidence it found it by. */
 export function foundSentence(board: MovedBoard, display: string): string {

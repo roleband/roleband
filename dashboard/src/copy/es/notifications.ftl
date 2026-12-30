@@ -111,6 +111,7 @@ notifications-model-s-own-careers-page-links = { $choice ->
     [yes] { $display } la enlaza desde su propia página de empleo.
    *[no] { $display2 } la enlaza desde su propia página de empleo: { $roles }.
 }
+notifications-model-page-of-another-company = Es la página de empleo de { $owner }, así que todos sus puestos aparecerían en { $display }.
 notifications-model-found-it-roleband-saw-at = Encontrada: { $shared } ya vistos en { $display }.
 notifications-model-of-them-roles = { $count ->
     [one] 1 de ellos

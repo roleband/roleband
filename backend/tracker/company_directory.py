@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import functools
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +46,36 @@ FOLLOWED_BY_NAME = "directory"
 #: ... and for one the whole-set follow brought in because it had roles.
 FOLLOWED_WITH_SET = "directory-set"
 DIRECTORY_SOURCES = frozenset({FOLLOWED_BY_NAME, FOLLOWED_WITH_SET})
+#: `app_settings` key of the whole-set follow (`workflows.directory_sweep`).
+#: Its `stopped` lists the companies turning the set off unfollowed, so no one
+#: of them was the person's own choice.
+SET_FOLLOW_KEY = "directory_follow"
+#: Held from reading that setting to commit by everyone who acts on it: the
+#: switch, a check that follows a company, a pass noting its radar, a choice
+#: about one company of the set and a merged company's follow passing on. Without
+#: it a follow committed between the switch's read and its commit would survive
+#: the unfollow, or be undone by it. Taken before any company row is locked.
+SET_FOLLOW_LOCK_KEY = 91242
+
+#: Words a company name carries that its board address, or another list's
+#: spelling of it, often drops: "Hex Technologies" is Ashby `hex`, "Mercari"
+#: is "Mercari, inc.".
+_GENERIC_WORDS = frozenset({
+    "inc", "llc", "ltd", "co", "corp", "corporation", "company", "technologies", "technology",
+    "labs", "hq", "io", "ai", "software", "systems", "careers", "jobs", "group",
+})
+
+
+def name_words(display: str) -> tuple[list[str], list[str]]:
+    """A company name's words, and those of them that are its own."""
+    words = re.findall(r"[a-z0-9]+", display.casefold())
+    return words, [word for word in words if word not in _GENERIC_WORDS]
+
+
+def same_name(one: str, other: str) -> bool:
+    """Whether two spellings are one name, the generic words aside."""
+    (words, core), (other_words, other_core) = name_words(one), name_words(other)
+    return words == other_words or (bool(core) and core == other_core)
 
 
 @dataclass(frozen=True)
