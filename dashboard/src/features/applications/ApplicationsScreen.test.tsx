@@ -222,6 +222,24 @@ describe("the board", () => {
     await waitFor(() => expect(within(column("Interviewing")).getByText(applied.title)).toBeInTheDocument());
   });
 
+  it("says a refused Undo's reason also behind a newer write for the role, and offers no other try", async () => {
+    render(withProviders(<ApplicationsScreen />));
+    await screen.findByText(applied.title);
+    await userEvent.click(within(await openMenu(applied)).getByRole("button", { name: "Offer" }));
+    let refuse: (error: Error) => void = () => undefined;
+    vi.mocked(api.undoMove).mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    await undo();
+    await waitFor(() => expect(api.undoMove).toHaveBeenCalledTimes(1));
+    // The newer write waits its turn behind the Undo, and never answers.
+    vi.mocked(api.setPursuit).mockReturnValueOnce(new Promise(() => undefined));
+    await userEvent.click(within(await openMenu(applied)).getByRole("button", { name: "Researching" }));
+    refuse(new ApiError("moved", 409, "moved-since"));
+
+    const said = await screen.findByRole("alert");
+    expect(said).toHaveTextContent(msg("error-moved-since"));
+    expect(within(said).queryByRole("button", { name: msg("applications-move-undo") })).toBeNull();
+  });
+
   it("keeps the way back after an Undo that did not land: pressed again, it undoes the same move", async () => {
     render(withProviders(<ApplicationsScreen />));
     await screen.findByText(applied.title);

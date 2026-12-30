@@ -309,11 +309,12 @@ async def reminders_of(session: AsyncSession, pursuit_id: int) -> list[Reminder]
     ]
 
 
-async def give_back(session: AsyncSession, kept: list[Reminder]) -> None:
+async def give_back(session: AsyncSession, kept: list[Reminder], *, standing: set[int]) -> None:
     """After the write that retracted `kept` is undone and the reminders are
     reconciled: one raised again for the same thing is the row it was, with
     its age and the person's word, so an Undo rings nothing. A reminder that
-    was never retracted, or that stands for something else by now, is left."""
+    stands for something else by now is left, and so is one that stood before
+    the Undo (`standing`, by id): what the person did with it since is newer."""
     table = Notification.__table__
     for one in kept:
         raised = (await session.execute(
@@ -322,7 +323,7 @@ async def give_back(session: AsyncSession, kept: list[Reminder]) -> None:
                 table.c.category == one.category,
             )
         )).first()
-        if raised is None or raised.id == one.id or _stands_for(raised.meta) != one.stands_for:
+        if raised is None or raised.id in standing or _stands_for(raised.meta) != one.stands_for:
             continue
         await session.execute(
             update(table).where(table.c.id == raised.id).values(

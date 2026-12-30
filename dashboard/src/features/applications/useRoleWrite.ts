@@ -71,9 +71,17 @@ export function useRoleWrite({ show, failed, wrote }: {
     [writeRole, wrote],
   );
   const undoMove = useCallback<MoveUndo>(
-    (target, moveId) => inOrder(
-      target.job_id, true, target.starred, () => api.undoMove(target.job_id, moveId), (undone) => undone.is_favorite,
-    ),
+    async (target, moveId) => {
+      // The refusal itself, also behind a newer write for the role: it says
+      // whether another try could land.
+      let refused: unknown;
+      const send = () => api.undoMove(target.job_id, moveId).catch((error: unknown) => {
+        refused = error;
+        throw error;
+      });
+      await inOrder(target.job_id, true, target.starred, send, (undone) => undone.is_favorite)
+        .catch((error: unknown) => { throw refused ?? error; });
+    },
     [inOrder],
   );
   return { writeRole, write, undoMove };

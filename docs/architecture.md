@@ -2116,7 +2116,8 @@ A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
 (`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so
 a role applied to first never gets it; the Undo of the move that set it clears
-it), while the view choice `pipeline.tailor-cv-step`
+it, unless the person has made the step theirs,
+[0080](decisions/0080-an-undo-takes-back-a-whole-move.md)), while the view choice `pipeline.tailor-cv-step`
 is on and the role holds no CV the person chose or sent. Where a draft waits for
 their review by then, the step it adds is `review_cv`, to review it. `_write_pursuit`
 adds the step with the stage move, and ticks it when the role reaches Applied or

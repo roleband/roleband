@@ -801,6 +801,32 @@ async def test_what_the_moving_write_said_besides_stays(api_client, db_session, 
     assert {**answer["pursuit"], **more} == answer["pursuit"] and answer["pursuit"]["stage"] == "saved"
 
 
+@pytest.mark.parametrize("returned", [False, True])
+@pytest.mark.parametrize("more", [{"notes": "Sam referred me"}, {"priority": 5}, {"next_action": "Call Sam"}])
+async def test_what_a_later_move_said_besides_stays_past_both_undos(api_client, db_session, roles, more, returned):
+    job, _ = roles
+    if returned:
+        await _considering(api_client, job)
+        await _ok(api_client.delete(f"/api/jobs/{job}/favorite"))
+    first = await _move(api_client, job, "applied")
+    second = await _move(api_client, job, "offer", **more)
+    for move in (second, first):
+        answer = await _ok(_undo(api_client, job, move))
+        assert answer["is_favorite"] is True
+        assert {**answer["pursuit"], **more} == answer["pursuit"]
+    assert answer["pursuit"]["stage"] == "saved"
+
+
+@pytest.mark.parametrize("more", [{"notes": "Sam referred me"}, {"next_action": "Email Ann"}])
+async def test_what_the_moving_write_said_besides_keeps_its_day(api_client, db_session, roles, more):
+    job, _ = roles
+    await _preparing(api_client, job)
+    await _three_weeks_later(db_session)
+    await _ok(_undo(api_client, job, await _move(api_client, job, "applied", **more)))
+    detail = await _detail(api_client, job)
+    assert datetime.fromisoformat(detail["application"]["last_activity_at"]) >= NOW
+
+
 async def test_what_a_role_holds_is_never_deleted_whatever_its_date_says(api_client, db_session, roles):
     """The computer's clock was set back between the move and the comment."""
     job, _ = roles
@@ -893,6 +919,24 @@ async def test_a_dismissed_reminder_stays_dismissed_and_one_newly_owed_rings(api
     assert [(row.id == reminder, row.read_at is None, row.dismissed_at is None) for row in rows] == [
         (True, False, False), (False, True, True), (False, True, True),
     ]
+
+
+async def test_a_reminder_that_stood_through_the_move_keeps_what_was_done_with_it(api_client, db_session, roles):
+    """The move left it standing. The step was given another day and its own
+    back since, which rings anew, and that one was dismissed."""
+    job, _ = roles
+    await _overdue(api_client, job)
+    [step] = (await _detail(api_client, job))["application"]["steps"]
+    await _three_weeks_later(db_session)
+    move = await _move(api_client, job, "offer")
+    await _step(api_client, job, step["id"], due=(NOW + DAY).isoformat())
+    await _step(api_client, job, step["id"], due=step["due"])
+    again = await db_session.scalar(select(Notification.id))
+    await db_session.rollback()
+    await _ok(api_client.post(f"/api/notifications/{again}/dismiss"))
+    await _ok(_undo(api_client, job, move))
+    [row] = (await db_session.execute(select(Notification.id, Notification.dismissed_at))).all()
+    assert row.id == again and row.dismissed_at is not None
 
 
 @pytest.mark.parametrize("start", [_overdue, _gone_quiet])

@@ -167,9 +167,11 @@ async def _save_role(
         )
         session.add(back)
         if restore:
+            standing = {one.id for one in await reminders_of(session, pursuit.id)}
             await session.flush()
             await generate_pursuit_due_notifications(session)
-            await give_back(session, [Reminder.model_validate(one) for one in (removal.detail or {}).get("reminders", [])])
+            kept = [Reminder.model_validate(one) for one in (removal.detail or {}).get("reminders", [])]
+            await give_back(session, kept, standing=standing)
     return True, back
 
 
@@ -708,6 +710,7 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
     if pursuit.stage != move.to_stage or _moved_since(later, taken_back):
         raise MovedSince("the role moved after the move this undoes")
 
+    standing = {one.id for one in await reminders_of(session, pursuit.id)}
     plan = _StepPlan(await open_steps(session, pursuit.id))
     if did.ticked is not None and set(await _own_cvs(session, pursuit.id)) <= set(did.own_cvs):
         step = await session.get(PursuitStep, did.ticked.id)
@@ -728,10 +731,11 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
     await session.flush()
 
     # The role is the person's own by now when anything on it changed since, or
-    # by the write that moved it: an Undo takes back the move alone. What the
-    # move did is gone by here, so an untouched role holds what it held.
+    # by a write that moved it: an Undo takes back the move alone, and leaves
+    # what a later move, undone by now, said besides. What the move did is gone
+    # by here, so an untouched role holds what it held.
     worked_on = (
-        not {"notes", "priority"}.isdisjoint(move.detail["changed"])
+        any(_said_more(one) for one in (move, *later) if one.event_type not in _NO_WORK)
         or any(one.id not in taken_back and one.event_type not in _NO_WORK for one in later)
         or (round_ is not None and not round_removed)
         or (did.held is not None and await _holdings(session, pursuit.id) != did.held)
@@ -760,7 +764,7 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
     if plan.told is not None:
         for field, value in plan.soonest().items():
             setattr(pursuit, field, value)
-    if did.updated_before is not None and pursuit.updated_at == did.updated_at:
+    if did.updated_before is not None and pursuit.updated_at == did.updated_at and not _said_more(move):
         pursuit.updated_at = did.updated_before
     pursuit.stage = back_to
     said = plan.said()
@@ -787,8 +791,19 @@ async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
     )
     await session.flush()
     await generate_pursuit_due_notifications(session)
-    await give_back(session, did.reminders)
+    await give_back(session, did.reminders, standing=standing)
     return Undone(pursuit, saved, round_removed)
+
+
+def _said_more(move: PursuitEvent) -> bool:
+    """Whether the write that made this move said something else too, which its
+    Undo leaves: notes, a priority, or a step that is not the move's own doing."""
+    detail = move.detail or {}
+    if not {"notes", "priority"}.isdisjoint(detail.get("changed", [])):
+        return True
+    did = detail.get("did") or {}
+    own = {(did.get("ticked") or {}).get("id"), (did.get("cv_step") or {}).get("step_id")}
+    return "step" in detail and detail["step"]["id"] not in own
 
 
 def _last_revision_key(job_id: int) -> str:
