@@ -191,7 +191,10 @@ one kind of evidence, never mixed:
    filed title goes through the same `classify_family` and `read_level` a
    posting does, at use time. A filing has no department, so an engineer whose
    subject reads as marketing or legal ("Compliance Engineer") prices nothing
-   (`_filed_family`).
+   (`_filed_family`). A plain title that states no level reads entry where its
+   filings are at wage level I, or the one rung of a flat firm. A title that ranks
+   the person or leads people ("Engineering Manager") is not plain and prices
+   nothing (`_is_plain`).
 2. **posted**: ranges the company posts at a known rung or band
    (`pay_grades.csv`, `pay_bands.csv`, `posted_pay.csv`). `posted_pay.csv`
    keeps the stated ranges of directory companies as well as named ones
