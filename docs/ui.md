@@ -1824,7 +1824,7 @@ it opens from. Job detail and Compare use it.
   `routing/paths.ts`) opens beside the rail, not over it: the role is a page
   of the Pipeline, not a reading over a list. The rail stays live and keeps the
   star and the view under the role marked; pressing that view goes back, as
-  Back does. The cover is not modal then: the rest of the page behind it is
+  Back does, and asking for it in a new tab leaves the role open. The cover is not modal then: the rest of the page behind it is
   inert (`BEHIND_COVER` without `BESIDE_COVER`), the rail keeps its place in
   the tab order, and Escape goes back. Back lands on the view's link to the
   role shown last, which takes focus and wears `data-returned` for

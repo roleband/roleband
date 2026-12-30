@@ -59,7 +59,10 @@ export function PipelineRailGroup({ tab, expanded, box, handle, arranging = fals
   // it takes hold of the group, as a press on the star does. The star is the
   // one stop for the keyboard, so the arrows move the group from one place.
   const hold = arranging && handle
-    ? { draggable: false as const, tabIndex: -1, onPointerDown: handle.onPointerDown, onClickCapture: handle.onClickCapture }
+    ? {
+        draggable: false as const, tabIndex: -1, onPointerDown: handle.onPointerDown,
+        onClickCapture: handle.onClickCapture, onAuxClickCapture: handle.onAuxClickCapture,
+      }
     : null;
 
   const backToView = (to: string) => (event: MouseEvent) => {

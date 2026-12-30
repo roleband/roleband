@@ -352,7 +352,7 @@ describe("arranging the side bar", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/pipeline/board");
   });
 
-  it("opens no tab for a press with a key held, on a page that opens its own new tabs", async () => {
+  it("opens no tab for a press with a key held or the middle button, on a page that opens its own new tabs", async () => {
     fakeViewChoiceServer({});
     // A page signed in to an engine that authenticates (api/localAuthentication).
     vi.resetModules();
@@ -368,7 +368,10 @@ describe("arranging the side bar", () => {
 
     arranged(true);
     for (const name of ["Radar", "Pipeline", "Board"]) {
-      fireEvent.click(within(nav()).getByRole("link", { name }), { ctrlKey: true });
+      const entry = within(nav()).getByRole("link", { name });
+      fireEvent.click(entry, { ctrlKey: true });
+      // Cancelled, so the browser opens none either.
+      expect(fireEvent(entry, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }))).toBe(false);
     }
     expect(open).not.toHaveBeenCalled();
 
