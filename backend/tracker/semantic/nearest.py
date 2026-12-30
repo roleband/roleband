@@ -76,13 +76,15 @@ class VectorTable:
         cross: dict[int, float],
         listed: Collection[tuple[int, int]],
         tolerance: float,
-    ) -> set[int]:
-        """The postings an arrival now belongs among the neighbours of.
+    ) -> tuple[set[int], np.ndarray]:
+        """The postings an arrival now belongs among the neighbours of, and the
+        (posting, arrival) pairs too close to tell, one per row.
 
         `within` and `cross` give the score a neighbour must beat, for each
         posting that keeps a full list in that scope; any arrival belongs in a
-        list that is not full. One that comes within `tolerance` of the score
-        counts, as single precision cannot tell whether it beats it. `listed`
+        list that is not full. Single precision cannot tell whether one that
+        comes within `tolerance` of the score beats it: those are the pairs,
+        left out for a posting that another arrival displaces anyway. `listed`
         holds the (posting, neighbour) pairs already kept, which displace
         nothing."""
         rows = [self._row[a] for a in arrivals if self._row.get(a, self._offered) < self._offered]
@@ -90,14 +92,22 @@ class VectorTable:
         for source, neighbour in listed:
             if source in self._row:
                 kept.setdefault(neighbour, []).append(self._row[source])
-        to_beat_within = np.array([within.get(int(i), -np.inf) for i in self.ids]) - tolerance
-        to_beat_cross = np.array([cross.get(int(i), -np.inf) for i in self.ids]) - tolerance
+        to_beat_within = np.array([within.get(int(i), -np.inf) for i in self.ids])
+        to_beat_cross = np.array([cross.get(int(i), -np.inf) for i in self.ids])
         hit = np.zeros(len(self.ids), dtype=bool)
+        close: list[tuple[int, np.ndarray]] = []
         for at in range(0, len(rows), _BLOCK):
             block = rows[at:at + _BLOCK]
             for row, scores in zip(block, self._unit[block] @ self._unit.T, strict=True):
-                beaten = scores > np.where(self._company == self._company[row], to_beat_within, to_beat_cross)
-                beaten[row] = False
-                beaten[kept.get(int(self.ids[row]), [])] = False
-                hit |= beaten
-        return set(self.ids[hit].tolist())
+                to_beat = np.where(self._company == self._company[row], to_beat_within, to_beat_cross)
+                reached = scores > to_beat - tolerance
+                reached[row] = False
+                reached[kept.get(int(self.ids[row]), [])] = False
+                beaten = scores > to_beat + tolerance
+                hit |= reached & beaten
+                close.append((row, np.flatnonzero(reached & ~beaten)))
+        pairs = [
+            np.column_stack((self.ids[sources], np.full(len(sources), self.ids[row])))
+            for row, near in close if len(sources := near[~hit[near]])
+        ]
+        return set(self.ids[hit].tolist()), np.concatenate(pairs) if pairs else np.empty((0, 2), dtype=np.int64)

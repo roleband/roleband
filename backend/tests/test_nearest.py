@@ -65,22 +65,35 @@ def test_an_arrival_displaces_exactly_the_postings_whose_lists_change(corpus):
         if arrivals & {n for scope in _by_hand(corpus, source).values() for n in scope}:
             changed.add(source)
     assert 0 < len(changed) < len(ids)
-    assert table.displaced(arrivals, within=within, cross=cross, listed=[], tolerance=0) == changed
+    assert table.displaced(arrivals, within=within, cross=cross, listed=[], tolerance=0)[0] == changed
 
 
 def test_a_posting_that_already_lists_the_arrival_is_not_displaced_by_it(corpus):
     ids, *_rest, table = corpus
     arrival = next(i for i in ids if corpus[2][i])
     others = [i for i in ids if i != arrival]
-    assert table.displaced({arrival}, within={}, cross={}, listed=[], tolerance=0) == set(others)
+    assert table.displaced({arrival}, within={}, cross={}, listed=[], tolerance=0)[0] == set(others)
     listed = [(source, arrival) for source in others[1:]]
-    assert table.displaced({arrival}, within={}, cross={}, listed=listed, tolerance=0) == {others[0]}
+    assert table.displaced({arrival}, within={}, cross={}, listed=listed, tolerance=0)[0] == {others[0]}
 
 
 def test_a_closed_arrival_displaces_nothing(corpus):
     ids, _company, is_open, _score, table = corpus
     closed = {i for i in ids if not is_open[i]}
-    assert table.displaced(closed, within={}, cross={}, listed=[], tolerance=0) == set()
+    assert table.displaced(closed, within={}, cross={}, listed=[], tolerance=0)[0] == set()
+
+
+def test_an_arrival_too_close_to_tell_is_named_with_its_posting():
+    table = VectorTable([(1, "apple", True), (2, "meta", True), (3, "google", True)], 2)
+    table.fill([1, 2, 3], np.array([[1, 0], [1, 0], [0, 1]], dtype=np.float32))
+    tie = {1: 1.0, 3: 0.5}
+    found, close = table.displaced({2}, within={}, cross=tie, listed=[], tolerance=1e-6)
+    assert (found, close.tolist()) == (set(), [[1, 2]])
+    # A list with room takes the arrival, whatever it scores.
+    found, close = table.displaced({2}, within={}, cross={3: 0.5}, listed=[], tolerance=1e-6)
+    assert (found, close.tolist()) == ({1}, [])
+    found, close = table.displaced({2}, within={}, cross=tie, listed=[(1, 2)], tolerance=1e-6)
+    assert (found, close.tolist()) == (set(), [])
 
 
 def test_no_open_posting_leaves_every_list_empty():

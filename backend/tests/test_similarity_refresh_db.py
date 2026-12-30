@@ -307,6 +307,22 @@ async def test_an_arrival_nearer_by_a_hair_takes_the_place(db_session):
     assert (await db_session.scalars(kept)).all() == [arrival.id]
 
 
+async def test_an_arrival_that_only_ties_starts_nobody_again(db_session, monkeypatch):
+    """One text listed many times: every copy is as near as the ones already
+    kept. A source recomputed for a tie need not list the arrival, so a refresh
+    cut off there would start the same sources again on every run."""
+    db_session.add_all([_posting(f"copy{i}", f"co{i % 2}", 30) for i in range(12)])
+    await db_session.commit()
+    await refresh_similarity(db_session, k=1, now=T0 + timedelta(minutes=1))
+    later = T0 + timedelta(hours=1)
+    arrival = _posting("arrival", "co0", 30, embedded_at=later)
+    db_session.add(arrival)
+    await db_session.commit()
+    asked = _spy(monkeypatch)
+    await refresh_similarity(db_session, k=1, now=later + timedelta(minutes=1))
+    assert asked == [arrival.id]
+
+
 async def test_no_neighbours_asked_for_writes_none(db_session):
     db_session.add_all([_posting("a", "one", 0), _posting("b", "two", 5)])
     await db_session.commit()

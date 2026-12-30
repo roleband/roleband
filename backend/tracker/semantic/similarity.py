@@ -101,6 +101,9 @@ _SPARE = 5
 #: Vectors read from the database at a time.
 _READ = 4000
 
+#: Pairs too close to tell in memory that the database compares at a time.
+_PAIRS = 50_000
+
 
 async def _live_neighbors(
     session: AsyncSession,
@@ -279,7 +282,9 @@ async def _displaced(session: AsyncSession, vectors: VectorTable, arrivals: set[
     arrival's own list.
 
     A source that already lists the arrival is left out, so a refresh that was
-    cut short does not start its finished sources again."""
+    cut short does not start its finished sources again. For the same reason an
+    arrival exactly as near as the farthest neighbour displaces nothing: the
+    source would be recomputed, need not list it, and be found again."""
     if not arrivals:
         return set()
     full: dict[str, dict[int, float]] = {"within": {}, "cross": {}}
@@ -293,10 +298,30 @@ async def _displaced(session: AsyncSession, vectors: VectorTable, arrivals: set[
         text("SELECT job_id, neighbor_job_id FROM job_similarity WHERE neighbor_job_id = ANY(CAST(:arrivals AS bigint[]))"),
         {"arrivals": sorted(arrivals)},
     )
-    return await asyncio.to_thread(
+    outranked, close = await asyncio.to_thread(
         vectors.displaced, arrivals, within=full["within"], cross=full["cross"],
         listed=[(row.job_id, row.neighbor_job_id) for row in listed], tolerance=_SCORE_TOLERANCE,
     )
+    for start in range(0, len(close), _PAIRS):
+        sources, nearby = close[start:start + _PAIRS].T.tolist()
+        nearer = await session.scalars(
+            text(
+                """
+                SELECT DISTINCT j.id
+                FROM unnest(CAST(:sources AS bigint[]), CAST(:arrivals AS bigint[])) AS pair(job_id, arrival_id)
+                JOIN jobs j ON j.id = pair.job_id
+                JOIN jobs n ON n.id = pair.arrival_id
+                WHERE 1 - (n.embedding <=> j.embedding) > (
+                    SELECT min(s.score) FROM job_similarity s
+                    WHERE s.job_id = j.id
+                      AND s.scope = CASE WHEN n.company = j.company THEN 'within' ELSE 'cross' END
+                )
+                """
+            ),
+            {"sources": sources, "arrivals": nearby},
+        )
+        outranked.update(nearer.all())
+    return outranked
 
 
 async def refresh_similarity(
