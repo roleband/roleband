@@ -20,6 +20,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import CompanyFact, CompanyProfile
@@ -114,6 +115,22 @@ async def record_fact(
     if latest is not None and latest.value == {"v": value}:
         return False
 
+    append_fact(session, slug, field, value, source, observed_at=observed_at, confidence=confidence)
+    return True
+
+
+def append_fact(
+    session: AsyncSession,
+    slug: str,
+    field: str,
+    value: object,
+    source: str,
+    *,
+    observed_at: datetime | None = None,
+    confidence: float = 1.0,
+) -> None:
+    """Append a claim the caller knows is not the source's latest already
+    (`latest_by_source`); every other caller asks `record_fact`."""
     session.add(
         CompanyFact(
             company_slug=slug,
@@ -125,7 +142,25 @@ async def record_fact(
             observed_at=observed_at or datetime.now(UTC),
         )
     )
-    return True
+
+
+async def latest_by_source(
+    session: AsyncSession, source: str, slug: str | None = None
+) -> dict[str, dict[str, object]]:
+    """company -> field -> the value `source` claimed last, for every company it
+    names or for one: `record_fact`'s own question, asked once for a whole roster."""
+    stmt = (
+        select(CompanyFact.company_slug, CompanyFact.field, CompanyFact.value)
+        .ext(distinct_on(CompanyFact.company_slug, CompanyFact.field))
+        .where(CompanyFact.source == source)
+        .order_by(CompanyFact.company_slug, CompanyFact.field, CompanyFact.observed_at.desc())
+    )
+    if slug is not None:
+        stmt = stmt.where(CompanyFact.company_slug == slug)
+    out: dict[str, dict[str, object]] = {}
+    for company, field, value in (await session.execute(stmt)).all():
+        out.setdefault(company, {})[field] = (value or {}).get("v")
+    return out
 
 
 def _claims(rows) -> list[Claim]:

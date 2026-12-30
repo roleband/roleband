@@ -273,9 +273,9 @@ ESTIMATED_PAY = Table(
 IDENTITY = Table(
     "company_identity",
     "Who each company is: always ours, never a plugin's. An empty cell is not researched yet, "
-    "never `no`; `scripts.atlas_completeness --gaps` lists them (section `identity`).",
+    "never `no`; `scripts.atlas_completeness --gaps` lists the named companies' (section `identity`).",
     (
-        Field("company", required=True),
+        Field("company", required=True, description="A `companies.csv` slug, or a directory company's."),
         Field("display_name", description="The name the company goes by."),
         Field("listed", "boolean", description="Its shares trade publicly; empty = not researched (never `private`)."),
         Field("ticker", description="Its primary listing's symbol, when listed."),
@@ -293,7 +293,6 @@ IDENTITY = Table(
         _NOTE,
     ),
     ("company",),
-    ((("company",), "companies", ("slug",)),),
 )
 
 LEVEL_BASE = Table(

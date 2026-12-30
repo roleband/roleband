@@ -97,6 +97,19 @@ def test_a_url_in_a_data_file_is_refused(root):
     assert rules.publish_problems(root) == ["atlas/rungs.csv:2: holds a URL"]
 
 
+@pytest.mark.parametrize(("column", "cell", "refused"), [
+    ("website", "www.example.test", False),
+    ("website", "https://example.test", True),
+    ("note", "read on www.example.test today", True),
+])
+def test_only_a_companys_own_site_may_begin_with_www(root, column, cell, refused):
+    path = root / "atlas" / "company_identity.csv"
+    rows = _table(path)
+    rows[0][column] = cell
+    _write(path, rows)
+    assert rules.publish_problems(root) == (["atlas/company_identity.csv:2: holds a URL"] if refused else [])
+
+
 def test_a_company_the_app_does_not_know_is_refused_by_line(root):
     path = root / "atlas" / "company_identity.csv"
     rows = _table(path)

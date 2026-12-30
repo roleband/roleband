@@ -17,6 +17,11 @@ IDENTITIES: dict[str, CompanyIdentity] = load_identity()
 #: (Tokyo, Euronext) keeps its ticker in the atlas and is not priced.
 PRICED_EXCHANGES = frozenset({"NYSE", "Nasdaq"})
 
+#: ticker -> the exchange the atlas lists it on, the first company's where two share one.
+_EXCHANGE_OF: dict[str, str] = {
+    i.ticker: i.exchange for i in reversed(IDENTITIES.values()) if i.ticker and i.exchange
+}
+
 
 def identity_for(slug: str) -> CompanyIdentity | None:
     """Our dataset's identity record for a company, or None: not one we hold."""
@@ -39,7 +44,5 @@ def priced(ticker: str) -> bool:
     """Whether the price feed should be asked for this ticker. A ticker the
     atlas lists on an exchange outside `PRICED_EXCHANGES` is not; a ticker
     the atlas does not name (a parent, a company outside it) is."""
-    for identity in IDENTITIES.values():
-        if identity.ticker == ticker and identity.exchange:
-            return identity.exchange in PRICED_EXCHANGES
-    return True
+    exchange = _EXCHANGE_OF.get(ticker)
+    return exchange is None or exchange in PRICED_EXCHANGES
