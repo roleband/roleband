@@ -26,6 +26,8 @@ notice: a requirement the posting does not have, or a line their CV does not.
   it. One that is not there refuses the save and is named by its place in the
   notes. Letters and digits are compared, in one case, so a line break, a
   hyphenation or a quote mark changes nothing and a changed word or number does.
+  A number keeps its point, comma and minus, and is never matched by a part of a
+  longer one.
 - To look a line up, the engine reads the words of an assistant's own draft on the
   role (`tracker/agents/document_text.py`): a PDF with pypdf, a Word file, plain
   text. It reads them for that check alone, keeps none, and is bounded in pages,

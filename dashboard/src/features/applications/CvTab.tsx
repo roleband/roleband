@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { ApplicationCard, ApplicationCvNotes, ApplicationDetail } from "../../api";
 import { companyName } from "../../format";
 import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
@@ -171,15 +171,16 @@ function CvScore({ shown }: { shown: ShownScore }) {
   const middle = RING.size / 2;
   return (
     <div className="app-cv-score">
-      <svg width={RING.size} height={RING.size} viewBox={`0 0 ${RING.size} ${RING.size}`} role="img"
-           aria-label={score == null ? applicationsCvNoScore() : applicationsCvScoreSaid({ score })}>
-        <circle className="app-cv-ring" data-none={score == null ? "" : undefined} cx={middle} cy={middle} r={RING.radius} />
-        {score != null && score > 0 && (
-          <circle className="app-cv-ring-fill" cx={middle} cy={middle} r={RING.radius} strokeDasharray={`${(score / 100) * around} ${around}`}
-                  transform={`rotate(-90 ${middle} ${middle})`} />
-        )}
-        {score != null && <text x={middle} y={middle} dy=".35em" textAnchor="middle">{score}</text>}
-      </svg>
+      <div className="app-cv-dial" role="img" aria-label={score == null ? applicationsCvNoScore() : applicationsCvScoreSaid({ score })}>
+        <svg viewBox={`0 0 ${RING.size} ${RING.size}`}>
+          <circle className="app-cv-ring" data-none={score == null ? "" : undefined} cx={middle} cy={middle} r={RING.radius} />
+          {score != null && score > 0 && (
+            <circle className="app-cv-ring-fill" cx={middle} cy={middle} r={RING.radius} strokeDasharray={`${(score / 100) * around} ${around}`}
+                    transform={`rotate(-90 ${middle} ${middle})`} />
+          )}
+        </svg>
+        {score != null && <span>{score}</span>}
+      </div>
       <p>
         <strong>{score == null ? applicationsCvNoScore() : applicationsCvFit()}</strong>
         {score == null && <span>{applicationsCvAskNotes()}</span>}
@@ -206,10 +207,10 @@ export function CvAside({ card, detail, chosen, now, onRead, onUse, onUndo }: {
   const shown = shownScore(notes, cv?.doc ?? null);
   // Taken here, Use this CV stays in its place as Undo, as it does in the reader.
   const [took, setTook] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = useRef(false);
   const about = notes != null && cv != null && notes.document_id === cv.doc.id;
   const quotes = useMemo(
-    () => (about ? [...new Set(notes.points.flatMap((point) => point.lines.map((line) => line.text)))] : []),
+    () => (about ? [...new Map(notes.points.flatMap((point) => point.lines.map((line) => [line.text, line] as const))).values()] : []),
     [about, notes],
   );
   const on = useMemo(
@@ -217,13 +218,16 @@ export function CvAside({ card, detail, chosen, now, onRead, onUse, onUndo }: {
     [about, notes, chosen],
   );
   const press = async (act: () => Promise<boolean>, took: number | null) => {
-    setBusy(true);
+    // Not a disabled button: that would lose the keyboard its place.
+    if (busy.current) return;
+    busy.current = true;
     try {
       if (await act()) setTook(took);
     } finally {
-      setBusy(false);
+      busy.current = false;
     }
   };
+  const undoable = cv?.state === "ready" && took === cv.doc.id;
   const words = { waiting: applicationsCvDraft, ready: applicationsCvReady, sent: applicationsDocumentsSent };
   return (
     <section className="app-cv-side" aria-label={cv ? words[cv.state]() : applicationsCvDraft()}>
@@ -240,11 +244,19 @@ export function CvAside({ card, detail, chosen, now, onRead, onUse, onUndo }: {
       )}
       {cv && (
         <div className="app-cv-acts">
-          {cv.state === "waiting" && (
-            <Button variant={notes?.open.length ? "ghost" : "primary"} disabled={busy} onClick={() => void press(onUse, cv.doc.id)}>{applicationsCvUse()}</Button>
-          )}
-          {cv.state === "ready" && took === cv.doc.id && (
-            <Button variant="ghost" disabled={busy} onClick={() => void press(onUndo, null)}><Icon name="undo" size={16} />{applicationsCvMarkSentUndo()}</Button>
+          {(cv.state === "waiting" || undoable) && (
+            <Button
+              variant={undoable || notes?.open.length ? "ghost" : "primary"}
+              onClick={(event) => {
+                // Undo takes this button's place as the choice lands, and the
+                // second press of a double click is not for it.
+                if (event.detail > 1) return;
+                void (undoable ? press(onUndo, null) : press(onUse, cv.doc.id));
+              }}
+            >
+              {undoable && <Icon name="undo" size={16} />}
+              {undoable ? applicationsCvMarkSentUndo() : applicationsCvUse()}
+            </Button>
           )}
           <Button variant="ghost" onClick={onRead}>{applicationsCvRead()}</Button>
         </div>

@@ -3,12 +3,15 @@ import { api, type ApplicationDocument } from "../../api";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useElementWidth } from "../../hooks/useElementWidth";
 import {
+  applicationsCvDownloadFailed,
   applicationsCvDownloadLabel,
   applicationsCvOpen,
   applicationsCvPage,
 } from "../../copy/gen/applications";
-import { FilePage } from "../../ui";
+import { FilePage, useToast } from "../../ui";
+import { errorText } from "../../api/errorText";
 import { saveFile } from "./saveFile";
+import type { Quote } from "./cvMarks";
 import type { CvPdf, MarkBox } from "./cvPdf";
 
 /** A mark's place is only as exact as its words, so it covers a little more. */
@@ -18,7 +21,7 @@ const place = (box: MarkBox) => ({
 
 /** One page of the CV, with the lines that answer the posting marked, and
  *  those of the point the person is on marked more. */
-function Page({ pdf, number, quotes, chosen }: { pdf: CvPdf; number: number; quotes: readonly string[]; chosen: ReadonlySet<string> }) {
+function Page({ pdf, number, quotes, chosen }: { pdf: CvPdf; number: number; quotes: readonly Quote[]; chosen: ReadonlySet<string> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const width = useElementWidth(sheet);
@@ -41,7 +44,7 @@ function Page({ pdf, number, quotes, chosen }: { pdf: CvPdf; number: number; quo
     <span className="app-cv-sheet" ref={setSheet} style={{ aspectRatio: shape ? `1 / ${shape}` : undefined }}>
       <canvas ref={canvas} />
       {quotes.map((quote, index) => marks[index]?.map((box, line) => (
-        <i key={`${index}-${line}`} data-on={chosen.has(quote) ? "" : undefined} style={place(box)} />
+        <i key={`${index}-${line}`} data-on={chosen.has(quote.text) ? "" : undefined} style={place(box)} />
       )))}
     </span>
   );
@@ -54,10 +57,11 @@ export function CvPages({ jobId, doc, quotes, chosen, onOpen }: {
   jobId: number;
   doc: ApplicationDocument;
   /** The lines of the CV that answer the posting. */
-  quotes: readonly string[];
+  quotes: readonly Quote[];
   chosen: ReadonlySet<string>;
   onOpen: () => void;
 }) {
+  const { toast } = useToast();
   const drawable = doc.media_type === "application/pdf";
   const read = useAsyncResource(async (signal) => {
     if (!drawable) return null;
@@ -69,13 +73,20 @@ export function CvPages({ jobId, doc, quotes, chosen, onOpen }: {
   const pdf = read.data ?? null;
   useEffect(() => () => pdf?.close(), [pdf]);
 
+  const download = async () => {
+    try {
+      saveFile(await api.documentFile(jobId, doc.id), doc.filename);
+    } catch (error) {
+      toast({ key: "applications", tone: "error", text: errorText(error, applicationsCvDownloadFailed()) });
+    }
+  };
   if (!drawable || read.error) {
     return (
       <div className="app-cv-file">
         <FilePage
           label={applicationsCvOpen()}
           onOpen={onOpen}
-          corner={{ label: applicationsCvDownloadLabel(), onPress: () => void api.documentFile(jobId, doc.id).then((blob) => saveFile(blob, doc.filename)) }}
+          corner={{ label: applicationsCvDownloadLabel(), onPress: () => void download() }}
         />
       </div>
     );

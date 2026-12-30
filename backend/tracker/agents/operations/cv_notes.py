@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import cv_notes, role_documents
 from tracker.agents.activity import Changed, Said
-from tracker.agents.cv_notes import OpenQuestion, Point, Quotes, Score, Standing
+from tracker.agents.cv_notes import (
+    OpenQuestion,
+    Point,
+    Quotes,
+    Score,
+    Standing,
+    Told,
+)
 from tracker.agents.operations.descriptor import (
     CODE,
     CONTENT,
@@ -88,8 +95,8 @@ class SaveCvNotesInput(Shape):
     open: list[OpenQuestion] = Field(
         default_factory=list, max_length=5, description="What only the person can settle: the question, and why it matters.",
     )
-    told: list[str] = Field(
-        default_factory=list, max_length=60, json_schema_extra=CONTENT,
+    told: list[Told] = Field(
+        default_factory=list, max_length=60,
         description="Each fact the person told you that their files do not hold, in their words.",
     )
     points: list[Point] = Field(
@@ -134,8 +141,9 @@ PURSUITS_CV_NOTES = OperationDescriptor(
 PURSUITS_SAVE_CV_NOTES = OperationDescriptor(
     id="pursuits.save_cv_notes",
     summary=(
-        "Keep your notes on the CV for a pursuit, in place of the last. Every quote is checked against the posting and "
-        "the draft, and one that is not there refuses them all."
+        "Keep your notes on the CV for a pursuit, in place of the last. Every quote is looked up in the posting and "
+        "the draft, and one that is not there refuses them all. The lines of a draft whose words cannot be read are "
+        "kept unchecked, and `quotes` answers `not_checked`."
     ),
     input=SaveCvNotesInput,
     result=CvNotesSaved,

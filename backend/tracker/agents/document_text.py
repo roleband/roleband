@@ -15,7 +15,7 @@ import logging
 import time
 import zipfile
 from typing import NamedTuple
-from xml.etree import ElementTree
+from xml.parsers import expat
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +53,36 @@ def _word(content: bytes) -> DocumentText | None:
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         with archive.open("word/document.xml") as body:
             xml = body.read(MAX_XML_BYTES + 1)
-    if len(xml) > MAX_XML_BYTES or b"<!DOCTYPE" in xml:
+    if len(xml) > MAX_XML_BYTES:
         return None
-    # A run ends where its element does, so words of two paragraphs never join.
-    words = [node.text or "" for node in ElementTree.fromstring(xml).iter() if node.tag.endswith("}t")]
-    return DocumentText((" ".join(words),), paged=False)
+    words: list[str] = []
+    inside = False
+
+    def refuse(*_: object) -> None:
+        raise ValueError("a Word file declares no document type")
+
+    def start(tag: str, _: object) -> None:
+        nonlocal inside
+        inside = tag.endswith("}t")
+
+    def end(tag: str) -> None:
+        nonlocal inside
+        inside = False
+        if tag.endswith("}t"):
+            # A run ends where its element does, so words of two paragraphs never join.
+            words.append(" ")
+
+    def text(data: str) -> None:
+        if inside:
+            words.append(data)
+
+    parser = expat.ParserCreate(namespace_separator="}")
+    # Entities are declared there, and could unpack to far more than the file
+    # holds. The parser sees the declaration in every encoding it reads.
+    parser.StartDoctypeDeclHandler = refuse
+    parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, text
+    parser.Parse(xml, True)
+    return DocumentText(("".join(words),), paged=False)
 
 
 def _read(content: bytes, media_type: str, deadline: float) -> DocumentText | None:

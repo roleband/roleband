@@ -144,7 +144,9 @@ send the whole set. Write them to a file, then:
 
 The engine looks every quote up in the posting and in the draft. A refusal with
 `quote_not_found` names the ones that are not there: copy each again and save again.
-Never change the CV to fit a quote.
+Never change the CV to fit a quote. An answer with `quotes` `not_checked` means the draft's
+own words could not be read, so nobody checked its lines: check them yourself, and see
+that the file is not a picture of the text.
 
 ## A company that has a CV already
 

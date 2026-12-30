@@ -207,7 +207,7 @@ class CvNotePoint(Built):
     """One thing the posting asks, in its words, and how it stands in the CV."""
 
     asks: str = Field(json_schema_extra=text("content"))
-    standing: Standing
+    standing: Standing = Field(json_schema_extra=text("code"))
     lines: list[CvNoteLine]
     note: str = Field(json_schema_extra=text("content"))
 
@@ -222,7 +222,7 @@ class ApplicationCvNotes(Built):
     #: The draft they are about gave its place to one nobody has read yet.
     of_earlier_draft: bool
     #: `not_checked` when the CV's words could not be read to find its lines.
-    quotes: Quotes
+    quotes: Quotes = Field(json_schema_extra=text("code"))
     open: list[CvNoteQuestion]
     points: list[CvNotePoint]
     #: How well that CV shows what the posting asks, 0 to 100 in fives, and the

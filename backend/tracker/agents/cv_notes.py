@@ -26,7 +26,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +57,12 @@ Quotes = Literal["checked", "not_checked"]
 Score = Annotated[int, Field(ge=0, le=100, multiple_of=5)]
 
 
+#: One thing the person told their assistant.
+Told = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600), Field(json_schema_extra={"x-text": "content"}),
+]
+
+
 class _Part(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -68,7 +80,7 @@ class CvLine(_Part):
 
 class Point(_Part):
     asks: str = Field(min_length=1, max_length=800, json_schema_extra={"x-text": "content"})
-    standing: Standing
+    standing: Standing = Field(json_schema_extra={"x-text": "code"})
     lines: list[CvLine] = Field(default_factory=list, max_length=4)
     note: str = Field(default="", max_length=400, json_schema_extra={"x-text": "content"})
 
@@ -81,9 +93,7 @@ class Point(_Part):
 
 class CvNotes(_Part):
     open: list[OpenQuestion] = Field(default_factory=list, max_length=5)
-    told: list[Annotated[str, Field(min_length=1, max_length=600, json_schema_extra={"x-text": "content"})]] = Field(
-        default_factory=list, max_length=60,
-    )
+    told: list[Told] = Field(default_factory=list, max_length=60)
     points: list[Point] = Field(default_factory=list, max_length=24)
     score: Score | None = None
     usual_score: Score | None = None
@@ -115,22 +125,60 @@ class NeedsFile(ValueError):
         self.field = field
 
 
-def _letters(text: str) -> str:
-    """The letters and digits alone, in one case: what a line break, a
-    hyphenation, a joined letter or a quote mark never changes."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    return "".join(char for char in folded if char.isalnum())
+class _Letters(NamedTuple):
+    """The letters and digits of a text, in one case: what a line break, a
+    hyphenation, a joined letter or a quote mark never changes. A number also
+    keeps the point or comma inside it and the minus before it, so 4.0 is not 40.
+    `gaps` holds where something between two kept characters was left out."""
+
+    text: str
+    gaps: frozenset[int]
+
+
+def _letters(*parts: str) -> _Letters:
+    kept: list[str] = []
+    gaps: set[int] = set()
+    for part in parts:
+        folded = unicodedata.normalize("NFKC", part).casefold()
+        gaps.add(len(kept))
+        for at, char in enumerate(folded):
+            before, after = folded[at - 1:at], folded[at + 1:at + 2]
+            if char.isalnum() or (char in ".," and before.isdigit() and after.isdigit()):
+                kept.append(char)
+            elif char in "-\N{MINUS SIGN}" and after.isdigit() and not before.isalnum():
+                gaps.add(len(kept))
+                kept.append("-")
+            else:
+                gaps.add(len(kept))
+    return _Letters("".join(kept), frozenset(gaps))
+
+
+def _find(source: _Letters, quote: str) -> int:
+    """Where the quote starts in the source, -1 when it is not there. A number at
+    either end of the quote is the whole number there, never a part of one."""
+    wanted = _letters(quote).text
+    if not any(char.isalnum() for char in wanted):
+        return -1
+    at = source.text.find(wanted)
+    while at >= 0:
+        end = at + len(wanted)
+        cut = (wanted[0].isdigit() and at > 0 and at not in source.gaps and not source.text[at - 1].isalpha()) or (
+            wanted[-1].isdigit() and end < len(source.text) and end not in source.gaps and not source.text[end].isalpha()
+        )
+        if not cut:
+            return at
+        at = source.text.find(wanted, at + 1)
+    return -1
 
 
 class _Source:
     def __init__(self, *pages: str) -> None:
-        self._pages = [_letters(page) for page in pages]
-        self._whole = "".join(self._pages)
+        self._pages = [_letters(page).text for page in pages]
+        self._whole = _letters(*pages)
 
     def page_of(self, quote: str) -> int | None:
         """The page the quote starts on, 1 for the first; None when it is not there."""
-        wanted = _letters(quote)
-        at = self._whole.find(wanted) if wanted else -1
+        at = _find(self._whole, quote)
         if at < 0:
             return None
         for number, page in enumerate(self._pages, start=1):
@@ -169,6 +217,8 @@ async def _file_of(session: AsyncSession, job_id: int, document_id: int) -> Purs
     """The CV of this role the notes may be about: one an assistant made, not
     sent yet. A file of the person's own is never read (docs/decisions/0073)."""
     row = await role_documents.document_on(session, job_id, document_id)
+    # As it is now: the session may hold it from before another one sent it.
+    await session.refresh(row)
     if row.kind != role_documents.CV or not (row.awaiting_review or row.chosen_at is not None):
         raise LookupError("document not found")
     if row.submission_id is not None:

@@ -254,8 +254,28 @@
   gap: var(--app-space-3);
 }
 
-.app-cv-score svg {
+/* The ring keeps its proportion to the figure in it, which the posting's width
+   steps enlarge. */
+.app-cv-dial {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: calc(var(--app-type-stat) * 2.75);
+}
+
+.app-cv-dial > * {
+  grid-area: 1 / 1;
+}
+
+.app-cv-dial svg {
+  width: 100%;
+}
+
+.app-cv-score .app-cv-dial span {
+  color: var(--app-text);
+  font-size: var(--app-type-stat);
+  font-weight: var(--app-weight-name);
+  line-height: 1;
 }
 
 .app-cv-ring,
@@ -277,13 +297,6 @@
 .app-cv-ring-fill {
   stroke: var(--app-action);
   stroke-linecap: round;
-}
-
-/* The figure keeps the ring's size, which no width step changes. */
-.app-cv-score text {
-  fill: var(--app-text);
-  font-size: 20px;
-  font-weight: var(--app-weight-name);
 }
 
 .app-cv-score p {
@@ -336,17 +349,14 @@
   font-size: var(--app-type-meta);
 }
 
-/* Paper is white in both themes, and so is what a marker leaves on it. */
 .app-cv-sheet {
-  --cv-paper: #ffffff;
-  --cv-mark: #ffd95a;
   position: relative;
   display: block;
   aspect-ratio: 1 / 1.414;
   overflow: hidden;
   border-radius: 2px;
   outline: 1px solid var(--app-border);
-  background: var(--cv-paper);
+  background: var(--app-paper);
   box-shadow: var(--app-shadow);
 }
 
@@ -359,12 +369,12 @@
 .app-cv-sheet i {
   position: absolute;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--cv-mark) 45%, transparent);
+  background: color-mix(in srgb, var(--app-paper-mark) 45%, transparent);
   mix-blend-mode: multiply;
 }
 
 .app-cv-sheet i[data-on] {
-  background: var(--cv-mark);
+  background: var(--app-paper-mark);
 }
 
 .app-cv-file {
@@ -381,4 +391,41 @@
   color: var(--app-text-muted);
   font-size: var(--app-type-meta);
   text-align: center;
+}
+
+/* The marks are fills, so contrast themes would blank them. Paper stays white
+   there while the theme's own two colours may be either way round, so each mark
+   is drawn in both: an underline for a line that answers something, a box for
+   those of the point the person is on. */
+@media (forced-colors: active) {
+  .app-cv-sheet i,
+  .app-cv-mark {
+    forced-color-adjust: none;
+  }
+
+  .app-cv-sheet i {
+    background: transparent;
+    box-shadow: 0 1px 0 CanvasText, 0 2px 0 Canvas;
+    mix-blend-mode: normal;
+  }
+
+  .app-cv-sheet i[data-on] {
+    outline: 1px solid CanvasText;
+    background: transparent;
+    box-shadow: 0 0 0 2px Canvas;
+  }
+
+  .app-cv-point .app-cv-mark {
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+
+  .app-cv-ring,
+  .app-cv-ring-fill {
+    stroke: CanvasText;
+  }
+
+  .app-cv-ring {
+    stroke-width: 1;
+  }
 }

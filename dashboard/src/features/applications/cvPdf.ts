@@ -1,6 +1,6 @@
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { quoted, type Run } from "./cvMarks";
+import { quoted, type Quote, type Run } from "./cvMarks";
 
 /* A CV's own pages, drawn here rather than by the browser's viewer, which
  * cannot be marked. A chunk of its own: only a CV on screen loads it. */
@@ -22,7 +22,7 @@ export interface CvPdf {
   /** The page's height over its width. */
   shape: (page: number) => Promise<number>;
   /** The boxes of each quote on a page, in the quotes' order. */
-  marks: (page: number, quotes: readonly string[]) => Promise<MarkBox[][]>;
+  marks: (page: number, quotes: readonly Quote[]) => Promise<MarkBox[][]>;
   close: () => void;
 }
 
@@ -36,7 +36,14 @@ async function runsOf(page: PDFPageProxy): Promise<Run[]> {
 /** Opens a CV's PDF. Rejects for a file it cannot read, such as a locked one. */
 export async function openCvPdf(bytes: ArrayBuffer): Promise<CvPdf> {
   const task = getDocument({ data: bytes });
-  const file: PDFDocumentProxy = await task.promise;
+  let file: PDFDocumentProxy;
+  try {
+    file = await task.promise;
+  } catch (error) {
+    // Its worker outlives a file it could not read.
+    void task.destroy();
+    throw error;
+  }
   return {
     pages: file.numPages,
     async shape(number) {
@@ -58,7 +65,7 @@ export async function openCvPdf(bytes: ArrayBuffer): Promise<CvPdf> {
       const page = await file.getPage(number);
       const viewport = page.getViewport({ scale: 1 });
       const runs = await runsOf(page);
-      return quotes.map((quote) => quoted(runs, quote).map((run) => {
+      return quotes.map((quote) => quoted(runs, quote, number).map((run) => {
         // From a little under the line's foot to its ascenders.
         const [x1, y1] = viewport.convertToViewportPoint(run.x, run.y - run.height * 0.25);
         const [x2, y2] = viewport.convertToViewportPoint(run.x + run.width, run.y + run.height * 0.9);

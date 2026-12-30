@@ -158,9 +158,10 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
         <button type="button" onClick={() => pipeline.readCv(() => setOffered(true))}>Press the CV step</button>
       </nav>
       <p data-testid="tab">{pipeline.tab ?? "no tabs"}</p>
+      <p data-testid="cv-tab">{pipeline.cvTab ? "shown" : "none"}</p>
       <p data-testid="notes">{job?.pursuit?.notes ?? ""}</p>
       <p data-testid="starred">{job?.is_favorite ? "starred" : "not starred"}</p>
-      <main aria-label="Main column">{pipeline.tab === "workspace" ? pipeline.workspace : "The posting"}</main>
+      <main aria-label="Main column">{pipeline.tab === "workspace" || pipeline.tab === "cv" ? pipeline.workspace : "The posting"}</main>
       <aside aria-label="Side column" ref={setColumn}>{pipeline.section}</aside>
       <p>{pipeline.applied ? "View posting" : "View & apply"}</p>
       <p data-testid="offered">{offered ? "a new CV is offered" : "nothing is offered"}</p>
@@ -1000,9 +1001,26 @@ describe("the CV tab of a role", () => {
     expect(row(msg("applications-posting-row"))).toBeUndefined();
   });
 
+  it("is on the bar while the role is read and when it could not be, so there is a way off it", async () => {
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "cv");
+    expect(tab()).toHaveTextContent("cv");
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("shown");
+    expect(await within(main()).findByText(msg("applications-ws-load-failed"))).toBeInTheDocument();
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("shown");
+  });
+
   it("is the Workspace where an address asks for a CV the role does not have", async () => {
     open({ drafts: [], for_review: [], submissions: [] });
     await waitFor(() => expect(tab()).toHaveTextContent("workspace"));
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("none");
+  });
+
+  it("opens the reader where another window chose a CV since the role was read", async () => {
+    vi.mocked(api.chooseDraft).mockRejectedValue(new ApiError("held", 409, "document-held"));
+    open({ drafts: [], for_review: [doc(6)], submissions: [] });
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-use") }));
+    expect(await screen.findByRole("dialog", { name: "cv 6.pdf" })).toBeInTheDocument();
   });
 
   it("chooses the draft in place, and stays once it is chosen", async () => {

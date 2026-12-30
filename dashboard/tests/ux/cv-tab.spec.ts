@@ -122,3 +122,21 @@ test("the score and the pages stay in view while the points scroll, and a group'
   const group = (await panel.getByRole("heading", { name: msg("applications-cv-missing") }).boundingBox())!;
   expect(group.y).toBeCloseTo(tabs.y + tabs.height, 0);
 });
+
+test("in a contrast theme the lines of the point the person is on still stand out on the page", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const { panel } = await openCvTab(page);
+  test.skip(!(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)), "this browser draws no contrast themes");
+  await panel.getByRole("button", { name: "4+ years managing engineers" }).click();
+  const marks = panel.locator(".app-cv-sheet i");
+  await expect(marks).toHaveCount(2);
+  const drawn = await marks.evaluateAll((all) => all.map((one) => {
+    const { boxShadow, outlineStyle } = getComputedStyle(one);
+    return { on: one.hasAttribute("data-on"), boxShadow, outlineStyle };
+  }));
+  const on = drawn.find((one) => one.on)!;
+  const off = drawn.find((one) => !one.on)!;
+  expect(off.boxShadow).not.toBe("none");
+  expect(on.boxShadow).not.toBe(off.boxShadow);
+  expect([on.outlineStyle, off.outlineStyle]).toEqual(["solid", "none"]);
+});

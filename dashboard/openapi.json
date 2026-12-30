@@ -1472,7 +1472,8 @@
        "not_checked"
       ],
       "title": "Quotes",
-      "type": "string"
+      "type": "string",
+      "x-text": "code"
      },
      "revision": {
       "title": "Revision",
@@ -8226,7 +8227,8 @@
        "missing"
       ],
       "title": "Standing",
-      "type": "string"
+      "type": "string",
+      "x-text": "code"
      }
     },
     "required": [
@@ -56548,7 +56550,8 @@
               "missing"
              ],
              "title": "Standing",
-             "type": "string"
+             "type": "string",
+             "x-text": "code"
             }
            },
            "required": [
@@ -56580,12 +56583,14 @@
          "told": {
           "description": "Each fact the person told you that their files do not hold, in their words.",
           "items": {
-           "type": "string"
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string",
+           "x-text": "content"
           },
           "maxItems": 60,
           "title": "Told",
-          "type": "array",
-          "x-text": "content"
+          "type": "array"
          },
          "usual_score": {
           "anyOf": [

@@ -164,7 +164,8 @@ export function usePostingPipeline(
   const { card, history, detail } = application;
   // Open on a CV, the tab stays while there is one: choosing a CV that came
   // without notes does not take the page away.
-  const cvTab = detail != null && (hasCvTab(detail) || (asked === "cv" && tabCv(detail) != null));
+  // Asked for before the role is read, it is there to be on and to leave.
+  const cvTab = detail ? hasCvTab(detail) || (asked === "cv" && tabCv(detail) != null) : asked === "cv";
   const noCv = asked === "cv" && detail != null && !cvTab;
   const tab: RoleTab | null = card ? (noCv ? "workspace" : asked ?? "posting") : null;
   const actions = usePostingWorkspace(application, { showing: tab === "workspace", paintNotes, startPursuit });
@@ -307,7 +308,10 @@ export function usePostingPipeline(
       openCv();
       return false;
     }
-    return (await actions.chooseDraft(cv.doc, null)) === true;
+    const chosen = await actions.chooseDraft(cv.doc, null);
+    // Another window chose one since: the reader asks about it by name.
+    if (chosen === "held") openCv();
+    return chosen === true;
   };
 
   return {

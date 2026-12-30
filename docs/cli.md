@@ -1225,7 +1225,7 @@ roleband pursuits save OPPORTUNITY_ID [options]
 
 #### `roleband pursuits save-cv-notes`
 
-Keep your notes on the CV for a pursuit, in place of the last. Every quote is checked against the posting and the draft, and one that is not there refuses them all.
+Keep your notes on the CV for a pursuit, in place of the last. Every quote is looked up in the posting and the draft, and one that is not there refuses them all. The lines of a draft whose words cannot be read are kept unchecked, and `quotes` answers `not_checked`.
 Operation `pursuits.save_cv_notes`. Changes your data under **Tracking progress**; reads **Progress and notes**, **Profile**.
 
 ```

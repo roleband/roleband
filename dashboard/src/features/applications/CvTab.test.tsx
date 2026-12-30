@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -21,7 +21,7 @@ const pdf: CvPdf = {
   pages: 2,
   draw: vi.fn(async () => undefined),
   shape: async () => 1.414,
-  marks: async (page, quotes) => quotes.map(() => (page === 1 ? [{ left: 0.1, top: 0.1, width: 0.5, height: 0.02 }] : [])),
+  marks: vi.fn<CvPdf["marks"]>(async (page, quotes) => quotes.map(() => (page === 1 ? [{ left: 0.1, top: 0.1, width: 0.5, height: 0.02 }] : []))),
   close: vi.fn(),
 };
 const openCvPdf = vi.fn(async () => pdf);
@@ -108,11 +108,25 @@ describe("the CV tab", () => {
 
   it("takes the CV from here, and the press stays as Undo", async () => {
     const view = show(detailWith());
-    await userEvent.click(side().getByRole("button", { name: msg("applications-cv-use") }));
+    // By the keyboard, whose place has to outlast the change.
+    side().getByRole("button", { name: msg("applications-cv-use") }).focus();
+    await userEvent.keyboard("{Enter}");
     expect(use).toHaveBeenCalledOnce();
     view.rerender(tree(detailWith({ documents: { drafts: [draft], for_review: [], submissions: [] } })));
     expect(side().getByRole("heading", { name: msg("applications-cv-ready") })).toBeInTheDocument();
-    await userEvent.click(side().getByRole("button", { name: msg("applications-cv-mark-sent-undo") }));
+    expect(side().getByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(undo).toHaveBeenCalledOnce();
+  });
+
+  it("takes a double click as one choice, and never as its Undo", async () => {
+    const view = show(detailWith());
+    fireEvent.click(side().getByRole("button", { name: msg("applications-cv-use") }), { detail: 1 });
+    view.rerender(tree(detailWith({ documents: { drafts: [draft], for_review: [], submissions: [] } })));
+    // The choice landed between the two presses.
+    fireEvent.click(await side().findByRole("button", { name: msg("applications-cv-mark-sent-undo") }), { detail: 2 });
+    expect(undo).not.toHaveBeenCalled();
+    fireEvent.click(side().getByRole("button", { name: msg("applications-cv-mark-sent-undo") }), { detail: 1 });
     expect(undo).toHaveBeenCalledOnce();
   });
 
@@ -131,7 +145,9 @@ describe("the CV tab", () => {
     expect(screen.getByText(msg("applications-cv-earlier"))).toBeInTheDocument();
     expect(side().getByRole("img", { name: msg("applications-cv-no-score") })).toBeInTheDocument();
     expect(side().queryByText("60")).toBeNull();
-    await waitFor(() => expect(pdf.draw).not.toHaveBeenCalled());
+    // Both pages were looked over, and what was found on them has been drawn.
+    await waitFor(() => expect(pdf.marks).toHaveBeenCalledTimes(2));
+    await act(() => Promise.all(vi.mocked(pdf.marks).mock.results.map((one) => one.value as Promise<unknown>)));
     expect(document.querySelectorAll(".app-cv-sheet i")).toHaveLength(0);
   });
 
@@ -157,6 +173,9 @@ describe("the CV tab", () => {
     await waitFor(() => expect(side().getByRole("button", { name: msg("applications-cv-download-label") })).toBeInTheDocument());
     await userEvent.click(side().getByRole("button", { name: msg("applications-cv-open") }));
     expect(read).toHaveBeenCalledOnce();
+    vi.mocked(api.documentFile).mockRejectedValue(new Error("gone"));
+    await userEvent.click(side().getByRole("button", { name: msg("applications-cv-download-label") }));
+    expect(await screen.findByText(msg("applications-cv-download-failed"))).toBeInTheDocument();
   });
 
   it("asks nothing and weighs nothing once the CV went", () => {

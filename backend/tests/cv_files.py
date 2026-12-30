@@ -35,10 +35,11 @@ def pdf_of(*pages: Sequence[str]) -> bytes:
     return out.getvalue()
 
 
-def docx_of(*paragraphs: str) -> bytes:
+def docx_of(*paragraphs: str, xml: bytes | None = None) -> bytes:
+    """A Word file of these paragraphs, or with `xml` as its document."""
     space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     body = "".join(f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>" for text in paragraphs)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
-        archive.writestr("word/document.xml", f'<w:document xmlns:w="{space}"><w:body>{body}</w:body></w:document>')
+        archive.writestr("word/document.xml", xml or f'<w:document xmlns:w="{space}"><w:body>{body}</w:body></w:document>')
     return out.getvalue()

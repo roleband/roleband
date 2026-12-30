@@ -23,7 +23,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import select
 
 from tests.cv_files import docx_of, pdf_of
-from tracker.agents import document_text, role_documents
+from tracker.agents import cv_notes, document_text, role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
@@ -41,6 +41,7 @@ CV = pdf_of(
     ["Jane Doe", "Harrowgate Systems", "Moved the orders database, 40 TB on Postgre-", "SQL, to replicated storage"],
     ["Tidewell Analytics", "Wrote the compaction scheduler in Go"],
 )
+WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 TOLD = "The feed carries 40 million events a day, not 4 billion"
 QUESTION = {"question": "Was the ledger ever audited?", "why": "The posting asks for it."}
 
@@ -188,6 +189,51 @@ async def test_a_quote_of_punctuation_alone_is_no_quote(api_client, role):
     assert (await _save(api_client, role, points=[_point("...")])).status_code == 422
 
 
+@pytest.mark.parametrize(("held", "quote", "found"), (
+    ("Processed 4.0 million events", "Processed 40 million events", False),
+    ("Processed 40 million events", "Processed 4.0 million events", False),
+    ("Processed 140 million events", "40 million events", False),
+    ("Processed 4.5 million events", "5 million events", False),
+    ("Grew the team from 4 to 12", "Grew the team from 4 to 1", False),
+    ("Changed churn by -5%", "churn by 5%", False),
+    ("Changed churn by 5%", "churn by -5%", False),
+    ("Saved 1,200 hours", "Saved 1,200 hours", True),
+    ("Built the ledger in 2019.\n3 engineers reported to me", "3 engineers reported to me", True),
+    ("Ran 12 closes in 2017-2021.", "closes in 2017 - 2021", True),
+    ("Kept 40TB online, all of 2020, with no loss", "online, all of 2020", True),
+    ("Processed 140 events, then 40 events", "40 events", True),
+))
+async def test_a_changed_number_is_never_found(held, quote, found):
+    assert (cv_notes._Source("Jane Doe", held).page_of(quote) == 2) is found
+
+
+async def test_a_cv_sent_while_it_is_read_takes_no_notes(api_client, role, monkeypatch):
+    await _pursue(api_client, role)
+    document = await _draft(api_client, role)
+    chosen = await api_client.put(f"/api/jobs/{role}/pursuit/documents/{document}/choice", json={"replaces": None})
+    assert chosen.status_code == 200
+    read = document_text.read_text
+
+    async def sent_meanwhile(content: bytes, media_type: str):
+        applied = await api_client.put(f"/api/jobs/{role}/pursuit", json={"stage": "applied"})
+        assert applied.status_code == 200
+        return await read(content, media_type)
+
+    monkeypatch.setattr(cv_notes, "read_text", sent_meanwhile)
+    refused = await _save(api_client, role, document_id=document, points=[STRONG], score=60)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["details"]["reason"] == "sent"
+    assert (await _read(api_client, role))["revision"] == 0
+
+
+@pytest.mark.parametrize("told", ("", "   ", "x" * 601))
+async def test_an_empty_or_endless_fact_is_refused(api_client, role, told):
+    await _pursue(api_client, role)
+    refused = await _save(api_client, role, told=[TOLD, told])
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "invalid_input"
+
+
 async def test_a_word_file_is_checked_and_names_no_page(api_client, role):
     await _pursue(api_client, role)
     document = await _draft(api_client, role, docx_of("Harrowgate Systems", "Moved the orders database, 40 TB on PostgreSQL, to replicated storage"), "Jane Doe CV.docx")
@@ -216,10 +262,22 @@ async def test_a_long_file_is_not_read():
     assert await document_text.read_text(pdf_of(["A page"]), "application/pdf") is not None
 
 
+@pytest.mark.parametrize("encoding", ("utf-8", "utf-16"))
+async def test_a_word_file_that_declares_entities_is_not_read(encoding):
+    """A short file whose entities would unpack to a great deal of text."""
+    body = (
+        f'<?xml version="1.0" encoding="{encoding}"?><!DOCTYPE d [<!ENTITY a "{"Jane Doe " * 50}">]>'
+        '<w:document xmlns:w="urn:w"><w:t>&a;&a;&a;</w:t></w:document>'
+    )
+    assert await document_text.read_text(docx_of(xml=body.encode(encoding)), WORD) is None
+    plain = f'<?xml version="1.0" encoding="{encoding}"?><w:document xmlns:w="urn:w"><w:t>Jane Doe</w:t></w:document>'
+    read = await document_text.read_text(docx_of(xml=plain.encode(encoding)), WORD)
+    assert read is not None and read.pages[0].split() == ["Jane", "Doe"]
+
+
 async def test_a_word_file_that_unpacks_too_large_is_not_read(monkeypatch):
     monkeypatch.setattr(document_text, "MAX_XML_BYTES", 200)
-    word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    assert await document_text.read_text(docx_of("Jane Doe " * 100), word) is None
+    assert await document_text.read_text(docx_of("Jane Doe " * 100), WORD) is None
 
 
 # --- the score is one draft's ------------------------------------------------------------
