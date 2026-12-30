@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from tracker.ats_detect import detect_ats, detect_links, detect_surface
+from tracker.ats_detect import board_address, detect_ats, detect_links, detect_surface
 from tracker.schema import BoardRegion
 
 
@@ -467,7 +467,7 @@ def test_a_page_whose_links_name_no_single_board_names_none(html):
     assert detect_links(html) is None
 
 
-@pytest.mark.parametrize("known", [("greenhouse", "acme"), ("greenhouse", "Acme")])
+@pytest.mark.parametrize("known", [board_address("greenhouse", "acme", None), board_address("greenhouse", "Acme", None)])
 def test_a_page_still_linking_to_the_board_it_left_names_the_other_one(known):
     html = """<a href="https://boards.greenhouse.io/acme/jobs/1">Old</a>
               <a href="https://jobs.ashbyhq.com/acmehq/1">New</a>"""
@@ -475,3 +475,12 @@ def test_a_page_still_linking_to_the_board_it_left_names_the_other_one(known):
     assert found is not None and (found.adapter, found.board_token) == ("ashby", "acmehq")
     assert detect_links(html) is None
     assert detect_links('<a href="https://boards.greenhouse.io/ACME/jobs/1">Old</a>', besides=known) is None
+
+
+@pytest.mark.parametrize(("reads", "host", "names_another"), [
+    ("global", "jobs.lever.co", False), (None, "jobs.lever.co", False), ("global", "jobs.eu.lever.co", True),
+    ("eu", "jobs.eu.lever.co", False), ("eu", "jobs.lever.co", True),
+])
+def test_the_same_token_in_another_region_is_another_board(reads, host, names_another):
+    found = detect_links(f'<a href="https://{host}/acme/1">Role</a>', besides=board_address("lever", "acme", reads))
+    assert (found is not None) is names_another

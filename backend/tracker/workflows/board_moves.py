@@ -185,7 +185,7 @@ async def _search_one(
     await session.commit()
     found = await find_moved_board(
         slug=slug, display=company.display, adapter=company.adapter,
-        board_token=company.board_token, careers_url=company.careers_url,
+        board_token=company.board_token, board_region=company.board_region, careers_url=company.careers_url,
         known=ever_read, client=http,
     )
     if found is None:
@@ -195,6 +195,7 @@ async def _search_one(
         # all of the parent's roles under this company, so it is suggested.
         owner = await company_on_board(
             session, slug, company.display, adapter=found.adapter, board_token=found.board_token,
+            board_region=found.board_region,
         )
         await session.commit()
         if owner is not None:

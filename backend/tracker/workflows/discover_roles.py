@@ -21,6 +21,7 @@ from tracker.company_store import (
     ensure_source_bindings,
     follow_merged_companies,
     get_active_targets,
+    slugs_to_scan,
 )
 from tracker.config import get_settings
 from tracker.connectors import BreakerPool, RateLimiterPool, build_adapter
@@ -96,7 +97,7 @@ async def discover(
                 canonical_location_slugs(locations or [])
             )
             if companies:
-                requested = set(companies)
+                requested = slugs_to_scan(companies, targets)
                 targets = {slug: cfg for slug, cfg in targets.items() if slug in requested}
 
             for index, (company, cfg) in enumerate(targets.items()):

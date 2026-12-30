@@ -32,7 +32,7 @@ from typing import Literal
 
 import httpx
 
-from tracker.ats_detect import DetectedBoard, detect_links, detect_page
+from tracker.ats_detect import BoardAddress, DetectedBoard, detect_links, detect_page
 from tracker.config import get_settings
 from tracker.connectors import ADAPTER_REGISTRY
 from tracker.platform.safe_fetch import BlockedDestination, fetch_public, public_client
@@ -74,7 +74,7 @@ async def detect_by_page(
 
 async def read_page(
     url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False,
-    moved_from: tuple[str | None, str | None] | None = None,
+    moved_from: BoardAddress | None = None,
 ) -> PageReading:
     """The verified board behind a careers page, or the family its marker
     named and why it stayed pending.
@@ -84,7 +84,7 @@ async def read_page(
     user-directed source may be asked at all (`may_ask_board`). It is False by
     default, so a pass nobody started leaves such a board alone.
 
-    `moved_from`, the (adapter, token) a company reads now, also reads the
+    `moved_from`, the board a company reads now, also reads the
     other job board the page's links lead to (`detect_links`), and the answer
     says so (`linked`). Such a board can be another company's, so only a
     caller that checks whose it is passes it, as the search for a moved board
@@ -103,7 +103,7 @@ async def read_page(
 
 async def _detect(
     url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool,
-    moved_from: tuple[str | None, str | None] | None,
+    moved_from: BoardAddress | None,
 ) -> PageReading:
     try:
         page = await fetch_public(client, url)
@@ -114,7 +114,8 @@ async def _detect(
         return PageReading(None, None, None)
     board = detect_page(page.final_url, page.text)
     linked = False
-    if board is None and moved_from is not None:
+    # A page cut short may hold a second board past the cut, so its links name none.
+    if board is None and moved_from is not None and not page.truncated:
         board, linked = detect_links(page.text, besides=moved_from), True
     if board is None:
         return PageReading(None, None, None)
@@ -138,7 +139,8 @@ async def board_answers(board: DetectedBoard, client: httpx.AsyncClient) -> bool
     body = dict(probe.probe_body) if probe.probe_body is not None else None
     try:
         answer = await fetch_public(
-            client, probe.url_for(board.board_token), method=probe.method,
+            client, probe.url_for(board.board_token, board.region.value if board.region else None),
+            method=probe.method,
             max_bytes=PROBE_MAX_BYTES,
             json=body if probe.probe_encoding == "json" else None,
             data=body if probe.probe_encoding == "form" else None,

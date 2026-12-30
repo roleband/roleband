@@ -146,3 +146,23 @@ def test_every_exception_is_needed(tmp_path):
     """Without the exceptions, each excused line is a finding."""
     flagged = {path for path, _rule in _scan(_tree(tmp_path), _defaults(tmp_path))}
     assert flagged == set(EXCUSED)
+
+
+def test_a_secret_in_a_board_token_of_another_shape_is_found(tmp_path):
+    """The directory's exception accepts its own rows, not the field's name."""
+    path = "backend/tracker/company_directory.json"
+    rows = [
+        '  {"display": "Acme", "board_' + f'token": "{_random(string.ascii_letters + string.digits, 32)}"}},\n'
+        for _ in range(8)
+    ]
+    found = {}
+    for config in (_defaults(tmp_path), CONFIG):
+        tree = tmp_path / config.stem.strip(".")
+        for n, row in enumerate(rows):
+            (tree / str(n) / path).parent.mkdir(parents=True)
+            (tree / str(n) / path).write_text(EXCUSED[path] + row)
+        found[config] = _scan(tree, config)
+    by_default, with_exceptions = found.values()
+    assert set(with_exceptions) and set(with_exceptions) <= set(by_default)
+    # The excused row beside each is the only finding the exception takes away.
+    assert len(by_default) - len(with_exceptions) == len(rows)

@@ -41,6 +41,7 @@ from tracker.company_store import (
     ensure_source_bindings,
     follow_merged_companies,
     get_active_targets,
+    slugs_to_scan,
 )
 from tracker.config import Settings, get_settings
 from tracker.connectors.recipes.outcome import SourceOutcome, board_missing
@@ -912,7 +913,7 @@ async def queue_manual_reconciliation(
     settings = get_settings()
     now = now or datetime.now(UTC)
     targets, bindings = await _ensure_state(session, now, settings)
-    requested = set(companies or targets)
+    requested = slugs_to_scan(companies or targets, targets)
     pressure = {
         row.pressure_key: row.state
         for row in (await session.scalars(select(ProviderPressureState))).all()

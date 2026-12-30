@@ -461,12 +461,13 @@ async def find_company_board(slug: str, payload: FindBoardPayload, session: Sess
         if payload.careers_url:
             found = await check_address(
                 payload.careers_url.strip(), slug=slug, adapter=row.adapter,
-                board_token=row.board_token, known=known, client=client,
+                board_token=row.board_token, board_region=row.board_region, known=known, client=client,
             )
         else:
             found = await find_moved_board(
                 slug=slug, display=display, adapter=row.adapter,
-                board_token=row.board_token, careers_url=row.careers_url, known=known, client=client,
+                board_token=row.board_token, board_region=row.board_region,
+                careers_url=row.careers_url, known=known, client=client,
                 # The person asked this question and is waiting on it, so a
                 # board on a user-directed source is asked; following the
                 # company there still needs their agreement.
@@ -476,6 +477,7 @@ async def find_company_board(slug: str, payload: FindBoardPayload, session: Sess
         return {"candidate": None}
     owner = await company_on_board(
         session, slug, display, adapter=found.adapter, board_token=found.board_token,
+        board_region=found.board_region,
     )
     return {"candidate": {**found.suggestion(), "company": owner}}
 

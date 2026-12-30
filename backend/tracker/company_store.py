@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Container, Iterable, Sequence
 from datetime import UTC, datetime
 from typing import NotRequired, TypedDict
 
@@ -21,12 +21,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.ats_detect import detect_ats
+from tracker.ats_detect import board_address, detect_ats
 from tracker.company_catalog import CATALOG, MERGED_COMPANIES
 from tracker.company_directory import (
     FOLLOWED_BY_NAME,
     FOLLOWED_WITH_SET,
     SET_FOLLOW_KEY,
+    SET_FOLLOW_LOCK_KEY,
     directory,
     directory_company,
     same_name,
@@ -43,11 +44,12 @@ from tracker.company_discovery import (
 from tracker.config import COMPANIES
 from tracker.connectors import ADAPTER_REGISTRY, route_family_of
 from tracker.connectors.recipes import ExecutablePlan
-from tracker.db.models import ConnectorRecipe, SourceBinding, TrackedCompany
+from tracker.db.models import AppSetting, ConnectorRecipe, SourceBinding, TrackedCompany
 from tracker.db.queries.companies import is_followed
 from tracker.db.recipe_store import ensure_bundled_recipes
 from tracker.platform.language_tags import is_locale_tag
-from tracker.settings_store import get_setting_dict
+from tracker.platform.locks import advisory_xact_lock
+from tracker.settings_store import set_setting_dict
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +102,10 @@ def resolve_company(
     `active`; anything else is queued `pending` (adapter needed). Raises CompanyError on bad input.
     """
     if catalog_slug:
+        if catalog_slug in MERGED_COMPANIES:
+            # Its postings and pay are kept under this slug, so it names no other
+            # company: what it names now is the company that lists its roles.
+            catalog_slug = MERGED_COMPANIES[catalog_slug]["into"]
         if catalog_slug in CATALOG:
             entry = CATALOG[catalog_slug]
             discovery_fields = discovery_company_fields(catalog_slug)
@@ -152,7 +158,7 @@ def resolve_company(
     # A bare name that happens to match the catalog -> treat as a catalog add.
     if name:
         maybe = slugify(name)
-        if maybe in CATALOG:
+        if maybe in CATALOG or maybe in MERGED_COMPANIES:
             return resolve_company(catalog_slug=maybe)
 
     if not careers_url:
@@ -163,9 +169,7 @@ def resolve_company(
     if not slug:
         raise CompanyError("could not derive a company slug")
     if slug in MERGED_COMPANIES:
-        # Its postings and pay are kept under this slug, so it names no other
-        # company: what it names now is the company that lists its roles.
-        return resolve_company(catalog_slug=MERGED_COMPANIES[slug]["into"])
+        return resolve_company(catalog_slug=slug)
 
     detected = detect_ats(careers_url)
     if detected is not None:
@@ -507,9 +511,25 @@ async def set_enabled(session: AsyncSession, slug: str, enabled: bool) -> Tracke
         raise CompanyNotFound(f"'{slug}' is not a tracked company")
     if enabled and not row.enabled:
         require_consent_to_follow(row)
+    if row.source == FOLLOWED_WITH_SET:
+        # The person's choice about this one company takes the place of the
+        # whole-set switch's, which would otherwise follow it again.
+        follow = await hold_set_follow(session)
+        await session.refresh(row)
+        if slug in (stopped := follow.get("stopped") or []):
+            await set_setting_dict(
+                session, SET_FOLLOW_KEY, {**follow, "stopped": [other for other in stopped if other != slug]}
+            )
     row.enabled = enabled
     await session.flush()
     return row
+
+
+async def hold_set_follow(session: AsyncSession) -> dict:
+    """The whole-set follow setting, held until commit (`SET_FOLLOW_LOCK_KEY`)."""
+    await advisory_xact_lock(session, SET_FOLLOW_LOCK_KEY)
+    stored = await session.get(AppSetting, SET_FOLLOW_KEY, populate_existing=True)
+    return dict(stored.value) if stored is not None and isinstance(stored.value, dict) else {}
 
 
 async def follow_with_set(session: AsyncSession, slug: str) -> TrackedCompany | None:
@@ -724,8 +744,19 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
 
     Returns the merged slugs whose follow was passed on.
     """
+    followed = await session.scalars(
+        select(TrackedCompany).where(
+            TrackedCompany.slug.in_(list(MERGED_COMPANIES)),
+            TrackedCompany.enabled.is_(True), TrackedCompany.visible.is_(True),
+        )
+    )
+    waiting = sorted(row.slug for row in followed if reads_merged_board(row.slug, row))
+    if not waiting:
+        return []
+    set_follow = await hold_set_follow(session)
     passed: list[str] = []
-    for slug, merged in MERGED_COMPANIES.items():
+    for slug in waiting:
+        merged = MERGED_COMPANIES[slug]
         # Locked: startup, a scan and a scheduler tick may run this at once.
         row = await session.get(TrackedCompany, slug, populate_existing=True, with_for_update=True)
         if row is None or not row.enabled or not row.visible:
@@ -741,7 +772,9 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
         target = await session.get(TrackedCompany, into, populate_existing=True, with_for_update=True)
         if target is None or not target.visible:
             continue
-        if not target.enabled and not await _only_the_set_unfollowed(session, target):
+        # Off only because the whole set was turned off?
+        set_unfollowed = target.source == FOLLOWED_WITH_SET and into in (set_follow.get("stopped") or [])
+        if not target.enabled and not set_unfollowed:
             continue
         target.enabled = True
         if target.source == FOLLOWED_WITH_SET:
@@ -756,14 +789,18 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
     return passed
 
 
-async def _only_the_set_unfollowed(session: AsyncSession, row: TrackedCompany) -> bool:
-    """Whether the row is off only because the whole set was turned off."""
-    follow = await get_setting_dict(session, SET_FOLLOW_KEY) or {}
-    return row.source == FOLLOWED_WITH_SET and row.slug in (follow.get("stopped") or [])
+def slugs_to_scan(requested: Iterable[str], roster: Container[str]) -> set[str]:
+    """The companies a scan of `requested` reads: a merged company that is not
+    in the roster stands for the company that lists its roles."""
+    return {
+        MERGED_COMPANIES[slug]["into"] if slug in MERGED_COMPANIES and slug not in roster else slug
+        for slug in requested
+    }
 
 
 async def company_on_board(
-    session: AsyncSession, slug: str, display: str, *, adapter: str, board_token: str,
+    session: AsyncSession, slug: str, display: str, *,
+    adapter: str, board_token: str, board_region: str | None,
 ) -> str | None:
     """The name of another company whose board this is, or None.
 
@@ -772,20 +809,23 @@ async def company_on_board(
     company: the directory lists boards, and this one may be where the company
     moved.
     """
-    board = (adapter, board_token.casefold())
+    board = board_address(adapter, board_token.casefold(), board_region)
     tracked = await session.scalars(
         select(TrackedCompany)
         .where(TrackedCompany.adapter == adapter, TrackedCompany.slug != slug)
         .order_by(TrackedCompany.slug)
     )
     for row in tracked:
-        if (row.board_token or "").casefold() == board[1]:
+        if board_address(adapter, (row.board_token or "").casefold(), row.board_region) == board:
             return row.display
     for other, entry in CATALOG.items():
-        if other != slug and (entry["adapter"], str(entry["board_token"]).casefold()) == board:
+        if other != slug and board_address(
+            entry["adapter"], str(entry["board_token"]).casefold(), entry.get("board_region")
+        ) == board:
             return entry["display"]
     for listed in directory().values():
-        if (listed.adapter, listed.board_token.casefold()) == board and listed.slug != slug:
+        theirs = board_address(listed.adapter, listed.board_token.casefold(), listed.board_region)
+        if theirs == board and listed.slug != slug:
             return None if same_name(listed.display, display) else listed.display
     return None
 

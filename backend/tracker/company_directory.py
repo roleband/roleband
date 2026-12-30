@@ -50,6 +50,12 @@ DIRECTORY_SOURCES = frozenset({FOLLOWED_BY_NAME, FOLLOWED_WITH_SET})
 #: Its `stopped` lists the companies turning the set off unfollowed, so no one
 #: of them was the person's own choice.
 SET_FOLLOW_KEY = "directory_follow"
+#: Held from reading that setting to commit by everyone who acts on it: the
+#: switch, a check that follows a company, a pass noting its radar, a choice
+#: about one company of the set and a merged company's follow passing on. Without
+#: it a follow committed between the switch's read and its commit would survive
+#: the unfollow, or be undone by it. Taken before any company row is locked.
+SET_FOLLOW_LOCK_KEY = 91242
 
 #: Words a company name carries that its board address, or another list's
 #: spelling of it, often drops: "Hex Technologies" is Ashby `hex`, "Mercari"

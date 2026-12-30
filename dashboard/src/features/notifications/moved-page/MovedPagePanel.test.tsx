@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { MovedBoard, Notification } from "../../../api";
+import { msg } from "../../../test/msg";
 import { NotificationRow } from "../NotificationRow";
 import type { MovedPageVerbs } from "./MovedPagePanel";
 import { foundSentence, movedPageOf, sharedSentence } from "./model";
@@ -94,11 +95,15 @@ describe("a careers page gone from its address", () => {
     };
     const v = verbs(parent);
     renderRow(gone, v);
-    await userEvent.click(screen.getByRole("button", { name: "Find new careers page" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "It's the careers page of SpaceX, so all of its roles would show under Hex Technologies.",
+    await userEvent.click(
+      screen.getByRole("button", { name: msg("notifications-moved-page-panel-find-new-careers-page") }),
     );
-    expect(screen.getByRole("button", { name: "Not this one" })).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      msg("notifications-model-page-of-another-company", { owner: "SpaceX", display: "Hex Technologies" }),
+    );
+    expect(
+      screen.getByRole("button", { name: msg("notifications-moved-page-panel-not-this-one") }),
+    ).toBeInTheDocument();
     expect(v.move).not.toHaveBeenCalled();
   });
 

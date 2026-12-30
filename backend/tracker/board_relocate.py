@@ -58,7 +58,7 @@ from typing import Literal
 
 import httpx
 
-from tracker.ats_detect import DetectedBoard, detect_ats
+from tracker.ats_detect import BoardAddress, DetectedBoard, board_address, detect_ats
 from tracker.board_resolve import PROBE_MAX_BYTES, board_answers, read_page
 from tracker.company_directory import name_words
 from tracker.connectors import ADAPTER_REGISTRY, build_adapter
@@ -325,7 +325,7 @@ def _probe_delay(family: str) -> float:
 
 
 async def _from_page(
-    url: str, *, slug: str, current: tuple[str | None, str | None], known: list[str],
+    url: str, *, slug: str, current: BoardAddress, known: list[str],
     client: httpx.AsyncClient, found_by: FoundBy, person_asked: bool,
 ) -> MovedBoard | None:
     """The verified board a URL names (its address or its page), unless it is
@@ -347,7 +347,7 @@ async def _from_page(
             url, slug=slug, client=client, person_asked=person_asked, moved_from=current,
         )
         board, linked = reading.board, reading.linked
-    if board is None or (board.adapter, board.board_token) == current:
+    if board is None or board_address(*board) == current:
         return None
     read = await _read_board(board, client, slug=slug)
     titles = read[0] if read is not None else None
@@ -366,7 +366,7 @@ async def _from_page(
 
 async def check_address(
     url: str, *, slug: str, adapter: str | None, board_token: str | None,
-    known: list[str], client: httpx.AsyncClient,
+    known: list[str], client: httpx.AsyncClient, board_region: str | None = None,
 ) -> MovedBoard | None:
     """The board behind an address the person gave, verified, or None.
 
@@ -376,8 +376,8 @@ async def check_address(
     answer, so a board on a user-directed source is asked.
     """
     return await _from_page(
-        url, slug=slug, current=(adapter, board_token), known=known, client=client, found_by="address",
-        person_asked=True,
+        url, slug=slug, current=board_address(adapter, board_token, board_region), known=known,
+        client=client, found_by="address", person_asked=True,
     )
 
 
@@ -390,6 +390,7 @@ async def find_moved_board(
     careers_url: str | None,
     known: list[str],
     client: httpx.AsyncClient,
+    board_region: str | None = None,
     person_asked: bool = False,
 ) -> MovedBoard | None:
     """Where the company's careers page went, or None if RoleBand cannot tell.
@@ -403,7 +404,7 @@ async def find_moved_board(
     at all (`may_ask_board`). It is False by default, so the background pass
     leaves such a board alone until its user chooses it.
     """
-    current = (adapter, board_token)
+    current = board_address(adapter, board_token, board_region)
     linked: MovedBoard | None = None
     if careers_url:
         found = await _from_page(
@@ -420,7 +421,7 @@ async def find_moved_board(
         family: [
             DetectedBoard(family, token, None)
             for token in token_guesses(slug, display, board_token)
-            if (family, token) != current
+            if board_address(family, token, None) != current
         ]
         for family in GUESS_FAMILIES
         if family in ADAPTER_REGISTRY and may_ask_board(family, slug, person_asked=person_asked)

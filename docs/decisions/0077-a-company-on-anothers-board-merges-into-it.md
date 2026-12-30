@@ -10,9 +10,9 @@ would show every SpaceX role under it, and show each role twice to anyone who
 follows both. Leaving it alone rings "careers page gone" for a page that will
 not come back.
 
-The search for a moved board could not say any of this. It read a careers page
-only when the page itself was a job board, and guessed from the company's name,
-which never reaches a parent's.
+A company's name does not lead to its parent's board, and the careers page the
+company built itself is no job board: only the links on it say where its roles
+are.
 
 ## Decision
 

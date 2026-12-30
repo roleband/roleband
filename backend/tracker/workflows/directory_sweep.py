@@ -59,11 +59,12 @@ from tracker.company_directory import (
     FOLLOWED_BY_NAME,
     FOLLOWED_WITH_SET,
     SET_FOLLOW_KEY,
+    SET_FOLLOW_LOCK_KEY,
     DirectoryCompany,
     directory,
 )
 from tracker.company_discovery import company_direction, company_wall
-from tracker.company_store import follow_with_set, set_followed_with_set
+from tracker.company_store import follow_with_set, hold_set_follow, set_followed_with_set
 from tracker.config import get_settings
 from tracker.connectors import ReadPosition, build_adapter
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
@@ -96,11 +97,8 @@ log = logging.getLogger(__name__)
 #: "scope_key": the radar the last pass read with, "scope_since": iso | None,
 #: when that radar replaced another}.
 SETTING_KEY = SET_FOLLOW_KEY
-#: Held from reading the follow setting to commit by both of its writers: the
-#: switch (`set_follow`) and a check that follows a company (`_record`).
-#: Without it a follow committed between the switch's read and its commit
-#: would survive the unfollow.
-FOLLOW_LOCK_KEY = 91242
+
+
 def due_after() -> timedelta:
     """How long after its last check a directory company is read again
     (`Settings.directory_check_due_hours`: daily)."""
@@ -182,7 +180,7 @@ async def set_follow(session: AsyncSession, following: bool, now: datetime) -> d
     postings kept. The set is the directory; a board outside it is not the
     set's to follow.
     """
-    await advisory_xact_lock(session, FOLLOW_LOCK_KEY)
+    await advisory_xact_lock(session, SET_FOLLOW_LOCK_KEY)
     current = await read_follow(session)
     if following == current["following"]:
         return current
@@ -217,7 +215,7 @@ async def note_radar(session: AsyncSession, scope: ScopeFilter, now: datetime) -
     if follow["scope_key"] != key:
         if follow["scope_key"] is not None:
             since = now.isoformat()
-        stored = await get_setting_dict(session, SETTING_KEY) or {}
+        stored = await hold_set_follow(session)
         await set_setting_dict(session, SETTING_KEY, {**stored, "scope_key": key, "scope_since": since})
     return datetime.fromisoformat(since) if since else None
 
@@ -441,7 +439,7 @@ async def _record(check: Check, now: datetime) -> bool:
         "scanned": check.scanned, "roles_for_you": check.roles_for_you, "error": check.error,
     }
     async with session_scope() as session:
-        await advisory_xact_lock(session, FOLLOW_LOCK_KEY)
+        await advisory_xact_lock(session, SET_FOLLOW_LOCK_KEY)
         following = (await read_follow(session))["following"]
         if check.roles_for_you > 0 and not following:
             return False

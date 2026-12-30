@@ -30,6 +30,7 @@ from tracker.connectors.listing import base as listing_base
 from tracker.connectors.listing import lever
 from tracker.connectors.listing.lever import LeverAdapter
 from tracker.connectors.listing.smartrecruiters import SmartRecruitersAdapter
+from tracker.platform.safe_fetch import DEFAULT_MAX_BYTES
 
 ASHBY = "https://api.ashbyhq.com/posting-api/job-board/"
 GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/"
@@ -284,6 +285,49 @@ async def test_guesses_reach_each_provider_one_at_a_time_on_its_pace(monkeypatch
         assert min(gaps) >= pace * 0.5, (host, gaps)
     first = sorted(times[0] for times in starts.values())
     assert first[-1] - first[0] < pace, "the providers are read side by side, not one after another"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", ["address", "page"])
+@pytest.mark.parametrize("reads", ["global", "eu"])
+async def test_a_board_of_another_region_is_asked_there_and_is_a_move(monkeypatch, given, reads):
+    """Lever's regions are separate: the global host answers 404 for an EU board."""
+    page = "https://jobs.eu.lever.co/acme" if given == "address" else "https://acme.example/careers"
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host == "acme.example":
+            return httpx.Response(200, text='<a href="https://jobs.eu.lever.co/acme/1">Role</a>')
+        if request.url.host == "api.eu.lever.co":
+            return httpx.Response(200, json=[_lever_posting("Nurse", 1)])
+        return httpx.Response(404, json={"ok": False, "error": "Document not found"})
+
+    transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(listing_base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(transport=transport))
+    async with httpx.AsyncClient(transport=transport) as client:
+        found = await check_address(
+            page, slug="acme", adapter="lever", board_token="acme", board_region=reads, known=[], client=client,
+        )
+    if reads == "eu":
+        assert found is None, "the board it already reads"
+        return
+    assert found is not None and (found.board_token, found.board_region) == ("acme", "eu")
+    assert "api.lever.co" not in asked
+
+
+@pytest.mark.asyncio
+async def test_a_page_cut_short_names_no_board_by_its_links():
+    """The second board is past the cut, so the page does not say which is the company's."""
+    page = "https://amigo.example/careers"
+    other = '<a href="https://jobs.ashbyhq.com/partnerco/1">Partner</a>'
+    async with _client({
+        page: httpx.Response(200, text=LINKING_PAGE + " " * DEFAULT_MAX_BYTES + other),
+        f"{ASHBY}concurrence": _jobs("Head of Engineering"),
+    }, []) as client:
+        assert await check_address(
+            page, slug="amigo", adapter="ashby", board_token="amigo", known=[], client=client,
+        ) is None
 
 
 # --- families whose probe proves only that a board is there ------------------ #

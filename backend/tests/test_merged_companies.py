@@ -8,6 +8,7 @@ merged company holds is touched.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -17,7 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from tracker.agents.operations.following import search
 from tracker.api import app as app_module
 from tracker.company_catalog import CATALOG, MERGED_COMPANIES
-from tracker.company_directory import directory
+from tracker.company_directory import SET_FOLLOW_KEY, directory
 from tracker.company_discovery import (
     COMPANY_DISCOVERY,
     build_company_discovery,
@@ -28,13 +29,17 @@ from tracker.company_store import (
     company_on_board,
     follow_merged_companies,
     resolve_company,
+    set_enabled,
     set_followed_with_set,
 )
 from tracker.config import COMPANIES, get_settings
 from tracker.db.models import CompanyProfile, Job, Notification, SourceBinding, TrackedCompany
 from tracker.notifications.render import company_namer
+from tracker.picks.scope import PicksScope
+from tracker.search.best_match import board_company_names
 from tracker.search.parse import parse_query
-from tracker.workflows import discover_roles, pipeline, post_passes, scheduler
+from tracker.settings_store import set_setting_dict
+from tracker.workflows import discover_roles, pipeline, post_passes, scheduler, scope_filter
 from tracker.workflows.directory_sweep import set_follow
 
 NOW = datetime(2026, 9, 24, 12, tzinfo=UTC)
@@ -85,6 +90,11 @@ def test_adding_a_company_by_the_merged_name_adds_the_one_that_lists_its_roles(n
     given it would show them as its own."""
     fields = resolve_company(name=name, careers_url=url)
     assert (fields["slug"], fields["board_token"], fields["status"]) == ("spacex", "spacex", "active")
+
+
+@pytest.mark.parametrize("asked", [{"name": "xAI"}, {"catalog_slug": "xai"}])
+def test_the_merged_name_alone_is_enough_to_add_the_one_that_lists_its_roles(asked):
+    assert resolve_company(**asked) == resolve_company(catalog_slug="spacex")
 
 
 @pytest.mark.asyncio
@@ -200,6 +210,51 @@ async def test_one_company_of_the_set_turned_off_alone_stays_off(db_session):
 
 
 @pytest.mark.asyncio
+async def test_a_choice_about_one_company_takes_the_place_of_the_whole_sets(db_session):
+    """Followed and unfollowed by hand after the set was turned off: neither the
+    merged company's follow nor the set turned on again brings it back."""
+    db_session.add_all([
+        _xai(), _row("spacex", "SpaceX", "spacex", source="directory-set"),
+        _row("crusoe", "Crusoe", "Crusoe", adapter="ashby", source="directory-set"),
+    ])
+    await db_session.commit()
+    await set_follow(db_session, True, NOW)
+    await set_follow(db_session, False, NOW)
+    await set_enabled(db_session, "spacex", True)
+    await set_enabled(db_session, "spacex", False)
+    await db_session.commit()
+
+    assert await follow_merged_companies(db_session) == []
+    await set_follow(db_session, True, NOW)
+    await db_session.commit()
+    follows = await _follows(db_session)
+    assert (follows["spacex"], follows["crusoe"]) == (False, True), "the others come back"
+
+
+@pytest.mark.asyncio
+async def test_the_whole_set_turned_off_meanwhile_leaves_the_passed_on_follow(db_session):
+    """The switch waits for the follow to pass on, then finds a company
+    followed by name."""
+    db_session.add_all([_xai(), _row("spacex", "SpaceX", "spacex", source="directory-set")])
+    await set_setting_dict(db_session, SET_FOLLOW_KEY, {"following": True})
+    await db_session.commit()
+
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as other:
+        assert await follow_merged_companies(db_session) == ["xai"]
+
+        async def switch_off():
+            await set_follow(other, False, NOW)
+            await other.commit()
+
+        switching = asyncio.create_task(switch_off())
+        done, _ = await asyncio.wait([switching], timeout=0.5)
+        assert not done, "it waits for the follow to commit"
+        await db_session.commit()
+        await asyncio.wait_for(switching, 10)
+    assert await _follows(db_session) == {"xai": False, "spacex": True}
+
+
+@pytest.mark.asyncio
 async def test_the_set_turned_on_again_brings_back_a_company_the_catalog_now_names(db_session):
     db_session.add(_row("spacex", "SpaceX", "spacex", source="directory-set"))
     await set_follow(db_session, True, NOW)
@@ -237,7 +292,92 @@ async def test_every_way_a_scan_starts_passes_the_follow_on_first(db_session, sc
     assert follows["spacex"] is True and follows["xai"] is False
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["scan", "scheduler", "discovery"])
+@pytest.mark.parametrize("passed_before", [False, True])
+async def test_asking_to_scan_the_merged_company_scans_the_one_that_lists_its_roles(
+    db_session, scratch_scope, monkeypatch, path, passed_before,
+):
+    db_session.add_all([_xai(), _row("crusoe", "Crusoe", "Crusoe", adapter="ashby")])
+    await db_session.commit()
+    if passed_before:
+        await follow_merged_companies(db_session)
+        await db_session.commit()
+
+    read: list[str] = []
+    if path == "scheduler":
+        read = await scheduler.queue_manual_reconciliation(db_session, ["xai"], now=NOW)
+    elif path == "discovery":
+        def refuse(slug, *_a, **_kw):
+            read.append(slug)
+            raise RuntimeError("not read in this test")
+
+        monkeypatch.setattr(discover_roles, "build_adapter", refuse)
+        with pytest.raises(RuntimeError, match="not read in this test"):
+            await discover_roles.discover(companies=["xai"])
+    else:
+        read = (await _scan_until_reading(monkeypatch, ["xai"]))["targets"]
+    assert read == ["spacex"]
+
+
+async def _scan_until_reading(monkeypatch, companies: list[str]) -> dict:
+    """What a scan sets out to read, stopped before it reads any of it."""
+    seen: dict = {}
+
+    class Stopped(Exception):
+        pass
+
+    def stop(targets, _scope, _resolver, **kwargs):
+        seen.update(targets=sorted(targets), picks=kwargs["picks"])
+        raise Stopped
+
+    monkeypatch.setattr(pipeline, "collect_sources", stop)
+    with pytest.raises(Stopped):
+        await pipeline.run_pipeline(companies=companies, hydrate=False)
+    return seen
+
+
+@pytest.mark.asyncio
+async def test_the_scan_that_passes_the_follow_on_reads_the_company_for_top_picks_too(
+    db_session, scratch_scope, monkeypatch,
+):
+    db_session.add_all([_xai(), _row("spacex", "SpaceX", "spacex", source="directory-set", enabled=False)])
+    await set_setting_dict(db_session, SET_FOLLOW_KEY, {"following": False, "stopped": ["spacex"]})
+    await db_session.commit()
+    board = await scope_filter.load_scope_filter(db_session)
+    wider = PicksScope(
+        answers=board.answers, levels=frozenset({"senior"}), include_unstated_level=True,
+        places=frozenset({"uk"}), excepted_places=frozenset(), domains=frozenset(),
+        excluded_domains=frozenset(), work_modes=None, source="board",
+    )
+
+    async def saved(_session):
+        return wider
+
+    monkeypatch.setattr(scope_filter, "for_collection", saved)
+    picks = (await _scan_until_reading(monkeypatch, ["spacex"]))["picks"]
+    assert picks is not None and "xai" in picks.hidden and "spacex" not in picks.hidden
+
+
 # --- finding it -------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_the_merged_companys_names_search_it_where_the_board_shows_it(db_session):
+    """On a board the person pointed it at, it is a company of its own; the one
+    it would be merged into keeps only its own name."""
+    db_session.add_all([
+        _xai(adapter="ashby", board_token="their-own-choice"), _row("spacex", "SpaceX", "spacex"),
+    ])
+    await db_session.commit()
+    for query, company in (("software engineer at SpaceXAI", "xai"), ("software engineer at SpaceX", "spacex")):
+        named = await board_company_names(db_session, named_in=query)
+        assert parse_query(query, companies=named).company == [company]
+
+    (await db_session.get(TrackedCompany, "xai")).enabled = False
+    await db_session.commit()
+    named = await board_company_names(db_session, named_in="software engineer at SpaceXAI")
+    assert parse_query("software engineer at SpaceXAI", companies=named).company == ["spacex"]
 
 
 @pytest.mark.asyncio
@@ -281,11 +421,19 @@ async def test_one_pointed_at_a_board_of_its_own_can_be_found_again_after_an_unf
 
 @pytest.mark.asyncio
 async def test_a_board_is_another_companys_wherever_we_know_that_company_from(db_session):
-    db_session.add(_row("parentco", "Parent Co", "parentco"))
+    db_session.add_all([
+        _row("parentco", "Parent Co", "parentco"),
+        _row("regional", "Regional", "regional", adapter="lever", board_region="global"),
+    ])
     await db_session.commit()
 
-    async def owner(token: str, *, slug: str = "childco", display: str = "Child Co", adapter: str = "greenhouse"):
-        return await company_on_board(db_session, slug, display, adapter=adapter, board_token=token)
+    async def owner(
+        token: str, *, slug: str = "childco", display: str = "Child Co", adapter: str = "greenhouse",
+        region: str | None = None,
+    ):
+        return await company_on_board(
+            db_session, slug, display, adapter=adapter, board_token=token, board_region=region,
+        )
 
     assert await owner("ParentCo") == "Parent Co", "tracked, whatever the token's case"
     assert await owner("spacex") == "SpaceX", "in the catalog, not tracked"
@@ -293,6 +441,12 @@ async def test_a_board_is_another_companys_wherever_we_know_that_company_from(db
     assert await owner("nobody-reads-this") is None
     assert await owner("parentco", adapter="lever") is None, "the same word on another job board"
     assert await owner("parentco", slug="parentco", display="Parent Co") is None, "its own board"
+    assert await owner("regional", adapter="lever", region="global") == "Regional"
+    assert await owner("regional", adapter="lever") == "Regional", "no region stated is the global host"
+    assert await owner("regional", adapter="lever", region="eu") is None, "another tenant in another region"
+    listed = next(company for company in directory().values() if company.board_region == "eu")
+    assert await owner(listed.board_token, adapter=listed.adapter, region="eu") == listed.display
+    assert await owner(listed.board_token, adapter=listed.adapter, region="global") != listed.display
     # The directory lists this very company under the board it moved to.
     assert await owner("remotecom", slug="remote-inc", display="Remote") is None
     # Listed there as "Mercari, inc.".
