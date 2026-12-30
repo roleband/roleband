@@ -766,18 +766,34 @@ def _when(raw: object) -> datetime | None:
         return None
 
 
-async def get_similarity_marks(session: AsyncSession) -> tuple[datetime | None, datetime | None]:
-    """When the neighbour table was last rebuilt over the whole corpus, and
-    when it was last refreshed at all."""
-    row = await session.get(AppSetting, SIMILARITY_FULL_KEY)
-    value = row.value if row and isinstance(row.value, dict) else {}
-    return _when(value.get("full_at")), _when(value.get("refreshed_at"))
+@dataclass(frozen=True)
+class SimilarityMarks:
+    """How far the neighbour table has come (`semantic.similarity`)."""
+
+    #: When the last full rebuild that finished began.
+    full_at: datetime | None = None
+    #: What was embedded after this has not been read yet.
+    refreshed_at: datetime | None = None
+    #: When the full rebuild still under way began, and the last job id it saved.
+    rebuilding_since: datetime | None = None
+    rebuilt_through: int = 0
 
 
-async def record_similarity_refresh(session: AsyncSession, at: datetime, *, full: bool) -> None:
-    full_at, _ = await get_similarity_marks(session)
-    value = {"full_at": (at if full else full_at or at).isoformat(), "refreshed_at": at.isoformat()}
-    await set_setting_dict(session, SIMILARITY_FULL_KEY, value)
+async def get_similarity_marks(session: AsyncSession) -> SimilarityMarks:
+    value = await get_setting_dict(session, SIMILARITY_FULL_KEY) or {}
+    through = value.get("rebuilt_through")
+    return SimilarityMarks(
+        full_at=_when(value.get("full_at")),
+        refreshed_at=_when(value.get("refreshed_at")),
+        rebuilding_since=_when(value.get("rebuilding_since")),
+        rebuilt_through=through if isinstance(through, int) else 0,
+    )
+
+
+async def set_similarity_marks(session: AsyncSession, marks: SimilarityMarks) -> None:
+    times = {"full_at": marks.full_at, "refreshed_at": marks.refreshed_at, "rebuilding_since": marks.rebuilding_since}
+    value: dict = {name: at.isoformat() for name, at in times.items() if at is not None}
+    await set_setting_dict(session, SIMILARITY_FULL_KEY, value | {"rebuilt_through": marks.rebuilt_through})
 
 
 async def get_digest_read_through(session: AsyncSession) -> int:

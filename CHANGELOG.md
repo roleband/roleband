@@ -23,6 +23,10 @@ Notable changes to RoleBand, newest first. The format follows
   plus commission in the job board's salary field. RoleBand now reads the
   employer's label there and shows such a range as total pay. A posting
   corrects itself the next time its company is scanned.
+- **Scans no longer stall on similar jobs.** With a long list of jobs, a scan could
+  spend hours updating which ones are similar, and started again if it was cut
+  off. The update now takes minutes, saves as it goes and shows its progress in
+  the log.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 
