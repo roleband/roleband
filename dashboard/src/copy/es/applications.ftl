@@ -689,7 +689,7 @@ applications-cv-changes-say = { $adds ->
         [no] Dile a tu asistente qué cambiar. No puede añadir archivos aquí, así que te da el CV para que lo añadas tú.
        *[yes] Dile a tu asistente qué cambiar. El nuevo borrador sustituye a este.
     }
-applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: { $title } en { $company }.
+applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: «{ $title }» en { $company }.
 applications-cv-download = Descargar
 applications-cv-download-label = Descargar el CV
 applications-cv-ready = Listo para enviar

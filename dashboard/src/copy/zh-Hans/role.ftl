@@ -59,7 +59,7 @@ role-job-detail-tailor-moves = { $ways ->
         [copy] 复制后，该职位会移至“{ $stage }”。
        *[either] 打开助手或复制这句话后，该职位会移至“{ $stage }”。
     }
-role-job-detail-tailor-sentence = 用 roleband 命令为职位 { $id } 定制我的简历：{ $company } 的 { $title }。
+role-job-detail-tailor-sentence = 用 roleband 命令为职位 { $id } 定制我的简历：{ $company } 的“{ $title }”。
 role-job-detail-tailor-connect = 请先连接 Claude Code 或 Codex。它会阅读职位信息和你的背景，并起草简历。
 role-job-detail-tailor-connect-link = 连接助手
 role-job-detail-postings = { $lineage_size } 条招聘信息

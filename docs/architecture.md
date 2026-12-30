@@ -2116,10 +2116,13 @@ sends and that evidence (`pursuits.documents`) and a file's bytes in parts
 `candidate` ([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). The one
 operation that writes one, `pursuits.draft_cv`, puts a CV the assistant made on
 the role with `awaiting_review` set: it stands beside the draft to send, at most
-one, is never sent, and becomes that draft only when the person chooses it
+one, is refused for a role outside the pipeline, is never sent, and becomes
+that draft only when the person chooses it
 (`PUT .../documents/{id}/choice`, `DELETE` to take it back). The choice deletes the
 draft it takes the place of, so it names the one the person saw there
-(`replaces`), and a role holding another refuses it (`document-held`).
+(`replaces`), and a role holding another refuses it (`document-held`). A tick of
+the review step on the board chooses the draft its card named (`cv_to_review`,
+`choose_draft`), and one that no longer waits refuses it.
 `chosen_at` is the moment of the choice and of the step it ticked, so opening
 that step again takes back that choice alone
 ([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). A role's one CV

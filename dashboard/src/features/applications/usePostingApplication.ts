@@ -53,6 +53,7 @@ function provisionalCard(job: Job): ApplicationCard {
     // The posting's read names the soonest step only; the application's read
     // that replaces this card lists them all.
     steps: [],
+    cv_to_review: null,
     next_interview: null,
     unscheduled_round: null,
     awaiting_outcome: null,
@@ -169,10 +170,27 @@ export function usePostingApplication(
   useRefetchOn(favVersion, reread);
   // Nothing here announces what the person's assistant writes, such as the CV
   // it was asked for: the role reads again while it is on screen, and at once
-  // when the person comes back to it.
-  useVisibleInterval(reread, ROLE_POLL_MS, { enabled: wanted, leading: false });
+  // when the person comes back to it. The first read is left to finish: one
+  // that took its place and failed would leave nothing on screen to say so.
+  const reading = useRef(true);
+  reading.current = detail.loading && !detail.data;
+  const poll = useCallback(() => {
+    if (!reading.current) void reread();
+  }, [reread]);
+  useVisibleInterval(poll, ROLE_POLL_MS, { enabled: wanted, leading: false });
 
   const loaded = detail.data && detail.data.application.job_id === jobId ? detail.data : null;
+  // Read before, and gone now: the role left the pipeline in another window or
+  // through the person's assistant, and the posting still draws it as in it.
+  const had = useRef<number | null>(null);
+  const left = wanted && !loaded && !detail.loading && !detail.error;
+  useEffect(() => {
+    if (loaded) had.current = jobId;
+    else if (left && had.current === jobId) {
+      had.current = null;
+      rereadPosting();
+    }
+  }, [loaded, left, jobId, rereadPosting]);
   const card = useMemo(() => {
     if (!job) return null;
     const base = loaded?.application ?? provisionalCard(job);
@@ -216,10 +234,16 @@ export function usePostingApplication(
   const { writeRole, write } = useRoleWrite({ show, failed, wrote: startPursuit });
   const move = useStageMove({ paint, refresh: reread, write });
 
+  // The role whose start is on its way. A role that was outside the pipeline
+  // has no stage to paint until it is read again: a second start in between
+  // would move it as a role in Considering, whose Undo leaves it saved.
+  const starting = useRef<number | null>(null);
   const title = card?.title ?? "";
   const stage = card?.stage ?? "saved";
   const remove = useCallback(() => {
     if (jobId == null) return;
+    // A start that still reads the role gives way: it would bring it back.
+    starting.current = null;
     const left = stage;
     const starred = card?.starred ?? false;
     // Out of the pipeline a role is at Considering with no star, so the
@@ -256,10 +280,6 @@ export function usePostingApplication(
     showSaved(on);
   }, [paintPosting, showSaved]);
   const unprepared = job != null && (!onBoard || stage === "saved");
-  // The role whose start is on its way. A role that was outside the pipeline
-  // has no stage to paint until it is read again: a second start in between
-  // would move it as a role in Considering, whose Undo leaves it saved.
-  const starting = useRef<number | null>(null);
   const movedOn = useRef(!unprepared);
   movedOn.current = !unprepared;
   useEffect(() => {
@@ -284,9 +304,9 @@ export function usePostingApplication(
         failed(job.id);
         return false;
       }
-      // Moved on from this page while the read was on its way: the read may be
-      // older than that move.
-      if (openJob.current === job.id && movedOn.current) return false;
+      // Moved on or taken out from this page while the read was on its way: the
+      // read may be older than that.
+      if (openJob.current === job.id && (movedOn.current || starting.current !== job.id)) return false;
       const listed = now === undefined ? (onBoard ? card : null) : now;
       if (listed && (listed.starred || listed.stage !== "saved")) return move(listed, "researching");
       // Outside the pipeline the move saves the role too, so Undo takes it out

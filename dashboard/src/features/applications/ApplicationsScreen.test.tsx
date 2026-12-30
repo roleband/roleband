@@ -1220,16 +1220,16 @@ describe("the board's writes", () => {
     await waitFor(() => expect(appState.savedChanged).toHaveBeenCalledTimes(2));
   });
 
-  it("chooses the CV that waits with a tick of Review your CV, and with no other", async () => {
+  it("names the CV its card said waits with a tick of Review your CV, and none with any other", async () => {
     const review = { ...step, id: 62, kind: "review_cv" as const };
-    stored = [applicationCardFixture({ ...applied, steps: [step, review] })];
+    stored = [applicationCardFixture({ ...applied, steps: [step, review], cv_to_review: 6 })];
     vi.mocked(api.updateStep).mockResolvedValue({ step } as Awaited<ReturnType<typeof api.updateStep>>);
     const { result } = await renderBoard();
     const card = result.current.cards[0];
     act(() => result.current.finishStep(card, step));
     await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, step.id, { done: true }));
     act(() => result.current.finishStep(card, review));
-    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, 62, { done: true, choose_draft: true }));
+    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, 62, { done: true, choose_draft: 6 }));
   });
 
   it("holds a tick behind a move of the same role, in the order they were asked for", async () => {

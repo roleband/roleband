@@ -3133,7 +3133,12 @@ export interface paths {
         delete: operations["delete_step_ep_api_jobs__job_id__pursuit_steps__step_id__delete"];
         options?: never;
         head?: never;
-        /** Update Step Ep */
+        /**
+         * Update Step Ep
+         * @description Change a step, tick it done or open it again. A tick of Review your CV
+         *     chooses the CV it names (`choose_draft`); where that one no longer waits,
+         *     nothing changes (404 `document-not-found`).
+         */
         patch: operations["update_step_ep_api_jobs__job_id__pursuit_steps__step_id__patch"];
         trace?: never;
     };
@@ -5517,6 +5522,8 @@ export interface components {
             company: string;
             /** Company Unfollowed */
             company_unfollowed: boolean;
+            /** Cv To Review */
+            cv_to_review: number | null;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */
@@ -6126,6 +6133,8 @@ export interface components {
             company?: string;
             /** Company Unfollowed */
             company_unfollowed?: boolean;
+            /** Cv To Review */
+            cv_to_review: number | null;
             /** Ended At Stage */
             ended_at_stage: ("saved" | "researching" | "networking" | "applied" | "interviewing" | "offer" | "accepted" | "declined" | "withdrawn" | "rejected" | "role_closed") | null;
             /** Job Id */
@@ -19662,7 +19671,7 @@ export interface components {
         /** StepUpdate */
         StepUpdate: {
             /** Choose Draft */
-            choose_draft?: boolean | null;
+            choose_draft?: number | null;
             /** Done */
             done?: boolean | null;
             /** Due */

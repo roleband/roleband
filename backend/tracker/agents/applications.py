@@ -24,7 +24,7 @@ from tracker.agents.pursuits import (
     public_interview,
     steps_of,
 )
-from tracker.agents.role_documents import documents_of
+from tracker.agents.role_documents import cvs_to_review, documents_of
 from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
@@ -230,7 +230,9 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         stmt = stmt.where(Job.id == job_id)
 
     rows = (await session.execute(stmt)).all()
-    steps = await steps_of(session, [row.Pursuit.id for row in rows if row.Pursuit is not None])
+    pursuit_ids = [row.Pursuit.id for row in rows if row.Pursuit is not None]
+    steps = await steps_of(session, pursuit_ids)
+    to_review = await cvs_to_review(session, pursuit_ids)
     # The board holds roles at companies the person has since stopped
     # following, whose postings nothing checks any more: read in one query,
     # by the rule the job rows read it by.
@@ -270,6 +272,7 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
             "next_action": pursuit.next_action if pursuit is not None else None,
             "next_action_due": pursuit.next_action_due if pursuit is not None else None,
             "steps": steps[pursuit.id] if pursuit is not None else [],
+            "cv_to_review": to_review.get(pursuit.id) if pursuit is not None else None,
             "next_interview": card_interview(row.next_interview) if row.next_interview is not None else None,
             "awaiting_outcome": card_interview(row.awaiting) if row.awaiting is not None else None,
             "unscheduled_round": card_interview(row.unscheduled) if row.unscheduled is not None else None,

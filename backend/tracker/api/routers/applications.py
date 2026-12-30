@@ -22,6 +22,7 @@ from tracker.agents.proposals import dismiss as dismiss_proposal
 from tracker.agents.pursuits import (
     CommentNotEditable,
     CommentWrite,
+    DraftReplaced,
     InterviewUpdate,
     InterviewWrite,
     RoundNeedsDay,
@@ -302,8 +303,13 @@ async def add_step_ep(job_id: int, payload: StepWrite, session: SessionDep) -> d
 
 @router.patch("/api/jobs/{job_id}/pursuit/steps/{step_id}", response_model=ApplicationStepUpdated)
 async def update_step_ep(job_id: int, step_id: int, payload: StepUpdate, session: SessionDep) -> dict:
+    """Change a step, tick it done or open it again. A tick of Review your CV
+    chooses the CV it names (`choose_draft`); where that one no longer waits,
+    nothing changes (404 `document-not-found`)."""
     try:
         _, step = await update_step(session, job_id, step_id, payload, actor="user")
+    except DraftReplaced as err:
+        raise api_error(404, ErrorCode.DOCUMENT_NOT_FOUND, str(err)) from err
     except LookupError as err:
         raise api_error(404, ErrorCode.STEP_NOT_FOUND, str(err)) from err
     # Read under the role's lock, which the commit lets go: a draft that landed

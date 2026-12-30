@@ -367,7 +367,9 @@ async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Pa
         ) from None
     except LookupError:
         raise OperationError(
-            "not_found", "There is no pursuit for this opportunity. Save it with pursuits.save, then draft its CV.",
+            "not_found",
+            "This opportunity has no pursuit, or the person took it out of their pipeline. Give them the file, and "
+            "save the opportunity with pursuits.save only when they want it there.",
             details={"opportunity_id": params.opportunity_id},
         ) from None
     chosen = await session.scalar(

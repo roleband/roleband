@@ -100,7 +100,8 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
 
   /** A next step is done: its row leaves Up next, and the card's next step
    *  is the soonest of the rest. Undo opens it again. Review your CV, ticked
-   *  here, chooses the CV that waits. */
+   *  here, chooses the CV that waited as the card was read, and names it: the
+   *  engine refuses one another draft has replaced. */
   const finishStep = useCallback(
     (card: ApplicationCard, step: ApplicationStep) =>
       void change({
@@ -108,7 +109,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
         title: card.title,
         paint: () => patch(card.job_id, withoutStep(card, step.id)),
         send: () => writeRole(card, () => api.updateStep(
-          card.job_id, step.id, { done: true, ...(step.kind === "review_cv" ? { choose_draft: true } : {}) },
+          card.job_id, step.id, { done: true, ...(step.kind === "review_cv" ? { choose_draft: card.cv_to_review } : {}) },
         )),
         undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
         text: applicationsUpnextDone({ step: stepWords(step) }),

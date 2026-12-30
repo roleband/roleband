@@ -1956,7 +1956,7 @@ the way, offered at the end of the read and by the Workspace's step.
   beforehand in the hand-off's last line and after in a message whose Undo puts
   it back where it was. Where the person's settings let no assistant make the
   change, it says the assistant gives them the file, never that a draft comes
-  back.
+  back; *Ask for changes* says the same.
 - **A role's Interviews block shows what is to come** (`WorkspaceInterviews.tsx`).
   Changes to the rounds proposed from mail or the calendar wait over them. A
   round behind the person with no outcome asks *How did it go?* (`OutcomeAsk`)

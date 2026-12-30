@@ -97,6 +97,8 @@ const tomorrowNoon = () => {
 };
 
 let detail: ApplicationDetail | null;
+/** The posting as the server holds it, where another window changed it. */
+let serverPosting: JobDetail | null = null;
 
 function posting(overrides: Partial<JobDetail> = {}): JobDetail {
   return jobDetailFixture({ id: 101, company: "openai", title: TITLE, is_favorite: false, pursuit: null, ...overrides });
@@ -131,9 +133,9 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
     void api.setFavorite(initial.id, true);
     showSaved(true);
   };
-  // The server's copy of the posting is the one the screen opened on: these
-  // specs' failed writes change nothing there.
-  const rereadPosting = useCallback(() => setJob(initial), [initial]);
+  // The server's copy of the posting is the one the screen opened on, unless a
+  // spec says otherwise: these specs' failed writes change nothing there.
+  const rereadPosting = useCallback(() => setJob(serverPosting ?? initial), [initial]);
   const paintNotes = useCallback(
     (id: number, notes: string | null) => setJob((prev) => (prev?.pursuit && prev.id === id ? { ...prev, pursuit: { ...prev.pursuit, notes } } : prev)),
     [],
@@ -191,6 +193,15 @@ function row(term: string): HTMLElement | undefined {
   const dt = within(column()).queryAllByRole("term").find((t) => t.textContent === term);
   return (dt?.nextElementSibling as HTMLElement | null) ?? undefined;
 }
+/** The person goes to another window over this one, and comes back. */
+async function comeBack() {
+  const shown = vi.spyOn(document, "visibilityState", "get");
+  for (const state of ["hidden", "visible"] as const) {
+    shown.mockReturnValue(state);
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  }
+  shown.mockRestore();
+}
 async function findRow(term: string): Promise<HTMLElement> {
   await waitFor(() => expect(row(term), `the ${term} row`).toBeDefined());
   return row(term)!;
@@ -200,6 +211,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   appState.favVersion = 0;
   detail = null;
+  serverPosting = null;
   vi.mocked(api.application).mockImplementation(async () => {
     if (!detail) throw new ApiError("not on the board", 404);
     return structuredClone(detail);
@@ -859,6 +871,26 @@ describe("starting the CV", () => {
     expect(api.setPursuit, "the older read moves nothing").toHaveBeenCalledTimes(1);
   });
 
+  it("does not bring back a role the person takes out while it is being read", async () => {
+    detail = at("saved");
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("saved") }));
+    await waitFor(() => expect(cv()).toBe("none, starting moves the role"));
+    const read = deferred<void>();
+    const before = structuredClone(detail);
+    vi.mocked(api.application).mockImplementationOnce(async () => {
+      await read.promise;
+      return before;
+    });
+    vi.mocked(api.setFavorite).mockImplementation(async (_, on) => ({ job_id: 101, is_favorite: on }));
+    await start();
+    await userEvent.keyboard("m");
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledExactlyOnceWith(101, false));
+    await act(async () => read.resolve());
+    expect(api.setPursuit).not.toHaveBeenCalled();
+    expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
+  });
+
   it.each(["researching", "networking"] as const)("leaves a role in %s where it is", async (stage) => {
     detail = at(stage);
     renderPosting(posting({ is_favorite: true, pursuit: pursuit(stage) }));
@@ -980,6 +1012,48 @@ describe("the CV the posting speaks of", () => {
     await waitFor(() => expect(cv()).toBe("ready"));
     expect(reader.getByText(msg("applications-cv-ready"))).toBeInTheDocument();
     expect(screen.getByTestId("tab")).toHaveTextContent("posting");
+  });
+
+  it("leaves the first read to finish as the person comes back: a second in its place could fail with nothing said", async () => {
+    let fail!: (error: unknown) => void;
+    vi.mocked(api.application).mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = reject;
+    })).mockRejectedValue(new Error("offline"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await comeBack();
+    expect(api.application).toHaveBeenCalledOnce();
+    await act(async () => fail(new Error("offline")));
+    expect(await screen.findByText(msg("applications-ws-load-failed"))).toBeInTheDocument();
+  });
+
+  it("reads the posting again when the role has left the pipeline elsewhere, so no empty Workspace stays", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3) }),
+    });
+    serverPosting = posting({ is_favorite: false, pursuit: null });
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "workspace");
+    await waitFor(() => expect(within(column()).getAllByRole("term").length).toBeGreaterThan(0));
+    detail = null;
+    await comeBack();
+    await waitFor(() => expect(screen.getByTestId("tab")).toHaveTextContent("no tabs"));
+    expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
+  });
+
+  it("says a choice that was refused after its reader closed", async () => {
+    withDocuments({ drafts: [], for_review: [doc(6)], submissions: [] });
+    let refuse!: (error: unknown) => void;
+    vi.mocked(api.chooseDraft).mockImplementation(() => new Promise((_, reject) => {
+      refuse = reject;
+    }));
+    await waitFor(() => expect(cv()).toBe("review"));
+    await userEvent.click(screen.getByRole("button", { name: "Open the CV" }));
+    const reader = within(await screen.findByRole("dialog", { name: "cv 6.pdf" }));
+    await userEvent.click(reader.getByRole("button", { name: msg("applications-cv-use") }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "cv 6.pdf" })).toBeNull());
+    await act(async () => refuse(new ApiError("another CV is held", 409, "document-held")));
+    expect(await screen.findByText(msg("applications-cv-use-failed"))).toBeInTheDocument();
+    expect(cv()).toBe("review");
   });
 });
 

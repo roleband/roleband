@@ -23,12 +23,13 @@ from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.barriers import until_waiting
 from tracker.agents import role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
+from tracker.agents.pursuits import lock_role_writes
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.api.routers import applications as applications_router
 from tracker.db.models import AgentActivity, CommandReceipt, Job, PursuitDocument
@@ -116,8 +117,8 @@ async def _choice(api_client, method: str, role: int, document_id: int, replaces
     return await api_client.request(method, f"/api/jobs/{role}/pursuit/documents/{document_id}/choice", **body)
 
 
-async def _tick(api_client, role: int, step: int, done: bool) -> None:
-    response = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": done})
+async def _tick(api_client, role: int, step: int, done: bool, choose_draft: int | None = None) -> None:
+    response = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": done, "choose_draft": choose_draft})
     assert response.status_code == 200, response.text
 
 
@@ -388,7 +389,7 @@ async def test_the_persons_tick_of_review_your_cv_chooses_the_draft_and_opening_
     draft = (await _drafted(api_client, role))["document_id"]
     step = await _step_id(api_client, role)
     for _ in range(2):  # The step opened again names the same draft, so it can be ticked again.
-        done = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True, "choose_draft": True})
+        done = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True, "choose_draft": draft})
         assert done.status_code == 200, done.text
         assert [doc["id"] for doc in done.json()["documents"]["drafts"]] == [draft]
         assert (await _held(api_client, role))["drafts"] == [draft]
@@ -451,9 +452,102 @@ async def test_a_choice_answers_the_step_it_finished_and_none_it_did_not(api_cli
 async def test_only_a_tick_chooses(api_client, role):
     await _move(api_client, role, "researching")
     step = await _step_id(api_client, role)
-    for body in ({"choose_draft": True}, {"done": False, "choose_draft": True}):
+    for body in ({"choose_draft": 1}, {"done": False, "choose_draft": 1}):
         refused = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json=body)
         assert refused.status_code == 422, body
+
+
+@pytest.mark.parametrize("since", ["another draft took its place", "it was discarded"])
+async def test_a_tick_that_names_a_draft_that_no_longer_waits_changes_nothing(api_client, role, since):
+    """The board shows the step alone, so nothing on it says that the draft the
+    person read is not the one that waits."""
+    await _move(api_client, role, "researching")
+    read = (await _drafted(api_client, role))["document_id"]
+    card = (await _detail(api_client, role))["application"]
+    assert card["cv_to_review"] == read
+    if since == "it was discarded":
+        assert (await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{read}")).status_code == 200
+        waits, step = [], ("tailor_cv", "Tailor your CV")
+    else:
+        waits, step = [(await _drafted(api_client, role, SECOND))["document_id"]], ("review_cv", "Review your CV")
+    told = len(await _history(api_client, role))
+
+    refused = await api_client.patch(
+        f"/api/jobs/{role}/pursuit/steps/{card['steps'][0]['id']}", json={"done": True, "choose_draft": read},
+    )
+    assert refused.status_code == 404 and refused.json()["detail"]["code"] == "document-not-found"
+    assert await _steps(api_client, role) == [step]
+    assert len(await _history(api_client, role)) == told
+    await _move(api_client, role, "applied")
+    assert await _held(api_client, role) == {"drafts": [], "for_review": waits, "sent": []}
+
+
+async def test_a_tick_beside_a_cv_the_person_chose_is_a_tick_alone(api_client, role):
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    own = await _keep_own(api_client, role)
+    # The person's own file ticked the step; opened again, it is about the draft that still waits.
+    done = (await _detail(api_client, role))["done_steps"][0]["id"]
+    await _tick(api_client, role, done, done=False)
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
+    await _tick(api_client, role, done, done=True, choose_draft=draft)
+    assert await _held(api_client, role) == {"drafts": [own], "for_review": [draft], "sent": []}
+    assert await _steps(api_client, role) == []
+
+
+async def _chosen_after_the_step_was_done(api_client, role: int) -> tuple[int, int]:
+    """A draft chosen in the reader over the person's own CV, whose keeping
+    had ticked the review step before: that choice ticked nothing."""
+    await _move(api_client, role, "researching")
+    draft = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    own = await _keep_own(api_client, role)
+    assert (await _choice(api_client, "PUT", role, draft, replaces=own)).status_code == 200
+    assert await _held(api_client, role) == {"drafts": [draft], "for_review": [], "sent": []}
+    return draft, step
+
+
+async def test_a_choice_taken_back_opens_no_step_it_did_not_finish(api_client, role):
+    draft, _ = await _chosen_after_the_step_was_done(api_client, role)
+    assert (await _choice(api_client, "DELETE", role, draft)).status_code == 200
+    assert (await _held(api_client, role))["for_review"] == [draft]
+    assert await _steps(api_client, role) == []
+
+
+async def test_a_choice_taken_back_turns_the_open_step_to_the_draft_that_waits_again(api_client, role):
+    """The step was opened again while the draft stood chosen, so it says to make a CV."""
+    draft, step = await _chosen_after_the_step_was_done(api_client, role)
+    await _tick(api_client, role, step, done=False)
+    assert await _steps(api_client, role) == [("tailor_cv", "Tailor your CV")]
+    assert (await _choice(api_client, "DELETE", role, draft)).status_code == 200
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
+
+
+async def test_a_step_opened_again_takes_back_no_choice_it_did_not_make(api_client, role):
+    draft, step = await _chosen_after_the_step_was_done(api_client, role)
+    await _tick(api_client, role, step, done=False)
+    assert await _held(api_client, role) == {"drafts": [draft], "for_review": [], "sent": []}
+
+
+async def test_a_step_opened_again_says_what_there_is_to_do_now(api_client, role):
+    await _move(api_client, role, "researching")
+    own = await _keep_own(api_client, role)
+    step = (await _detail(api_client, role))["done_steps"][0]["id"]
+    draft = (await _drafted(api_client, role))["document_id"]
+    await _tick(api_client, role, step, done=False)
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
+
+    # Choosing the draft finishes that step, so taking the choice back opens it.
+    await _choice(api_client, "PUT", role, draft, replaces=own)
+    assert await _steps(api_client, role) == []
+    await _choice(api_client, "DELETE", role, draft)
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
+
+    await _tick(api_client, role, step, done=True, choose_draft=draft)
+    await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{draft}")
+    await _tick(api_client, role, step, done=False)
+    assert await _steps(api_client, role) == [("tailor_cv", "Tailor your CV")]
+    assert (await _detail(api_client, role))["application"]["next_action"] == "Tailor your CV"
 
 
 async def test_a_choice_made_in_the_reader_is_taken_back_by_opening_its_step_again(api_client, role):
@@ -473,6 +567,7 @@ async def test_opening_the_review_step_again_leaves_the_file_that_took_the_draft
     own = await _keep_own(api_client, role, replaces=draft)
     await _tick(api_client, role, step, done=False)
     assert await _held(api_client, role) == {"drafts": [own], "for_review": [], "sent": []}
+    assert await _steps(api_client, role) == [("tailor_cv", "Tailor your CV")]
     assert "unchosen" not in json.dumps(await _history(api_client, role))
 
 
@@ -560,6 +655,8 @@ async def test_the_assistant_reads_which_cv_waits_and_can_read_its_bytes(api_cli
     draft = (await _drafted(api_client, role))["document_id"]
     listed = (await api_client.get(f"{PREFIX}/pursuits/{role}/documents")).json()["data"]
     assert (listed["drafts"], [d["id"] for d in listed["for_review"]]) == ([], [draft])
+    board = (await api_client.get(f"{PREFIX}/applications")).json()["data"]
+    assert [card["cv_to_review"] for card in board["applications"]] == [draft]
     part = (await api_client.get(f"{PREFIX}/pursuits/{role}/documents/{draft}/file", params={"tier": "full"})).json()["data"]
     assert base64.b64decode(part["content_base64"]) == FIRST
 
@@ -597,6 +694,44 @@ async def test_a_file_name_keeps_no_control_character(api_client, role):
 async def test_a_role_with_no_pursuit_is_not_found(api_client, role):
     refused = await _draft(api_client, role)
     assert refused.status_code == 404 and refused.json()["error"]["code"] == "not_found"
+
+
+async def test_a_draft_does_not_bring_back_a_role_the_person_took_out(api_client, role, folder):
+    await _move(api_client, role, "interviewing")
+    assert (await api_client.delete(f"/api/jobs/{role}/favorite")).status_code == 200
+    refused = await _draft(api_client, role)
+    assert refused.status_code == 404 and refused.json()["error"]["code"] == "not_found"
+    assert (await api_client.get(f"/api/applications/{role}")).status_code == 404
+    assert not folder.exists() or list(folder.iterdir()) == []
+
+    # Their Undo still puts it back where it was.
+    assert (await api_client.put(f"/api/jobs/{role}/favorite?restore=true")).status_code == 200
+    detail = await _detail(api_client, role)
+    assert detail["application"]["stage"] == "interviewing" and detail["documents"]["for_review"] == []
+
+
+# --- two writers at once ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lock", [
+    pytest.param(lambda session, role: lock_role_writes(session, role), id="the role's other writes"),
+    pytest.param(lambda session, role: lock_picks(session), id="removing the background"),
+])
+@pytest.mark.parametrize("write", ["draft", "choose"])
+async def test_a_write_waits_for_the_one_before_it(api_client, db_session, role, lock, write):
+    """Two writes at once would leave two drafts, or stop each other where
+    clearing the background and a choice touch the same documents in turn."""
+    await _move(api_client, role, "researching")
+    first = (await _drafted(api_client, role))["document_id"]
+    async with AsyncSession(db_session.bind) as other:
+        await lock(other, role)
+        call = asyncio.create_task(
+            _draft(api_client, role, SECOND) if write == "draft" else _choice(api_client, "PUT", role, first)
+        )
+        await until_waiting(db_session.bind, call)
+        assert not call.done(), "it went ahead while another write held the lock"
+        await other.commit()
+    assert (await asyncio.wait_for(call, 10)).status_code == 200
 
 
 @pytest.mark.parametrize("config", [

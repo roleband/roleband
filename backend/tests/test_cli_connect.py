@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -403,6 +404,9 @@ def test_the_skills_first_calls_update_an_unedited_older_file_and_keep_an_edited
     message = envelope["warnings"][0]["message"]
     assert f"roleband-top-picks skill installed for claude-code is now version {agent_hosts.TOP_PICKS_SKILL.version}" \
         in message
+    # The session that made the call holds the older file: it is told to read that one again.
+    asked = re.search(r": read (.+) before you go on\.", message)
+    assert asked and asked[1].split(", ") == [str(folder / "judging.md")]
     assert "You edited setup.md" in message
     assert _record(folder / "SKILL.md")["version"] == agent_hosts.TOP_PICKS_SKILL.version
     # Current now: the next call changes nothing and says nothing.

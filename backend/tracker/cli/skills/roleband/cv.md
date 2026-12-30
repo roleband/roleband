@@ -76,8 +76,10 @@ Keep the look of the CV they gave you unless they ask for another.
 
 `roleband pursuits draft-cv ID --file PATH --expected-workspace WORKSPACE --idempotency-key KEY --json`
 
-Use a new `KEY` for each new version, and the same one only to send the same file
-again. Each draft takes the place of your last one. When `data.chosen_cv_kept` is true,
+Use a new `KEY` each time you put a draft here, also for a file you sent before: the
+person may have discarded it since, and an old key only repeats its old answer. Use the
+same one again only when a call got no answer or failed with `error.retryable` true.
+Each draft takes the place of your last one. When `data.chosen_cv_kept` is true,
 the role also has a CV the person chose, which is still the one to send until they
 choose this one.
 
@@ -87,7 +89,9 @@ where they press Use this CV when they are happy with it. When they want somethi
 changed, change it, check it again and put the new version on the role the same way.
 
 A refusal with exit 4 names a setting of theirs that is off: tell them which, give them
-the file here, and do not work around it.
+the file here, and do not work around it. Exit 5 says the role is not in their pipeline:
+they took it out while you worked, or it was never saved there. Give them the file here,
+and save the role only when they say so.
 
 ## A company that has a CV already
 

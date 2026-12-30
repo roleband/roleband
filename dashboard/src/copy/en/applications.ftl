@@ -797,7 +797,7 @@ applications-cv-changes-say = { $adds ->
        *[yes] Tell your assistant what to change. The new draft takes this one's place.
     }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it find the draft through the roleband command, and the person adds what to change"
-applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: { $title } at { $company }.
+applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: “{ $title }” at { $company }.
 # kind=button note="In the CV reader's head: saves the file to the computer"
 applications-cv-download = Download
 # kind=aria note="The round button on the CV page's corner, shown on hover: saves the file to the computer"

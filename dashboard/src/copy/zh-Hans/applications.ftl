@@ -656,7 +656,7 @@ applications-cv-changes-say = { $adds ->
         [no] 告诉你的助手要改什么。它无法在这里添加文件，因此会把简历交给你自行添加。
        *[yes] 告诉你的助手要改什么。新草稿会取代这一份。
     }
-applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的 { $title }。
+applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的“{ $title }”。
 applications-cv-download = 下载
 applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送

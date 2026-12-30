@@ -11,6 +11,8 @@ A next step may carry the kind `review_cv`: the CV step while a draft waits.
 Going back is refused while a draft waits or an open step asks for its review:
 the older code would send a file the person never chose. A finished review step
 goes back to the one kind the older code knows.
+The history of what was done stays as it was written, in words the older code
+does not know: it cannot show the History of a role with an assistant's CV.
 """
 
 import sqlalchemy as sa

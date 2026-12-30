@@ -95,6 +95,9 @@ class ApplicationCard(Built):
     next_action_due: datetime | None
     #: Every open next step, soonest first; steps with no day last, in the order added.
     steps: list[ApplicationStep]
+    #: The id of the CV that waits for the person's review, which their tick of
+    #: Review your CV names; null when none waits.
+    cv_to_review: int | None
     #: The soonest dated round with no outcome, until twelve hours after it
     #: began.
     next_interview: ApplicationCardInterview | None

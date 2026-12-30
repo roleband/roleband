@@ -60,7 +60,13 @@ from tracker.agents.pursuits import (
     tick_cv_step,
     turn_cv_step,
 )
-from tracker.db.models import Pursuit, PursuitDocument, PursuitStep, PursuitSubmission
+from tracker.db.models import (
+    Pursuit,
+    PursuitDocument,
+    PursuitStep,
+    PursuitSubmission,
+    shown_on_board,
+)
 from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.picks.background import newest as newest_reading
 from tracker.picks.lock import lock_picks
@@ -254,6 +260,12 @@ async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
     return pursuit
 
 
+async def _in_pipeline(session: AsyncSession, job_id: int) -> bool:
+    """The board shows the role. One the person took out of the pipeline keeps
+    its pursuit, and any pursuit write would put it back."""
+    return await session.scalar(select(Pursuit.id).where(Pursuit.job_id == job_id, shown_on_board())) is not None
+
+
 async def _draft_of(session: AsyncSession, pursuit_id: int, kind: str, *, waiting: bool = False) -> PursuitDocument | None:
     """The role's draft of the kind to send, or the one that waits for the
     person's review."""
@@ -317,6 +329,18 @@ async def documents_of(
         "for_review": [shape(row) for row, _ in rows if row.awaiting_review],
         "submissions": list(submissions.values()),
     }
+
+
+async def cvs_to_review(session: AsyncSession, pursuit_ids: list[int]) -> dict[int, int]:
+    """The id of the CV that waits for the person, for each pursuit that holds one."""
+    if not pursuit_ids:
+        return {}
+    rows = await session.execute(
+        select(PursuitDocument.pursuit_id, PursuitDocument.id).where(
+            PursuitDocument.pursuit_id.in_(pursuit_ids), PursuitDocument.kind == CV, PursuitDocument.awaiting_review,
+        )
+    )
+    return {pursuit_id: document_id for pursuit_id, document_id in rows.all()}
 
 
 async def documents_of_role(session: AsyncSession, job_id: int) -> dict:
@@ -441,9 +465,12 @@ async def draft_cv(
     person's review, in place of the last that waited; answers it, and
     whether it took one's place. A CV the person chose stays as it is beside
     it, and the role stays at its stage. The open CV step becomes the one to
-    review it. A role not in the pipeline is a `LookupError`."""
+    review it. A role not in the pipeline is a `LookupError`: a draft that
+    lands after the person took the role out does not bring it back."""
     _checked(filename, content)
     await _lock_writes(session, job_id)
+    if not await _in_pipeline(session, job_id):
+        raise LookupError("the role is not in the pipeline")
     pursuit = await _pursuit_of(session, job_id)
     last = await _draft_of(session, pursuit.id, CV, waiting=True)
     row = await _store(
