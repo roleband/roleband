@@ -50,6 +50,8 @@ import {
   activityReadProfile,
   activityReadProgress,
   activityDraftedCv,
+  activityNotedCv,
+  activityNotedCvRole,
   activityDraftedCvRole,
   activitySavedRole,
   activityTriedWhileChangesOff,
@@ -197,6 +199,8 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   if (role && topic === "pursuit.cv_drafted") return <Msg of={activityDraftedCvRole} elems={role} />;
   // An app that was not shown the posting wrote no role to name.
   if (topic === "pursuit.cv_drafted") return activityDraftedCv();
+  if (role && topic === "pursuit.cv_noted") return <Msg of={activityNotedCvRole} elems={role} />;
+  if (topic === "pursuit.cv_noted") return activityNotedCv();
   if (role && topic === "pursuit.changed") return <Msg of={activityUpdatedRole} elems={role} />;
   if (role && topic === "offer.noted") return <Msg of={activityDraftedOfferNotesRole} elems={role} />;
   // An app that was not shown the posting wrote no role to name.

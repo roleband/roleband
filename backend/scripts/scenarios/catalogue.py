@@ -387,6 +387,14 @@ SCENARIOS: tuple[Scenario, ...] = (
                  [one["kind"] for one in d["documents"]["for_review"]] == ["cv"] and d["documents"]["drafts"] == []
                  and [s["kind"] for s in d["application"]["steps"] if s["kind"]] == ["review_cv"])),
              ("CV draft", "Review your CV")),
+    Scenario("cv-notes", "Documents", "A CV against its posting", "{search-researching}?tab=cv",
+             "Two questions to answer, then what the posting asks: strong, thin and missing. A point pressed lights its "
+             "lines on the CV's pages. The ring says 60, and the usual CV scored 45.",
+             workspace("search-researching", "notes on its draft, every quote found and scored", lambda d: (
+                 d["cv_notes"] is not None and d["cv_notes"]["document_id"] == d["documents"]["for_review"][0]["id"]
+                 and d["cv_notes"]["quotes"] == "checked" and d["cv_notes"]["score"] == 60
+                 and [p["standing"] for p in d["cv_notes"]["points"]].count("strong") == 3)),
+             ("Your turn", "Fit for this role", "Your usual CV scored 45", "Missing")),
     Scenario("sent-twice", "Documents", "Two applications and a newer draft", "{search-applied-twice}?tab=workspace",
              "What went each time, newest first, and a third CV not sent yet.",
              workspace("search-applied-twice", "two sends and a draft",

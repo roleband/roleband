@@ -23,6 +23,7 @@ from tracker.agents.operations import (
     brief,
     changes,
     companies,
+    cv_notes,
     documents,
     duplicates,
     export,
@@ -415,6 +416,36 @@ async def pursuit_draft_cv(
     return await op.write(
         lambda: documents.draft_cv(op.session, params),
         described=documents.CvDraftActivity(params.opportunity_id, op.shares("public_posting")),
+    )
+
+
+@router.get(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/cv-notes",
+    response_model=Envelope[cv_notes.CvNotesView],
+    openapi_extra=operation_route(cv_notes.PURSUITS_CV_NOTES),
+)
+async def pursuit_cv_notes(
+    session: SessionDep,
+    op: Annotated[OperationContext, Depends(admitted(cv_notes.PURSUITS_CV_NOTES))],
+) -> Envelope[Any]:
+    return op.ok(await cv_notes.notes(session, op.input_as(cv_notes.CvNotesInput).opportunity_id))
+
+
+@router.put(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/cv-notes",
+    response_model=Envelope[cv_notes.CvNotesSaved],
+    openapi_extra=operation_route(cv_notes.PURSUITS_SAVE_CV_NOTES),
+)
+async def pursuit_save_cv_notes(
+    op: Annotated[OperationContext, Depends(admitted(cv_notes.PURSUITS_SAVE_CV_NOTES))],
+) -> Envelope[Any]:
+    params = op.input_as(cv_notes.SaveCvNotesInput)
+    return await op.write(
+        lambda: cv_notes.save_notes(op.session, params),
+        on_revision_conflict=[
+            NextAction(operation=cv_notes.PURSUITS_CV_NOTES.id, arguments={"opportunity_id": params.opportunity_id})
+        ],
+        described=cv_notes.CvNotesActivity(params.opportunity_id, op.shares("public_posting")),
     )
 
 

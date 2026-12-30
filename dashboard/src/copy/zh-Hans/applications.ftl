@@ -657,6 +657,27 @@ applications-cv-changes-say = { $adds ->
        *[yes] 告诉你的助手要改什么。新草稿会取代这一份。
     }
 applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的 { $title }。
+applications-cv-turn = 等你回答
+applications-cv-back = 回到对话
+applications-cv-back-say = 接着之前的对话，或新开一个。你的助手会找到它为这个职位做的笔记。
+applications-cv-back-sentence = 用 roleband 命令继续做我应聘职位 { $id } 的简历：{ $company } 的 { $title }。
+applications-cv-strong = 有力
+applications-cv-thin = 单薄
+applications-cv-missing = 缺少
+applications-cv-line = 第 { $page } 页，{ $place }
+applications-cv-line-page = 第 { $page } 页
+applications-cv-page = { $number }
+applications-cv-fit = 与这个职位的契合度
+applications-cv-score-said = 契合度 { $score }，满分 100
+applications-cv-usual-scored = 你平时的简历得 { $score } 分
+applications-cv-usual = 你平时的简历
+applications-cv-no-score = 还没有评分
+applications-cv-ask-notes = 可以在对话里要。
+applications-cv-no-notes = 你的助手没有为这份简历留下笔记。
+applications-cv-earlier = 这些笔记说的是上一份草稿。
+applications-cv-not-checked = 上面的内容无法在这个文件中核对。
+applications-cv-draft-soon = 草稿会回到这里
+applications-cv-read = 阅读
 applications-cv-download = 下载
 applications-cv-download-label = 下载简历
 applications-cv-ready = 可以发送

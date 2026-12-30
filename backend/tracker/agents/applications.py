@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from tracker.agents.cv_notes import notes_of, public_notes
 from tracker.agents.proposals import pending_of, public_proposal
 from tracker.agents.pursuits import (
     continues_notes,
@@ -322,7 +323,15 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
         "application": card, "interviews": interviews, "proposals": proposals, "stages_reached": reached,
         "done_steps": done,
         "documents": await documents_of(session, card["pursuit_id"]),
+        "cv_notes": await _cv_notes(session, card["pursuit_id"]),
     }
+
+
+async def _cv_notes(session: AsyncSession, pursuit_id: int | None) -> dict | None:
+    """An assistant's notes on the role's CV, without what the person told it:
+    that is for its next conversation."""
+    kept = await notes_of(session, pursuit_id)
+    return None if kept is None else {key: value for key, value in public_notes(kept).items() if key != "told"}
 
 
 # Ids per hydrating read: asyncpg binds at most 32,767 parameters in one

@@ -192,6 +192,8 @@ pygments==2.20.0
     #   rich
 pyparsing==3.3.3
     # via pip-requirements-parser
+pypdf==7.4.2
+    # via -r requirements.txt
 pyproject-hooks==1.2.0
     # via build
 pytest==9.2.0

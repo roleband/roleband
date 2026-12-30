@@ -690,6 +690,27 @@ applications-cv-changes-say = { $adds ->
        *[yes] Dile a tu asistente qué cambiar. El nuevo borrador sustituye a este.
     }
 applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: { $title } en { $company }.
+applications-cv-turn = Te toca
+applications-cv-back = Volver al chat
+applications-cv-back-say = Sigue en el chat que tenías o en uno nuevo. Tu asistente encuentra sus notas sobre este puesto.
+applications-cv-back-sentence = Usa el comando roleband para seguir con mi CV para el puesto { $id }: { $title } en { $company }.
+applications-cv-strong = Fuerte
+applications-cv-thin = Flojo
+applications-cv-missing = Falta
+applications-cv-line = página { $page }, { $place }
+applications-cv-line-page = página { $page }
+applications-cv-page = { $number }
+applications-cv-fit = Encaje con este puesto
+applications-cv-score-said = Encaje de { $score } sobre 100
+applications-cv-usual-scored = Tu CV de siempre obtuvo { $score }
+applications-cv-usual = Tu CV de siempre
+applications-cv-no-score = Aún sin puntuación
+applications-cv-ask-notes = Pídelo en el chat.
+applications-cv-no-notes = Tu asistente no dejó notas sobre este CV.
+applications-cv-earlier = Estas notas son del borrador anterior a este.
+applications-cv-not-checked = Las líneas de arriba no se pudieron comprobar en este archivo.
+applications-cv-draft-soon = El borrador vuelve aquí
+applications-cv-read = Leerlo
 applications-cv-download = Descargar
 applications-cv-download-label = Descargar el CV
 applications-cv-ready = Listo para enviar

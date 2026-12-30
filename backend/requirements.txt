@@ -39,6 +39,10 @@ pydantic-settings==2.7.1
 # Listing recipes are checked against their JSON Schema (connectors/recipes/compiler.py).
 jsonschema==4.26.0
 
+# The words of a CV an assistant drafts, to check its quotes (agents/document_text.py).
+# Pure Python, with no dependencies of its own.
+pypdf==7.4.2
+
 # Time zones. `zoneinfo` reads the OS database on macOS and Linux; Windows has
 # none, so it reads this package there.
 tzdata==2026.6; sys_platform == "win32"
