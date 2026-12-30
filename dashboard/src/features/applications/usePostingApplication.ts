@@ -181,16 +181,19 @@ export function usePostingApplication(
 
   const loaded = detail.data && detail.data.application.job_id === jobId ? detail.data : null;
   // Read before, and gone now: the role left the pipeline in another window or
-  // through the person's assistant, and the posting still draws it as in it.
+  // through the person's assistant, and the posting still draws it as in it. A
+  // role this page took out is forgotten: as its Undo puts it back, it reads as
+  // gone until that write lands.
   const had = useRef<number | null>(null);
   const left = wanted && !loaded && !detail.loading && !detail.error;
   useEffect(() => {
-    if (loaded) had.current = jobId;
+    if (!wanted) had.current = null;
+    else if (loaded) had.current = jobId;
     else if (left && had.current === jobId) {
       had.current = null;
       rereadPosting();
     }
-  }, [loaded, left, jobId, rereadPosting]);
+  }, [wanted, loaded, left, jobId, rereadPosting]);
   const card = useMemo(() => {
     if (!job) return null;
     const base = loaded?.application ?? provisionalCard(job);

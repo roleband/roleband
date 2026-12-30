@@ -23147,7 +23147,7 @@ export interface operations {
                 "X-RoleBand-Idempotency-Key": string;
             };
             path: {
-                /** @description The opportunity the CV is for. It must have a pursuit. */
+                /** @description The opportunity the CV is for. It must be in the person's pipeline. */
                 opportunity_id: number;
             };
             cookie?: never;

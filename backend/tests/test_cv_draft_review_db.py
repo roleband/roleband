@@ -29,7 +29,7 @@ from tests.barriers import until_waiting
 from tracker.agents import role_documents
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
-from tracker.agents.pursuits import lock_role_writes
+from tracker.agents.pursuits import lock_role_writes, remove_from_pipeline
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.api.routers import applications as applications_router
 from tracker.db.models import AgentActivity, CommandReceipt, Job, PursuitDocument
@@ -393,6 +393,7 @@ async def test_the_persons_tick_of_review_your_cv_chooses_the_draft_and_opening_
         assert done.status_code == 200, done.text
         assert [doc["id"] for doc in done.json()["documents"]["drafts"]] == [draft]
         assert (await _held(api_client, role))["drafts"] == [draft]
+        assert (await _detail(api_client, role))["application"]["cv_to_review"] is None, "the chosen CV waits for no one"
 
         reopened = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": False})
         assert reopened.status_code == 200
@@ -452,7 +453,7 @@ async def test_a_choice_answers_the_step_it_finished_and_none_it_did_not(api_cli
 async def test_only_a_tick_chooses(api_client, role):
     await _move(api_client, role, "researching")
     step = await _step_id(api_client, role)
-    for body in ({"choose_draft": 1}, {"done": False, "choose_draft": 1}):
+    for body in ({"choose_draft": 1}, {"done": False, "choose_draft": 1}, {"done": True, "choose_draft": True}):
         refused = await api_client.patch(f"/api/jobs/{role}/pursuit/steps/{step}", json=body)
         assert refused.status_code == 422, body
 
@@ -732,6 +733,45 @@ async def test_a_write_waits_for_the_one_before_it(api_client, db_session, role,
         assert not call.done(), "it went ahead while another write held the lock"
         await other.commit()
     assert (await asyncio.wait_for(call, 10)).status_code == 200
+
+
+async def test_a_draft_that_waited_for_the_roles_removal_does_not_undo_it(api_client, db_session, role, folder):
+    """The role is in the pipeline as the draft is sent, and out of it once the
+    draft's turn comes."""
+    await _move(api_client, role, "interviewing")
+    async with AsyncSession(db_session.bind) as other:
+        await remove_from_pipeline(other, role)
+        call = asyncio.create_task(_draft(api_client, role))
+        await until_waiting(db_session.bind, call)
+        assert not call.done(), "it went ahead while the removal held the lock"
+        await other.commit()
+    refused = await asyncio.wait_for(call, 10)
+    assert refused.status_code == 404 and refused.json()["error"]["code"] == "not_found"
+    assert (await api_client.get(f"/api/applications/{role}")).status_code == 404
+    assert not folder.exists() or list(folder.iterdir()) == []
+
+
+async def test_a_tick_that_waited_for_a_new_draft_does_not_choose_it(api_client, db_session, role, folder):
+    """The draft the tick names waits as the tick is sent, and another has its
+    place once the tick's turn comes."""
+    await _move(api_client, role, "researching")
+    read = (await _drafted(api_client, role))["document_id"]
+    step = await _step_id(api_client, role)
+    async with AsyncSession(db_session.bind) as other:
+        newer, _ = await role_documents.draft_cv(
+            other, role, filename="CV for Acme.pdf", content=SECOND, now=datetime.now(UTC), via="codex", directory=folder,
+        )
+        waits = newer.id
+        call = asyncio.create_task(api_client.patch(
+            f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True, "choose_draft": read},
+        ))
+        await until_waiting(db_session.bind, call)
+        assert not call.done(), "it went ahead while the new draft held the lock"
+        await other.commit()
+    refused = await asyncio.wait_for(call, 10)
+    assert refused.status_code == 404 and refused.json()["detail"]["code"] == "document-not-found"
+    assert await _held(api_client, role) == {"drafts": [], "for_review": [waits], "sent": []}
+    assert await _steps(api_client, role) == [("review_cv", "Review your CV")]
 
 
 @pytest.mark.parametrize("config", [

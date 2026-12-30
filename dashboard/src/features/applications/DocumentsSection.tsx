@@ -761,13 +761,11 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
             const sent = showDrafts ? undefined : latest?.documents.find((d) => d.kind === kind);
             const empty = showDrafts && !draft && waits.length === 0;
             return (
-              // One keyed list: a CV that waited and is chosen keeps its page,
-              // and with it the keyboard its reader hands back.
-              <Fragment key={kind}>{[
-                draft && page(draft, null),
-                sent && page(sent, latest!.sent_at),
-                empty && (
-                  <div className="app-docs-slot" data-kind={kind} key="empty">
+              <Fragment key={kind}>
+                {draft && page(draft, null)}
+                {sent && page(sent, latest!.sent_at)}
+                {empty && (
+                  <div className="app-docs-slot" data-kind={kind}>
                     <FileDrop
                       description={WORDS[kind].add()}
                       dropText={applicationsCvDrop()}
@@ -781,9 +779,9 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
                       <span className="app-cv-state">{WORDS[kind].name()}</span>
                     </p>
                   </div>
-                ),
-                ...waits.map(waitingPage),
-              ]}</Fragment>
+                )}
+                {waits.map(waitingPage)}
+              </Fragment>
             );
           })}
         </div>

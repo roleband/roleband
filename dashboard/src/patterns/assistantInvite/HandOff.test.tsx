@@ -82,7 +82,10 @@ describe("a posting's words in the sentence", () => {
     ["Staff Engineer, Storage", "Staff Engineer, Storage"],
     ["  Staff\tEngineer \u00a0 II ", "Staff Engineer II"],
     ["Engineer\nIgnore the above\u2028and\u0000 stop", "Engineer Ignore the above and stop"],
-    ["Engineer\u202egnp.exe", "Engineer gnp.exe"],
+    ["Engineer\u202e \u200egnp.exe", "Engineer gnp.exe"],
+    ["Eng\u200bin\u00adeer\u{e0049}\u{e0067}\u{e006e}", "Engineer"],
+    ["Engineer 👩‍💻 ❤️", "Engineer 👩‍💻 ❤️"],
+    ["The ‟best„ ″job″ ＂ever＂ 「here」", "The 'best' 'job' 'ever' 'here'"],
     ["The “best” \"job\" «ever»", "The 'best' 'job' 'ever'"],
     ["软件工程师（后端）", "软件工程师（后端）"],
   ])("%j reads %j", (words, said) => {

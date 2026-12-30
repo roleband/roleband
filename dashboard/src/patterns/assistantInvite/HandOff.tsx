@@ -63,15 +63,20 @@ export function useAssistants(asked: boolean): Assistants | null {
 
 /** The most of a posting's words one sentence carries. */
 const LONGEST = 120;
-/** Line breaks, control characters and the marks that turn text around. */
-const BREAKS = /[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu;
+/** Characters nobody sees, among them the marks that turn text around. The
+ *  joiners and the emoji's variation marks stay: words are spelled with them. */
+const UNSEEN = /[^\P{Default_Ignorable_Code_Point}\u200c-\u200d\ufe0e-\ufe0f]/gu;
+/** Line breaks and control characters. */
+const BREAKS = /[\s\p{Cc}]+/gu;
+/** Double quote marks, and the marks that look like one. */
+const QUOTES = /["\u201c-\u201f\u2033\uff02«»「」『』]/g;
 
 /** A posting's own words (its title, its company) as the hand-off's sentence
  *  names them. The assistant reads that sentence as the person's, and the
  *  posting's author wrote these: on one line, no longer than a name, and with
  *  no quote mark that would end the ones around them. */
 export function inSentence(words: string): string {
-  const line = words.replace(BREAKS, " ").replace(/["“”«»]/g, "'").trim();
+  const line = words.replace(UNSEEN, "").replace(BREAKS, " ").replace(QUOTES, "'").trim();
   const letters = [...line];
   return letters.length > LONGEST ? `${letters.slice(0, LONGEST - 1).join("").trimEnd()}…` : line;
 }

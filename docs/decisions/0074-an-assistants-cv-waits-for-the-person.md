@@ -43,7 +43,8 @@ file of theirs.
   Workspace, which shows the draft, the tick is that choice and names it, so a
   draft that took its place since is refused. In Up next, which shows the step
   alone, the tick names the draft its card was read with (`choose_draft`), and is
-  refused the same way. A page that still showed Tailor your CV when the draft
+  refused the same way. Either refusal sends the person to the CV and does not ask
+  them to try again, which would choose the new draft unread. A page that still showed Tailor your CV when the draft
   landed names none, and finishes the step alone.
   Opening the step again takes back the choice it made and no other
   (`pursuit_documents.chosen_at`), and its kind is again what there is to do. An

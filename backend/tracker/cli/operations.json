@@ -25409,7 +25409,7 @@
       "x-text": "content"
      },
      "opportunity_id": {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "minimum": 1,
       "title": "Opportunity Id",
       "type": "integer"

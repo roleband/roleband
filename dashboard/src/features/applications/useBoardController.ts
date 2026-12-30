@@ -19,7 +19,7 @@ import {
 } from "../../copy/gen/applications";
 import { movedCard, withoutStep } from "./board";
 import { OUTCOME_LABEL } from "./interviewWords";
-import { useQuickChange } from "./useQuickChange";
+import { cvChanged, useQuickChange } from "./useQuickChange";
 import { useRoleWrite } from "./useRoleWrite";
 import { useStageMove } from "./useStageMove";
 import { stepWords } from "./stepWords";
@@ -113,6 +113,7 @@ export function useBoardController({ said }: { said?: (title: string, stage: Sta
         )),
         undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
         text: applicationsUpnextDone({ step: stepWords(step) }),
+        refused: cvChanged(card.title),
       }),
     [change, patch, writeRole],
   );

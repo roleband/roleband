@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import and_, case, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1150,7 +1150,7 @@ class StepUpdate(BaseModel):
     #: With `done`: the draft the person chooses by ticking Review your CV, the
     #: one that waited on the page they ticked it on. A page that showed the step
     #: before a draft landed names none.
-    choose_draft: int | None = None
+    choose_draft: StrictInt | None = None
 
     _no_null = field_validator("text", "done", mode="before")(refuse_null)
     _has_words = field_validator("text")(step_words)

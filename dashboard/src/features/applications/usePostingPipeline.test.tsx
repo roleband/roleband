@@ -1039,6 +1039,36 @@ describe("the CV the posting speaks of", () => {
     expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
   });
 
+  it("keeps a role this page took out and put back in the pipeline, however late that write lands", async () => {
+    detail = applicationDetailFixture({
+      application: applicationCardFixture({ pursuit_id: 10, stage: "researching", stage_since: daysAgo(3) }),
+    });
+    const kept = detail;
+    const here = posting({ is_favorite: true, pursuit: pursuit("researching") });
+    renderPosting(here, "workspace");
+    await waitFor(() => expect(within(column()).getAllByRole("term").length).toBeGreaterThan(0));
+    await userEvent.keyboard("m");
+    await userEvent.click(within(await menuOf()).getByRole("button", { name: msg("applications-menu-remove") }));
+    const undo = await screen.findByRole("button", { name: msg("applications-move-undo") });
+    expect(screen.getByTestId("starred")).toHaveTextContent("not starred");
+
+    // Every read until the write lands answers a role outside the pipeline.
+    serverPosting = { ...here, is_favorite: false, pursuit: pursuit("saved") };
+    const landed = deferred<void>();
+    vi.mocked(api.setFavorite).mockImplementationOnce(async () => {
+      await landed.promise;
+      detail = kept;
+      serverPosting = here;
+      return { job_id: 101, is_favorite: true };
+    });
+    await userEvent.click(undo);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await act(async () => landed.resolve());
+    await waitFor(() => expect(row(msg("applications-posting-stage"))).toHaveTextContent(msg("taxonomy-stage-researching")));
+    expect(screen.getByTestId("starred")).toHaveTextContent(/^starred$/);
+    expect(screen.getByTestId("tab")).not.toHaveTextContent("no tabs");
+  });
+
   it("says a choice that was refused after its reader closed", async () => {
     withDocuments({ drafts: [], for_review: [doc(6)], submissions: [] });
     let refuse!: (error: unknown) => void;
@@ -1176,7 +1206,8 @@ describe("the CV step beside the role's CVs, when the role is not read again", (
     detail = { ...detail!, documents: { drafts: [], for_review: [doc(7)], submissions: [] } };
     vi.mocked(api.application).mockImplementation(async () => detail!);
     await tick();
-    expect(await screen.findByText(msg("applications-change-failed", { title: TITLE }))).toBeInTheDocument();
+    expect(await screen.findByText(msg("applications-cv-changed", { title: TITLE })), "a second try would choose the new one unread").toBeInTheDocument();
+    expect(screen.queryByText(msg("applications-change-failed", { title: TITLE }))).toBeNull();
     await waitFor(() => expect(screen.getByTestId("cv")).toHaveTextContent("review"));
     expect(steps().getByRole("button", { name: REVIEW })).toBeInTheDocument();
     expect(api.updateStep).not.toHaveBeenCalled();

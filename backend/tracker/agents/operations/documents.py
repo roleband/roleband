@@ -173,7 +173,7 @@ PURSUITS_DOCUMENT_FILE = OperationDescriptor(
 
 
 class DraftCvInput(Shape):
-    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must have a pursuit.")
+    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must be in the person's pipeline.")
     filename: str = Field(
         min_length=1, max_length=255, json_schema_extra=CONTENT,
         description="The file's name, with its extension, as the person would send it.",

@@ -1129,7 +1129,7 @@ Operation `pursuits.draft_cv`. Changes your data under **Tracking progress**; re
 roleband pursuits draft-cv OPPORTUNITY_ID --file PATH [options]
 ```
 
-- `OPPORTUNITY_ID`: The opportunity the CV is for. It must have a pursuit.
+- `OPPORTUNITY_ID`: The opportunity the CV is for. It must be in the person's pipeline.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--file PATH` (required): the file to send, read from this computer as it is.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).

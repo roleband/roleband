@@ -334,6 +334,7 @@ applications-stage-menu-label = 更改 { $title } 的阶段
 applications-stage-star = { $stage }：更改阶段
 
 applications-change-failed = 无法保存对 { $title } 的更改。请重试。
+applications-cv-changed = { $title } 的简历已有变化。请先查看，再标记为完成。
 
 applications-posting-closed = 这条招聘信息已于{ $ago }关闭。
 

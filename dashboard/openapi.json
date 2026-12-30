@@ -55869,7 +55869,7 @@
     "operationId": "pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post",
     "parameters": [
      {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "in": "path",
       "name": "opportunity_id",
       "required": true,

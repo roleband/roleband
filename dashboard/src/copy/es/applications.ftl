@@ -350,6 +350,7 @@ applications-stage-menu-label = Cambiar la etapa de { $title }
 applications-stage-star = { $stage }: cambiar la etapa
 
 applications-change-failed = No se pudo guardar ese cambio en { $title }. Inténtalo de nuevo.
+applications-cv-changed = El CV para { $title } ha cambiado. Revísalo antes de marcarlo como hecho.
 
 applications-posting-closed = La oferta cerró { $ago }.
 

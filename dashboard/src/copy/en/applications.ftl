@@ -371,6 +371,8 @@ applications-stage-menu-label = Change the stage of { $title }
 applications-stage-star = { $stage }: change the stage
 # kind=toast
 applications-change-failed = Couldn't save that change to { $title }. Try again.
+# kind=toast note="Ticking Review your CV was refused: another draft took the place of the one the page was read with, or it was discarded"
+applications-cv-changed = The CV for { $title } has changed. Review it before you mark this done.
 
 ## The posting's own state, whatever stage the role is at
 # kind=status note="A closed posting, counted from the day it closed"

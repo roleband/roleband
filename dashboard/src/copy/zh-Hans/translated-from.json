@@ -354,6 +354,7 @@
  "applications-cv-add": "v2:cc7e2628d19aaa1321e4bdf4cb76cd369f6ed562dc395cc175cccbed95c212eb",
  "applications-cv-add-failed": "v2:ac8779fcf78454972bd8c546c4963aff6140ceba30c6b4d68780d179bb1667a6",
  "applications-cv-ask-changes": "v2:033370d3781e167bc74c5d154d9e85304e45fdb51d3c5daa8ee3f4b83888015a",
+ "applications-cv-changed": "v2:73bfe85f0972e7f9b1cbc057a4a0dced81b0bab81b9f871b27d9fd951eb7e9aa",
  "applications-cv-changes-say": "v2:ea49ffcda3568e72fd263c8f6666dcb1b4d6c3ff9c98a5ddfd1a37b62465b0fe",
  "applications-cv-changes-sentence": "v2:b05238d13a8cea3f83e1988699c3b40080535d269c7c010ae9ff2bb6f756b0a5",
  "applications-cv-close": "v2:536d119ed76ec93397a569a82762def29cc98233c28f414cbd124059550adca2",
