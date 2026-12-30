@@ -30,7 +30,7 @@ function letters(source: string): Letters {
   const read: { char: string; from: number; until: number }[] = [];
   // A letter is folded with its accents: a PDF may give the two apart.
   for (const { 0: cluster, index } of source.matchAll(/.\p{M}*/gsu)) {
-    for (const char of fold(cluster.normalize("NFKC"))) read.push({ char, from: index, until: index + cluster.length });
+    for (const char of Array.from(cluster.normalize("NFKC"), fold).join("")) read.push({ char, from: index, until: index + cluster.length });
   }
   let text = "";
   const gaps = new Set([0]);

@@ -36,6 +36,7 @@ describe("a quoted line on a CV's page", () => {
   it("tells letters apart by their accents, as the engine does", () => {
     expect(on1(lines("resume résumé"), "résumé")[0]).toMatchObject({ x: 70, width: 60 });
     expect(on1(lines("kiz kız"), "kız")[0].x).toBeCloseTo(40);
+    expect(on1(lines("\u0131\u0301 i"), "i")[0].x).toBeCloseTo(30);
   });
 
   it("stands at its letters after a character of two units", () => {
