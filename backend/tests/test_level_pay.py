@@ -198,6 +198,8 @@ def _posting(title: str, *, department: str = "") -> dict[str, str]:
 @pytest.mark.parametrize("title", [
     "Senior Manufacturing Engineer", "Sr. Process Engineer", "Senior Staff Geotechnical Engineer",
     "Senior Supplier Quality Engineer", "Senior Manufacturing Systems Engineer",
+    # The product is physical, and running it is not designing it.
+    "Senior Spacecraft Operations Engineer", "Senior Quality Engineer, Battery Manufacturing",
 ])
 def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert level_pay.posted_title_grades([_posting(title)]) == []
@@ -212,6 +214,7 @@ def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title)
     ("Senior Manufacturing Site Reliability Engineer", "infrastructure_sre"),
     ("Senior Manufacturing DevOps Engineer", "infrastructure_sre"),
     ("Senior Hardware Design Engineer", HW),
+    ("Sr. System Development Engineer, AWS EC2 Manufacturing Infrastructure", SWE),
 ])
 def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(title, family):
     assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
@@ -568,6 +571,11 @@ def test_wage_levels_ii_to_iv_place_nothing_outside_a_flat_firm():
     "validation/verification engineering, sr engineer",
     "lead customer service engineer",
     "data analyst lead - customer experience advanced analytics",
+    "manager, product management",
+    "mgr ii, support engineer-ext",
+    "head, data science",
+    "supervisor, software engineering",
+    "team leader, software engineering",
 ])
 @pytest.mark.parametrize("company", ["fortinet", "jane-street"])  # several rungs, and one
 def test_a_title_that_ranks_the_person_or_leads_people_is_not_plain(company, title):

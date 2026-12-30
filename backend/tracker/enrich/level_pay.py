@@ -17,11 +17,12 @@ Three kinds of evidence, kept apart because they measure different things:
   filing-only rules: an exact code at the title head names a rung of the
   applicable family ladder, without changing posting readings; a plain title, which
   ranks nobody and leads nobody, reads entry where 90%+ of the cell's filings are at
-  wage level I, and else the one rung of a flat firm (an entry hire plus one rung). A filed engineer of communications or
-  compliance has no family and prices nothing. Postings never read these rules. The figure is
-  the median of the cells' medians weighted by filings, over the latest filing
-  year the key has; an older year is history. A filing states the offered base
-  FROM, which sits at or below the posted range's middle.
+  wage level I, and else the one rung of a flat firm (an entry hire plus one rung). A
+  filed engineer of communications or compliance has no family and prices nothing.
+  Postings never read these rules. The figure is the median of the cells' medians
+  weighted by filings, over the latest filing year the key has; an older year is
+  history. A filing states the offered base FROM, which sits at or below the posted
+  range's middle.
 - **posted**: ranges the company posts at one rung or band (`pay_grades.csv`,
   `pay_bands.csv`), latest year; each end is the median of the
   ranges' ends weighted by their anchoring postings, so the range most
@@ -65,13 +66,13 @@ from functools import cache
 from tracker.enrich.classify import classify_family
 from tracker.enrich.estimated_pay import EstimatedPay, estimated_bases
 from tracker.enrich.level_mapper import read_level, title_states_band
-from tracker.enrich.track import classify_track
+from tracker.enrich.track import classify_track, manager_phrase
 from tracker.levels.atlas import ESTIMATED_PAY, POSTED_PAY, TITLE_PAY, read_rows
 from tracker.levels.ladder import band_for, reading_ladder
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES, PayGrade
 from tracker.levels.vocabulary import has_word, rung_word_band
 from tracker.schema import UNPLACED_BASES, LevelBand, RawJob, RoleTrack
-from tracker.taxonomy.roles import SOFTWARE_WORD, engineer_parts
+from tracker.taxonomy.roles import HARDWARE_DISCIPLINE, SOFTWARE_WORD, engineer_parts
 
 Key = tuple[str, str, LevelBand]  # company, taxonomy family, band
 
@@ -188,8 +189,12 @@ _SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 
 
 def _engineers_another_discipline(title: str) -> bool:
-    """What the engineer of this title works on names a discipline other than software."""
-    return any(_OTHER_DISCIPLINE.search(part) for part in engineer_parts(title))
+    """What the engineer of this title works on names a discipline other than software: one
+    the reader does not file as hardware, or one it does, where the work keeps the engineer
+    out of it ("Spacecraft Operations Engineer")."""
+    return any(
+        _OTHER_DISCIPLINE.search(part) or HARDWARE_DISCIPLINE.search(part) for part in engineer_parts(title)
+    )
 
 
 def _only_the_word_engineer(family: str | None, title: str) -> bool:
@@ -245,7 +250,10 @@ def _is_plain(title: str, family: str) -> bool:
     cannot say which rung that is, not because the title is silent."""
     text = f" {title.lower()} "
     return (classify_track(title, family) is not RoleTrack.MANAGEMENT
-            and rung_word_band(text) is None and not has_word(text, ("lead",)))
+            # "Manager, Product Management" leads product managers.
+            and manager_phrase(title) != ""
+            and rung_word_band(text) is None
+            and not has_word(text, ("lead", "leader", "head", "supervisor", "mgr")))
 
 
 def _place_filing(row: dict[str, str]) -> tuple[str, LevelBand] | None:

@@ -75,7 +75,7 @@ _CLAUSE_BREAK = re.compile(r"[,(|:;–—]| - ")
 _WORD = re.compile(r"[a-z&]+")
 
 
-def _manager_phrase(title: str) -> str | None:
+def manager_phrase(title: str) -> str | None:
     """The words before the first "manager" in its clause, rank words dropped.
 
     None when the title has no "manager"; "" when nothing but rank precedes it
@@ -122,7 +122,7 @@ def classify_track(title: str, family: str | None) -> RoleTrack:
     # Unambiguous management words win first (a "Director of Architecture" is a manager).
     if any(word in hay for word in _MGMT_STRONG):
         return RoleTrack.MANAGEMENT
-    phrase = _manager_phrase(title)
+    phrase = manager_phrase(title)
     if phrase is not None and _manager_leads(phrase, family):
         return RoleTrack.MANAGEMENT
     # Senior-IC words keep the role technical (a "Chief Architect" is an IC, not a manager).
