@@ -343,7 +343,7 @@ def test_a_software_title_of_another_department_does_not_speak_against_the_row(s
 
 @pytest.mark.parametrize("posting", [
     {"title": f"{NO_FAMILY}, Asia"}, {"company": "other"}, {"base_min": 199_000}, {"base_max": 301_000},
-    {"year": 2025}, {"basis": "total"},
+    {"year": 2025}, {"basis": "total"}, {"pay_text": ON_TARGET},
 ])
 def test_only_the_rows_own_postings_speak_against_it(stored, posting):
     """Another title, company, range, year or kind of pay is silence about this row."""

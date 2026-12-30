@@ -396,6 +396,14 @@ def cmd_pay_grades(company: str, year: int) -> int:
     return 0
 
 
+def _calls_it_base(r, family: str | None) -> bool:
+    """Whether the posting's own words leave its stored range as base pay (`said_base`)."""
+    words = {"family": family, "title": r.title, "source_facts": r.source_facts,
+             "disclosed_source": r.disclosed_source, "disclosed_snippet": r.disclosed_snippet,
+             "description_text": r.description_text}
+    return said_base(words, (exact(r.stated_min), exact(r.stated_max)))
+
+
 def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple, str]]:
     """Band-level pay rows for every company outside a rung table.
 
@@ -439,10 +447,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
         family = classify_family(raw)
         if family is None:
             continue
-        words = {"family": family, "title": r.title, "source_facts": r.source_facts,
-                 "disclosed_source": r.disclosed_source, "disclosed_snippet": r.disclosed_snippet,
-                 "description_text": r.description_text}
-        if not said_base(words, (exact(r.stated_min), exact(r.stated_max))):
+        if not _calls_it_base(r, family):
             not_base.add((r.company, family, *pay))
             continue
         called_base.add((r.company, family, *pay))
@@ -500,6 +505,8 @@ def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str
         if raw.source_disclosed_comp is None or level_date(raw).year != year:
             continue
         family, title = classify_family(raw), r.title.strip()
+        if not _calls_it_base(r, family):
+            continue
         # An anchor carries the printed rung in brackets where that stated its band.
         for anchor in (title, f"{title} [{raw.raw_level}]"):
             families[(*posted, year, anchor)].add(family)
