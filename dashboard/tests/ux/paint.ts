@@ -109,6 +109,13 @@ function decodePng(png: Buffer): { at: (x: number, y: number) => number[] } {
  *  black one, read just inside its corners, clear of its words. Zero for an
  *  opaque ground. */
 export async function showsThrough(page: Page, element: Locator): Promise<number> {
+  // An element still on its way in is see-through because it fades, and a box
+  // read then is not where the screenshot draws it: the points land beside it.
+  await expect
+    .poll(() => element.evaluate((el) => el.getAnimations().every((one) => one.playState === "finished")), {
+      message: "the element is still on its way in",
+    })
+    .toBe(true);
   const box = (await element.boundingBox())!;
   const points = [
     [box.x + 6, box.y + box.height / 2],
