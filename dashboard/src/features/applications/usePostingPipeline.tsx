@@ -6,6 +6,7 @@ import { applicationsCvReadFailed, applicationsWsLoadFailed } from "../../copy/g
 import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary, useToast } from "../../ui";
 import { CvReader, DocumentsSection, currentCv } from "./DocumentsSection";
+import { hasCvTab, tabCv } from "./cvNotes";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage, type StageMenuAt } from "./PostingStage";
 import type { RoleTab } from "./roleLink";
@@ -16,6 +17,10 @@ import { usePostingWorkspace } from "./usePostingWorkspace";
 import type { PostingPursuit } from "./useRoleWrite";
 import { notesToStartFrom } from "./interviewWords";
 import { recordMoment } from "./recordDays";
+
+/** The CV tab is a chunk of its own: a role with no CV made for it never loads it. */
+const CvMain = lazy(() => import("./CvTab").then((tab) => ({ default: tab.CvMain })));
+const CvAside = lazy(() => import("./CvTab").then((tab) => ({ default: tab.CvAside })));
 
 const InterviewDialog = lazy(() => import("./InterviewDialogLazy"));
 
@@ -40,7 +45,9 @@ export interface PostingPipeline {
   /** The tab on screen for a role in the pipeline; null for one outside it,
    *  which has no tabs. */
   tab: RoleTab | null;
-  /** The Workspace, the main column's while its tab is on screen. */
+  /** The role has a CV tab: its assistant put a CV or notes on it. */
+  cvTab: boolean;
+  /** The main column of the person's own tabs: the Workspace, or the CV. */
   workspace: ReactNode;
   /** The CV made for the role: none to speak of, one the person's assistant
    *  made that waits for them since `when`, one they chose to send, or not
@@ -121,9 +128,10 @@ function postingKey(event: KeyboardEvent): boolean {
  * posting knows nothing of stages, and the pipeline keeps its menu, its moves,
  * its interview form and the Workspace in one place.
  *
- * A role in the pipeline reads in two tabs: the posting, and the Workspace,
- * the person's own work on it. The tab asked for is the posting's unless the
- * address names the Workspace. M opens the stage menu and I adds an interview.
+ * A role in the pipeline reads in tabs: the posting; the Workspace, the
+ * person's own work on it; and the CV, once their assistant made one. The tab
+ * asked for is the posting's unless the address names another. M opens the
+ * stage menu and I adds an interview.
  */
 export function usePostingPipeline(
   job: Job | null,
@@ -154,7 +162,12 @@ export function usePostingPipeline(
 ): PostingPipeline {
   const application = usePostingApplication(job, { showSaved, paintPosting, startPursuit, rereadPosting });
   const { card, history, detail } = application;
-  const tab: RoleTab | null = card ? asked ?? "posting" : null;
+  // Open on a CV, the tab stays while there is one: choosing a CV that came
+  // without notes does not take the page away.
+  // Asked for before the role is read, it is there to be on and to leave.
+  const cvTab = detail ? hasCvTab(detail) || (asked === "cv" && tabCv(detail) != null) : asked === "cv";
+  const noCv = asked === "cv" && detail != null && !cvTab;
+  const tab: RoleTab | null = card ? (noCv ? "workspace" : asked ?? "posting") : null;
   const actions = usePostingWorkspace(application, { showing: tab === "workspace", paintNotes, startPursuit });
   // A role in the pipeline has a Workspace: its notes editor is asked for
   // while the posting is read, so it is there when the Workspace opens.
@@ -175,6 +188,7 @@ export function usePostingPipeline(
   const [stageRow, setStageRow] = useState<HTMLButtonElement | null>(null);
   const [asking, setAsking] = useStateForJob<Asking>(jobId);
   const [readingCv, setReadingCv] = useStateForJob<true>(jobId);
+  const [cvPoint, setCvPoint] = useStateForJob<number>(jobId);
   const openCv = useCallback(() => setReadingCv(true), [setReadingCv]);
   const { toast } = useToast();
   // A press on the CV of an unread role waits for the page's own read of it,
@@ -277,13 +291,50 @@ export function usePostingPipeline(
     </AsyncBoundary>
   );
 
+  const cvMain = tab === "cv" && card && (
+    <AsyncBoundary resource={application.load} failed={applicationsWsLoadFailed()} skeleton={waiting} empty={waiting}>
+      {() => detail && (
+        <Suspense fallback={waiting}>
+          <CvMain card={card} detail={detail} chosen={cvPoint} onChoose={setCvPoint} now={now} />
+        </Suspense>
+      )}
+    </AsyncBoundary>
+  );
+  /** The person takes the CV on the tab as the one to send. One that would
+   *  delete another they chose is asked about in the reader. */
+  const useCv = async (): Promise<boolean> => {
+    if (!cv) return false;
+    if (detail?.documents.drafts.some((one) => one.kind === "cv" && one.id !== cv.doc.id)) {
+      openCv();
+      return false;
+    }
+    const chosen = await actions.chooseDraft(cv.doc, null);
+    // Another window chose one since: the reader asks about it by name.
+    if (chosen === "held") openCv();
+    return chosen === true;
+  };
+
   return {
     control: job
       ? <PostingStage application={application} onSave={onSave} openAt={stageOpenAt} onOpen={setStageOpenAt} row={stageRow} />
       : null,
     section: card && (
       <>
-        {!blocksComing && (
+        {tab === "cv" && detail && (
+          <Suspense fallback={null}>
+            <CvAside
+              key={card.job_id}
+              card={card}
+              detail={detail}
+              chosen={cvPoint}
+              now={now}
+              onRead={openCv}
+              onUse={useCv}
+              onUndo={() => (cv ? actions.unchooseDraft(cv.doc) : Promise.resolve(false))}
+            />
+          </Suspense>
+        )}
+        {tab !== "cv" && !blocksComing && (
           <PipelineSection
             card={card}
             history={history}
@@ -318,6 +369,7 @@ export function usePostingPipeline(
           <CvReader
             jobId={card.job_id}
             role={card}
+            orSent={tab === "cv"}
             documents={detail.documents}
             applied={APPLIED.has(card.stage)}
             now={now}
@@ -354,7 +406,8 @@ export function usePostingPipeline(
     ),
     applied: card != null && !BEFORE_APPLYING.has(card.stage),
     tab,
-    workspace: workspace || null,
+    cvTab,
+    workspace: workspace || cvMain || null,
     cv: !cv ? { state: application.unread ? "unread" : "none" } : cv.waiting ? { state: "review", when: recordMoment(cv.doc.attached_at, now) } : { state: "ready" },
     openCv,
     readCv,

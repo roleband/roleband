@@ -46,6 +46,7 @@ import {
   roleJobDetailBack2,
   roleJobDetailBackTo,
   roleJobDetailTabPosting,
+  roleJobDetailTabCv,
   roleJobDetailTabWorkspace,
   roleJobDetailTabs,
   roleJobDetailNextApplyTitle,
@@ -124,7 +125,9 @@ export type UsePostingPipeline = (
   applied: boolean;
   /** The tab on screen for a role in the pipeline; null for one outside it. */
   tab: PostingTab | null;
-  /** The main column while the Workspace tab is on screen. */
+  /** The role has a CV tab: a CV made for it, or notes on one. */
+  cvTab?: boolean;
+  /** The main column while the Workspace or the CV is on screen. */
   workspace: ReactNode;
   /** The CV made for the role: none, one that waits for the person since
    *  `when`, one they chose to send, or not known while the role could not be
@@ -141,9 +144,9 @@ export type UsePostingPipeline = (
   startCv: () => void;
 };
 
-/** A role in the pipeline reads in two tabs: the posting, and the person's
- *  own work on it. */
-export type PostingTab = "posting" | "workspace";
+/** A role in the pipeline reads in tabs: the posting, the person's own work
+ *  on it, and the CV made for it. */
+export type PostingTab = "posting" | "workspace" | "cv";
 
 /* Full-screen opportunity detail. Rendered by JobRoute at /job/:id — as a routed
    overlay over the current page (in-app navigation) or standalone (direct link /
@@ -368,6 +371,8 @@ export function JobDetail({
   // company's new careers page.
   const gone = job != null && "moved" in job && job.status === "closed" && !job.moved;
   const onWorkspace = tab === "workspace";
+  // The person's own work on the role stands where the posting's text does.
+  const onPosting = tab == null || tab === "posting";
   // Tabs are held under the bar once scrolled to, on either tab: the columns
   // under them reach at least the window's foot, so a short tab (a Workspace
   // with little in it yet) scrolls as far as a long posting does instead of
@@ -686,12 +691,13 @@ export function JobDetail({
                   tabs={[
                     { id: "posting", label: roleJobDetailTabPosting() },
                     { id: "workspace", label: roleJobDetailTabWorkspace() },
+                    ...(pipeline.cvTab ? [{ id: "cv" as const, label: roleJobDetailTabCv() }] : []),
                   ]}
                 />
               </div>
             )}
 
-            {!onWorkspace && (
+            {onPosting && (
               <>
                 {(job.lineage_size ?? 0) > 1 && <LineageStack ref={lineageRef} jobId={job.id} />}
                 {/* The deck shows direct twins only, and the row counts them: a role
@@ -712,7 +718,7 @@ export function JobDetail({
                 ref={setMainEl}
                 {...(tab ? { id: "jd-tab-panel", role: "tabpanel", "aria-labelledby": `jd-tab-${tab}` } : {})}
               >
-                {onWorkspace ? pipeline.workspace : (<>
+                {!onPosting ? pipeline.workspace : (<>
                 {/* ONE total, not two. The market median is a reconciliation line
                     inside the package, not a peer panel with its own headline, so a
                     disagreement is stated rather than left for the reader to
@@ -805,7 +811,7 @@ export function JobDetail({
               <aside className="jd-aside" ref={setAside}>
                 {/* The pay panel's small copy, grown by the scroll once the
                     panel has left. The panel is the one a screen reader reads. */}
-                {!onWorkspace && (
+                {onPosting && (
                   <div className="jd-dock" ref={setDockEl} aria-hidden="true">
                     <div className="jd-dock-in"><JobCompDock job={job} /></div>
                   </div>
@@ -819,7 +825,7 @@ export function JobDetail({
                 {/* The Workspace is the person's own work: the column keeps
                     where the role stands, and the posting's facts stay on the
                     posting's tab. */}
-                {!onWorkspace && (<>
+                {onPosting && (<>
                 <div className="section-title">{roleJobDetailDetails()}</div>
                 <dl className="kv">
                   {team && (

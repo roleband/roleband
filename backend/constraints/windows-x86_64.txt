@@ -200,6 +200,8 @@ pygments==2.21.0
     #   rich
 pyparsing==3.3.3
     # via pip-requirements-parser
+pypdf==7.4.2
+    # via -r requirements.txt
 pytest==9.2.0
     # via
     #   -r requirements-dev.txt

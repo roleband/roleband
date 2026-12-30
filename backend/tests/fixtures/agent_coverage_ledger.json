@@ -102,6 +102,14 @@
    "why": "No dashboard route proposes: the person answers proposals on the role's page. An assistant proposes a change to a role's interview rounds from a recruiter's mail it read, for the person to accept or dismiss there."
   },
   {
+   "operation": "pursuits.cv_notes",
+   "why": "The dashboard reads the same notes with the role (GET /api/applications/{job_id}), beside its card, rounds and documents; an assistant reads the notes alone, to go on where the last conversation stopped."
+  },
+  {
+   "operation": "pursuits.save_cv_notes",
+   "why": "No dashboard route writes them: the notes are the assistant's own, on the CV it makes. The person reads them on the role and changes the CV in their chat."
+  },
+  {
    "operation": "pursuits.draft_cv",
    "why": "The dashboard keeps a file the person made and chose (POST /api/jobs/{job_id}/pursuit/documents), which is person_only: an assistant's CV is another act, a draft that waits for the person and is never sent until they choose it."
   }

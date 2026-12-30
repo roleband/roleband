@@ -1842,6 +1842,42 @@ class PursuitDocument(Base):
     )
 
 
+class PursuitCvNotes(Base):
+    """An assistant's notes on the CV it makes for a role, one set per pursuit,
+    replaced whole by each save (`tracker.agents.cv_notes`).
+
+    `revision` counts the saves; a save names the one it read. `document_id` is
+    the CV the points and the score are about. `about_draft` with none means
+    that draft gave its place to another since; without it, the notes are from
+    before there was a draft. `quotes_checked` is false when the CV's words
+    could not be read, so its quotes stand on the assistant's word."""
+
+    __tablename__ = "pursuit_cv_notes"
+
+    pursuit_id: Mapped[int] = mapped_column(
+        ForeignKey("pursuits.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    about_draft: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pursuit_documents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    open_questions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    told: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    points: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    usual_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quotes_checked: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("revision >= 1", name="ck_pursuit_cv_notes_revision"),
+        CheckConstraint("score BETWEEN 0 AND 100 AND score % 5 = 0", name="ck_pursuit_cv_notes_score"),
+        CheckConstraint("usual_score BETWEEN 0 AND 100 AND usual_score % 5 = 0", name="ck_pursuit_cv_notes_usual_score"),
+        CheckConstraint("about_draft OR (document_id IS NULL AND score IS NULL)", name="ck_pursuit_cv_notes_about"),
+    )
+
+
 class PursuitInterview(Base):
     """One interview round on a pursuit: its place among the rounds, when, how,
     how it went, and what was prepared for it.

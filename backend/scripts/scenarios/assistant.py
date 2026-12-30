@@ -55,6 +55,44 @@ NEAR: dict[str, tuple[str, str, str]] = {
 }
 
 
+#: What it noted on the CV for Osprelle: quotes are the posting's own words and
+#: the CV's, which the app looks for in both.
+CV_NOTES: dict[str, Any] = {
+    "open": [
+        {"question": "Did you hire any of the nine engineers at Northwind, or build a team before that?",
+         "why": "They ask for one team built from scratch, and the CV does not say."},
+        {"question": "Have you given someone a hard review, and what came of it?",
+         "why": "It is one of their five requirements."},
+    ],
+    "told": ["The ledger split took three quarters, with finance and support in the room each week."],
+    "points": [
+        {"asks": "A technical background deep enough to challenge an architecture and be thanked for it", "standing": "strong",
+         "lines": [{"text": "Cut the 99th percentile of the posting path from 840 ms to 210 ms by batching fsyncs and moving "
+                            "fee lookups out of the transaction.", "place": "Northwind Ledger"}]},
+        {"asks": "Background in payments, logistics or another domain where mistakes cost money the same day",
+         "standing": "strong",
+         "lines": [{"text": "with no reconciliation break across 31 daily closes", "place": "Northwind Ledger"},
+                   {"text": "Owned the event pipeline behind delivery estimates: 4 billion events a day, 12 consumers.",
+                    "place": "Contoso Courier"}]},
+        {"asks": "Run an on-call rota that a parent of small children would accept.", "standing": "strong",
+         "lines": [{"text": "Took over the on-call rota at eight engineers and brought pages per week from 41 to 6.",
+                    "place": "Fabrikam Atlas"}]},
+        {"asks": "4+ years managing software engineers, including at least one team you built from scratch",
+         "standing": "thin", "note": "Leads a team; no years and no hiring.",
+         "lines": [{"text": "Led nine engineers through the move from a single ledger to regional ledgers",
+                    "place": "Northwind Ledger"}]},
+        {"asks": "Comfort with ambiguity, and the habit of writing down what you decided and why", "standing": "thin",
+         "note": "Shows the writing, not the deciding.",
+         "lines": [{"text": "Wrote the incident review format the company now uses", "place": "Northwind Ledger"}]},
+        {"asks": "Experience with performance conversations at both ends of the range", "standing": "missing",
+         "note": "Nothing on reviews or promotions."},
+        {"asks": "Experience managing managers", "standing": "missing", "note": "You said you have not done this yet."},
+    ],
+    "score": 60,
+    "usual_score": 45,
+}
+
+
 class Assistant:
     def __init__(self, person: Person) -> None:
         self.person = person
@@ -125,12 +163,16 @@ class Assistant:
         await self.do("POST", f"/pursuits/{job}/steps",
                       {"if_revision": _revision(held), "text": words, "due": self.person.moment_of(due).isoformat()})
 
-    async def drafts_cv(self, key: str, cv: File) -> None:
-        """A CV made for the role, which waits for the person to choose it."""
+    async def drafts_cv(self, key: str, cv: File, *, notes: dict[str, Any] | None = None) -> None:
+        """A CV made for the role, which waits for the person to choose it, and what it noted on it."""
         job = await self.person.job(key)
-        await self.do("POST", f"/pursuits/{job}/documents/cv-draft", {
+        draft = await self.do("POST", f"/pursuits/{job}/documents/cv-draft", {
             "filename": cv.name, "content_base64": base64.b64encode(cv.content).decode(),
         })
+        if notes:
+            held = await self.do("GET", f"/pursuits/{job}/cv-notes")
+            await self.do("PUT", f"/pursuits/{job}/cv-notes",
+                          {"if_revision": held["revision"], "document_id": draft["document_id"], **notes})
 
     async def from_mail(self, key: str, kind: str, message: str, reason: str, *, label: str | None = None,
                         when: When | None = None, form: str | None = None, link: str | None = None,

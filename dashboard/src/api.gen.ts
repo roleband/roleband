@@ -995,6 +995,24 @@ export interface paths {
         patch: operations["pursuit_patch_api_agent_v1_pursuits__opportunity_id__patch"];
         trace?: never;
     };
+    "/api/agent/v1/pursuits/{opportunity_id}/cv-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pursuit Cv Notes */
+        get: operations["pursuit_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_get"];
+        /** Pursuit Save Cv Notes */
+        put: operations["pursuit_save_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/pursuits/{opportunity_id}/documents": {
         parameters: {
             query?: never;
@@ -5610,6 +5628,36 @@ export interface components {
         ApplicationCommentResponse: {
             comment: components["schemas"]["ApplicationComment"];
         };
+        /**
+         * ApplicationCvNotes
+         * @description What the person's assistant noted while it made the role's CV.
+         */
+        ApplicationCvNotes: {
+            /** Document Id */
+            document_id: number | null;
+            /** Of Earlier Draft */
+            of_earlier_draft: boolean;
+            /** Open */
+            open: components["schemas"]["CvNoteQuestion"][];
+            /** Points */
+            points: components["schemas"]["CvNotePoint"][];
+            /**
+             * Quotes
+             * @enum {string}
+             */
+            quotes: "checked" | "not_checked";
+            /** Revision */
+            revision: number;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Score */
+            score: number | null;
+            /** Usual Score */
+            usual_score: number | null;
+        };
         /** ApplicationDeleted */
         ApplicationDeleted: {
             /** Deleted */
@@ -5626,6 +5674,7 @@ export interface components {
          */
         ApplicationDetailResponse: {
             application: components["schemas"]["ApplicationCard"];
+            cv_notes: components["schemas"]["ApplicationCvNotes"] | null;
             documents: components["schemas"]["ApplicationDocuments"];
             /** Done Steps */
             done_steps: components["schemas"]["ApplicationStep"][];
@@ -7775,6 +7824,89 @@ export interface components {
             /** Replaced Draft */
             replaced_draft: boolean;
         };
+        /**
+         * CvNoteLine
+         * @description A line of the CV, as the file has it.
+         */
+        CvNoteLine: {
+            /** Page */
+            page: number | null;
+            /** Place */
+            place: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * CvNotePoint
+         * @description One thing the posting asks, in its words, and how it stands in the CV.
+         */
+        CvNotePoint: {
+            /** Asks */
+            asks: string;
+            /** Lines */
+            lines: components["schemas"]["CvNoteLine"][];
+            /** Note */
+            note: string;
+            /**
+             * Standing
+             * @enum {string}
+             */
+            standing: "strong" | "thin" | "missing";
+        };
+        /**
+         * CvNoteQuestion
+         * @description What only the person can settle, as their assistant asked it.
+         */
+        CvNoteQuestion: {
+            /** Question */
+            question: string;
+            /** Why */
+            why: string;
+        };
+        /** CvNotesSaved */
+        CvNotesSaved: {
+            /** Opportunity Id */
+            opportunity_id: number;
+            /**
+             * Quotes
+             * @enum {string}
+             */
+            quotes: "checked" | "not_checked";
+            /** Revision */
+            revision: number;
+        };
+        /** CvNotesView */
+        CvNotesView: {
+            /** Document Id */
+            document_id?: number | null;
+            /**
+             * Of Earlier Draft
+             * @default false
+             */
+            of_earlier_draft: boolean;
+            /** Open */
+            open?: components["schemas"]["NotedQuestion"][];
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Points */
+            points?: components["schemas"]["NotedPoint"][];
+            /**
+             * Quotes
+             * @default not_checked
+             * @enum {string}
+             */
+            quotes: "checked" | "not_checked";
+            /** Revision */
+            revision: number;
+            /** Saved At */
+            saved_at?: string | null;
+            /** Score */
+            score?: number | null;
+            /** Told */
+            told?: string[];
+            /** Usual Score */
+            usual_score?: number | null;
+        };
         /** DecideResult */
         DecideResult: {
             budget: components["schemas"]["Budget"];
@@ -9007,6 +9139,48 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["CvDrafted"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CvNotesSaved] */
+        Envelope_CvNotesSaved_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CvNotesSaved"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CvNotesView] */
+        Envelope_CvNotesView_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CvNotesView"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -14075,6 +14249,36 @@ export interface components {
              * @constant
              */
             size: 1;
+        };
+        /** NotedLine */
+        NotedLine: {
+            /** Page */
+            page: number | null;
+            /** Place */
+            place: string;
+            /** Text */
+            text: string;
+        };
+        /** NotedPoint */
+        NotedPoint: {
+            /** Asks */
+            asks: string;
+            /** Lines */
+            lines: components["schemas"]["NotedLine"][];
+            /** Note */
+            note: string;
+            /**
+             * Standing
+             * @enum {string}
+             */
+            standing: "strong" | "thin" | "missing";
+        };
+        /** NotedQuestion */
+        NotedQuestion: {
+            /** Question */
+            question: string;
+            /** Why */
+            why: string;
         };
         /**
          * NotesVersion
@@ -23104,6 +23308,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_PursuitItem_"];
+                };
+            };
+        };
+    };
+    pursuit_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The opportunity the CV is for. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CvNotesView_"];
+                };
+            };
+        };
+    };
+    pursuit_save_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path: {
+                /** @description The opportunity the CV is for. It must have a pursuit. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Document Id
+                     * @description The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.
+                     */
+                    document_id?: number | null;
+                    /**
+                     * If Revision
+                     * @description The revision pursuits.cv_notes gave; 0 for the first notes.
+                     */
+                    if_revision: number;
+                    /**
+                     * Open
+                     * @description What only the person can settle: the question, and why it matters.
+                     */
+                    open?: {
+                        /** Question */
+                        question: string;
+                        /**
+                         * Why
+                         * @default
+                         */
+                        why?: string;
+                    }[];
+                    /**
+                     * Points
+                     * @description What the posting asks, in its exact words; strong, thin or missing in the CV; the CV's exact lines that show it, with the employer or section they stand under; and what is lacking.
+                     */
+                    points?: {
+                        /** Asks */
+                        asks: string;
+                        /** Lines */
+                        lines?: {
+                            /**
+                             * Place
+                             * @default
+                             */
+                            place?: string;
+                            /** Text */
+                            text: string;
+                        }[];
+                        /**
+                         * Note
+                         * @default
+                         */
+                        note?: string;
+                        /**
+                         * Standing
+                         * @enum {string}
+                         */
+                        standing: "strong" | "thin" | "missing";
+                    }[];
+                    /**
+                     * Score
+                     * @description How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.
+                     */
+                    score?: number | null;
+                    /**
+                     * Told
+                     * @description Each fact the person told you that their files do not hold, in their words.
+                     */
+                    told?: string[];
+                    /**
+                     * Usual Score
+                     * @description The same reader's score of the CV the person had before.
+                     */
+                    usual_score?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CvNotesSaved_"];
                 };
             };
         };
