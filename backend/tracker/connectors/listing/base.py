@@ -358,6 +358,7 @@ class BaseAdapter(ABC):
     min_delay: float | None = None
     #: Companies on the same backend share this run-scoped pacing bucket.
     rate_limit_scope: str | None = None
+    prefer_recovery_facets = False
     #: How to verify one tenant's board root, for multi-tenant families only.
     #: `None` = this source hard-codes its own listing URL, so it carries no
     #: token that can rot. See `BoardProbe`; read by

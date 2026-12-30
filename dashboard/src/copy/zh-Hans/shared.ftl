@@ -109,3 +109,6 @@ shared-onboard-steps = 步骤
 shared-copy-text = 复制“{ $text }”
 shared-copied = 已复制
 shared-copy-failed = 无法复制。请自行复制已选中的文字。
+shared-hand-off-open = 在 { $app } 中打开
+shared-hand-off-copy = 或者复制这句话，交给其他助手。
+shared-hand-off-say = 把这句话告诉你的助手。

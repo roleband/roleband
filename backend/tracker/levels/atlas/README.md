@@ -55,7 +55,8 @@ means none or unknown, never zero or false. **Req** marks a column that may not 
 empty. `note` is for the person reading the file: nothing reads it.
 
 `family` is a taxonomy family slug (`software_engineering`, `product_management`),
-or `company` on a company-wide ladder. `company` is a `companies.csv` slug.
+or `company` on a company-wide ladder. `company` is a `companies.csv` slug; `posted_pay`,
+`level_base` and `company_identity` also hold directory companies, by their directory slug.
 
 ### companies.csv
 
@@ -148,9 +149,27 @@ every fact and empty on `verified` and any `unknown` value.
 
 Every column but `company` may be empty: empty means not researched yet, never "no".
 
+The named companies come first, then the directory companies (the app's
+`company_directory.json`) by slug. A directory row is what the employer itself says,
+on its site or in its postings (`employer_published`):
+
+- `website` is a site that describes the same business as the company's postings,
+  never one matched on the name alone. It is the main address the company goes by,
+  not the regional, app or help-desk host a visitor is sent on to, and it carries
+  a `www` prefix only where the site answers nowhere else.
+- `hq_city` is a city the company calls its headquarters or base, or its one postal
+  address. A registered office or a page's structured data counts only where the
+  company also has jobs, or says it is, in that city. Several offices and no named
+  headquarters is an empty cell.
+- `headcount` counts the whole company's people, never customers, users or one team;
+  "over 500" is 500, and a range the company states is its low end. A size class in
+  a page's structured data ("501 to 1000") is not a count, and is left out.
+- `year_founded` is the company's own founding, never a parent's or a copyright year.
+- `display_name` is empty: the directory owns the name.
+
 | Column | Type | Meaning |
 |---|---|---|
-| `company` | string | Req. |
+| `company` | string | Req. A `companies.csv` slug, or a directory company's. |
 | `display_name` | string | The name the company goes by. |
 | `listed` | boolean | Its shares trade publicly. Empty is not researched, never private. |
 | `ticker` | string | Its primary listing's symbol, when listed. |
@@ -327,7 +346,8 @@ From the app's `backend/`, with this repository checked out at `../../roleband-d
 # tests/fixtures/atlas_gaps.json after a change fills gaps
 .venv/bin/python -m scripts.atlas_completeness --gaps
 
-# after a table's shape changes in atlas.py: regenerate the descriptor
+# after a table's shape changes in atlas.py: regenerate the descriptor, then
+# put `edition` back after `schema_version`, raised (the command prints none)
 PYTHONPATH=$PWD .venv/bin/python -c "from tracker.levels import atlas; print(atlas.descriptor_text(), end='')" > ../../roleband-data/atlas/datapackage.json
 
 # identity rows with a cik: does the SEC still list each ticker? (network)

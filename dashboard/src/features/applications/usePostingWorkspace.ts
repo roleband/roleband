@@ -10,6 +10,7 @@ import {
   applicationsCvAddFailed,
   applicationsCvDiscardFailed,
   applicationsCvUnsentFailed,
+  applicationsCvUseFailed,
   applicationsDocumentsSentFailed,
   applicationsInterviewDeleteFailed,
   applicationsLetterAddFailed,
@@ -18,6 +19,7 @@ import {
   applicationsUpnextOutcomeSet,
 } from "../../copy/gen/applications";
 import { withStep, withoutStep, type StepFields } from "./board";
+import { chosenByTick, cvChosen, cvUnchosen, documentDiscarded, stepDone, stepReopened } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
@@ -63,7 +65,16 @@ export interface PostingWorkspaceActions {
   /** Takes a send back: its copies are the role's drafts again. */
   takeBack: (submission: ApplicationSubmission) => Promise<boolean>;
   discardDraft: (doc: ApplicationDocument) => Promise<boolean>;
+  /** The CV the person's assistant made is the one to send, in place of the
+   *  one `replaces` names, the one they saw it take the place of. */
+  chooseDraft: (doc: ApplicationDocument, replaces: number | null) => Promise<Chosen>;
+  /** It waits for the person again. */
+  unchooseDraft: (doc: ApplicationDocument) => Promise<boolean>;
 }
+
+/** Whether a choice landed. `held`: the role has another CV to send than the
+ *  one named, which the choice would delete, so the person is asked first. */
+export type Chosen = boolean | "held";
 
 /** The largest file the engine keeps as a CV or letter; a larger one is
  *  refused here, before its bytes are read. */
@@ -101,7 +112,7 @@ export function usePostingWorkspace(
 ): PostingWorkspaceActions {
   const { toast } = useToast();
   const { favVersion } = useJobWorkspace();
-  const { card, paintDetail, rereadRole, writeRole } = application;
+  const { card, detail, paintDetail, rereadRole, writeRole } = application;
   const jobId = card?.job_id ?? null;
   const openJob = useRef(jobId);
   openJob.current = jobId;
@@ -206,32 +217,49 @@ export function usePostingWorkspace(
     (step: ApplicationStep) => {
       if (jobId == null) return Promise.resolve(false);
       return stepWrite(
-        () => api.updateStep(jobId, step.id, { done: false }),
+        async () => {
+          const { step: opened, documents } = await api.updateStep(jobId, step.id, { done: false });
+          paintDetail((current) => (current.application.job_id === jobId ? stepReopened(current, opened, documents) : current));
+        },
         () => paintSteps(
           (current) => withStep(current, { ...step, done_at: null }),
           (done) => done.filter((one) => one.id !== step.id),
         ),
       );
     },
-    [jobId, stepWrite, paintSteps],
+    [jobId, stepWrite, paintSteps, paintDetail],
   );
 
   /** A step is done: it moves to the done steps, latest first, and its toast
-   *  opens it again. */
+   *  opens it again. Review your CV is done by choosing the CV this page
+   *  shows, by its id: the engine refuses one another draft has replaced, and
+   *  says which step the choice finished, so that one shows once it landed.
+   *  Any other tick chooses nothing, whatever has landed since the role was
+   *  read. */
   const finishStep = useCallback((step: ApplicationStep) => {
     if (!card) return;
+    const cv = detail && chosenByTick(detail.documents, step);
     void change({
       jobId: card.job_id,
       title: card.title,
-      paint: () => paintSteps(
-        (current) => withoutStep(current, step.id),
-        (done) => [{ ...step, done_at: new Date().toISOString() }, ...done.filter((one) => one.id !== step.id)],
-      ),
-      send: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: true })),
-      undo: () => writeRole(card, () => api.updateStep(card.job_id, step.id, { done: false })),
+      paint: cv ? undefined : () => paintDetail((current) => stepDone(current, step, new Date().toISOString())),
+      send: () => writeRole(card, async () => {
+        if (!cv) return api.updateStep(card.job_id, step.id, { done: true });
+        const { documents, step: finished } = await api.chooseDraft(card.job_id, cv.id, { replaces: null });
+        paintDetail((current) => (current.application.job_id === card.job_id ? cvChosen(current, documents, finished) : current));
+      }),
+      undo: () => writeRole(card, async () => {
+        if (!cv) {
+          const { step: opened, documents } = await api.updateStep(card.job_id, step.id, { done: false });
+          paintDetail((current) => (current.application.job_id === card.job_id ? stepReopened(current, opened, documents) : current));
+          return;
+        }
+        const { documents } = await api.unchooseDraft(card.job_id, cv.id);
+        paintDetail((current) => (current.application.job_id === card.job_id ? cvUnchosen(current, documents, step.id) : current));
+      }),
       text: applicationsUpnextDone({ step: stepWords(step) }),
     });
-  }, [card, change, writeRole, paintSteps]);
+  }, [card, detail, change, writeRole, paintDetail]);
 
   /** How a round went, in one click; its toast takes it back. */
   const setOutcome = useCallback(
@@ -390,10 +418,14 @@ export function usePostingWorkspace(
    *  engine answered them, on the role the write was made on. The
    *  announcement reads the role again, but a read that fails keeps the
    *  application last read, and the page would show them as they were. */
-  const paintDocuments = useCallback(
-    (jobId: number, documents: ApplicationDocuments) =>
-      paintDetail((current) => (current.application.job_id === jobId ? { ...current, documents } : current)),
+  const paintRole = useCallback(
+    (jobId: number, paint: (current: ApplicationDetail) => ApplicationDetail) =>
+      paintDetail((current) => (current.application.job_id === jobId ? paint(current) : current)),
     [paintDetail],
+  );
+  const paintDocuments = useCallback(
+    (jobId: number, documents: ApplicationDocuments) => paintRole(jobId, (current) => ({ ...current, documents })),
+    [paintRole],
   );
   /** The document writes go in order with the role's others, and their
    *  announcement reads the role again: the step a kept CV ticks with it. A
@@ -438,9 +470,43 @@ export function usePostingWorkspace(
   const discardDraft = useCallback(
     (doc: ApplicationDocument) =>
       send(async (job) => {
-        paintDocuments(job, (await api.discardDraft(job, doc.id)).documents);
+        const { documents } = await api.discardDraft(job, doc.id);
+        paintRole(job, (current) => documentDiscarded(current, documents));
       }, doc.kind === "cv" ? applicationsCvDiscardFailed() : applicationsLetterDiscardFailed()),
-    [send, paintDocuments],
+    [send, paintRole],
+  );
+
+  /** The step to review it is done with the choice, and leaves at once: one
+   *  that stood until the role was read again would take the keyboard back
+   *  from the closing reader, and go with it. Which step each choice finished
+   *  is kept, for the Undo that opens it again. */
+  const finished = useRef(new Map<number, number>());
+  const chooseDraft = useCallback(
+    async (doc: ApplicationDocument, replaces: number | null): Promise<Chosen> => {
+      if (!card) return false;
+      try {
+        await writeRole(card, async () => {
+          const { documents, step } = await api.chooseDraft(card.job_id, doc.id, { replaces });
+          if (step) finished.current.set(doc.id, step.id);
+          else finished.current.delete(doc.id);
+          paintRole(card.job_id, (current) => cvChosen(current, documents, step));
+        });
+      } catch (caught) {
+        if (caught instanceof ApiError && caught.code === "document-held") return "held";
+        toast({ key: "applications", tone: "error", text: errorText(caught, applicationsCvUseFailed()) });
+        return false;
+      }
+      return true;
+    },
+    [card, writeRole, toast, paintRole],
+  );
+  const unchooseDraft = useCallback(
+    (doc: ApplicationDocument) =>
+      send(async (job) => {
+        const { documents } = await api.unchooseDraft(job, doc.id);
+        paintRole(job, (current) => cvUnchosen(current, documents, finished.current.get(doc.id) ?? null));
+      }, applicationsCvUnsentFailed()),
+    [send, paintRole],
   );
 
   return {
@@ -470,5 +536,7 @@ export function usePostingWorkspace(
     sendDrafts,
     takeBack,
     discardDraft,
+    chooseDraft,
+    unchooseDraft,
   };
 }

@@ -20,6 +20,7 @@ from tracker.enrich.inventory import InventoryRow
 from tracker.lineage.moved import LeftBehind
 from tracker.schema import EnrichedJob
 from tracker.taxonomy.role_catalog import CatalogTallies
+from tracker.workflows.recovery import RecoveryPlan
 
 if TYPE_CHECKING:
     from tracker.company_store import ScanTarget
@@ -93,11 +94,14 @@ class SourceStats(TypedDict):
     retries: NotRequired[int | None]
     bytes_received: NotRequired[int | None]
     retry_after_until: NotRequired[str | None]
+    recovery: NotRequired[dict]
+    failure_scope: NotRequired[str]
     policy_reason: NotRequired[str]
     policy_provider: NotRequired[str]
     #: Why a company was never started (`deferred_collection`): its lane lost
     #: the network. Ours, like `unattempted` it rides on.
     deferred_reason: NotRequired[str]
+    service_hold: NotRequired[str]
     #: No job site accepted a connection when this source failed, or when its
     #: lane reached it: our outage, never the source's (`outage`).
     offline: NotRequired[bool]
@@ -228,6 +232,8 @@ class SourceLookups:
     source_budget: float | None = None
     existing_open_keys: frozenset[str] = frozenset()
     left_behind: LeftBehind = LeftBehind()
+    recovery: RecoveryPlan = field(default_factory=RecoveryPlan)
+    service_hold: str | None = None
 
 
 @dataclass(frozen=True)
@@ -261,6 +267,8 @@ class RunLookups:
     existing_open_keys: Mapping[str, frozenset[str]] = field(default_factory=dict)
     costs: Mapping[str, SourceCost] = field(default_factory=dict)
     left_behind: Mapping[str, LeftBehind] = field(default_factory=dict)
+    recovery: Mapping[str, RecoveryPlan] = field(default_factory=dict)
+    service_holds: Mapping[str, str] = field(default_factory=dict)
 
     def for_company(self, slug: str) -> SourceLookups:
         return SourceLookups(
@@ -273,6 +281,8 @@ class RunLookups:
             source_budget=self.source_budgets.get(slug),
             existing_open_keys=self.existing_open_keys.get(slug, frozenset()),
             left_behind=self.left_behind.get(slug, LeftBehind()),
+            recovery=self.recovery.get(slug, RecoveryPlan()),
+            service_hold=self.service_holds.get(slug),
         )
 
 
@@ -312,19 +322,24 @@ class SourceCollection:
 OFFLINE_ERROR = "NetworkUnreachable: no job site accepted a connection"
 
 
-def deferred_collection(company: str) -> SourceCollection:
-    """A company its lane never started: the lane's last read failed while no
-    job site accepted a connection.
+def deferred_collection(company: str, *, service_hold: str | None = None) -> SourceCollection:
+    """A company that was never asked anything: its lane's last read failed while
+    no job site accepted a connection, or `service_hold` says why its service
+    must be left alone for now.
 
     `unattempted`, so health and provider pressure stay untouched and the next
     tick reads it. Recorded as a failure it would put the whole provider
-    into backoff for an outage on our side.
+    into backoff for an outage on our side, or start the absence counts again
+    for a board nobody read.
     """
     stats = empty_stats()
     stats["unattempted"] = True
-    stats["errors"].append(OFFLINE_ERROR)
-    stats["offline"] = True
-    stats["deferred_reason"] = "no job site accepted a connection before this company started"
+    if service_hold is None:
+        stats["errors"].append(OFFLINE_ERROR)
+        stats["offline"] = True
+    else:
+        stats["service_hold"] = service_hold
+    stats["deferred_reason"] = service_hold or "no job site accepted a connection before this company started"
     return SourceCollection(company, [], set(), stats, [])
 
 

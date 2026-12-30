@@ -726,6 +726,8 @@ async def test_a_part_a_category_can_leave_out_is_optional_in_the_schema():
 LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
     ("pursuits.document_file", "candidate"):
         "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
+    ("pursuits.draft_cv", "candidate"):
+        "test_cv_draft_review_db::test_a_draft_needs_the_pursuit_and_the_background_shared",
     ("pursuits.documents", "candidate"):
         "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
     ("applications.board", "public_posting"):

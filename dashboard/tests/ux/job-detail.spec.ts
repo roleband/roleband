@@ -5,7 +5,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { msg } from "../../src/test/msg";
 import { expect, mockApi, mockGet, test, viewChoices, watchReads } from "./fixtures";
-import { applicationCardFixture, applicationDetailFixture, compPackageFixture, jobDetailFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
+import { agentAccessFixture, applicationCardFixture, applicationDetailFixture, compPackageFixture, jobDetailFixture, jobFixture, stepFixture } from "../../src/test/fixtures";
 import { appleJobFixture, comparison, detail, installBoardRoutes, jobFixture2, twoJobList } from "./boardHarness";
 import { expectOnTop, groundStray, pointAndClick, strangersOver } from "./paint";
 
@@ -1298,19 +1298,19 @@ test("the Tailor your CV step opens the hand-off at the step, and the CV under P
     }),
     done_steps: ticked ? [{ ...tailor, done_at: new Date().toISOString() }] : [],
     stages_reached: [{ stage: "researching", at: new Date(Date.now() - DAY).toISOString() }],
-    documents: { drafts: cv ? [cv] : [], submissions: [] } as never,
+    documents: { drafts: cv ? [cv] : [], for_review: [], submissions: [] } as never,
   }) }));
   await mockApi(page, "POST", "/api/jobs/303/pursuit/documents", (route, request) => {
     sent.push(request.postDataJSON());
     cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: PDF.length, attached_at: new Date().toISOString() };
     ticked = true;
-    return route.fulfill({ json: { documents: { drafts: [cv], submissions: [] } } });
+    return route.fulfill({ json: { documents: { drafts: [cv], for_review: [], submissions: [] } } });
   });
   await mockApi(page, ["GET", "DELETE"], "/api/jobs/303/pursuit/documents/5", (route, request) => {
     if (request.method() === "GET") return route.fulfill({ contentType: "application/pdf", body: PDF });
     discarded += 1;
     cv = null;
-    return route.fulfill({ json: { documents: { drafts: [], submissions: [] } } });
+    return route.fulfill({ json: { documents: { drafts: [], for_review: [], submissions: [] } } });
   });
   // The reader frames the CV from memory: a refusal by the page's policy is a blank reader.
   const refused: string[] = [];
@@ -1398,8 +1398,8 @@ test("a CV added after applying reads ready to send until the person marks it se
   let cv: Record<string, unknown> | null = null;
   let sentAt: string | null = null;
   const documents = () => sentAt
-    ? { drafts: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
-    : { drafts: cv ? [cv] : [], submissions: [] };
+    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    : { drafts: cv ? [cv] : [], for_review: [], submissions: [] };
   const marks: unknown[] = [];
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
   await openLongPosting(page, { width: 1440, height: 1000 });
@@ -1470,8 +1470,8 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
   const cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString() };
   let sentAt: string | null = null;
   const documents = () => sentAt
-    ? { drafts: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
-    : { drafts: [cv], submissions: [] };
+    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    : { drafts: [cv], for_review: [], submissions: [] };
   const told: Record<string, unknown>[] = [];
   const tell = (action: "sent" | "unsent") => told.push({
     kind: "event", id: told.length + 1, created_at: new Date().toISOString(), actor: "user", source: "app", event_type: "updated",
@@ -1588,7 +1588,7 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
     // A send from an earlier year: its moment is the longest a record says.
     { id: 4, sent_at: anotherYear(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
   ];
-  const documents = () => ({ drafts, submissions });
+  const documents = () => ({ drafts, for_review: [], submissions });
   const kept: unknown[] = [];
   let nextId = 7;
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
@@ -1730,7 +1730,7 @@ test("in a contrast theme the CV page keeps its strokes and its mark", async ({ 
     application: applicationCardFixture({
       job_id: 303, pursuit_id: 10, stage: "applied", company: "apple", stage_since: new Date(Date.now() - DAY).toISOString(), steps: [],
     }),
-    documents: { drafts: [cv], submissions: [] } as never,
+    documents: { drafts: [cv], for_review: [], submissions: [] } as never,
   }) }));
   await page.goto("/company/apple/job/303?tab=workspace");
   await expect(detail(page).locator(".jd-aside .ui-file-mark")).toBeVisible();
@@ -2551,27 +2551,11 @@ async function standInEmployer(page: Page, seen: () => void = () => {}) {
   });
 }
 
-/** Keeps what the page copies, for any browser: the clipboard asks no permission here. */
-async function keepCopies(page: Page) {
-  await page.addInitScript(() => {
-    const kept: string[] = [];
-    (window as unknown as { copied: string[] }).copied = kept;
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: (text: string) => { kept.push(text); return Promise.resolve(); } },
-    });
-  });
-}
-
 /** The person's assistant as the engine reports it. */
 async function assistant(page: Page, connected: boolean) {
   await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({ json: {
-    enabled: connected, allow_writes: true, categories: {}, groups: {}, connect: [],
-    apps: [
-      { app: "claude-code", connection: connected ? "connected" : null, last_call_at: null },
-      { app: "codex", connection: null, last_call_at: null },
-      { app: "other", connection: null, last_call_at: null },
-    ],
+    ...agentAccessFixture, enabled: connected, allow_writes: true,
+    apps: agentAccessFixture.apps.map((app) => (app.app === "claude-code" && connected ? { ...app, connection: "connected" } : app)),
   } }));
 }
 
@@ -2641,37 +2625,6 @@ test("Apply opens the employer's form at the click and saves the role behind it,
   const fromBar = page.waitForEvent("popup");
   await panel.locator(".cover-bar").getByRole("link", { name: VIEW_APPLY }).click();
   await (await fromBar).close();
-  expect(writes, "already saved: no second write").toBe(1);
-});
-
-test("Tailor CV at the end of the read saves the role and hands the person's assistant one sentence that names this role", async ({ page }) => {
-  let writes = 0;
-  await mockApi(page, "PUT", "/api/jobs/101/favorite", (route) => {
-    writes += 1;
-    return route.fulfill({ json: { job_id: 101, is_favorite: true } });
-  });
-  await keepCopies(page);
-  await assistant(page, true);
-  await page.goto("/company/openai/job/101");
-  const panel = detail(page);
-  const tailor = panel.locator(".jd-end").getByRole("button", { name: TAILOR });
-  await tailor.click();
-  const handOff = page.getByRole("dialog", { name: msg("role-job-detail-tailor-heading") });
-  await expect(handOff).toBeVisible();
-  const sentence = msg("role-job-detail-tailor-sentence", { id: 101, title: jobFixture.title, company: "OpenAI" });
-  await expect(handOff).toContainText(sentence);
-  await expect.poll(() => writes, { message: "the role is saved" }).toBe(1);
-
-  const copy = handOff.getByRole("button", { name: msg("shared-copy-text", { text: sentence }) });
-  await copy.click();
-  await expect(copy).toContainText(msg("shared-copied"));
-  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([sentence]);
-  await page.keyboard.press("Escape");
-  await expect(handOff).toHaveCount(0);
-
-  // Asked again, the same hand-off, and nothing written again.
-  await tailor.click();
-  await expect(handOff).toBeVisible();
   expect(writes, "already saved: no second write").toBe(1);
 });
 

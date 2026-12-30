@@ -153,7 +153,7 @@ def _append_alert(message: str) -> None:
 
 
 def dispatch_alerts(prev: dict, firing: dict) -> list[str]:
-    """Notify + log only conditions that are *newly* firing. Returns them.
+    """Log newly firing conditions and notify where the user needs to act.
 
     Pure w.r.t. inputs except for the notify/log side effects, and returns the
     dispatched keys so the behavior is unit-testable.
@@ -162,7 +162,9 @@ def dispatch_alerts(prev: dict, firing: dict) -> list[str]:
     for key, is_firing in firing.items():
         if is_firing and not prev.get(key):
             message = banner(ALERT_KEYS[key]) if key in ALERT_KEYS else key
-            notify(TITLE, message)
+            if key != "stale_data":
+                # The same pass already asks the scheduler for recovery.
+                notify(TITLE, message)
             _append_alert(message)
             dispatched.append(key)
     return dispatched

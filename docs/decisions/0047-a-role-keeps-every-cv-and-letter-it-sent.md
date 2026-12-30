@@ -2,7 +2,9 @@
 
 [Decision 0053](0053-an-assistant-reads-what-a-role-sent.md) lets an assistant
 read a role's documents, and the reading of the person's background each was
-made from; writing them stays the person's.
+made from. [Decision 0074](0074-an-assistants-cv-waits-for-the-person.md) lets it
+put a CV on a role to wait for the person, which is no draft in the sense below
+until they choose it: it is never sent. Every other write stays the person's.
 
 ## Context
 
@@ -35,7 +37,7 @@ letter goes with an application as the CV does.
   applies sends the drafts on that move, and Mark as sent in the reader sends
   them once the role is applied to (`POST .../submissions`, `nothing-to-send`
   with no draft). The write that moves the role answers the submission it made
-  (`submission_id`) and the Tailor your CV step it ticked (`ticked_step_id`),
+  (`submission_id`) and the CV step it ticked (`ticked_step_id`),
   and Undo of that move, wherever the dashboard offers it, takes that send
   back, opens that step again and then moves the role back: the person says
   the application did not happen. A step ticked before the move stays ticked.

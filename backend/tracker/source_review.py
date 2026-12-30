@@ -551,8 +551,8 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
                   " ours once for the family",
                   "the source is not paused: collection continues at the"
                   " user's direction",
-                  "a capped location search uses facet values returned by that search on the same"
-                  " CXS POST route, with the original location term"),
+                  "a capped location search or one with a short or repeating page uses facet values"
+                  " returned by that search on the same CXS POST route, with the original location term"),
     ),
     "eightfold": SourceReview(
         provider="eightfold",

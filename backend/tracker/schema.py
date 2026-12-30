@@ -809,6 +809,10 @@ class RawJob:
     # a pay grade is looked up in (`level_date`); never written.
     held_first_posted_at: datetime | None = None
     held_first_seen: datetime | None = None
+    # The row proves the posting is listed and may state less about it than its
+    # own board does. Of a posting already held, persistence records only that
+    # it was seen; one that is new is stored from it.
+    sighting_only: bool = False
 
     def dedupe_key(self) -> str:
         return dedupe_key_for(self.company, self.req_id)

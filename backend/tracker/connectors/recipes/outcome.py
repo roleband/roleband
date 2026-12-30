@@ -25,6 +25,7 @@ __all__ = [
     "CLEAN",
     "SourceOutcome",
     "classify_source_outcome",
+    "loss_is_negligible",
     "run_status_for",
 ]
 
@@ -132,6 +133,12 @@ RETRYABLE = frozenset(
 )
 
 
+def loss_is_negligible(lost: int, observed: int) -> bool:
+    """Whether `lost` of the `observed` records is noise rather than a source
+    that changed shape."""
+    return lost <= observed * _RECORD_DROP_ANOMALY_RATIO
+
+
 def _record_loss_is_negligible(stats: Mapping) -> bool:
     """True when the listing is incomplete *only* because a rounding error's
     worth of individual records could not be read.
@@ -149,7 +156,7 @@ def _record_loss_is_negligible(stats: Mapping) -> bool:
     # Everything we actually saw. `scanned` excludes dropped items (they never
     # reach the yield), so the denominator has to add them back.
     observed = int(stats.get("scanned") or 0) + dropped
-    return dropped / observed <= _RECORD_DROP_ANOMALY_RATIO
+    return loss_is_negligible(dropped, observed)
 
 
 def classify_source_outcome(stats: Mapping) -> SourceOutcome:

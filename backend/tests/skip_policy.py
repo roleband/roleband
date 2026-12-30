@@ -68,6 +68,11 @@ OPTIONAL_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "caffeinate is a macOS command and CI runs on Linux; the supervisor's "
         "other tests cover the launch without it (tests/test_supervisor_runner.py)",
     ),
+    (
+        re.compile(r"unprivileged macOS initdb"),
+        "only an ordinary macOS account initializes the database this way; Linux and Windows CI "
+        "initialize theirs in the tests beside it (tests/test_embedded_teardown.py)",
+    ),
 )
 
 

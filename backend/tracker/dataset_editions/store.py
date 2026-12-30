@@ -136,8 +136,12 @@ Contract = Callable[[Path], tuple[str, ...]]
 
 
 class Store:
-    def __init__(self, root: Path) -> None:
+    def __init__(
+        self, root: Path, *, datasets: tuple[str, ...] = tuple(SHIPPED), enforce_expiry: bool = False,
+    ) -> None:
         self.root = root
+        self.datasets = datasets
+        self.enforce_expiry = enforce_expiry
 
     # ----------------------------------------------------------------- #
     # Records
@@ -256,7 +260,7 @@ class Store:
                 # An earlier yes stopped between the move and the state that names it.
                 folder = self.folder(edition)
             try:
-                if read_edition(folder, edition, trust).expires <= datetime.fromtimestamp(now, UTC):
+                if read_edition(folder, edition, trust, datasets=self.datasets).expires <= datetime.fromtimestamp(now, UTC):
                     raise ReleaseError("it has expired")
             except (ReleaseError, FileNotFoundError, NotADirectoryError) as error:
                 self._change(lambda state: replace(state, held=None))
@@ -337,7 +341,9 @@ class Store:
     def _refusal(self, edition: EditionId, trust: Trust, code: str | None, contract: Contract) -> Refusal | None:
         folder = self.folder(edition)
         try:
-            read_edition(folder, edition, trust)
+            manifest = read_edition(folder, edition, trust, datasets=self.datasets)
+            if self.enforce_expiry and manifest.expires <= datetime.now(UTC):
+                return Refusal(DAMAGED, "the edition has expired")
         except (ReleaseError, FileNotFoundError, NotADirectoryError) as error:
             return Refusal(DAMAGED, str(error))
         checked = load(folder / CHECKED) or {}
@@ -357,10 +363,15 @@ def _usable(state: State, bundled: EditionId | None, code: str | None) -> Editio
     return before
 
 
-def read_edition(folder: Path, edition: EditionId, trust: Trust) -> Manifest:
+def read_edition(
+    folder: Path, edition: EditionId, trust: Trust, *, datasets: tuple[str, ...] = tuple(SHIPPED),
+) -> Manifest:
     """The manifest of the edition in `folder`, once its signature and every file match."""
-    manifest = verify(trust, edition, _bytes(folder / MANIFEST, MANIFEST_LIMIT), _bytes(folder / SIGNATURE, SIGNATURE_BYTES))
-    for name in SHIPPED:
+    manifest = verify(
+        trust, edition, _bytes(folder / MANIFEST, MANIFEST_LIMIT), _bytes(folder / SIGNATURE, SIGNATURE_BYTES),
+        datasets=datasets,
+    )
+    for name in datasets:
         stated = {file.file for file in manifest.files if file.dataset == name}
         if unstated := sorted({entry.name for entry in (folder / name).iterdir()} - stated):
             raise ReleaseError(f"{name}/{unstated[0]} is not a file of the edition")
@@ -410,7 +421,7 @@ def _place(source: Path, target: Path) -> None:
                     raise
                 time.sleep(_MOVE_PAUSE)
         return
-    for folder in (source, *(source / name for name in SHIPPED)):
+    for folder in (source, *(entry for entry in source.iterdir() if entry.is_dir())):
         _flush_folder(folder)
     source.rename(target)
     _flush_folder(target.parent)

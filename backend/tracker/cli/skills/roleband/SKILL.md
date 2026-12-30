@@ -1,8 +1,8 @@
 ---
 name: roleband
-description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, asks to follow or stop following a company, or asks for roles their radar does not show.
+description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, asks to follow or stop following a company, asks for roles their radar does not show, or asks to tailor, write or change their CV or resume for a role.
 ---
-<!-- roleband skill, version 11. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 12. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
@@ -42,6 +42,10 @@ The exit status says what to do next. When the command prints no JSON, it could 
 | 10 | This command and the engine do not speak the same version, or the command cannot reach that engine yet | Do not retry; tell the person what `error.message` says, such as to quit and reopen RoleBand |
 
 Never repeat a change under a new key after a failure, and never reach the engine's database or web routes another way.
+
+## A CV for a role
+
+When the person asks you to tailor, write or change their CV for a role, read `cv.md` in this folder first and follow it. The CV you make goes on the role as a draft they review; never choose, send or apply for them.
 
 ## Following companies
 

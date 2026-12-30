@@ -1551,13 +1551,20 @@
    },
    "ApplicationDocuments": {
     "additionalProperties": false,
-    "description": "The role's drafts, the next to send, the CV first; and every\napplication it sent, the latest first.",
+    "description": "The role's drafts, the next to send, the CV first; those the person's\nassistant made that wait for them, never sent until chosen; and every\napplication it sent, the latest first.",
     "properties": {
      "drafts": {
       "items": {
        "$ref": "#/components/schemas/ApplicationDocument"
       },
       "title": "Drafts",
+      "type": "array"
+     },
+     "for_review": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationDocument"
+      },
+      "title": "For Review",
       "type": "array"
      },
      "submissions": {
@@ -1570,6 +1577,7 @@
     },
     "required": [
      "drafts",
+     "for_review",
      "submissions"
     ],
     "title": "ApplicationDocuments",
@@ -1587,6 +1595,31 @@
      "documents"
     ],
     "title": "ApplicationDocumentsResponse",
+    "type": "object"
+   },
+   "ApplicationDraftChosen": {
+    "additionalProperties": false,
+    "description": "The role's documents once a draft is chosen, and the CV step the choice\nfinished: null where it finished none.",
+    "properties": {
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
+     },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ApplicationStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "documents",
+     "step"
+    ],
+    "title": "ApplicationDraftChosen",
     "type": "object"
    },
    "ApplicationEvent": {
@@ -2263,7 +2296,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -2300,6 +2336,24 @@
      "step"
     ],
     "title": "ApplicationStepResponse",
+    "type": "object"
+   },
+   "ApplicationStepUpdated": {
+    "additionalProperties": false,
+    "description": "A changed step, and the role's documents as they now stand: ticking Review\nyour CV chooses the draft that waits, and opening it again takes that back.",
+    "properties": {
+     "documents": {
+      "$ref": "#/components/schemas/ApplicationDocuments"
+     },
+     "step": {
+      "$ref": "#/components/schemas/ApplicationStep"
+     }
+    },
+    "required": [
+     "step",
+     "documents"
+    ],
+    "title": "ApplicationStepUpdated",
     "type": "object"
    },
    "ApplicationSubmission": {
@@ -4013,7 +4067,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -4063,7 +4120,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -7977,6 +8037,35 @@
     "title": "Criterion",
     "type": "object"
    },
+   "CvDrafted": {
+    "additionalProperties": false,
+    "properties": {
+     "chosen_cv_kept": {
+      "title": "Chosen Cv Kept",
+      "type": "boolean"
+     },
+     "document_id": {
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "replaced_draft": {
+      "title": "Replaced Draft",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "document_id",
+     "replaced_draft",
+     "chosen_cv_kept"
+    ],
+    "title": "CvDrafted",
+    "type": "object"
+   },
    "DecideResult": {
     "additionalProperties": false,
     "properties": {
@@ -9516,6 +9605,28 @@
      "content_base64"
     ],
     "title": "DocumentWrite",
+    "type": "object"
+   },
+   "DraftChoice": {
+    "additionalProperties": false,
+    "description": "The person's choice of the draft that waits.",
+    "properties": {
+     "replaces": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replaces"
+     }
+    },
+    "required": [
+     "replaces"
+    ],
+    "title": "DraftChoice",
     "type": "object"
    },
    "DraftPayload": {
@@ -11873,6 +11984,84 @@
      "error"
     ],
     "title": "Envelope[CredentialRegistered]",
+    "type": "object"
+   },
+   "Envelope_CvDrafted_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CvDrafted"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[CvDrafted]",
     "type": "object"
    },
    "Envelope_DecideResult_": {
@@ -16671,7 +16860,10 @@
        "replaced",
        "sent",
        "unsent",
-       "discarded"
+       "discarded",
+       "drafted",
+       "chosen",
+       "unchosen"
       ],
       "title": "Action",
       "type": "string"
@@ -16780,7 +16972,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -38450,7 +38645,10 @@
      "kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -40916,6 +41114,13 @@
       "title": "Drafts",
       "type": "array"
      },
+     "for_review": {
+      "items": {
+       "$ref": "#/components/schemas/RoleDocument"
+      },
+      "title": "For Review",
+      "type": "array"
+     },
      "opportunity_id": {
       "title": "Opportunity Id",
       "type": "integer"
@@ -40931,6 +41136,7 @@
     "required": [
      "opportunity_id",
      "drafts",
+     "for_review",
      "submissions"
     ],
     "title": "RoleDocuments",
@@ -46652,6 +46858,17 @@
    },
    "StepUpdate": {
     "properties": {
+     "choose_draft": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choose Draft"
+     },
      "done": {
       "anyOf": [
        {
@@ -47265,7 +47482,7 @@
    },
    "SyncTargetCoverage": {
     "additionalProperties": false,
-    "description": "Why a followed company has not been scanned in full lately, for its row\non Settings > Companies. The same facts as\n`/api/status.bindings_attention`, keyed by company; absent (`null`) when\nit was scanned in full within `coverage_stale_after_days` and its board lists roles.\n\n`rings` is the Coverage notification's own decision\n(`notifications/coverage.py::rings`), and `title` / `body` are that\nnotification's words (`events.classify_coverage`), so the bell and the row\ncannot disagree about whether a company is broken or say it differently.\n`say` is that notification's words as catalog keys, which the client says\nin the reader's language; `title` / `body` are its English.",
+    "description": "Why a followed company has not been scanned in full lately, for its row\non Settings > Companies. The same facts as\n`/api/status.bindings_attention`, keyed by company; absent (`null`) when\nit was scanned in full within `coverage_stale_after_days` and its board lists roles.\n\n`rings` says whether the company can generate a Coverage notification.\nA quiet provider incident can still have coverage details. `say` gives\nthe wording as catalog keys for the reader's language. `title` and `body`\ngive the English wording.",
     "properties": {
      "body": {
       "title": "Body",
@@ -49799,7 +50016,10 @@
      "step_kind": {
       "anyOf": [
        {
-        "const": "tailor_cv",
+        "enum": [
+         "tailor_cv",
+         "review_cv"
+        ],
         "type": "string"
        },
        {
@@ -55631,6 +55851,82 @@
      "agent"
     ],
     "x-operation": "pursuits.documents"
+   }
+  },
+  "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft": {
+   "post": {
+    "operationId": "pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post",
+    "parameters": [
+     {
+      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "content_base64": {
+          "description": "The file's bytes, in base64.",
+          "maxLength": 13981021,
+          "minLength": 1,
+          "title": "Content Base64",
+          "type": "string"
+         },
+         "filename": {
+          "description": "The file's name, with its extension, as the person would send it.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string",
+          "x-text": "content"
+         }
+        },
+        "required": [
+         "filename",
+         "content_base64"
+        ],
+        "title": "DraftCvInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_CvDrafted_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Draft Cv",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.draft_cv"
    }
   },
   "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file": {
@@ -61478,6 +61774,112 @@
     "summary": "Read Document Ep"
    }
   },
+  "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice": {
+   "delete": {
+    "description": "The person takes the choice back: the draft waits for them again. A\nnewer draft that waits refuses it (409 `draft-held`).",
+    "operationId": "unchoose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "title": "Document Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDocumentsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Unchoose Draft Ep"
+   },
+   "put": {
+    "description": "The person chooses the draft their assistant made: it is the one to\nsend, in place of the one `replaces` names, and the role's CV step is\ndone. A role holding a chosen file it does not name refuses (409\n`document-held`), since the choice deletes that file. A draft chosen\nalready stays so.",
+    "operationId": "choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "title": "Document Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationDraftChosen"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Choose Draft Ep"
+   }
+  },
   "/api/jobs/{job_id}/pursuit/interviews": {
    "post": {
     "operationId": "add_interview_ep_api_jobs__job_id__pursuit_interviews_post",
@@ -62076,7 +62478,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApplicationStepResponse"
+         "$ref": "#/components/schemas/ApplicationStepUpdated"
         }
        }
       },

@@ -178,8 +178,8 @@ error-document-held = This role has one ready to send already. Replace it from i
 error-document-sent = That copy went with an application, so it stays as it was.
 # kind=error next=none note="Mark as sent when the role has no CV or letter waiting to be sent"
 error-nothing-to-send = There's no CV or letter waiting to be sent.
-# kind=error next=none note="Undo after Mark as sent, refused because a newer CV or letter of the same kind now waits to be sent"
-error-draft-held = A newer one is ready to send. Discard it first to undo.
+# kind=error next=none note="Undo after Mark as sent, refused because a newer CV or letter of the same kind now waits to be sent; or Undo after Use this CV, refused because a newer draft waits for review"
+error-draft-held = A newer one is here already. Discard it first to undo.
 # kind=error next=none note="An offer write that started from an offer changed elsewhere meanwhile, by the person's assistant or another window; the page reads it again"
 error-offer-moved = This offer was changed elsewhere since it was opened.
 # kind=error note="The Stock tab's offer given to a role that has an offer already; the page reads again and shows that offer with its Remove control"

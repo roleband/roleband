@@ -14,9 +14,11 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from tracker.agents.operations.search import SearchInput, search
 from tracker.company_store import ensure_builtins, record_consent
 from tracker.config import get_settings
 from tracker.connectors.listing import build_adapter, workday
+from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
 from tracker.db.models import Job, JobObservation, TrackedCompany
 from tracker.platform.breaker import BreakerPool
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
@@ -192,6 +194,39 @@ async def test_an_uncapped_query_keeps_its_request_count_and_first_page_total(cx
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("later_rows", [[], [posting(1), posting(2)]])
+async def test_an_uncapped_search_with_lost_pages_recovers_through_the_same_endpoint(cxs, later_rows):
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2, 5], us: [2, 3, 4]}
+    cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(200, json={
+        "jobPostings": later_rows,
+    })]
+    adapter = adapter_for(cxs)
+
+    jobs = await fetch(adapter)
+
+    assert sorted(job.req_id for job in jobs) == ["JR1", "JR2", "JR3", "JR4", "JR5"]
+    assert {query.facets for query in cxs.queries if query.term == _TERM} == {(), ca, us}
+    assert not complete(adapter, len(jobs)) and not adapter.truncated
+    assert adapter.drift.listing_invalidated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("declared", [5, _WINDOW])
+async def test_a_refused_page_does_not_trigger_facet_recovery(cxs, declared):
+    cxs.root = list(range(1, declared + 1))
+    cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(403)]
+    adapter = adapter_for(cxs)
+
+    jobs = await fetch(adapter)
+
+    assert [job.req_id for job in jobs] == ["JR1", "JR2"]
+    assert all(not query.facets for query in cxs.queries)
+    assert not complete(adapter, len(jobs))
+
+
+@pytest.mark.asyncio
 async def test_a_refined_query_can_divide_further_using_its_own_fresh_facets(cxs):
     us = (("locationCountry", "3c75e438-7852-4507-92dd-3390fc1a6e52"),)
     sale = (*us, ("jobFamilyGroup", "eb192c04-e2c4-4d0d-8be8-2ff193adfc50"))
@@ -259,6 +294,120 @@ async def test_facet_budget_is_shared_by_terms_and_keeps_each_terms_parent_windo
         assert [query.offset for query in cxs.queries if query.term == term and not query.facets] == [0, 2, 4]
     assert {f"JR{ident}" for ident in range(1, 7)} <= {job.req_id for job in jobs}
     assert adapter.truncated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("missing", "outcome"), [(1, SourceOutcome.LOSSY), (6, SourceOutcome.DEGRADED)])
+async def test_a_posting_taken_down_during_a_long_walk_is_not_a_lost_page(missing, outcome):
+    """500 postings over 25 pages: one row short is a moving board, which costs
+    no facet requests and no absence count. Past the noise ratio it is a loss."""
+    board = CXS(page_size=20, window=2000)
+    board.root = list(range(1, 501))
+    ca, us = _COUNTRIES
+    board.children = {ca: board.root[:250], us: board.root[250:]}
+    board.facets[()] = _by_country(250, 250)
+    board.responses[Search(_TERM, (), 480)] = [httpx.Response(200, json={
+        "jobPostings": [posting(ident) for ident in range(481, 501 - missing)],
+    })]
+    adapter = adapter_for(board)
+
+    jobs = await fetch(adapter)
+
+    stats = empty_stats()
+    stats["scanned"] = len(jobs)
+    stats["list_complete"] = judge_listing(stats, adapter, cut=False)
+    assert classify_source_outcome(stats) is outcome and not stats["list_complete"]
+    assert any(query.facets for query in board.queries) is (missing > 1)
+    assert len(jobs) == (499 if missing == 1 else 500)
+
+
+def _by_country(ca: int, us: int) -> list[dict]:
+    return [{"facetParameter": "locationCountry", "values": [{"id": "ca", "count": ca}, {"id": "us", "count": us}]}]
+
+
+def _parent_offsets(cxs: CXS) -> list[int]:
+    return [query.offset for query in cxs.queries if query.term == _TERM and not query.facets]
+
+
+async def _remembered(cxs: CXS) -> tuple[workday.WorkdayAdapter, set[str]]:
+    adapter = adapter_for(cxs)
+    adapter.prefer_recovery_facets = True
+    return adapter, {job.req_id for job in await fetch(adapter)}
+
+
+@pytest.mark.asyncio
+async def test_a_remembered_facet_read_replaces_the_later_pages_it_covers(cxs):
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2, 5], us: [3, 4]}
+    cxs.facets[()] = _by_country(3, 2)
+
+    adapter, found = await _remembered(cxs)
+
+    assert found == {"JR1", "JR2", "JR3", "JR4", "JR5"}
+    assert _parent_offsets(cxs) == [0]
+    assert adapter.recovered_by_facets and not complete(adapter, len(found))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", ["requests", "values", "counts"])
+async def test_a_remembered_facet_read_that_cannot_cover_the_search_is_not_used(cxs, monkeypatch, limit):
+    """Every posting the plain listing serves is still read when the facets
+    are too many, cost too much, or count fewer postings than the search."""
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2, 5], us: [3, 4]}
+    cxs.facets[()] = _by_country(3, 1 if limit == "counts" else 2)
+    if limit == "requests":
+        monkeypatch.setattr(workday, "_MAX_FACET_REQUESTS", 2)
+    elif limit == "values":
+        monkeypatch.setattr(workday, "_MAX_FACET_VALUES", 1)
+
+    adapter, found = await _remembered(cxs)
+
+    assert found == {"JR1", "JR2", "JR3", "JR4", "JR5"}
+    assert _parent_offsets(cxs) == [0, 2, 4]
+    assert not any(query.facets for query in cxs.queries)
+    assert complete(adapter, len(found)), "a plain, whole read keeps its closure authority"
+
+
+@pytest.mark.asyncio
+async def test_a_remembered_facet_read_that_falls_short_reads_the_rest_of_the_listing(cxs):
+    """The counts promise the whole search and the facets serve less of it."""
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2], us: [3]}
+    cxs.facets[()] = _by_country(3, 2)
+
+    adapter, found = await _remembered(cxs)
+
+    assert found == {"JR1", "JR2", "JR3", "JR4", "JR5"}
+    assert _parent_offsets(cxs) == [0, 2, 4]
+    assert not adapter.recovered_by_facets, "the listing served everything, so the next scan starts with it"
+    assert not complete(adapter, len(found))
+
+
+@pytest.mark.asyncio
+async def test_a_refused_facet_ends_the_remembered_read(cxs):
+    cxs.root = [1, 2, 3, 4, 5]
+    ca, us = _COUNTRIES
+    cxs.children = {ca: [1, 2, 5], us: [3, 4]}
+    cxs.facets[()] = _by_country(3, 2)
+    cxs.responses[Search(_TERM, us, 0)] = [httpx.Response(403)]
+
+    _, found = await _remembered(cxs)
+
+    assert found == {"JR1", "JR2", "JR5"}
+    assert _parent_offsets(cxs) == [0], "a refusal is not answered with more requests"
+
+
+@pytest.mark.asyncio
+async def test_a_remembered_facet_read_keeps_the_window_of_a_capped_search(cxs):
+    """JR6 has no country, so only the parent's own window serves it."""
+    _, found = await _remembered(cxs)
+
+    assert found == {f"JR{ident}" for ident in _REQUIRED}
+    assert _parent_offsets(cxs) == [0, 2, 4]
 
 
 @pytest.mark.asyncio
@@ -386,6 +535,16 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     assert list(await db_session.scalars(select(JobObservation).where(JobObservation.job_id == recovered.id)))
     assert cxs.details.count("JR8") == 1 and "JR1" not in cxs.details
 
+    requests = len(cxs.queries), len(cxs.details)
+    answer = await search(db_session, SearchInput(company=["nvidia"]), workspace_id="workday-recovery")
+    assert {held.id, recovered.id} <= {row[0] for row in answer.page.rows}
+    assert (len(cxs.queries), len(cxs.details)) == requests
+
+    cxs.queries.clear()
+    capped = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
+    assert capped["per_source"]["nvidia"]["recovery"]["used"]
+    assert _parent_offsets(cxs) == [0, 2, 4], "a capped search always reads its own window"
+
     cxs.queries.clear()
     result = await pipeline.run_pipeline(companies=["nvidia"], max_list=1, hydrate=False)
 
@@ -399,3 +558,13 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
 
     assert result["per_source"]["nvidia"]["outcome"] == "ok"
     assert result["closed"] == 1 and held.status == "closed"
+
+    ca, us = _COUNTRIES
+    cxs.root, cxs.children, cxs.facets = [1, 2, 3, 4, 5], {ca: [1, 2, 5], us: [3, 4]}, {(): _by_country(3, 2)}
+    cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(200, json={"jobPostings": []})]
+    for offsets in ([0, 2], [0]):
+        cxs.queries.clear()
+        result = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
+        assert result["per_source"]["nvidia"]["recovery"]["used"] and result["closed"] == 0
+        assert _parent_offsets(cxs) == offsets, "the scan after a recovery goes straight to the facets"
+        assert any(query.facets for query in cxs.queries)

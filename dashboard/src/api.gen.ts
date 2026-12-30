@@ -1012,6 +1012,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pursuit Draft Cv */
+        post: operations["pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/pursuits/{opportunity_id}/documents/{document_id}/file": {
         parameters: {
             query?: never;
@@ -2925,6 +2942,35 @@ export interface paths {
          * @description Delete a draft for good. A copy that was sent stays (409 `document-sent`).
          */
         delete: operations["discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/documents/{document_id}/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Draft Ep
+         * @description The person chooses the draft their assistant made: it is the one to
+         *     send, in place of the one `replaces` names, and the role's CV step is
+         *     done. A role holding a chosen file it does not name refuses (409
+         *     `document-held`), since the choice deletes that file. A draft chosen
+         *     already stays so.
+         */
+        put: operations["choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put"];
+        post?: never;
+        /**
+         * Unchoose Draft Ep
+         * @description The person takes the choice back: the draft waits for them again. A
+         *     newer draft that waits refuses it (409 `draft-held`).
+         */
+        delete: operations["unchoose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5617,12 +5663,15 @@ export interface components {
         };
         /**
          * ApplicationDocuments
-         * @description The role's drafts, the next to send, the CV first; and every
+         * @description The role's drafts, the next to send, the CV first; those the person's
+         *     assistant made that wait for them, never sent until chosen; and every
          *     application it sent, the latest first.
          */
         ApplicationDocuments: {
             /** Drafts */
             drafts: components["schemas"]["ApplicationDocument"][];
+            /** For Review */
+            for_review: components["schemas"]["ApplicationDocument"][];
             /** Submissions */
             submissions: components["schemas"]["ApplicationSubmission"][];
         };
@@ -5632,6 +5681,15 @@ export interface components {
          */
         ApplicationDocumentsResponse: {
             documents: components["schemas"]["ApplicationDocuments"];
+        };
+        /**
+         * ApplicationDraftChosen
+         * @description The role's documents once a draft is chosen, and the CV step the choice
+         *     finished: null where it finished none.
+         */
+        ApplicationDraftChosen: {
+            documents: components["schemas"]["ApplicationDocuments"];
+            step: components["schemas"]["ApplicationStep"] | null;
         };
         /** ApplicationEvent */
         ApplicationEvent: {
@@ -5860,12 +5918,21 @@ export interface components {
             /** Id */
             id: number;
             /** Kind */
-            kind: "tailor_cv" | null;
+            kind: ("tailor_cv" | "review_cv") | null;
             /** Text */
             text: string;
         };
         /** ApplicationStepResponse */
         ApplicationStepResponse: {
+            step: components["schemas"]["ApplicationStep"];
+        };
+        /**
+         * ApplicationStepUpdated
+         * @description A changed step, and the role's documents as they now stand: ticking Review
+         *     your CV chooses the draft that waits, and opening it again takes that back.
+         */
+        ApplicationStepUpdated: {
+            documents: components["schemas"]["ApplicationDocuments"];
             step: components["schemas"]["ApplicationStep"];
         };
         /**
@@ -6405,7 +6472,7 @@ export interface components {
             /** Step Id */
             step_id: number;
             /** Step Kind */
-            step_kind: "tailor_cv" | null;
+            step_kind: ("tailor_cv" | "review_cv") | null;
         };
         /** CalendarStepEntry */
         CalendarStepEntry: {
@@ -6426,7 +6493,7 @@ export interface components {
             /** Step Id */
             step_id: number;
             /** Step Kind */
-            step_kind: "tailor_cv" | null;
+            step_kind: ("tailor_cv" | "review_cv") | null;
         };
         /** CallerState */
         CallerState: {
@@ -7697,6 +7764,17 @@ export interface components {
              */
             unit: "days" | "listings";
         };
+        /** CvDrafted */
+        CvDrafted: {
+            /** Chosen Cv Kept */
+            chosen_cv_kept: boolean;
+            /** Document Id */
+            document_id: number;
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Replaced Draft */
+            replaced_draft: boolean;
+        };
         /** DecideResult */
         DecideResult: {
             budget: components["schemas"]["Budget"];
@@ -8228,6 +8306,14 @@ export interface components {
             kind: "cv" | "letter";
             /** Replaces */
             replaces?: number | null;
+        };
+        /**
+         * DraftChoice
+         * @description The person's choice of the draft that waits.
+         */
+        DraftChoice: {
+            /** Replaces */
+            replaces: number | null;
         };
         /** DraftPayload */
         DraftPayload: {
@@ -8900,6 +8986,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["CredentialRegistered"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[CvDrafted] */
+        Envelope_CvDrafted_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["CvDrafted"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -10186,7 +10293,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "added" | "replaced" | "sent" | "unsent" | "discarded";
+            action: "added" | "replaced" | "sent" | "unsent" | "discarded" | "drafted" | "chosen" | "unchosen";
             /** Filename */
             filename: string;
             /**
@@ -10227,7 +10334,7 @@ export interface components {
             /** Id */
             id: number;
             /** Kind */
-            kind: "tailor_cv" | null;
+            kind: ("tailor_cv" | "review_cv") | null;
             /** Text */
             text: string;
         };
@@ -16874,7 +16981,7 @@ export interface components {
             /** Id */
             id: number;
             /** Kind */
-            kind?: "tailor_cv" | null;
+            kind?: ("tailor_cv" | "review_cv") | null;
             /** Text */
             text: string;
         };
@@ -17659,6 +17766,8 @@ export interface components {
         RoleDocuments: {
             /** Drafts */
             drafts: components["schemas"]["RoleDocument"][];
+            /** For Review */
+            for_review: components["schemas"]["RoleDocument"][];
             /** Opportunity Id */
             opportunity_id: number;
             /** Submissions */
@@ -19556,6 +19665,8 @@ export interface components {
         };
         /** StepUpdate */
         StepUpdate: {
+            /** Choose Draft */
+            choose_draft?: boolean | null;
             /** Done */
             done?: boolean | null;
             /** Due */
@@ -19786,12 +19897,10 @@ export interface components {
          *     `/api/status.bindings_attention`, keyed by company; absent (`null`) when
          *     it was scanned in full within `coverage_stale_after_days` and its board lists roles.
          *
-         *     `rings` is the Coverage notification's own decision
-         *     (`notifications/coverage.py::rings`), and `title` / `body` are that
-         *     notification's words (`events.classify_coverage`), so the bell and the row
-         *     cannot disagree about whether a company is broken or say it differently.
-         *     `say` is that notification's words as catalog keys, which the client says
-         *     in the reader's language; `title` / `body` are its English.
+         *     `rings` says whether the company can generate a Coverage notification.
+         *     A quiet provider incident can still have coverage details. `say` gives
+         *     the wording as catalog keys for the reader's language. `title` and `body`
+         *     give the English wording.
          */
         SyncTargetCoverage: {
             /** Body */
@@ -20677,7 +20786,7 @@ export interface components {
             /** Step Id */
             step_id: number;
             /** Step Kind */
-            step_kind: "tailor_cv" | null;
+            step_kind: ("tailor_cv" | "review_cv") | null;
             /** Text */
             text: string;
             /** Title */
@@ -23022,6 +23131,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_RoleDocuments_"];
+                };
+            };
+        };
+    };
+    pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path: {
+                /** @description The opportunity the CV is for. It must have a pursuit. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Content Base64
+                     * @description The file's bytes, in base64.
+                     */
+                    content_base64: string;
+                    /**
+                     * Filename
+                     * @description The file's name, with its extension, as the person would send it.
+                     */
+                    filename: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CvDrafted_"];
                 };
             };
         };
@@ -26690,6 +26839,74 @@ export interface operations {
             };
         };
     };
+    choose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDraftChosen"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unchoose_draft_ep_api_jobs__job_id__pursuit_documents__document_id__choice_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDocumentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_interview_ep_api_jobs__job_id__pursuit_interviews_post: {
         parameters: {
             query?: never;
@@ -27089,7 +27306,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationStepResponse"];
+                    "application/json": components["schemas"]["ApplicationStepUpdated"];
                 };
             };
             /** @description Validation Error */

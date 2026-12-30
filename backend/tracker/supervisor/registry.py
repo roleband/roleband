@@ -8,6 +8,7 @@ runs on the same virtualenv as its parent.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from datetime import time
 from enum import StrEnum
@@ -249,6 +250,15 @@ JOBS: tuple[JobSpec, ...] = (
 
 if PACKAGED:
     JOBS = tuple(job for job in JOBS if job.name not in {"preflight", "dashboard_build"})
+    if sys.platform == "darwin":
+        JOBS += (JobSpec(
+            "recovery_catalog",
+            ("{python}", "-m", "tracker.workflows.recovery_catalog"),
+            Every(HOUR),
+            uses_database=False,
+            timeout_seconds=5 * MINUTE,
+            network=True,
+        ),)
 
 BY_NAME: dict[str, JobSpec] = {job.name: job for job in JOBS}
 

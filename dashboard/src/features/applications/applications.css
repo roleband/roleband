@@ -2136,6 +2136,21 @@
   margin-inline-end: auto;
 }
 
+/* What to say to the assistant about a draft, under the head like the
+   questions, so the draft it speaks of stays in view below it. */
+.app-cv-reader-changes {
+  display: grid;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4) var(--app-space-4);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-cv-reader-changes > p {
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+}
+
 .app-cv-reader-body {
   display: grid;
   place-items: center;
