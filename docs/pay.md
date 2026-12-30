@@ -207,9 +207,9 @@ one kind of evidence, never mixed:
    ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)).
    A row of the two measured tables keeps the family it was measured in and one
    anchor title; where that title names another family's job, the range prices
-   nothing (`level_pay.measured_grades`). An anchor that is plain software, or
-   names no family, keeps the stored one, since the row holds no department to
-   settle it. Reading a posting's level from its range still uses every row.
+   nothing (`level_pay.measured_grades`). An anchor that is plain software, names
+   no family, or is a head of production, whom a department can overrule, keeps the
+   stored one, since the row holds no department to settle it. Reading a posting's level from its range still uses every row.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 

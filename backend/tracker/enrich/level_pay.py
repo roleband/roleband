@@ -63,7 +63,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 
-from tracker.enrich.classify import classify_family
+from tracker.enrich.classify import classify_family, department_can_overrule
 from tracker.enrich.estimated_pay import EstimatedPay, estimated_bases
 from tracker.enrich.level_mapper import read_level, title_states_band
 from tracker.enrich.track import classify_track, manager_phrase
@@ -320,25 +320,29 @@ def _grade_band(grade: PayGrade) -> LevelBand | None:
     return band_for(grade.company, grade.rung, reading_ladder(grade.company, grade.family))
 
 
+def titled_elsewhere(company: str, title: str, family: str) -> str | None:
+    """The family a title names when that is a specific one other than `family`, else
+    None. Such a title decides its family whatever the department. Plain software, a
+    title that names no family, and one a department can overrule do not."""
+    if department_can_overrule(title):
+        return None
+    named = classify_family(RawJob(company=company, req_id="", title=title, url=""))
+    return None if named in (None, "software_engineering", family) else named
+
+
 def measured_grades(grades: Iterable[PayGrade]) -> list[PayGrade]:
     """The measured ranges that price the family they are stored under.
 
     A row keeps one anchor title and the family its postings had when it was measured,
-    not their department. A title that names a specific job decides its family whatever
-    the department, so a range anchored by another family's job is that job's pay, and
-    prices nothing here. A title that names no family, or plain software, does not
-    contradict the row, which holds no department to settle it: the stored family
-    stands. An engineer of a discipline the reader can only call software or
-    infrastructure prices nothing there, as in every other source.
+    not their department. A range anchored by another family's job (`titled_elsewhere`)
+    is that job's pay, and prices nothing here. An anchor that does not settle the family
+    does not contradict the row, which holds no department: the stored family stands. An
+    engineer of a discipline the reader can only call software or infrastructure prices
+    nothing there, as in every other source.
     """
-    kept = []
-    for grade in grades:
-        named = classify_family(RawJob(company=grade.company, req_id="", title=grade.anchor, url=""))
-        if named not in (None, "software_engineering", grade.family):
-            continue
-        if not _only_the_word_engineer(grade.family, grade.anchor):
-            kept.append(grade)
-    return kept
+    return [grade for grade in grades
+            if titled_elsewhere(grade.company, grade.anchor, grade.family) is None
+            and not _only_the_word_engineer(grade.family, grade.anchor)]
 
 
 def posted_bases(grades: Iterable[PayGrade]) -> dict[Key, PostedBase]:
