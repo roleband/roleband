@@ -173,7 +173,7 @@ PURSUITS_DOCUMENT_FILE = OperationDescriptor(
 
 
 class DraftCvInput(Shape):
-    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must have a pursuit.")
+    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must be in the person's pipeline.")
     filename: str = Field(
         min_length=1, max_length=255, json_schema_extra=CONTENT,
         description="The file's name, with its extension, as the person would send it.",
@@ -367,7 +367,9 @@ async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Pa
         ) from None
     except LookupError:
         raise OperationError(
-            "not_found", "There is no pursuit for this opportunity. Save it with pursuits.save, then draft its CV.",
+            "not_found",
+            "This opportunity has no pursuit, or the person took it out of their pipeline. Give them the file, and "
+            "save the opportunity with pursuits.save only when they want it there.",
             details={"opportunity_id": params.opportunity_id},
         ) from None
     chosen = await session.scalar(

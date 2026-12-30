@@ -371,6 +371,8 @@ applications-stage-menu-label = Change the stage of { $title }
 applications-stage-star = { $stage }: change the stage
 # kind=toast
 applications-change-failed = Couldn't save that change to { $title }. Try again.
+# kind=toast note="Ticking Review your CV was refused: another draft took the place of the one the page was read with, or it was discarded"
+applications-cv-changed = The CV for { $title } has changed. Review it before you mark this done.
 
 ## The posting's own state, whatever stage the role is at
 # kind=status note="A closed posting, counted from the day it closed"
@@ -797,7 +799,7 @@ applications-cv-changes-say = { $adds ->
        *[yes] Tell your assistant what to change. The new draft takes this one's place.
     }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it find the draft through the roleband command, and the person adds what to change"
-applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: { $title } at { $company }.
+applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: “{ $title }” at { $company }.
 # kind=label note="A heading on a role's CV tab, over the questions the person's assistant left for them"
 applications-cv-turn = Your turn
 # kind=button note="On a role's CV tab: opens the way back to the person's assistant, where the CV is made"
@@ -805,7 +807,7 @@ applications-cv-back = Back to chat
 # kind=sentence note="In the pop-up of Back to chat: how to go on with the CV"
 applications-cv-back-say = Go on in the chat you had, or in a new one. Your assistant finds its notes on this role.
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it find its notes and the draft through the roleband command"
-applications-cv-back-sentence = Use the roleband command to go on with my CV for role { $id }: { $title } at { $company }.
+applications-cv-back-sentence = Use the roleband command to go on with my CV for role { $id }: “{ $title }” at { $company }.
 # kind=label note="A heading on the CV tab: what the posting asks that the CV shows well"
 applications-cv-strong = Strong
 # kind=label note="A heading on the CV tab: what the posting asks that the CV shows only in part"

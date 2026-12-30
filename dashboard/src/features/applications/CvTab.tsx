@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { ApplicationCard, ApplicationCvNotes, ApplicationDetail } from "../../api";
 import { companyName } from "../../format";
-import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
+import { HandOff, inSentence, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { Button, Icon, Popover } from "../../ui";
 import {
   applicationsCvAskNotes,
@@ -61,7 +61,7 @@ function BackToChat({ card, primary }: { card: ApplicationCard; primary: boolean
       <Popover isOpen={at != null && assistants != null} onClose={() => setAt(null)} anchor={at} label={applicationsCvBack()} className="app-overlay app-cv-back">
         <p>{applicationsCvBackSay()}</p>
         <HandOff
-          sentence={applicationsCvBackSentence({ id: card.job_id, title: card.title, company: companyName(card.company) })}
+          sentence={applicationsCvBackSentence({ id: card.job_id, title: inSentence(card.title), company: inSentence(companyName(card.company)) })}
           hosts={assistants?.hosts ?? []}
         />
       </Popover>

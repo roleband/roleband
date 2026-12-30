@@ -1051,6 +1051,17 @@
       "title": "Company Unfollowed",
       "type": "boolean"
      },
+     "cv_to_review": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cv To Review"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -1268,6 +1279,7 @@
      "next_action",
      "next_action_due",
      "steps",
+     "cv_to_review",
      "next_interview",
      "awaiting_outcome",
      "unscheduled_round",
@@ -3052,6 +3064,17 @@
       "title": "Company Unfollowed",
       "type": "boolean"
      },
+     "cv_to_review": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cv To Review"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -3265,6 +3288,7 @@
      "next_action",
      "next_action_due",
      "steps",
+     "cv_to_review",
      "next_interview",
      "awaiting_outcome",
      "unscheduled_round",
@@ -47426,7 +47450,7 @@
      "choose_draft": {
       "anyOf": [
        {
-        "type": "boolean"
+        "type": "integer"
        },
        {
         "type": "null"
@@ -56677,7 +56701,7 @@
     "operationId": "pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post",
     "parameters": [
      {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "in": "path",
       "name": "opportunity_id",
       "required": true,
@@ -63261,6 +63285,7 @@
     "summary": "Delete Step Ep"
    },
    "patch": {
+    "description": "Change a step, tick it done or open it again. A tick of Review your CV\nchooses the CV it names (`choose_draft`); where that one no longer waits,\nnothing changes (404 `document-not-found`).",
     "operationId": "update_step_ep_api_jobs__job_id__pursuit_steps__step_id__patch",
     "parameters": [
      {

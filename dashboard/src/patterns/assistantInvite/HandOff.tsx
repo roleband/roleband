@@ -18,8 +18,8 @@ export interface Assistants {
   ready: "ready" | "none" | "unknown";
   /** The connected assistants a link can open. */
   hosts: Host[];
-  /** The person's settings let every assistant that can take the hand-off put
-   *  a file on a role. */
+  /** An assistant can take the hand-off, and the person's settings let every
+   *  one that can put a file on a role. */
   adds: boolean;
 }
 
@@ -39,7 +39,7 @@ function assistantsOf(state: AgentAccessState): Assistants {
   return {
     ready: taking.length > 0 ? "ready" : "none",
     hosts: taking.map((app) => app.app).filter(isHost),
-    adds: state.allow_writes && mayAdd(state, "any_model") && taking.every((app) => mayAdd(app, "shared")),
+    adds: taking.length > 0 && state.allow_writes && mayAdd(state, "any_model") && taking.every((app) => mayAdd(app, "shared")),
   };
 }
 
@@ -59,6 +59,26 @@ export function useAssistants(asked: boolean): Assistants | null {
     return () => { live = false; };
   }, [asked]);
   return assistants;
+}
+
+/** The most of a posting's words one sentence carries. */
+const LONGEST = 120;
+/** Characters nobody sees, among them the marks that turn text around. The
+ *  joiners and the emoji's variation marks stay: words are spelled with them. */
+const UNSEEN = /[^\P{Default_Ignorable_Code_Point}\u200c-\u200d\ufe0e-\ufe0f]/gu;
+/** Line breaks and control characters. */
+const BREAKS = /[\s\p{Cc}]+/gu;
+/** Double quote marks, and the marks that look like one. */
+const QUOTES = /["\u201c-\u201f\u2033\uff02«»「」『』]/g;
+
+/** A posting's own words (its title, its company) as the hand-off's sentence
+ *  names them. The assistant reads that sentence as the person's, and the
+ *  posting's author wrote these: on one line, no longer than a name, and with
+ *  no quote mark that would end the ones around them. */
+export function inSentence(words: string): string {
+  const line = words.replace(UNSEEN, "").replace(BREAKS, " ").replace(QUOTES, "'").trim();
+  const letters = [...line];
+  return letters.length > LONGEST ? `${letters.slice(0, LONGEST - 1).join("").trimEnd()}…` : line;
 }
 
 /** The address that opens an assistant on this computer with `sentence` typed

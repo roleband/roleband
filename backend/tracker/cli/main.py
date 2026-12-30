@@ -389,7 +389,8 @@ _OFFLINE: dict[str, Callable[[argparse.Namespace, Mapping[str, str]], dict[str, 
 
 #: The calls that keep the installed skills current: the first call each
 #: skill tells the assistant to make, so a host's next session reads the
-#: version this client ships.
+#: version this client ships, and the one making the call is told which files
+#: to read again.
 _REFRESHES_SKILLS = frozenset({"capabilities", "picks.status", "radar.status"})
 
 

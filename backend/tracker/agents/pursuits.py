@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import and_, case, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -610,6 +610,15 @@ async def _cvs_held(session: AsyncSession, pursuit_id: int) -> set[Literal["own"
     return {"waiting" if one else "own" for one in waiting}
 
 
+async def _cv_waiting(session: AsyncSession, pursuit_id: int) -> int | None:
+    """The id of the CV that waits for the person's review."""
+    return await session.scalar(
+        select(PursuitDocument.id).where(
+            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv", PursuitDocument.awaiting_review,
+        )
+    )
+
+
 async def submit_drafts(
     session: AsyncSession, pursuit_id: int, *, now: datetime,
 ) -> tuple[PursuitSubmission, list[DocumentChange]] | None:
@@ -699,10 +708,13 @@ async def reopen_review_step(
     session: AsyncSession, job_id: int, *, chosen_at: datetime, documents: list[DocumentChange],
 ) -> Pursuit:
     """Open the CV step again that the choice made at `chosen_at` ticked,
-    where it ticked one: the person put the draft back to review."""
+    where it ticked one: the person put the draft back to review. A CV step
+    that is open already is the one to review it."""
     async def reopen(session: AsyncSession, plan: _StepPlan) -> PursuitStep | None:
+        if (already := plan.open_cv_step()) is not None:
+            return plan.turn(already, REVIEW_CV)
         step = await cv_step_done_at(session, job_id, chosen_at)
-        if step is None or plan.open_cv_step() is not None:
+        if step is None:
             return None
         return plan.turn(plan.change(step, {"done": False}), REVIEW_CV)
 
@@ -710,6 +722,11 @@ async def reopen_review_step(
         session, job_id, {}, actor="user", expected_revision=None, via=None, step_write=reopen, documents=documents
     )
     return written.pursuit
+
+
+class DraftReplaced(LookupError):
+    """The CV a tick names is not the one that waits: another took its place,
+    or it is gone, since the page was read."""
 
 
 async def _choose_by_tick(
@@ -1130,9 +1147,10 @@ class StepUpdate(BaseModel):
     text: str | None = Field(json_schema_extra={"x-text": "content"}, default=None, min_length=1, max_length=2_000)
     due: Instant | None = None
     done: bool | None = None
-    #: With `done`: the person ticks Review your CV, and so chooses the draft that waits.
-    #: A page that showed the step before the draft landed does not say it.
-    choose_draft: bool | None = None
+    #: With `done`: the draft the person chooses by ticking Review your CV, the
+    #: one that waited on the page they ticked it on. A page that showed the step
+    #: before a draft landed names none.
+    choose_draft: StrictInt | None = None
 
     _no_null = field_validator("text", "done", mode="before")(refuse_null)
     _has_words = field_validator("text")(step_words)
@@ -1141,7 +1159,7 @@ class StepUpdate(BaseModel):
     def _changes_something(self) -> StepUpdate:
         if not self.model_fields_set & {"text", "due", "done"}:
             raise ValueError("name at least one field to change: text, due, done")
-        if self.choose_draft and not self.done:
+        if self.choose_draft is not None and not self.done:
             raise ValueError("choose_draft goes with done")
         return self
 
@@ -1341,10 +1359,11 @@ async def update_step(
     via: str | None = None,
 ) -> tuple[Pursuit, PursuitStep]:
     """Change a step's words or day, tick it done or open it again. The
-    person's tick of Review your CV chooses the draft that waits where it says
-    so (`choose_draft`); their assistant's tick never does. A CV step opened
-    again says what there is to do now, whatever the role's CVs did while it was
-    done. A step of another role, or none, is a `LookupError`."""
+    person's tick of Review your CV chooses the draft it names
+    (`choose_draft`), and naming another than the one that waits is
+    `DraftReplaced`; their assistant's tick never chooses. A CV step opened again
+    says what there is to do now, whatever the role's CVs did while it was done.
+    A step of another role, or none, is a `LookupError`."""
     # Before the write starts: a wrong id must not leave a pursuit row pending in the session.
     await _step_on(session, job_id, step_id)
     chosen: list[DocumentChange] = []
@@ -1353,7 +1372,10 @@ async def update_step(
         step = await _step_on(session, job_id, step_id)
         reviews, was_done = step.kind == REVIEW_CV, step.done_at
         plan.change(step, payload.model_dump(exclude_unset=True, exclude={"choose_draft"}))
-        if actor == "user" and reviews and was_done != step.done_at and (payload.choose_draft or step.done_at is None):
+        ticked = was_done != step.done_at and step.done_at is not None
+        if ticked and payload.choose_draft is not None and payload.choose_draft != await _cv_waiting(session, step.pursuit_id):
+            raise DraftReplaced("the CV the tick names no longer waits")
+        if actor == "user" and reviews and was_done != step.done_at and (payload.choose_draft is not None or not ticked):
             chosen.extend(await _choose_by_tick(session, job_id, step, was_done=was_done))
         if was_done is not None and step.done_at is None and step.kind in STEP_WORDS:
             # A choice taken back here is not in the database yet: nothing is flushed so far.

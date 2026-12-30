@@ -23,11 +23,11 @@ file of theirs.
   one, each in place of the last that waited. The file is read by the command
   (`--file`, [0030](0030-an-operation-may-read-a-file-the-person-names.md)), kept
   under the same names, kinds and bound as the person's, and names the reading
-  of their background that stood.
+  of their background that stood. A role the person took out of the pipeline
+  takes none: any write to it would put it back, and an assistant may finish
+  long after they decided.
 - A CV that waits is never sent: not by a move to Applied, and not by Mark as
   sent. It never takes the place of a CV the person chose, and it moves no stage.
-  A role the person took out of the pipeline comes back in Considering with it, as
-  with any write to its pursuit.
 - Only the person chooses it (`PUT .../documents/{id}/choice`), takes the choice
   back (`DELETE` on the same path) or discards it. Chosen, it is the draft to
   send, and a CV chosen before it is deleted, which the reader asks about first.
@@ -42,8 +42,10 @@ file of theirs.
   tick alone: only the reader, which asks, puts one in place of the other. In the
   Workspace, which shows the draft, the tick is that choice and names it, so a
   draft that took its place since is refused. In Up next, which shows the step
-  alone, the tick says that it chooses. A page that still showed Tailor your CV
-  when the draft landed says neither, and finishes the step alone.
+  alone, the tick names the draft its card was read with (`choose_draft`), and is
+  refused the same way. Either refusal sends the person to the CV and does not ask
+  them to try again, which would choose the new draft unread. A page that still showed Tailor your CV when the draft
+  landed names none, and finishes the step alone.
   Opening the step again takes back the choice it made and no other
   (`pursuit_documents.chosen_at`), and its kind is again what there is to do. An
   assistant's tick chooses nothing.
@@ -66,6 +68,13 @@ file of theirs.
   the posting's own end says Review your CV. Nothing says that a CV is being
   made: the engine cannot see an assistant work, so the role shows only what
   arrived.
+- An open role is read again while it is on screen, which is how the person sees a
+  draft their assistant put there meanwhile.
+- The sentence is the person's, and the title and company in it are the
+  posting's author's: they go in on one line, cut to the length of a name, the
+  title in quotes (`inSentence`).
+- A chat that was open before an update holds the skill without `cv.md`. The
+  first command that refreshes the files tells it which to read again.
 - A role may hold a CV to send and one that waits at the same time, so what
   reads a role's drafts says which of the two it means (`drafts`, `for_review`).
 - The buttons use the links the assistants document (`claude-cli://open`,

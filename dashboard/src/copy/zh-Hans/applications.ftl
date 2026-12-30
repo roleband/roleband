@@ -334,6 +334,7 @@ applications-stage-menu-label = 更改 { $title } 的阶段
 applications-stage-star = { $stage }：更改阶段
 
 applications-change-failed = 无法保存对 { $title } 的更改。请重试。
+applications-cv-changed = { $title } 的简历已有变化。请先查看，再标记为完成。
 
 applications-posting-closed = 这条招聘信息已于{ $ago }关闭。
 
@@ -656,11 +657,11 @@ applications-cv-changes-say = { $adds ->
         [no] 告诉你的助手要改什么。它无法在这里添加文件，因此会把简历交给你自行添加。
        *[yes] 告诉你的助手要改什么。新草稿会取代这一份。
     }
-applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的 { $title }。
+applications-cv-changes-sentence = 用 roleband 命令修改职位 { $id } 的简历草稿：{ $company } 的“{ $title }”。
 applications-cv-turn = 等你回答
 applications-cv-back = 回到对话
 applications-cv-back-say = 接着之前的对话，或新开一个。你的助手会找到它为这个职位做的笔记。
-applications-cv-back-sentence = 用 roleband 命令继续做我应聘职位 { $id } 的简历：{ $company } 的 { $title }。
+applications-cv-back-sentence = 用 roleband 命令继续做我应聘职位 { $id } 的简历：{ $company } 的“{ $title }”。
 applications-cv-strong = 有力
 applications-cv-thin = 单薄
 applications-cv-missing = 缺少

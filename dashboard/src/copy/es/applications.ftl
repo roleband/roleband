@@ -350,6 +350,7 @@ applications-stage-menu-label = Cambiar la etapa de { $title }
 applications-stage-star = { $stage }: cambiar la etapa
 
 applications-change-failed = No se pudo guardar ese cambio en { $title }. Inténtalo de nuevo.
+applications-cv-changed = El CV para { $title } ha cambiado. Revísalo antes de marcarlo como hecho.
 
 applications-posting-closed = La oferta cerró { $ago }.
 
@@ -689,11 +690,11 @@ applications-cv-changes-say = { $adds ->
         [no] Dile a tu asistente qué cambiar. No puede añadir archivos aquí, así que te da el CV para que lo añadas tú.
        *[yes] Dile a tu asistente qué cambiar. El nuevo borrador sustituye a este.
     }
-applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: { $title } en { $company }.
+applications-cv-changes-sentence = Usa el comando roleband para cambiar el borrador de mi CV para el puesto { $id }: «{ $title }» en { $company }.
 applications-cv-turn = Te toca
 applications-cv-back = Volver al chat
 applications-cv-back-say = Sigue en el chat que tenías o en uno nuevo. Tu asistente encuentra sus notas sobre este puesto.
-applications-cv-back-sentence = Usa el comando roleband para seguir con mi CV para el puesto { $id }: { $title } en { $company }.
+applications-cv-back-sentence = Usa el comando roleband para seguir con mi CV para el puesto { $id }: «{ $title }» en { $company }.
 applications-cv-strong = Fuerte
 applications-cv-thin = Flojo
 applications-cv-missing = Falta

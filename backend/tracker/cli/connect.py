@@ -436,10 +436,14 @@ def refresh_installed_skills() -> list[dict[str, str]]:
                 continue
             kept = plan.kept()
             if written:
+                # None where the files were current and only their record was behind.
+                fresh = [name for name in written if not name.endswith(SKILL_RECORD)]
                 notices.append({
                     "code": "skill_updated",
                     "message": f"The {skill.name} skill installed for {host} is now version {skill.version}, "
-                    f"was {installed}; the host reads it from its next session."
+                    f"was {installed}."
+                    + (f" A session open now holds the version before it: read {', '.join(fresh)} before you go on."
+                       if fresh else "")
                     + (f" You edited {', '.join(kept)}, so it stays as you wrote it." if kept else ""),
                 })
             elif kept:
