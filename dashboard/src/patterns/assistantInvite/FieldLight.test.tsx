@@ -7,18 +7,22 @@ import { FRAME } from "../../ui/smallLight";
 /* jsdom lays nothing out, so the field's size and its one dot's place are given here. */
 
 const DOT = { left: 173, top: 0, size: 6 };
-let field = { width: 0, height: 0 };
-let told: (() => void)[] = [];
-const resized = () => told.forEach((tell) => tell());
+/** Mounted before its styles apply, the layer is a plain block: as wide as the page and of no height. */
+const UNSTYLED = { width: 362, height: 0 };
+const STYLED = { width: 188, height: 134 };
+let field = UNSTYLED;
+let watching: { node: Element; tell: () => void }[] = [];
+/** The browser's word that the light's layer changed size, to whoever watches it at that moment. */
+const resized = () => watching.filter(({ node }) => node.matches(".field-light")).forEach(({ tell }) => tell());
 
 beforeEach(() => {
   vi.useFakeTimers();
-  field = { width: 0, height: 0 };
-  told = [];
+  field = UNSTYLED;
+  watching = [];
   vi.stubGlobal("ResizeObserver", class {
-    constructor(tell: () => void) { told.push(tell); }
-    observe() {}
-    disconnect() {}
+    constructor(private readonly tell: () => void) {}
+    observe(node: Element) { watching.push({ node, tell: this.tell }); }
+    disconnect() { watching = watching.filter(({ tell }) => tell !== this.tell); }
   });
   const measured = (name: string, of: (node: HTMLElement) => number) =>
     vi.spyOn(HTMLElement.prototype, name as "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return of(this); });
@@ -48,15 +52,17 @@ function open() {
 const AT_THE_DOT = `translate(${DOT.left + DOT.size / 2 - LANTERN.x - FRAME.middle}px, ${DOT.top + DOT.size / 2 - LANTERN.y - FRAME.ground}px)`;
 
 it("stands at the dot from the first, on a field that has its size", () => {
-  field = { width: 188, height: 134 };
+  field = STYLED;
   expect(open()()).toBe(AT_THE_DOT);
 });
 
 it("stands nowhere on a field whose styles are not in, and at the dot, with no walk there, once they are", () => {
   const place = open();
+  // An observer tells of the size it begins with, too.
+  act(resized);
   vi.advanceTimersByTime(1_500);
   expect(place()).toBe("");
-  field = { width: 188, height: 134 };
+  field = STYLED;
   act(resized);
   expect(place()).toBe(AT_THE_DOT);
 });

@@ -572,7 +572,7 @@ test.describe("the light on the field", () => {
     await expect.poll(async () => {
       await page.clock.runFor(250);
       return letter.isVisible();
-    }, { intervals: [50], timeout: 15_000 }).toBe(true);
+    }, { intervals: [50], timeout: 10_000 }).toBe(true);
 
     // WebKit tells the page of the setting with its next frame, which a busy machine can hold back for seconds.
     await page.evaluate(() => {
@@ -581,7 +581,7 @@ test.describe("the light on the field", () => {
     });
     await expect(letter, "it is on its way until the setting is turned on").toBeVisible();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(() => (window as unknown as { __told?: boolean }).__told, undefined, { timeout: 15_000 });
+    await page.waitForFunction(() => (window as unknown as { __told?: boolean }).__told, undefined, { timeout: 10_000 });
     await expect(letter).toBeHidden();
 
     // Every place a letter is drawn at from now on, through the time the other two would have flown in.
