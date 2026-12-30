@@ -3,6 +3,7 @@ import { Link, type LinkProps } from "react-router-dom";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./Button";
 import "./Button.css";
 import { Icon } from "./Icon";
+import { APP_NEW_TAB } from "./newTab";
 import "./ExternalLink.css";
 
 /* A move to another screen of the app, in the look of `ui/Button`
@@ -22,14 +23,12 @@ export interface RouterLinkProps extends LinkProps {
   newTab?: boolean;
 }
 
-const NEW_TAB = { target: "_blank", rel: "noreferrer" } as const;
-
 export const RouterLink = forwardRef<HTMLAnchorElement, RouterLinkProps>(function RouterLink(
   { variant = "ghost", size = "md", className, newTab = false, children, ...rest },
   ref,
 ) {
   return (
-    <Link ref={ref} className={buttonClasses(variant, size, className)} {...rest} {...(newTab ? NEW_TAB : {})}>
+    <Link ref={ref} className={buttonClasses(variant, size, className)} {...rest} {...(newTab ? APP_NEW_TAB : {})}>
       {children}
       {newTab && <span className="ui-new-tab-mark" aria-hidden="true">{"\u2060"}<Icon name="external" size={12} /></span>}
     </Link>

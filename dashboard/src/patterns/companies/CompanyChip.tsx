@@ -14,7 +14,7 @@ import { Link } from "react-router-dom";
 import { CompanyCard, api } from "../../api";
 import { number } from "../../copy/format";
 import { COMPANY, companyName, ownValue } from "../../format";
-import { CompanyIcon, Content, Icon, hasBrandIcon } from "../../ui";
+import { APP_NEW_TAB, CompanyIcon, Content, Icon, hasBrandIcon } from "../../ui";
 
 /** Said in place of a count for a company the user does not follow: the
  *  Board shows followed companies only. Here, beside the hover card
@@ -211,7 +211,7 @@ export function CompanyChip({ slug, newTab = false }: {
   const profile = {
     to: profilePath(slug),
     onClick: (event: React.MouseEvent) => event.stopPropagation(),
-    ...(newTab ? { target: "_blank", rel: "noreferrer" } : {}),
+    ...(newTab ? APP_NEW_TAB : {}),
   };
 
   const open = pos !== null && card !== null;
