@@ -37,7 +37,8 @@ Notable changes to RoleBand, newest first. The format follows
   filed again after the update, so a Board can gain or lose a few. Pay figures
   follow: a product marketing range no longer sets a company's product pay, and
   plant and site engineers no longer count towards software pay. A level that
-  rested only on another job's pay shows no figure from our data.
+  rested only on another job's pay shows no figure from our data. A title such as
+  "VP, Data Science" now counts as management.
 - **Base pay follows the company's own ranges.** Where a company posts a pay range
   for a level, the figure for that level now comes from the range, unless at least
   five government filings from the latest year say otherwise. One person's offer

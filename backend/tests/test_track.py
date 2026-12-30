@@ -57,6 +57,23 @@ def test_a_leadership_word_inside_a_longer_word_leads_no_one():
         assert classify_track(title, "software_engineering") == RoleTrack.MANAGEMENT, title
 
 
+def test_a_vp_with_a_comma_after_it_leads_people():
+    for title, family in (
+        ("VP, Data Science", "data_science"),
+        ("VP, Corporate Controller", "finance_accounting"),
+        ("Associate VP, Business Transformation Architecture", None),
+        ("Engineering, VP", "software_engineering"),
+    ):
+        assert classify_track(title, family) == RoleTrack.MANAGEMENT, title
+    for title, family, track in (
+        ("Engineer, MVP, Platform", "software_engineering", RoleTrack.TECHNICAL),
+        ("Executive Coach (VP+)", "people_recruiting", RoleTrack.BUSINESS_CUSTOMER),
+        ("Distinguished Engineer, Data Science", "data_science", RoleTrack.TECHNICAL),
+        ("VP, Product Management", "product_management", RoleTrack.PRODUCT_PROGRAM),
+    ):
+        assert classify_track(title, family) == track, title
+
+
 def test_business_and_customer_ic_roles_are_not_mislabeled_technical():
     assert (
         classify_track("Enterprise Account Executive", "sales_business_development")
