@@ -78,6 +78,9 @@ export interface RoleSave<T> {
    *  state if this write fails while it is still the newest. */
   show: (saved: boolean) => void;
   send: () => Promise<T>;
+  /** Whether the role is saved now, by the answer, where only the server can
+   *  tell. Left out, a write that landed left it at `next`. */
+  holds?: (answer: T) => boolean;
   /** Tells every reader of the role, with the saved state the server holds,
    *  once the role's writes have all settled (see the head of this file). */
   announce?: (saved: boolean) => void;
@@ -87,7 +90,7 @@ export function useRoleSaves() {
   const { keyed } = useWriteQueue("role-saves");
 
   return useCallback(
-    <T>({ jobId, was, next, show, send, announce }: RoleSave<T>): Promise<SaveOutcome> => {
+    <T>({ jobId, was, next, show, send, holds, announce }: RoleSave<T>): Promise<SaveOutcome> => {
       let ledger = LEDGERS.get(jobId);
       if (!ledger) {
         ledger = { confirmed: was, latest: 0, outstanding: 0, owed: false };
@@ -105,8 +108,9 @@ export function useRoleSaves() {
         if (entry.owed) entry.announce?.(entry.confirmed);
       };
       return keyed(String(jobId), send).then(
-        (): SaveOutcome => {
-          entry.confirmed = next;
+        (answer): SaveOutcome => {
+          entry.confirmed = holds ? holds(answer) : next;
+          if (entry.confirmed !== next && entry.latest === own) show(entry.confirmed);
           entry.owed = true;
           settle();
           return "saved";

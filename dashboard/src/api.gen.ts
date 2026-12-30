@@ -2872,7 +2872,7 @@ export interface paths {
          * @description Create/update the pursuit for one opportunity. Same helper the agent
          *     pursuit writes use (one transaction: current row + append-only event), actor
          *     recorded as `user`. There is deliberately no DELETE: `withdrawn` is a
-         *     stage, and history is the point.
+         *     stage, and history is the point. `undo_move_ep` takes back one move.
          */
         put: operations["set_pursuit_ep_api_jobs__job_id__pursuit_put"];
         post?: never;
@@ -3027,6 +3027,29 @@ export interface paths {
         head?: never;
         /** Update Interview Ep */
         patch: operations["update_interview_ep_api_jobs__job_id__pursuit_interviews__interview_id__patch"];
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/moves/{move_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Move Ep
+         * @description Take back one move and all it did, in one transaction. Sent again, it
+         *     changes nothing more. A role that moved since (409 `moved-since`), or that
+         *     holds a newer draft of a kind the move sent (409 `draft-held`), stays as it
+         *     is.
+         */
+        post: operations["undo_move_ep_api_jobs__job_id__pursuit_moves__move_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/jobs/{job_id}/pursuit/offer": {
@@ -10362,7 +10385,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "proposal-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "proposal-answered" | "proposal-changed" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "proposal-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "move-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "proposal-answered" | "proposal-changed" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "moved-since" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -17265,11 +17288,22 @@ export interface components {
             updated_at: string;
         };
         /**
+         * PursuitUndoResponse
+         * @description `POST /api/jobs/{job_id}/pursuit/moves/{move_id}/undo`: the role as the
+         *     Undo left it.
+         */
+        PursuitUndoResponse: {
+            /** Is Favorite */
+            is_favorite: boolean;
+            pursuit: components["schemas"]["JobPursuit"] | null;
+        };
+        /**
          * PursuitWrite
          * @description `PUT /api/jobs/{job_id}/pursuit`: the fields to change, and for new
          *     notes the text they were written over.
          */
         PursuitWrite: {
+            interview?: components["schemas"]["InterviewWrite"] | null;
             /** Next Action */
             next_action?: string | null;
             /** Next Action Due */
@@ -17290,11 +17324,9 @@ export interface components {
          * @description `PUT /api/jobs/{job_id}/pursuit`: the pursuit as written, without its opportunity.
          */
         PursuitWriteResponse: {
+            /** Move Id */
+            move_id: number | null;
             pursuit: components["schemas"]["JobPursuit"];
-            /** Submission Id */
-            submission_id: number | null;
-            /** Ticked Step Id */
-            ticked_step_id: number | null;
         };
         /**
          * Quote
@@ -27329,6 +27361,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationInterviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_move_ep_api_jobs__job_id__pursuit_moves__move_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                move_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PursuitUndoResponse"];
                 };
             };
             /** @description Validation Error */

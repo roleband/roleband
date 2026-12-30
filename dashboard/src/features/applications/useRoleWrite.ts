@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { api, type ApplicationCard, type Job } from "../../api";
 import { useSaveCommand } from "../../context/useSaveCommand";
-import type { PursuitWrite } from "./useStageMove";
+import type { MoveUndo, PursuitWrite } from "./useStageMove";
 
 export type RoleWrite = (
   target: Pick<ApplicationCard, "job_id" | "starred">,
@@ -24,22 +24,26 @@ export type PostingPursuit = NonNullable<Job["pursuit"]>;
  * write included, for what the screen painted ahead: the newer write may not
  * touch what this one painted. `wrote` is told the pursuit as a pursuit write
  * left it.
+ *
+ * `undoMove` is the one write here that can leave the role unsaved: undone, a
+ * move that saved it takes the star back, unless something was put on the role
+ * since, which the engine alone knows.
  */
 export function useRoleWrite({ show, failed, wrote }: {
   show?: (jobId: number, saved: boolean) => void;
   failed?: (jobId: number) => void;
   wrote?: (pursuit: PostingPursuit) => void;
-} = {}): { writeRole: RoleWrite; write: PursuitWrite } {
+} = {}): { writeRole: RoleWrite; write: PursuitWrite; undoMove: MoveUndo } {
   const saveRole = useSaveCommand();
-  const writeRole = useCallback<RoleWrite>(
-    async (target, send) => {
-      const jobId = target.job_id;
+  const inOrder = useCallback(
+    async <T,>(jobId: number, was: boolean, next: boolean, send: () => Promise<T>, holds?: (answer: T) => boolean) => {
       const { outcome } = await saveRole({
         jobId,
-        was: target.starred,
-        next: true,
+        was,
+        next,
         show: (saved) => show?.(jobId, saved),
         send,
+        holds,
       }).catch((error: unknown) => {
         failed?.(jobId);
         throw error;
@@ -51,20 +55,26 @@ export function useRoleWrite({ show, failed, wrote }: {
     },
     [saveRole, show, failed],
   );
+  const writeRole = useCallback<RoleWrite>(
+    (target, send) => inOrder(target.job_id, target.starred, true, send),
+    [inOrder],
+  );
   const write = useCallback<PursuitWrite>(
-    async (target, update, around) => {
+    async (target, update) => {
       let answer!: Awaited<ReturnType<typeof api.setPursuit>>;
-      const send = async () => {
-        const did = await api.setPursuit(target.job_id, update);
-        wrote?.(did.pursuit);
-        return did;
-      };
       await writeRole(target, async () => {
-        answer = await (around ? around(send) : send());
+        answer = await api.setPursuit(target.job_id, update);
+        wrote?.(answer.pursuit);
       });
       return answer;
     },
     [writeRole, wrote],
   );
-  return { writeRole, write };
+  const undoMove = useCallback<MoveUndo>(
+    (target, moveId) => inOrder(
+      target.job_id, true, target.starred, () => api.undoMove(target.job_id, moveId), (undone) => undone.is_favorite,
+    ),
+    [inOrder],
+  );
+  return { writeRole, write, undoMove };
 }

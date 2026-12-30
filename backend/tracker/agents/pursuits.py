@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
@@ -10,8 +10,9 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, StrictInt, field_validator, model_validator
-from sqlalchemy import and_, case, exists, func, literal, or_, select, update
+from sqlalchemy import Column, and_, case, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import (
@@ -19,6 +20,7 @@ from tracker.db.models import (
     PURSUIT_REMOVED,
     PURSUIT_RESTORED,
     PURSUIT_RETURNED,
+    PURSUIT_UNDONE,
     Favorite,
     Job,
     Pursuit,
@@ -26,12 +28,24 @@ from tracker.db.models import (
     PursuitDocument,
     PursuitEvent,
     PursuitInterview,
+    PursuitProposal,
     PursuitStep,
     PursuitSubmission,
+    undone,
 )
-from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
-from tracker.platform.locks import advisory_xact_lock_pair
-from tracker.settings_store import tailor_cv_step_on
+from tracker.notifications.pursuit_due import (
+    Reminder,
+    generate_pursuit_due_notifications,
+    give_back,
+    reminders_of,
+)
+from tracker.platform.locks import lock_role_writes
+from tracker.settings_store import (
+    delete_setting,
+    get_setting_dict,
+    set_setting_dict,
+    tailor_cv_step_on,
+)
 
 PursuitStage = Literal[
     "saved",
@@ -91,22 +105,6 @@ class PursuitUpdate(BaseModel):
     _no_null = field_validator("stage", "priority", mode="before")(refuse_null)
 
 
-#: The two-int lock namespace for writes to one role's saved state and pursuit
-#: (`favorites`, `pursuits`, `pursuit_events`), keyed by job id.
-ROLE_WRITE_LOCK_NAMESPACE = 91244
-
-
-async def lock_role_writes(session: AsyncSession, job_id: int) -> None:
-    """Serialize every writer of one role's saved state and pursuit until the
-    transaction ends: the star, unsave, a pursuit write from the dashboard or
-    the agent. Without it each read-then-insert below races between two
-    clients (a second tab, an agent beside a click): both see no row, both
-    insert, the second commit fails; two stage changes both record the same old
-    stage. Never a row lock on `jobs`: the scan writers hold those until each
-    company commits."""
-    await advisory_xact_lock_pair(session, ROLE_WRITE_LOCK_NAMESPACE, job_id)
-
-
 async def ensure_favorite(
     session: AsyncSession, job_id: int, *, restore: bool = False, actor: Literal["user", "agent"] = "user"
 ) -> bool:
@@ -130,13 +128,22 @@ async def ensure_favorite(
     which is why it reports whether it added anything. The star route commits
     only when it did.
     """
+    added, _ = await _save_role(session, job_id, restore=restore, actor=actor)
+    return added
+
+
+async def _save_role(
+    session: AsyncSession, job_id: int, *, restore: bool, actor: Literal["user", "agent"]
+) -> tuple[bool, PursuitEvent | None]:
+    """`ensure_favorite`, with the event that brought a removed role back."""
     await lock_role_writes(session, job_id)
     existing = await session.scalar(select(Favorite.id).where(Favorite.job_id == job_id))
     if existing is not None:
-        return False
+        return False, None
     removed = await _removal(session, job_id)
     star = Favorite(job_id=job_id)
     session.add(star)
+    back: PursuitEvent | None = None
     if removed is not None:
         pursuit, removal = removed
         back_to = (removal.from_stage or "saved") if restore else "saved"
@@ -147,31 +154,37 @@ async def ensure_favorite(
         # and a pursuit write that brings the role back has set its own.
         if back_to != "saved":
             pursuit.stage = back_to
-        session.add(
-            PursuitEvent(
-                pursuit_id=pursuit.id,
-                actor=actor,
-                event_type=PURSUIT_RESTORED if restore else PURSUIT_RETURNED,
-                from_stage="saved",
-                to_stage=back_to,
-                detail={"changed": ["stage"], "before": {"stage": "saved"}, "after": {"stage": back_to}}
-                if back_to != "saved" else {},
-            )
+        back = PursuitEvent(
+            pursuit_id=pursuit.id,
+            actor=actor,
+            event_type=PURSUIT_RESTORED if restore else PURSUIT_RETURNED,
+            from_stage="saved",
+            to_stage=back_to,
+            detail={"changed": ["stage"], "before": {"stage": "saved"}, "after": {"stage": back_to}}
+            if back_to != "saved" else {},
         )
-    return True
+        session.add(back)
+        if restore:
+            await session.flush()
+            await generate_pursuit_due_notifications(session)
+            await give_back(session, [Reminder.model_validate(one) for one in (removal.detail or {}).get("reminders", [])])
+    return True, back
 
 
 async def _removal(session: AsyncSession, job_id: int) -> tuple[Pursuit, PursuitEvent] | None:
     """The role's pursuit and the removal that took it out of the pipeline,
     when no return or restore came after it: the role is out of it now. Other
     events may land while it is out (a round its calendar moved), so only
-    the leaving and coming back are read."""
+    the leaving and coming back are read. A return that was undone left the
+    role out."""
     pursuit = await session.scalar(select(Pursuit).where(Pursuit.job_id == job_id))
     if pursuit is None or pursuit.id is None:
         return None
     latest = await session.scalar(
         select(PursuitEvent)
-        .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES)))
+        .where(
+            PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES)), ~undone()
+        )
         .order_by(PursuitEvent.id.desc())
         .limit(1)
     )
@@ -206,6 +219,7 @@ async def remove_from_pipeline(session: AsyncSession, job_id: int) -> None:
         detail: dict[str, object] = (
             {"changed": ["stage"], "before": {"stage": left}, "after": {"stage": "saved"}} if left != "saved" else {}
         )
+        detail["reminders"] = [one.model_dump(mode="json") for one in await reminders_of(session, pursuit.id)]
         # The star's own date, for the Undo to give back: the record's first
         # stay starts there.
         if star is not None and star.created_at is not None:
@@ -327,13 +341,51 @@ async def upsert_pursuit(
 
 class WrittenPursuit(NamedTuple):
     """What a write to a pursuit left: the pursuit, the step the write
-    touched, the submission its move sent the role's drafts with, and the CV
-    step its move ticked."""
+    touched, and the move it made, by its event's id: `undo_move` takes that.
+    None for a write that moved nothing."""
 
     pursuit: Pursuit
     step: PursuitStep | None
+    move_id: int | None
+
+
+class StampedRow(BaseModel):
+    """A row a move wrote, as the move left it: a different `at` since is a
+    change someone else made."""
+
+    id: int
+    at: datetime
+
+
+class CvStepMark(BaseModel):
+    """`Pursuit.cv_step_added_at` as a move set it, and the CV step the move
+    added, None where it put the role past the step."""
+
+    at: datetime
+    step_id: int | None
+
+
+class MoveDid(BaseModel):
+    """All a move did besides changing the stage, kept on its event as
+    `detail.did` and read back by `undo_move` alone."""
+
+    #: The move put the role in the pipeline.
+    saved: bool
+    #: The event of its coming back, for a role that had been taken out.
+    returned_id: int | None
+    #: The submission the role's drafts were sent with.
     submission_id: int | None
-    ticked_step_id: int | None
+    #: The CV step it ticked, with when.
+    ticked: StampedRow | None
+    cv_step: CvStepMark | None
+    #: The interview added with it.
+    interview: StampedRow | None
+    #: The role's reminders before it, for the ones it retracted.
+    reminders: list[Reminder]
+    #: When the pursuit last changed, before the move and by it; None before a
+    #: move that created it.
+    updated_before: datetime | None
+    updated_at: datetime
 
 
 async def write_pursuit(
@@ -346,14 +398,14 @@ async def write_pursuit(
     via: str | None = None,
     notes_was: str | None = None,
     new_notes_session: bool = False,
+    interview: InterviewWrite | None = None,
 ) -> WrittenPursuit:
-    """`upsert_pursuit`, for the caller that also needs what the move did: an
-    Undo of the move takes back that submission and opens that step, and no
-    other."""
+    """`upsert_pursuit`, for the caller that offers to undo the move. An
+    `interview` is a round the move adds with it, in the same write."""
     return await _write_pursuit(
         session, job_id, payload.model_dump(exclude_unset=True),
         actor=actor, expected_revision=expected_revision, via=via, notes_was=notes_was,
-        new_notes_session=new_notes_session,
+        new_notes_session=new_notes_session, interview=interview,
     )
 
 
@@ -422,12 +474,15 @@ async def _write_pursuit(
     notes_was: str | None = None,
     new_notes_session: bool = False,
     documents: list[DocumentChange] | None = None,
+    interview: InterviewWrite | None = None,
 ) -> WrittenPursuit:
     """`upsert_pursuit`, and the one way a step is written: the step change
     runs under the role's lock and revision check, the pursuit's soonest-step
     columns follow it, and the write's one event records both. The overdue
     reminders are reconciled in the write's transaction, so every writer's
-    reminders follow its write."""
+    reminders follow its write. The event of a write that moves the role, or
+    adds a round with the move, keeps all it did (`MoveDid`), for
+    `undo_move`."""
     job = await session.get(Job, job_id)
     if job is None:
         raise LookupError("opportunity not found")
@@ -454,8 +509,8 @@ async def _write_pursuit(
 
     touched: PursuitStep | None = None
     submission_id: int | None = None
-    ticked_step_id: int | None = None
-    before = pursuit.stage
+    ticked: PursuitStep | None = None
+    before, marked, updated_before = pursuit.stage, pursuit.cv_step_added_at, pursuit.updated_at
     changed: dict[str, object] = {}
     replaced: dict[str, object] = {}
     values = dict(values)
@@ -488,15 +543,8 @@ async def _write_pursuit(
             )
             if submitted is not None:
                 submission_id, documents = submitted[0].id, submitted[1]
-            if ticked is not None:
-                ticked_step_id = ticked.id
         if plan.told is not None or plan.turned:
-            first = plan.first()
-            soonest = {
-                "next_action": first.text if first is not None else None,
-                "next_action_due": first.due if first is not None else None,
-            }
-            for field, value in soonest.items():
+            for field, value in plan.soonest().items():
                 if getattr(pursuit, field) != value:
                     # A step that only turned is told by the change it follows
                     # from, never as a next step the write changed.
@@ -509,15 +557,37 @@ async def _write_pursuit(
             pursuit.updated_at = func.now()
 
         # Pursuing a job implies it is saved.
-        await ensure_favorite(session, job_id, actor=actor)
+        saved, returned = await _save_role(session, job_id, restore=False, actor=actor)
     # The insert, or the one update that advances the revision; new steps need its id.
     await session.flush()
+    if created:
+        await _go_on_from_last_revision(session, pursuit)
     plan.store(session, pursuit)
     for gone in plan.removed:
         await session.delete(gone)
     if plan.added or plan.removed:
         await session.flush()
     said = plan.said()
+    round_ = await _new_round(session, pursuit.id, interview) if interview is not None else None
+    # A round added where the role stood already is told by itself.
+    round_alone = _round_told(round_, "added") if round_ is not None and "stage" not in changed else None
+    did: MoveDid | None = None
+    if "stage" in changed or round_ is not None:
+        added_step = next((step for step in plan.added if step.kind in STEP_WORDS), None)
+        did = MoveDid(
+            saved=saved,
+            returned_id=returned.id if returned is not None else None,
+            submission_id=submission_id,
+            ticked=StampedRow(id=ticked.id, at=ticked.done_at) if ticked is not None and ticked.done_at is not None else None,
+            cv_step=(
+                CvStepMark(at=pursuit.cv_step_added_at, step_id=added_step.id if added_step is not None else None)
+                if marked is None and pursuit.cv_step_added_at is not None else None
+            ),
+            interview=StampedRow(id=round_.id, at=round_.updated_at) if round_ is not None else None,
+            reminders=[] if created else await reminders_of(session, pursuit.id),
+            updated_before=updated_before,
+            updated_at=pursuit.updated_at,
+        )
 
     # A save of the notes alone, by the person from the page, that carries on
     # a writing session keeps no copy of the notes: the session's first event
@@ -531,33 +601,283 @@ async def _write_pursuit(
         before_values.pop("notes")
         after_values.pop("notes")
 
-    if created or changed or said is not None or documents:
-        session.add(
-            PursuitEvent(
-                pursuit_id=pursuit.id,
-                actor=actor,
-                event_type="created" if created else "updated",
-                from_stage=None if created else before,
-                to_stage=pursuit.stage,
-                # Both versions of every field, so a write never loses what
-                # it replaced (an agent's note over the user's own); a save
-                # carrying on a notes session keeps neither (above).
-                detail={
-                    "changed": sorted({
-                        *changed, *(["steps"] if said is not None else []), *(["documents"] if documents else []),
-                    }),
-                    "before": before_values,
-                    "after": after_values,
-                    **({"step": said} if said is not None else {}),
-                    **({"documents": documents} if documents else {}),
-                    **({"via": via} if via is not None else {}),
-                    **({"session": carries_on} if carries_on is not None else {}),
-                },
-            )
+    event: PursuitEvent | None = None
+    if created or changed or said is not None or documents or did is not None:
+        event = PursuitEvent(
+            pursuit_id=pursuit.id,
+            actor=actor,
+            event_type="created" if created else "updated",
+            from_stage=None if created else before,
+            to_stage=pursuit.stage,
+            # Both versions of every field, so a write never loses what
+            # it replaced (an agent's note over the user's own); a save
+            # carrying on a notes session keeps neither (above).
+            detail={
+                "changed": sorted({
+                    *changed, *(["steps"] if said is not None else []), *(["documents"] if documents else []),
+                    *(["interviews"] if round_alone is not None else []),
+                }),
+                "before": before_values,
+                "after": after_values,
+                **({"step": said} if said is not None else {}),
+                **({"documents": documents} if documents else {}),
+                **({"interview": round_alone} if round_alone is not None else {}),
+                **({"via": via} if via is not None else {}),
+                **({"session": carries_on} if carries_on is not None else {}),
+                **({"did": did.model_dump(mode="json")} if did is not None else {}),
+            },
         )
+        session.add(event)
     await session.flush()
     await generate_pursuit_due_notifications(session)
-    return WrittenPursuit(pursuit, touched, submission_id, ticked_step_id)
+    return WrittenPursuit(pursuit, touched, event.id if event is not None and did is not None else None)
+
+
+class MovedSince(Exception):
+    """The role moved, or left the pipeline, after the move an Undo names."""
+
+
+class Undone(NamedTuple):
+    """The role as an Undo left it: its pursuit, None where the move had
+    created it and nothing else is on it, whether the role is saved, and
+    whether the Undo removed a round."""
+
+    pursuit: Pursuit | None
+    saved: bool
+    round_removed: bool
+
+
+async def undo_move(session: AsyncSession, job_id: int, move_id: int) -> Undone:
+    """Take back one move, whole: the role stands where it stood, and what the
+    move did with it is undone in the same transaction, or nothing is.
+
+    What goes: the stage, the send of the role's drafts, the tick of its CV
+    step, the CV step it added and its mark, the round added with it, the
+    reminders it retracted, and, for a role the move put in the pipeline, the
+    star. A pursuit the move created goes too when nothing else is on it, so no
+    reader takes the role for one the person pursued. What someone did since is
+    theirs and stays: a step opened again, dated, reworded or deleted, a CV
+    kept, a send taken back already, a round edited or proposed on; and a role
+    that holds anything new stays saved. The record reads as if the move never
+    happened (`undone`), and History tells both.
+
+    A move undone already answers the role as it is, so an Undo sent twice is
+    one Undo. A role that moved or left since is `MovedSince`: an Undo never
+    takes back more than the move it names. A role that holds a newer draft of a
+    kind the move sent is `DraftHeld`. An event that is no move of this role's
+    is a `LookupError`."""
+    if await session.get(Job, job_id) is None:
+        raise LookupError("opportunity not found")
+    await lock_role_writes(session, job_id)
+    star = await session.scalar(select(Favorite).where(Favorite.job_id == job_id))
+    pursuit = await session.scalar(
+        select(Pursuit).where(Pursuit.job_id == job_id).execution_options(populate_existing=True)
+    )
+    if pursuit is None:
+        # The move that created the pursuit is the only one that takes it away.
+        return Undone(None, star is not None, False)
+    move = await session.scalar(
+        select(PursuitEvent).where(PursuitEvent.id == move_id, PursuitEvent.pursuit_id == pursuit.id)
+    )
+    kept = None if move is None else (move.detail or {}).get("did")
+    if move is None or kept is None:
+        raise LookupError("move not found")
+    did = MoveDid.model_validate(kept)
+    later = (await session.scalars(
+        select(PursuitEvent)
+        .where(PursuitEvent.pursuit_id == pursuit.id, PursuitEvent.id > move.id)
+        .order_by(PursuitEvent.id)
+    )).all()
+    taken_back = {event_id for one in later if one.event_type == PURSUIT_UNDONE for event_id in one.detail["undoes"]}
+    if move.id in taken_back:
+        return Undone(pursuit, star is not None, False)
+    if pursuit.stage != move.to_stage or _moved_since(later, taken_back):
+        raise MovedSince("the role moved after the move this undoes")
+
+    plan = _StepPlan(await open_steps(session, pursuit.id))
+    if did.ticked is not None and not await _cv_kept_since(session, pursuit.id, did.ticked.at):
+        step = await session.get(PursuitStep, did.ticked.id)
+        if step is not None and step.done_at == did.ticked.at:
+            plan.change(step, {"done": False})
+            if step.kind in STEP_WORDS:
+                plan.turn(step, REVIEW_CV if "waiting" in await _cvs_held(session, pursuit.id) else TAILOR_CV)
+    documents = await return_drafts(session, pursuit.id, did.submission_id) if did.submission_id is not None else None
+    unmarked = did.cv_step is not None and _untouched(plan, pursuit, did.cv_step)
+    if unmarked and did.cv_step is not None and did.cv_step.step_id is not None:
+        added = plan.open_cv_step()
+        if added is not None:
+            await session.delete(plan.remove(added))
+    round_ = await session.get(PursuitInterview, did.interview.id) if did.interview is not None else None
+    round_removed = round_ is not None and did.interview is not None and await _round_untouched(session, round_, did.interview)
+    if round_ is not None and round_removed:
+        await _remove_round(session, round_)
+    await session.flush()
+
+    # The role is the person's own by now when anything was put on it since, or
+    # by the write that moved it: an Undo takes back the move alone.
+    worked_on = (
+        not {"notes", "priority"}.isdisjoint(move.detail["changed"])
+        or any(one.id not in taken_back and one.event_type not in _NO_WORK for one in later)
+        or (round_ is not None and not round_removed)
+        or await _written_after(session, pursuit.id, move.created_at)
+    )
+    created = move.event_type == "created"
+    if created and not worked_on:
+        # A row being written for the pursuit holds its key: this waits for it,
+        # so the read below sees every row that could be deleted with it.
+        await session.execute(select(Pursuit.id).where(Pursuit.id == pursuit.id).with_for_update())
+        worked_on = await _holds_anything(session, pursuit.id)
+    leaves = did.saved and not worked_on
+    if leaves and star is not None:
+        await session.delete(star)
+    saved = star is not None and not leaves
+    if created and not worked_on:
+        await set_setting_dict(session, _last_revision_key(job_id), {"revision": pursuit.revision})
+        await session.delete(pursuit)
+        await session.flush()
+        await generate_pursuit_due_notifications(session)
+        return Undone(None, saved, round_removed)
+
+    # The pursuit's row is written once, so its revision advances once.
+    left, back_to = pursuit.stage, move.from_stage or "saved"
+    if unmarked:
+        pursuit.cv_step_added_at = None
+    if plan.told is not None:
+        for field, value in plan.soonest().items():
+            setattr(pursuit, field, value)
+    if did.updated_before is not None and pursuit.updated_at == did.updated_at:
+        pursuit.updated_at = did.updated_before
+    pursuit.stage = back_to
+    said = plan.said()
+    session.add(
+        PursuitEvent(
+            pursuit_id=pursuit.id,
+            actor="user",
+            event_type=PURSUIT_UNDONE,
+            from_stage=left,
+            to_stage=back_to,
+            detail={
+                # A role that stays came back to the pipeline for good.
+                "undoes": [one for one in (did.returned_id if leaves else None, move.id) if one is not None],
+                "changed": sorted({
+                    *(["stage"] if left != back_to else []), *(["steps"] if said is not None else []),
+                    *(["documents"] if documents else []), *(["interviews"] if round_removed else []),
+                }),
+                "before": {"stage": left},
+                "after": {"stage": back_to},
+                **({"step": said} if said is not None else {}),
+                **({"documents": documents} if documents else {}),
+            },
+        )
+    )
+    await session.flush()
+    await generate_pursuit_due_notifications(session)
+    await give_back(session, did.reminders)
+    return Undone(pursuit, saved, round_removed)
+
+
+def _last_revision_key(job_id: int) -> str:
+    return f"undone_pursuit.{job_id}"
+
+
+async def _go_on_from_last_revision(session: AsyncSession, pursuit: Pursuit) -> None:
+    """A role whose pursuit an Undo deleted goes on from its last revision: a
+    writer that read the one before must find a number it never saw, or its
+    write would land over what it did not read."""
+    key = _last_revision_key(pursuit.job_id)
+    last = await get_setting_dict(session, key)
+    if last is None:
+        return
+    revision = int(last["revision"]) + 1
+    await session.execute(
+        update(Pursuit).where(Pursuit.id == pursuit.id).values(revision=revision)
+        .execution_options(synchronize_session=False)
+    )
+    set_committed_value(pursuit, "revision", revision)
+    await delete_setting(session, key)
+
+
+#: Later events that put nothing on a role: they come and go in pairs, or are Undos.
+_NO_WORK = frozenset({PURSUIT_REMOVED, PURSUIT_RESTORED, PURSUIT_UNDONE})
+
+
+#: The columns that say when a row was made or last written, in the tables that
+#: hang from a pursuit. A date someone plans for is none of them.
+_WRITTEN_AT = frozenset({
+    "created_at", "updated_at", "edited_at", "saved_at", "attached_at", "chosen_at", "done_at", "sent_at", "resolved_at",
+})
+
+
+def hanging_from_a_pursuit() -> list[Column[Any]]:
+    """The key to its pursuit of every table that holds something for one, the
+    events aside. Read from the schema, so a table added later counts from its
+    first day."""
+    return [
+        key.parent
+        for table in Pursuit.metadata.tables.values() if table is not PursuitEvent.__table__
+        for key in table.foreign_keys if key.column is Pursuit.__table__.c.id
+    ]
+
+
+async def _written_after(session: AsyncSession, pursuit_id: int, moment: datetime) -> bool:
+    """Whether anything the pursuit holds was made or written after `moment`:
+    a comment, a round, an offer or a proposal writes no event of its own."""
+    return bool(await session.scalar(select(or_(*(
+        exists().where(key == pursuit_id, column > moment)
+        for key in hanging_from_a_pursuit()
+        for column in key.table.columns if column.name in _WRITTEN_AT
+    )))))
+
+
+async def _holds_anything(session: AsyncSession, pursuit_id: int) -> bool:
+    """Whether the pursuit has a row in any table that hangs from one."""
+    return bool(await session.scalar(select(or_(*(
+        exists().where(key == pursuit_id) for key in hanging_from_a_pursuit()
+    )))))
+
+
+async def _cv_kept_since(session: AsyncSession, pursuit_id: int, moment: datetime) -> bool:
+    """Whether the person kept or chose a CV for the role after `moment`, which
+    finishes its CV step whatever ticked it first."""
+    return bool(await session.scalar(select(exists().where(
+        PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.kind == "cv",
+        PursuitDocument.awaiting_review.is_(False),
+        func.greatest(PursuitDocument.attached_at, PursuitDocument.chosen_at) > moment,
+    ))))
+
+
+async def _round_untouched(session: AsyncSession, interview: PursuitInterview, as_added: StampedRow) -> bool:
+    """Whether a round stands as the move added it: not edited, and with no
+    proposal on it, answered or not."""
+    return interview.updated_at == as_added.at and not await session.scalar(
+        select(exists().where(PursuitProposal.interview_id == interview.id))
+    )
+
+
+def _moved_since(later: Sequence[PursuitEvent], taken_back: set[int]) -> bool:
+    """Whether a move, or a leaving of the pipeline, among these later events
+    still stands: one that was undone does not, nor a removal once restored."""
+    out = False
+    for event in later:
+        if event.id in taken_back or event.event_type == PURSUIT_UNDONE:
+            continue
+        if event.event_type in (PURSUIT_REMOVED, PURSUIT_RESTORED):
+            out = event.event_type == PURSUIT_REMOVED
+        elif event.event_type == PURSUIT_RETURNED or event.from_stage != event.to_stage:
+            return True
+    return out
+
+
+def _untouched(plan: _StepPlan, pursuit: Pursuit, mark: CvStepMark) -> bool:
+    """Whether the role's CV step stands as the move that made `mark` left it:
+    the mark is that move's, and the step it added, where it added one, is
+    still open, the engine's own and without a day."""
+    if pursuit.cv_step_added_at != mark.at:
+        return False
+    if mark.step_id is None:
+        return True
+    step = plan.open_cv_step()
+    return step is not None and step.id == mark.step_id and step.due is None
 
 
 async def _follow_stage(
@@ -647,6 +967,48 @@ async def submit_drafts(
     await session.flush()
     return submission, [
         DocumentChange(kind=cast(DocumentKind, draft.kind), action="sent", filename=draft.filename) for draft in drafts
+    ]
+
+
+class DraftHeld(Exception):
+    """A document goes back to where another of its kind stands: a copy of a
+    send taken back while the role holds a draft to send, or a chosen draft
+    put back to review while a newer one waits."""
+
+
+async def return_drafts(session: AsyncSession, pursuit_id: int, submission_id: int) -> list[DocumentChange] | None:
+    """`submit_drafts` taken back: the submission's copies are the role's
+    drafts again, and the submission is gone. Answers the changes, or None when
+    the role has no such submission and nothing is written. A role that holds a
+    draft of a kind it sent is `DraftHeld`. The caller holds the role's lock and
+    tells History."""
+    submission = await session.scalar(
+        select(PursuitSubmission).where(
+            PursuitSubmission.id == submission_id, PursuitSubmission.pursuit_id == pursuit_id
+        )
+    )
+    if submission is None:
+        return None
+    copies = (await session.scalars(
+        select(PursuitDocument).where(PursuitDocument.submission_id == submission.id).order_by(PursuitDocument.kind)
+    )).all()
+    held = await session.scalar(
+        select(PursuitDocument.kind)
+        .where(
+            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.submission_id.is_(None),
+            PursuitDocument.awaiting_review.is_(False), PursuitDocument.kind.in_({copy.kind for copy in copies}),
+        )
+        .limit(1)
+    )
+    if held is not None:
+        raise DraftHeld(f"the role has a {held} draft already")
+    for copy in copies:
+        copy.submission_id = None
+    await session.flush()
+    await session.delete(submission)
+    await session.flush()
+    return [
+        DocumentChange(kind=cast(DocumentKind, copy.kind), action="unsent", filename=copy.filename) for copy in copies
     ]
 
 
@@ -987,10 +1349,18 @@ async def add_interview(
     in their order."""
     pursuit = await ensure_pursuit(session, job_id, actor=actor)
     await lock_role_writes(session, job_id)
+    interview = await _new_round(session, pursuit.id, payload)
+    await generate_pursuit_due_notifications(session)
+    return interview
+
+
+async def _new_round(session: AsyncSession, pursuit_id: int, payload: InterviewWrite) -> PursuitInterview:
+    """`add_interview` on a pursuit whose role is locked; the caller reconciles
+    the reminders."""
     earlier = (
         await session.execute(
             select(PursuitInterview.position, PursuitInterview.prepared)
-            .where(PursuitInterview.pursuit_id == pursuit.id)
+            .where(PursuitInterview.pursuit_id == pursuit_id)
             .order_by(PursuitInterview.position)
         )
     ).all()
@@ -998,10 +1368,9 @@ async def add_interview(
     if fields["prepared"] is None:
         fields["prepared"] = list(dict.fromkeys(key for row in earlier for key in row.prepared))
     position = (earlier[-1].position if earlier else 0) + 1
-    interview = PursuitInterview(pursuit_id=pursuit.id, position=position, **fields)
+    interview = PursuitInterview(pursuit_id=pursuit_id, position=position, **fields)
     session.add(interview)
     await session.flush()
-    await generate_pursuit_due_notifications(session)
     return interview
 
 
@@ -1035,17 +1404,23 @@ async def update_interview(
 async def delete_interview(session: AsyncSession, job_id: int, interview_id: int) -> None:
     """Removes the round; the rounds after it close up behind it."""
     await lock_role_writes(session, job_id)
-    interview = await _interview_on(session, job_id, interview_id)
+    await _remove_round(session, await _interview_on(session, job_id, interview_id))
+    await generate_pursuit_due_notifications(session)
+
+
+async def _remove_round(session: AsyncSession, interview: PursuitInterview) -> None:
+    """`delete_interview` on a role that is locked; the caller reconciles the
+    reminders."""
     pursuit_id, position = interview.pursuit_id, interview.position
     await session.delete(interview)
     await session.flush()
     await session.execute(
         update(PursuitInterview)
         .where(PursuitInterview.pursuit_id == pursuit_id, PursuitInterview.position > position)
-        .values(position=PursuitInterview.position - 1)
+        # Closing up is no edit of the rounds after it.
+        .values(position=PursuitInterview.position - 1, updated_at=PursuitInterview.updated_at)
         .execution_options(synchronize_session="fetch")
     )
-    await generate_pursuit_due_notifications(session)
 
 
 #: What happened to a round that came from outside the page, as History tells it.
@@ -1054,6 +1429,11 @@ RoundChange = Literal["added", "dated", "cancelled"]
 #: Where such a change came from: a recruiter's mail, read by the person's
 #: assistant, or the person's calendar.
 RoundSource = Literal["mail", "calendar"]
+
+
+def _round_told(interview: PursuitInterview, action: RoundChange) -> dict[str, object]:
+    """A round, and what happened to it, as an event keeps it."""
+    return {"id": interview.id, "action": action, **_round_said(interview)}
 
 
 def _round_said(interview: PursuitInterview) -> dict[str, object]:
@@ -1083,7 +1463,7 @@ async def record_round_change(
             source=source,
             detail={
                 "changed": ["interviews"],
-                "interview": {"id": interview.id, "action": action, **_round_said(interview)},
+                "interview": _round_told(interview, action),
             },
         )
     )
@@ -1282,6 +1662,14 @@ class _StepPlan:
                 pair[0],
             ),
         )[1]
+
+    def soonest(self) -> dict[str, object]:
+        """The pursuit's columns for its soonest open step (`STEP_MIRROR`)."""
+        first = self.first()
+        return {
+            "next_action": first.text if first is not None else None,
+            "next_action_due": first.due if first is not None else None,
+        }
 
     def store(self, session: AsyncSession, pursuit: Pursuit) -> None:
         """Adds the new steps under the pursuit's id."""

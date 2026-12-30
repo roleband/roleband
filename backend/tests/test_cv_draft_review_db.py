@@ -227,26 +227,17 @@ async def test_applying_never_sends_a_draft_nobody_chose(api_client, role):
 
 @pytest.mark.parametrize("own", [False, True])
 async def test_undo_of_applying_leaves_the_draft_waiting_and_its_step_open(api_client, role, own):
-    """The dashboard's Undo: take back the send the move made, open the step
-    it ticked, move back. A draft that waits stands in the way of none."""
+    """A draft that waits stands in the way of no Undo."""
     await _move(api_client, role, "researching")
     mine = await _keep_own(api_client, role) if own else None
     draft = (await _drafted(api_client, role))["document_id"]
     before = await _held(api_client, role), await _steps(api_client, role)
 
     moved = (await api_client.put(f"/api/jobs/{role}/pursuit", json={"stage": "applied"})).json()
-    assert (moved["submission_id"] is not None) is own, "only a CV the person chose is sent"
-    if own:
-        taken = await api_client.delete(f"/api/jobs/{role}/pursuit/submissions/{moved['submission_id']}")
-        assert taken.status_code == 200, taken.text
-    else:
-        assert moved["ticked_step_id"] is not None, "Review your CV is a step the move ticks"
-    if moved["ticked_step_id"] is not None:
-        opened = await api_client.patch(
-            f"/api/jobs/{role}/pursuit/steps/{moved['ticked_step_id']}", json={"done": False}
-        )
-        assert opened.status_code == 200, opened.text
-    await _move(api_client, role, "researching")
+    assert await _held(api_client, role) == {"drafts": [], "for_review": [draft], "sent": [[mine]] if own else []}
+    assert await _steps(api_client, role) == [], "Review your CV is a step the move ticks"
+    undone = await api_client.post(f"/api/jobs/{role}/pursuit/moves/{moved['move_id']}/undo")
+    assert undone.status_code == 200, undone.text
 
     assert (await _held(api_client, role), await _steps(api_client, role)) == before
     assert before[0] == {"drafts": [mine] if own else [], "for_review": [draft], "sent": []}

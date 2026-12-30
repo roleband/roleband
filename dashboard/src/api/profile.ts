@@ -66,4 +66,8 @@ export const profileApi = {
     ),
   setPursuit: (jobId: number, update: Schemas["PursuitWrite"]) =>
     putJSON<Schemas["PursuitWriteResponse"]>(`/api/jobs/${jobId}/pursuit`, update),
+  /** Takes back one move, by the `move_id` its write answered, and all the
+   *  move did. Safe to send again: a move undone already stays undone. */
+  undoMove: (jobId: number, moveId: number) =>
+    postJSON<Schemas["PursuitUndoResponse"]>(`/api/jobs/${jobId}/pursuit/moves/${moveId}/undo`, {}),
 };

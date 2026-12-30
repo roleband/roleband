@@ -160,3 +160,20 @@ async def advisory_xact_lock_pair(session, namespace: int, key: int) -> None:
     await session.execute(
         text("SELECT pg_advisory_xact_lock(:ns, :k)"), {"ns": namespace, "k": key}
     )
+
+
+#: The two-int lock namespace for writes to one role's saved state and pursuit
+#: (`favorites`, `pursuits` and every table that hangs from one), keyed by job
+#: id. It is taken before any other lock of the role's.
+ROLE_WRITE_LOCK_NAMESPACE = 91244
+
+
+async def lock_role_writes(session, job_id: int) -> None:
+    """Serialize every writer of one role's saved state and pursuit until the
+    transaction ends: the star, unsave, a pursuit write from the dashboard or
+    the agent, an offer. Without it each read-then-insert races between two
+    clients (a second tab, an agent beside a click): both see no row, both
+    insert, the second commit fails; two stage changes both record the same old
+    stage. Never a row lock on `jobs`: the scan writers hold those until each
+    company commits."""
+    await advisory_xact_lock_pair(session, ROLE_WRITE_LOCK_NAMESPACE, job_id)

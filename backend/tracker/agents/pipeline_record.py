@@ -21,6 +21,7 @@ rules of decision 0054:
   returns: the stay it left ends at the removal, and its return starts a
   stay at Considering that no move led into. A removal undone (restored)
   never happened for its stays.
+- A move undone never happened: neither it nor its Undo starts a stay.
 
 The population is the applications the board shows: a pursuit past
 Considering, or a starred role.
@@ -52,6 +53,7 @@ from tracker.db.models import (
     PursuitInterview,
     PursuitStep,
     stage_changes,
+    undone,
 )
 
 Actor = Literal["user", "agent"]
@@ -119,7 +121,10 @@ async def records(session: AsyncSession) -> list[Record]:
     """Every application the board shows, with its stays oldest first."""
     rows = (
         await session.execute(
-            select(Job.id, Job.company, Job.title, Favorite.created_at, Pursuit.id, Pursuit.stage, Pursuit.created_at)
+            select(
+                Job.id, Job.company, Job.title, Favorite.created_at, Pursuit.id, Pursuit.stage,
+                Pursuit.created_at,
+            )
             .select_from(Job)
             .outerjoin(Favorite, Favorite.job_id == Job.id)
             .outerjoin(Pursuit, Pursuit.job_id == Job.id)
@@ -136,7 +141,7 @@ async def records(session: AsyncSession) -> list[Record]:
             .join(Pursuit, Pursuit.id == PursuitEvent.pursuit_id)
             .outerjoin(Favorite, Favorite.job_id == Pursuit.job_id)
             .where(
-                or_(stage_changes(), PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES))),
+                or_(stage_changes(), and_(PursuitEvent.event_type.in_(sorted(PIPELINE_LEAVES)), ~undone())),
                 or_(Favorite.id.is_not(None), Pursuit.stage != "saved"),
             )
             .order_by(PursuitEvent.pursuit_id, PursuitEvent.id)

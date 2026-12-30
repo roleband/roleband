@@ -11,9 +11,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from tracker.agents.pursuits import PursuitUpdate
+from tracker.agents.pursuits import InterviewWrite, PursuitUpdate
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import JobPursuit
 from tracker.api.schemas.text_class import text
@@ -149,15 +149,32 @@ class PursuitWrite(PursuitUpdate):
     #: The notes are an earlier version put back. They start a writing
     #: session of their own, so the notes they replace stay a version.
     notes_put_back: bool | None = None
+    #: A round to add with the move, in the same write: both land or neither.
+    interview: InterviewWrite | None = None
+
+    @model_validator(mode="after")
+    def _a_round_comes_with_a_move(self) -> PursuitWrite:
+        if self.interview is not None and self.stage is None:
+            raise ValueError("interview goes with stage")
+        return self
 
 
 class PursuitWriteResponse(Built):
     """`PUT /api/jobs/{job_id}/pursuit`: the pursuit as written, without its opportunity."""
 
     pursuit: JobPursuit
-    #: The submission this move sent the role's drafts with, which an Undo of
-    #: the move takes back; null for a write that sent nothing.
-    submission_id: int | None
-    #: The CV step this move ticked done, which an Undo of the move opens
-    #: again; null for a write whose move ticked none.
-    ticked_step_id: int | None
+    #: The move this write made, which
+    #: `POST /api/jobs/{job_id}/pursuit/moves/{move_id}/undo` takes back; null
+    #: for a write that moved nothing.
+    move_id: int | None
+
+
+class PursuitUndoResponse(Built):
+    """`POST /api/jobs/{job_id}/pursuit/moves/{move_id}/undo`: the role as the
+    Undo left it."""
+
+    #: Null when the move had created it and nothing else is on it.
+    pursuit: JobPursuit | None
+    #: False when the move had put the role in the pipeline and nothing was
+    #: added to it since, so its Undo took it out again.
+    is_favorite: bool

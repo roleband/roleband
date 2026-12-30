@@ -45,6 +45,9 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     ? applicationCardFixture({ ...card, steps: undefined })
     : { ...card });
   const stageWrites: Array<{ jobId: number; stage: string }> = [];
+  /** The board before each stage move, by the move's id: what its Undo puts back. */
+  const beforeMove: ApplicationCard[][] = [];
+  const undone: Array<{ jobId: number; moveId: number }> = [];
   const pursuitWrites: Array<Record<string, unknown>> = [];
   const stepWrites: Array<Record<string, unknown>> = [];
   let nextStepId = 900;
@@ -117,12 +120,21 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     pursuitWrites.push(update);
     const stage = update.stage;
     if (stage) stageWrites.push({ jobId, stage });
-    stored = stored.map((card) => (card.job_id === jobId ? { ...card, ...update } : card));
+    if (stage) beforeMove.push(stored);
+    const { interview, ...fields } = update as typeof update & { interview?: InterviewWrite };
+    if (interview) interviews.push(interview);
+    stored = stored.map((card) => (card.job_id === jobId ? { ...card, ...fields } : card));
     const card = stored.find((one) => one.job_id === jobId)!;
     await route.fulfill({ json: { pursuit: {
       id: jobId, stage: card.stage, priority: card.priority, notes: null, next_action: card.next_action,
       next_action_due: card.next_action_due, updated_at: "2026-11-04T12:00:00Z",
-    }, submission_id: null, ticked_step_id: null } });
+    }, move_id: stage ? beforeMove.length - 1 : null } });
+  });
+  await mockApi(page, "POST", "/api/jobs/*/pursuit/moves/*/undo", async (route, request) => {
+    const [jobId, moveId] = new URL(request.url()).pathname.split("/").filter((part) => /^\d+$/.test(part)).map(Number);
+    undone.push({ jobId, moveId });
+    stored = beforeMove[moveId];
+    await route.fulfill({ json: { pursuit: { id: jobId }, is_favorite: true } });
   });
   await mockApi(page, "POST", "/api/jobs/*/pursuit/interviews", async (route, request) => {
     const interview = request.postDataJSON() as InterviewWrite;
@@ -189,7 +201,7 @@ async function installPipeline(page: Page, start: ApplicationCard[] = cards) {
     }
     return route.fulfill({ json: { step, documents: { drafts: [], for_review: [], submissions: [] } } });
   });
-  return { stageWrites, pursuitWrites, stepWrites, interviews, unstarred };
+  return { stageWrites, undone, pursuitWrites, stepWrites, interviews, unstarred };
 }
 
 const column = (page: Page, name: string) => page.getByRole("region", { name });
@@ -236,7 +248,7 @@ test("the rail place opens on the List, titled by its rail label, and the old Sa
 
 test("a card moves from its menu with the keyboard alone, and Undo moves it back", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported: there the toast's Undo never settles under a tap");
-  const { stageWrites } = await installPipeline(page);
+  const { stageWrites, undone } = await installPipeline(page);
   await page.goto("/pipeline/board");
 
   await menuButton(page, "Staff Product Manager, API").focus();
@@ -255,7 +267,8 @@ test("a card moves from its menu with the keyboard alone, and Undo moves it back
 
   await page.getByRole("button", { name: msg("applications-move-undo") }).click();
   await expect(column(page, "Considering").getByText("Staff Product Manager, API")).toBeVisible();
-  await expect.poll(() => stageWrites.at(-1)).toEqual({ jobId: 101, stage: "saved" });
+  await expect.poll(() => undone).toEqual([{ jobId: 101, moveId: 0 }]);
+  expect(stageWrites, "Undo is no move of its own").toHaveLength(1);
 });
 
 /* A card's menu writes on the card itself: C opens a comment by the card and

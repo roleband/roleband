@@ -13,9 +13,9 @@ import {
   applicationsRemoved,
   applicationsUndoFailed,
 } from "../../copy/gen/applications";
-import { boardStage, movedCard } from "./board";
+import { boardStage, movedCard, unmovedCard } from "./board";
 import { useRoleWrite, type PostingPursuit, type RoleWrite } from "./useRoleWrite";
-import { useStageMove, type PursuitWrite } from "./useStageMove";
+import { useStageMove, type PaintStage, type PursuitWrite } from "./useStageMove";
 
 /** Whether the board shows the role, from what the posting knows: starred, or
  *  pursued past Considering. A role pursued in Considering without its star is
@@ -202,13 +202,13 @@ export function usePostingApplication(
   }, [job, loaded]);
   const onBoard = card != null && (card.starred || card.stage !== "saved");
 
-  const paint = useCallback(
-    (target: number, stage: StageSlug) => {
+  const paint = useCallback<PaintStage>(
+    (target, stage, was) => {
       if (openJob.current !== target) return;
       const now = new Date().toISOString();
       mutate((current) => current && {
         ...current,
-        application: movedCard(current.application, stage, now),
+        application: was ? unmovedCard(current.application, was) : movedCard(current.application, stage, now),
       });
       paintPosting(stage);
     },
@@ -234,8 +234,8 @@ export function usePostingApplication(
     },
     [rereadPosting, reread],
   );
-  const { writeRole, write } = useRoleWrite({ show, failed, wrote: startPursuit });
-  const move = useStageMove({ paint, refresh: reread, write });
+  const { writeRole, write, undoMove } = useRoleWrite({ show, failed, wrote: startPursuit });
+  const move = useStageMove({ paint, refresh: reread, write, undoMove });
 
   // The role whose start is on its way. A role that was outside the pipeline
   // has no stage to paint until it is read again: a second start in between
@@ -277,11 +277,6 @@ export function usePostingApplication(
       .catch(() => toast({ key: "job", tone: "error", text: applicationsRemoveFailed({ title }) }));
   }, [card?.starred, jobId, paintPosting, saveRole, showSaved, stage, toast, title]);
 
-  const place = useCallback((target: number, on: boolean, at: StageSlug) => {
-    if (openJob.current !== target) return;
-    paintPosting(on ? at : "saved");
-    showSaved(on);
-  }, [paintPosting, showSaved]);
   const unprepared = job != null && (!onBoard || stage === "saved");
   const movedOn = useRef(!unprepared);
   movedOn.current = !unprepared;
@@ -312,19 +307,12 @@ export function usePostingApplication(
       if (openJob.current === job.id && (movedOn.current || starting.current !== job.id)) return false;
       const listed = now === undefined ? (onBoard ? card : null) : now;
       if (listed && (listed.starred || listed.stage !== "saved")) return move(listed, "researching");
-      // Outside the pipeline the move saves the role too, so Undo takes it out
-      // again: moved back alone, it would stay as a role the person never saved.
-      return move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, () => {
-        over();
-        return saveRole({
-          jobId: job.id, was: true, next: false,
-          show: (on) => place(job.id, on, "researching"),
-          send: () => api.setFavorite(job.id, false),
-        });
-      });
+      // Outside the pipeline the move saves the role too, so its Undo takes it
+      // out again.
+      return move({ ...provisionalCard(job), stage: "saved", starred: false }, "researching", undefined, over);
     };
     void start().then((moved) => { if (!moved) over(); });
-  }, [card, failed, job, move, onBoard, place, saveRole, unprepared]);
+  }, [card, failed, job, move, onBoard, unprepared]);
 
   const unread = onBoard && wanted && !loaded
     && (detail.loading || detail.refreshing || detail.error != null || detail.refreshError != null);

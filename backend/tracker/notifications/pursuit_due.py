@@ -16,11 +16,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime, tzinfo
+from typing import Any
 
-from sqlalchemy import DateTime, and_, cast, delete, not_, or_, select
+from pydantic import BaseModel
+from sqlalchemy import DateTime, and_, cast, delete, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.db.models import OWES_NOTHING, Job, Notification, Pursuit, PursuitStep, shown_on_board
+from tracker.db.models import (
+    OWES_NOTHING,
+    Job,
+    Notification,
+    Pursuit,
+    PursuitOffer,
+    PursuitStep,
+    shown_on_board,
+)
 from tracker.db.queries.companies import display_names
 from tracker.db.queries.contact import last_contact, round_is_set
 from tracker.notifications import say as S
@@ -248,6 +258,81 @@ async def generate_pursuit_due_notifications(
         written += 1
     written += await reconcile_offer_expiry(session, now, names)
     return written + await _reconcile_quiet(session, now, names)
+
+
+#: What one reminder stands for, among the rows its source raises over time: a
+#: step's due time, a silence's start, an offer's deadline and whether it passed.
+_STANDS_FOR = ("due_at", "since", "expires_at", "lapsed")
+
+
+class Reminder(BaseModel):
+    """A reminder of one pursuit, with what the person did with it."""
+
+    id: int
+    source_type: str
+    source_id: int
+    category: str
+    stands_for: dict[str, Any]
+    created_at: datetime
+    read_at: datetime | None
+    dismissed_at: datetime | None
+
+
+async def reminders_of(session: AsyncSession, pursuit_id: int) -> list[Reminder]:
+    """The reminders a pursuit has now, for a write that may retract them and
+    can be undone (`give_back`)."""
+    row = Notification
+    found = await session.execute(
+        select(
+            row.id, row.source_type, row.source_id, row.category, row.meta, row.created_at, row.read_at, row.dismissed_at
+        ).where(
+            or_(
+                and_(row.source_type == "quiet", row.source_id == pursuit_id),
+                and_(
+                    row.source_type == "step",
+                    row.source_id.in_(select(PursuitStep.id).where(PursuitStep.pursuit_id == pursuit_id)),
+                ),
+                and_(
+                    row.source_type == "offer",
+                    row.source_id.in_(select(PursuitOffer.id).where(PursuitOffer.pursuit_id == pursuit_id)),
+                ),
+            )
+        )
+    )
+    return [
+        Reminder(
+            id=one.id, source_type=one.source_type, source_id=one.source_id, category=one.category,
+            stands_for=_stands_for(one.meta), created_at=one.created_at, read_at=one.read_at,
+            dismissed_at=one.dismissed_at,
+        )
+        for one in found.all()
+    ]
+
+
+async def give_back(session: AsyncSession, kept: list[Reminder]) -> None:
+    """After the write that retracted `kept` is undone and the reminders are
+    reconciled: one raised again for the same thing is the row it was, with
+    its age and the person's word, so an Undo rings nothing. A reminder that
+    was never retracted, or that stands for something else by now, is left."""
+    table = Notification.__table__
+    for one in kept:
+        raised = (await session.execute(
+            select(table.c.id, table.c.meta).where(
+                table.c.source_type == one.source_type, table.c.source_id == one.source_id,
+                table.c.category == one.category,
+            )
+        )).first()
+        if raised is None or raised.id == one.id or _stands_for(raised.meta) != one.stands_for:
+            continue
+        await session.execute(
+            update(table).where(table.c.id == raised.id).values(
+                id=one.id, created_at=one.created_at, read_at=one.read_at, dismissed_at=one.dismissed_at
+            )
+        )
+
+
+def _stands_for(meta: Mapping[str, Any] | None) -> dict[str, Any]:
+    return {key: (meta or {})[key] for key in _STANDS_FOR if key in (meta or {})}
 
 
 async def _reconcile_quiet(session: AsyncSession, now: datetime, names: dict[str, str] | None) -> int:
