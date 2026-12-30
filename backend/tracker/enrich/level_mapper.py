@@ -107,8 +107,11 @@ _TRAILING_NUM_RE = re.compile(
 # not evidence about a level (`head_with_seniority` exists for that case, but it
 # splits on separators and this clause carries none). An assistant "to SVP of
 # Product" is no SVP, and a "Path to Head of Talent" is a rung the role may reach.
+# The clause ends with its segment: a firm's rank is read over the whole title, and
+# "Assistant to the Partner - Supervising Associate" states one after it.
 _RUNG_FALSE_FRIEND_RE = re.compile(
-    rf"\bchief of staff\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE})\b.*$", re.IGNORECASE)
+    rf"\bchief of staff\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE})\b(?:(?!,|\s[-–—|]\s).)*",
+    re.IGNORECASE)
 
 
 def _not_rung_masked(text: str, company: str | None) -> str:

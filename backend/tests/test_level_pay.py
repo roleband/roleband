@@ -201,10 +201,15 @@ def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title)
     ("Senior Manufacturing Software Engineer", SWE),
     ("Senior Software Engineer, Manufacturing", SWE),
     ("Senior Site Reliability Engineer, Facilities", "infrastructure_sre"),
+    # The work is named, whatever plant it is for.
+    ("Senior Manufacturing Network Engineer", "infrastructure_sre"),
+    ("Senior Manufacturing Site Reliability Engineer", "infrastructure_sre"),
+    ("Senior Manufacturing DevOps Engineer", "infrastructure_sre"),
     ("Senior Hardware Design Engineer", HW),
 ])
-def test_a_posted_engineer_the_reader_can_place_prices_the_family(title, family):
+def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(title, family):
     assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
+    assert {f for _, f, _ in filed_bases([_cell(title.lower(), 2026, 1, 160_000, company="spacex")])} == {family}
 
 
 def test_an_assistant_never_prices_the_job_of_the_person_assisted():

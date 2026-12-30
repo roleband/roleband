@@ -163,6 +163,9 @@ _OTHER_DISCIPLINE = re.compile(
     r"|metrology|lithography|etch)\b", re.I)
 #: The families the word "engineer" alone files into.
 _ENGINEER_FAMILIES = frozenset({"software_engineering", "infrastructure_sre"})
+#: Infrastructure work by its own name, whatever plant it is for ("Manufacturing Network
+#: Engineer"). A "systems" or "reliability" engineer names a kind of work alone.
+_NAMED_INFRASTRUCTURE = re.compile(r"\b(?:network|site reliability|sre|\w*devops)\b", re.I)
 #: The families whose own words an engineer's subject can say.
 _SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 
@@ -177,6 +180,7 @@ def _only_the_word_engineer(family: str | None, title: str) -> bool:
     want of a better family. The posting stays in view there; its pay is no evidence of
     what the family pays."""
     return (family in _ENGINEER_FAMILIES and not SOFTWARE_WORD.search(title)
+            and not any(_NAMED_INFRASTRUCTURE.search(part) for part in engineer_parts(title))
             and _engineers_another_discipline(title))
 
 

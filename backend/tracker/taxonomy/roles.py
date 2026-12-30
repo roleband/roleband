@@ -427,19 +427,41 @@ def is_frontline_associate(title: str) -> bool:
     return bool(_FRONTLINE_ASSOCIATE_RE.search(title))
 
 
-#: A role that runs somebody's office, whichever discipline the office leads: "Chief of
-#: Staff to the VP of Applied Science" is not a science role, and "Executive Assistant to
-#: SVP of Product" is no product leader. "Assistant" alone is also a product ("Applied AI
-#: Engineer, Assistant") and a rank ("Assistant Controller").
-_OFFICE_ROLE = re.compile(
-    r"(?<![a-z0-9])(?:chief of staff|(?:executive|administrative|personal) assistant"
-    rf"|{ASSISTANT_TO_AN_EXECUTIVE})(?![a-z0-9])"
+_CHIEF_OF_STAFF = re.compile(r"(?<![a-z0-9])chief of staff")
+#: "Assistant" alone is also a product ("Applied AI Engineer, Assistant") and a rank
+#: ("Assistant Controller").
+_ASSISTANT = re.compile(
+    rf"(?<![a-z0-9])(?:(?:executive|administrative|personal) assistant|{ASSISTANT_TO_AN_EXECUTIVE})(?![a-z0-9])"
 )
+#: The words an assistant's phrase runs on into, up to the person or task it serves.
+_ASSISTANT_RUNS_ON = re.compile(r"(?:\s+(?!(?:to|for|and|with)\b)[a-z]+)*")
+#: What a product called an assistant is.
+_ASSISTANT_PRODUCT = re.compile(r"\b(?:platform|products?|apps?|tools?|software|experience|agents?)\b")
+
+
+def _runs_an_office(text: str) -> bool:
+    """A role that runs somebody's office, whichever discipline the office leads: "Chief of
+    Staff to the VP of Applied Science" is not a science role, and "Executive Assistant to
+    SVP of Product" is no product leader. An assistant counts where it is the job: not
+    after a part that names one ("Product Manager, Personal Assistant Platform"), and not
+    where the phrase runs on into a product or another job."""
+    if _CHIEF_OF_STAFF.search(text.lower()):
+        return True
+    for part in segments(text):
+        low = part.lower()
+        found = _ASSISTANT.search(low)
+        if found:
+            runs_on = _ASSISTANT_RUNS_ON.match(low, found.end())
+            words = runs_on.group() if runs_on else ""
+            return not _ASSISTANT_PRODUCT.search(words) and _first_family(words) is None
+        if _names_job(part) and not is_seniority_only(part):
+            return False
+    return False
 
 
 def classify_role(text: str) -> str | None:
     """Return the canonical role-group slug for a title/haystack, or None."""
-    if _OFFICE_ROLE.search(text.lower()):
+    if _runs_an_office(text):
         return "business_operations_strategy"
     job = _first_job(text)
     if job is not None:

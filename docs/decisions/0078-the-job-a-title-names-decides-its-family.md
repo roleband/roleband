@@ -2,15 +2,17 @@
 
 ## Context
 
-A posting's family comes from its title, by keywords asked in a fixed order
-(`backend/tracker/taxonomy/roles.py`). A keyword counts wherever it stands, so a
-team, a product or a customer could decide the family over the job itself:
-"Director of Product Marketing" read as product management, "Principal, HR
-Business Partner, Applied AI" as machine learning, and "Executive Assistant to
-SVP of Product" as a product leader. An engineer no keyword knew read as
-software. The family decides which Boards show a posting, which company words
-read its level, and which figure its posted range or filing goes into, so one
-such title could set a company's pay for a job it is not.
+A title names a job and, as often, something else: the team, the product or the
+customer the job is for, or the person it assists. Any of them can carry a word
+that names a family. "Director of Product Marketing", "Principal, HR Business
+Partner, Applied AI" and "Executive Assistant to SVP of Product" each hold the
+name of a family the job does not belong to, and "engineer" stands in titles of
+every engineering discipline.
+
+A posting has one family (`backend/tracker/taxonomy/roles.py`). It decides which
+Boards show the posting, which company words read its level, and which figure its
+posted range or filing goes into, so a word taken for the job can set a company's
+pay for a job it is not.
 
 ## Decision
 
@@ -20,7 +22,8 @@ such title could set a company's pay for a job it is not.
   Words of rank alone name no job, and neither does an organisation written
   first ("Machine Learning - Engineering Program Manager").
 - Where no part decides, or a later part names a second business job ("Data
-  Engineer, Project Manager"), the fixed order does.
+  Engineer, Project Manager"), the order the families stand in decides: the first
+  whose keyword the title holds.
 - "Director of Product" followed by another function leads that function.
 - An assistant to an executive runs an office. Neither the executive's function
   nor their rank is the assistant's.

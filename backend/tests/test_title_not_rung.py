@@ -67,6 +67,17 @@ def test_another_persons_rung_is_not_the_roles(title, band):
     assert _read("acme", title).band is band
 
 
+@pytest.mark.parametrize("title", [
+    "Executive Assistant to CEO - Supervising Associate",
+    "Assistant to the Partner - Supervising Associate",
+])
+def test_a_firms_rank_in_its_own_segment_reads_past_another_persons_rung(title):
+    """EY appends its grade after the role, so only the reporting clause is masked."""
+    reading = _read("ey", title)
+    assert (reading.band, reading.basis) == (LevelBand.MID, LevelBasis.COMPANY)
+    assert reading.band is _read("ey", "Supervising Associate").band
+
+
 def test_a_rung_word_beside_the_masked_phrase_still_reads():
     # Only the declared phrase is masked: the rest of the title keeps its words.
     reading = _read("icapital", "Senior Software Engineer - Vice President")

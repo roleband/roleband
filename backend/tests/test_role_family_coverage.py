@@ -247,6 +247,9 @@ ASSISTANTS = (
     "Senior Executive Assistant to SVP of Product (SASE)",
     "Executive Assistant to the VP of Engineering",
     "Assistant to CEO",
+    "Executive Assistant II",
+    "Executive Assistant Consultant",
+    "Executive Assistant & Office Manager",
     "Executive Assistant, Machine Learning",
     "Administrative Assistant, Data Science",
 )
@@ -256,6 +259,10 @@ ASSISTANT_CONTROLS = {
     "Principal Product Manager, Lightroom Mobile AI Assistant": "product_management",
     "Assistant General Counsel": "legal_policy",
     "Assistant Controller": "finance_accounting",
+    "Senior Product Manager, Personal Assistant Platform": "product_management",
+    "Personal Assistant Product Manager": "product_management",
+    "Personal Assistant Platform - Senior Product Manager": "product_management",
+    "Software Engineer, Executive Assistant Tools": "software_engineering",
     # A range of a firm's grades.
     "Assistant to Senior Consultant - Full Stack .NET Developer": "software_engineering",
 }
