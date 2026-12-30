@@ -10,6 +10,8 @@ Contracts:
   where the reader names one and no family where it does not, never software or
   infrastructure. A filed one, which has no department to correct it, prices no
   marketing or legal either.
+- A measured range prices its row's family unless its anchor title names another
+  family's job, or an engineer the reader can only call software or infrastructure.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
@@ -23,6 +25,8 @@ Contracts:
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 
@@ -212,6 +216,56 @@ def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title)
 def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(title, family):
     assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
     assert {f for _, f, _ in filed_bases([_cell(title.lower(), 2026, 1, 160_000, company="spacex")])} == {family}
+
+
+def _measured(anchor: str, family: str, *, company: str = "co", band: LevelBand = LevelBand.STAFF) -> PayGrade:
+    return PayGrade(company, family, 150_000, 200_000, 2026, None, anchor, 5, band)
+
+
+@pytest.mark.parametrize(("anchor", "family"), [
+    ("Director, Head of Product Marketing", PM),
+    ("Director of Product Design", PM),
+    ("Principal Counsel, IP \u2014 IP Special Deals & Analytics", "data_science"),
+    ("Principal Analog Design Engineer", SWE),
+    ("Principal Mechanical Systems Engineer, IPT Lead", "infrastructure_sre"),
+    # An engineer of a discipline the reader cannot place, as for a posting.
+    ("Staff Civil Engineer", SWE),
+    ("Staff Engineer, Manufacturing Equipment Design", SWE),
+    ("Critical Environment Industrial Control Systems Engineer [IC3]", "infrastructure_sre"),
+])
+def test_a_measured_range_anchored_by_another_job_prices_nothing(anchor, family):
+    assert level_pay.measured_grades([_measured(anchor, family)]) == []
+
+
+@pytest.mark.parametrize(("anchor", "family"), [
+    ("Director, Product Management", PM),
+    # The department says which engineering a plain software title does.
+    ("staff software engineer", "ml_ai_research"),
+    ("Staff Software Engineer, Detection & Response", "security_engineering"),
+    ("Staff Manufacturing Software Engineer", SWE),
+    ("Staff Site Reliability Engineer, Facilities", "infrastructure_sre"),
+    # The title alone names no family; the department did.
+    ("Head of Production, Maritime", "operations_facilities"),
+    # A plant engineer a department filed in hardware is hardware's own.
+    ("Staff Manufacturing Engineer", HW),
+])
+def test_a_measured_range_its_anchor_can_stand_for_prices_the_family(anchor, family):
+    row = _measured(anchor, family)
+    assert level_pay.measured_grades([row]) == [row]
+
+
+def test_a_level_priced_only_by_another_jobs_range_has_no_figure(monkeypatch):
+    """Through the function every reader asks: the misfiled range neither prices a level
+    alone nor moves the figure of the ranges beside it."""
+    monkeypatch.setattr(level_pay, "read_rows", lambda table: [])
+    monkeypatch.setattr(level_pay, "PAY_GRADES", (_measured("Staff Product Designer", SWE, company="ladder"),))
+    monkeypatch.setattr(level_pay, "PAY_BANDS", (
+        _measured("Staff Civil Engineer", SWE, company="alone"),
+        _measured("Staff Civil Engineer", SWE, company="beside"),
+        replace(_measured("Staff Software Engineer", SWE, company="beside"), base_min=200_000, base_max=260_000),
+    ))
+    found = level_pay.level_bases.__wrapped__()
+    assert {key: base.base for key, base in found.items()} == {("beside", SWE, LevelBand.STAFF): 230_000}
 
 
 def test_an_assistant_never_prices_the_job_of_the_person_assisted():

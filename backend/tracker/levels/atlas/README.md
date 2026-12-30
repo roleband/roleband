@@ -264,7 +264,9 @@ Built from `title_pay`, `pay_grades`, `pay_bands`, `posted_pay` and `estimated_p
 Base prefers a filed offer that five or more filings make, then a posted range, then
 fewer filings, then an estimated aggregate. A filed offer outside the posted
 range gives way to it when three or more postings, no older than the filings, state
-that range.
+that range. A `pay_grades` or `pay_bands` range is left out where its anchor title names
+another family's job, or a plant, site or supplier engineer filed under software or
+infrastructure.
 Annualised equity comes from the aggregate, or is zero where the company grants
 none. An empty equity cell is unknown, never zero.
 

@@ -25,7 +25,8 @@ Three kinds of evidence, kept apart because they measure different things:
 - **posted**: ranges the company posts at one rung or band (`pay_grades.csv`,
   `pay_bands.csv`), latest year; each end is the median of the
   ranges' ends weighted by their anchoring postings, so the range most
-  postings carry decides over a range a few postings carry.
+  postings carry decides over a range a few postings carry. A range whose
+  anchor title names another family's job is left out (`measured_grades`).
   Direct stored US annual USD base cells (`posted_pay.csv`) retain title,
   department, team and printed code, read at use time without the range.
   Confirmed independently stated levels price pay even with one
@@ -41,8 +42,8 @@ Three kinds of evidence, kept apart because they measure different things:
   is inferred; cash at a no-annual-bonus firm may be sign-on and cannot price annual bonus.
 
 A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up, and
-only inside the range that `POSTINGS_TO_REFUTE_FILED` postings or more state
-(`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
+only inside the range that `POSTINGS_TO_REFUTE_FILED` postings or more, no older than
+the filings, state (`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
 nothing better answers, and every figure carries its count. No fallback to another family,
 year or parent company, and no live source lookup: a key with no captured
 evidence is absent.
@@ -311,6 +312,27 @@ def _grade_band(grade: PayGrade) -> LevelBand | None:
     return band_for(grade.company, grade.rung, reading_ladder(grade.company, grade.family))
 
 
+def measured_grades(grades: Iterable[PayGrade]) -> list[PayGrade]:
+    """The measured ranges that price the family they are stored under.
+
+    A row keeps one anchor title and the family its postings had when it was measured,
+    not their department. A title that names a specific job decides its family whatever
+    the department, so a range anchored by another family's job is that job's pay, and
+    prices nothing here. A title that names no family, or plain software, does not
+    contradict the row, which holds no department to settle it: the stored family
+    stands. An engineer of a discipline the reader can only call software or
+    infrastructure prices nothing there, as in every other source.
+    """
+    kept = []
+    for grade in grades:
+        named = classify_family(RawJob(company=grade.company, req_id="", title=grade.anchor, url=""))
+        if named not in (None, "software_engineering", grade.family):
+            continue
+        if not _only_the_word_engineer(grade.family, grade.anchor):
+            kept.append(grade)
+    return kept
+
+
 def posted_bases(grades: Iterable[PayGrade]) -> dict[Key, PostedBase]:
     """Measured posted ranges -> the posted figure per key."""
     ranges: dict[Key, list[PayGrade]] = defaultdict(list)
@@ -359,7 +381,7 @@ def posted_title_grades(rows: Iterable[dict[str, str]]) -> list[PayGrade]:
 def level_bases() -> dict[Key, LevelBase]:
     """Every key our dataset answers: filed, posted or estimated."""
     filed = filed_bases(read_rows(TITLE_PAY))
-    posted = posted_bases((*PAY_GRADES, *PAY_BANDS))
+    posted = posted_bases(measured_grades((*PAY_GRADES, *PAY_BANDS)))
     # The direct corpus contains the mapping table's anchors too: replace per
     # key rather than double-count the same postings in both sources. An older
     # direct year never displaces newer measured ranges.
