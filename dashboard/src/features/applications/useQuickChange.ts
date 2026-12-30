@@ -1,6 +1,7 @@
 import { useCallback } from "react";
+import { ApiError } from "../../api";
 import { useToast } from "../../ui";
-import { applicationsChangeFailed, applicationsMoveUndo, applicationsUpnextUndoFailed } from "../../copy/gen/applications";
+import { applicationsChangeFailed, applicationsCvChanged, applicationsMoveUndo, applicationsUpnextUndoFailed } from "../../copy/gen/applications";
 
 /** One change a person makes to a role in a click. */
 export interface QuickChange {
@@ -14,7 +15,16 @@ export interface QuickChange {
   undo?: () => Promise<unknown>;
   /** What the toast says once the write landed; none, no toast. */
   text?: string;
+  /** What a refusal says that must not be tried again as it stands; none, the
+   *  toast asks to try again. */
+  refused?: (error: unknown) => string | undefined;
 }
+
+/** A tick of Review your CV names the draft the page was read with. Refused,
+ *  that draft no longer waits, and the page is read again: the same tick would
+ *  now choose one the person has not read. */
+export const cvChanged = (title: string) => (error: unknown): string | undefined =>
+  error instanceof ApiError && error.code === "document-not-found" ? applicationsCvChanged({ title }) : undefined;
 
 /**
  * The write, toast and Undo every one-click change shares, on the board and
@@ -30,12 +40,12 @@ export interface QuickChange {
 export function useQuickChange(reread: (jobId: number) => unknown) {
   const { toast } = useToast();
   return useCallback(
-    async ({ jobId, title, paint, send, undo, text }: QuickChange): Promise<boolean> => {
+    async ({ jobId, title, paint, send, undo, text, refused }: QuickChange): Promise<boolean> => {
       paint?.();
       try {
         await send();
-      } catch {
-        toast({ key: "applications", tone: "error", text: applicationsChangeFailed({ title }) });
+      } catch (error) {
+        toast({ key: "applications", tone: "error", text: refused?.(error) ?? applicationsChangeFailed({ title }) });
         await reread(jobId);
         return false;
       }

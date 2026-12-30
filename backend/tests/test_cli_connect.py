@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -403,6 +404,9 @@ def test_the_skills_first_calls_update_an_unedited_older_file_and_keep_an_edited
     message = envelope["warnings"][0]["message"]
     assert f"roleband-top-picks skill installed for claude-code is now version {agent_hosts.TOP_PICKS_SKILL.version}" \
         in message
+    # The session that made the call holds the older file: it is told to read that one again.
+    asked = re.search(r": read (.+) before you go on\.", message)
+    assert asked and asked[1].split(", ") == [str(folder / "judging.md")]
     assert "You edited setup.md" in message
     assert _record(folder / "SKILL.md")["version"] == agent_hosts.TOP_PICKS_SKILL.version
     # Current now: the next call changes nothing and says nothing.
@@ -489,7 +493,8 @@ def test_a_refresh_records_files_already_at_this_version_when_their_sidecar_did_
         "SKILL.md": _sha(_shipped(TOP_PICKS, "SKILL.md")), "setup.md": _sha(_shipped(TOP_PICKS, "setup.md")),
         "judging.md": _sha(OLDER_JUDGING)}}
     assert _notices(envelope) == ["skill_updated"]
-    assert "You edited judging.md" in envelope["warnings"][0]["message"]
+    message = envelope["warnings"][0]["message"]
+    assert "You edited judging.md" in message and "before you go on" not in message, "no file changed, so there is none to read"
 
 
 def _plan_actions(plan) -> dict[str, str]:

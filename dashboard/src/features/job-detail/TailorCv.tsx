@@ -1,6 +1,6 @@
 import type { Job } from "../../api";
 import { companyName } from "../../format";
-import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
+import { HandOff, inSentence, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { Icon } from "../../ui/Icon";
 import { Popover } from "../../ui/Popover";
 import { RouterLink } from "../../ui/RouterLink";
@@ -40,7 +40,7 @@ export function TailorCvPopover({ job, anchor, moves, onStart, onClose }: {
 }) {
   const open = anchor != null;
   const assistants = useAssistants(open);
-  const sentence = roleJobDetailTailorSentence({ id: job.id, title: job.title, company: companyName(job.company) });
+  const sentence = roleJobDetailTailorSentence({ id: job.id, title: inSentence(job.title), company: inSentence(companyName(job.company)) });
   const connect = (
     <RouterLink to={ASSISTANT_APPS_PATH} variant="link" onClick={onClose}>
       {roleJobDetailTailorConnectLink()} <Icon name="arrowRight" size={13} />

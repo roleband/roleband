@@ -117,6 +117,17 @@
         "title": "Company Unfollowed",
         "type": "boolean"
        },
+       "cv_to_review": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Cv To Review"
+       },
        "ended_at_stage": {
         "anyOf": [
          {
@@ -330,6 +341,7 @@
        "next_action",
        "next_action_due",
        "steps",
+       "cv_to_review",
        "next_interview",
        "awaiting_outcome",
        "unscheduled_round",
@@ -25654,7 +25666,7 @@
       "x-text": "content"
      },
      "opportunity_id": {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "minimum": 1,
       "title": "Opportunity Id",
       "type": "integer"

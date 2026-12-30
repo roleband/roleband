@@ -40,13 +40,7 @@ from tracker.agents import role_documents
 from tracker.agents.document_text import DocumentText, read_text
 from tracker.agents.pursuits import lock_role_writes
 from tracker.agents.receipts import RevisionConflict
-from tracker.db.models import (
-    Job,
-    Pursuit,
-    PursuitCvNotes,
-    PursuitDocument,
-    shown_on_board,
-)
+from tracker.db.models import Job, PursuitCvNotes, PursuitDocument
 
 Standing = Literal["strong", "thin", "missing"]
 #: Whether the CV's quotes were found in its file: `not_checked` when the file's
@@ -229,7 +223,7 @@ async def _file_of(session: AsyncSession, job_id: int, document_id: int) -> Purs
 async def _in_pipeline(session: AsyncSession, job_id: int) -> int:
     """The pursuit of a role the board shows. One the person took out keeps its
     notes to read, and takes no new ones."""
-    pursuit_id = await session.scalar(select(Pursuit.id).where(Pursuit.job_id == job_id, shown_on_board()))
+    pursuit_id = await role_documents.pursuit_in_pipeline(session, job_id)
     if pursuit_id is None:
         raise NotInPipeline
     return pursuit_id

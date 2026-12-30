@@ -1220,16 +1220,37 @@ describe("the board's writes", () => {
     await waitFor(() => expect(appState.savedChanged).toHaveBeenCalledTimes(2));
   });
 
-  it("chooses the CV that waits with a tick of Review your CV, and with no other", async () => {
+  it("names the CV its card said waits with a tick of Review your CV, and none with any other", async () => {
     const review = { ...step, id: 62, kind: "review_cv" as const };
-    stored = [applicationCardFixture({ ...applied, steps: [step, review] })];
+    stored = [applicationCardFixture({ ...applied, steps: [step, review], cv_to_review: 6 })];
     vi.mocked(api.updateStep).mockResolvedValue({ step } as Awaited<ReturnType<typeof api.updateStep>>);
     const { result } = await renderBoard();
     const card = result.current.cards[0];
     act(() => result.current.finishStep(card, step));
     await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, step.id, { done: true }));
     act(() => result.current.finishStep(card, review));
-    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, 62, { done: true, choose_draft: true }));
+    await waitFor(() => expect(api.updateStep).toHaveBeenLastCalledWith(card.job_id, 62, { done: true, choose_draft: 6 }));
+  });
+
+  it("says that the CV changed, and not to try again, when another draft took the place of the one its card named", async () => {
+    const review = { ...step, id: 62, kind: "review_cv" as const };
+    stored = [applicationCardFixture({ ...applied, steps: [review], cv_to_review: 6 })];
+    const { result } = await renderBoard();
+    const card = result.current.cards[0];
+    const changed = msg("applications-cv-changed", { title: card.title });
+    const failed = msg("applications-change-failed", { title: card.title });
+
+    vi.mocked(api.updateStep).mockRejectedValueOnce(new ApiError("the CV the tick names no longer waits", 404, "document-not-found"));
+    stored = [{ ...stored[0], cv_to_review: 7 }];
+    act(() => result.current.finishStep(card, review));
+    expect(await screen.findByText(changed)).toBeInTheDocument();
+    expect(screen.queryByText(failed)).toBeNull();
+    await waitFor(() => expect(result.current.cards[0]).toMatchObject({ cv_to_review: 7, steps: [review] }));
+
+    // Any other failure is one to try again.
+    vi.mocked(api.updateStep).mockRejectedValueOnce(new ApiError("offline", 503));
+    act(() => result.current.finishStep(result.current.cards[0], review));
+    expect(await screen.findByText(failed)).toBeInTheDocument();
   });
 
   it("holds a tick behind a move of the same role, in the order they were asked for", async () => {
