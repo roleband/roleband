@@ -20,19 +20,14 @@ from __future__ import annotations
 
 import re
 
+from tracker.levels.vocabulary import DIRECTOR_PLUS, has_word
 from tracker.schema import RoleTrack
 
-# Unambiguous people/org-leadership signals. "manager" is read separately.
-_MGMT_STRONG = (
-    "director",
-    "head of",
-    "vp ",
-    "vice president",
-    "svp",
-    "evp",
-)
 # Senior IC signals that must never be read as management, even next to "chief".
 _IC_STRONG = ("distinguished", "fellow", "architect")
+# Unambiguous people/org-leadership signals, as whole words: "director" is in "Active
+# Directory" and "evp" in "DevPlatform". "manager" is read separately.
+_MGMT_STRONG = tuple(word for word in DIRECTOR_PLUS if word not in _IC_STRONG)
 
 _BUSINESS_CUSTOMER_FAMILIES = frozenset(
     {
@@ -120,7 +115,7 @@ def classify_track(title: str, family: str | None) -> RoleTrack:
 
     hay = f" {title.lower().strip()} "
     # Unambiguous management words win first (a "Director of Architecture" is a manager).
-    if any(word in hay for word in _MGMT_STRONG):
+    if has_word(hay, _MGMT_STRONG):
         return RoleTrack.MANAGEMENT
     phrase = manager_phrase(title)
     if phrase is not None and _manager_leads(phrase, family):

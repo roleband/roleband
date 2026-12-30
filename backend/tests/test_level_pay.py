@@ -589,6 +589,7 @@ def test_a_title_that_ranks_the_person_or_leads_people_is_not_plain(company, tit
 @pytest.mark.parametrize(("title", "family"), [
     ("software engineer, customer support tech", SWE),
     ("member of technical staff", "ml_ai_research"),
+    ("active directory engineer", SWE),
     # "Manager" names the work here, and a first job can have it.
     ("product manager", PM),
     ("technical program manager", "technical_program_management"),
