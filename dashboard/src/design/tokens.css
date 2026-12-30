@@ -141,6 +141,10 @@
   /* Scan-progress fill and the text-highlight mark. */
   --app-bar: rgba(24, 26, 32, 0.72);
   --app-mark: #fbe7a1;
+  /* A drawn page of the person's own file, and a marker's line on it: paper is
+     white whatever the theme. */
+  --app-paper: #ffffff;
+  --app-paper-mark: #ffd95a;
   /* DATA is the categorical ramp for instruments — chart series, sparklines,
      matrix cells. Graphical-object hues,
      never text: every chart carries an aria-label, an sr-only summary and its
@@ -380,6 +384,8 @@
   --app-information: #6fc9e6;
   --app-bar: rgba(236, 234, 228, 0.7);
   --app-mark: #6a5a1e;
+  --app-paper: #ffffff;
+  --app-paper-mark: #ffd95a;
   --app-data-1: #7ef0b2;
   --app-data-2: #6fc9e6;
   --app-data-3: #f0a45c;
@@ -433,6 +439,8 @@
     --app-information: #6fc9e6;
     --app-bar: rgba(236, 234, 228, 0.7);
     --app-mark: #6a5a1e;
+    --app-paper: #ffffff;
+    --app-paper-mark: #ffd95a;
     --app-data-1: #7ef0b2;
     --app-data-2: #6fc9e6;
     --app-data-3: #f0a45c;

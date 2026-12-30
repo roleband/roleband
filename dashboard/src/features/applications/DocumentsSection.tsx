@@ -68,6 +68,7 @@ import { companyName } from "../../format";
 import { HandOff, inSentence, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { recordDay, recordMoment } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
+import { saveFile } from "./saveFile";
 import type { Chosen } from "./usePostingWorkspace";
 
 /** The kinds of file a CV or letter comes as, as the file chooser offers them. */
@@ -181,20 +182,6 @@ function heldOf(drafts: readonly ApplicationDocument[]): Held {
   const kinds = new Set(drafts.map((d) => d.kind));
   if (kinds.has("cv") && kinds.has("letter")) return "both";
   return kinds.has("letter") ? "letter" : "cv";
-}
-
-/** Hands the file to the browser to save, under the name the person gave it. */
-function saveFile(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // After the click has handed the file over.
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** The file as the reader shows it: a PDF in the browser's own viewer, text
@@ -553,18 +540,30 @@ export interface DocumentWrites {
   onUnchoose: (doc: ApplicationDocument) => Promise<boolean>;
 }
 
+/** The CV of the latest application that carried one, with the day it went. */
+export function sentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; at: string } | null {
+  for (const sent of documents.submissions) {
+    const doc = sent.documents.find((one) => one.kind === "cv");
+    if (doc) return { doc, at: sent.sent_at };
+  }
+  return null;
+}
+
 /** The role's current CV open to read, from the step or the posting's end,
  *  where no page of it is on screen. It stays on the CV it opened on. */
-export function CvReader({ jobId, role, documents, applied, now, onClose, onKeep, onSend, onTakeBack, onDiscard, onChoose, onUnchoose }: DocumentWrites & {
+export function CvReader({ jobId, role, documents, orSent = false, applied, now, onClose, onKeep, onSend, onTakeBack, onDiscard, onChoose, onUnchoose }: DocumentWrites & {
   jobId: number;
   role: DocumentRole;
   documents: ApplicationDocuments;
+  /** With no CV to send, the one that went is read: the CV tab shows it. */
+  orSent?: boolean;
   applied: boolean;
   now: Date;
   onClose: () => void;
 }) {
   const [reading, setReading] = useState<Reading | null>(() => {
-    const cv = currentCv(documents);
+    const went = orSent ? sentCv(documents) : null;
+    const cv = currentCv(documents) ?? (went && { doc: went.doc, waiting: false });
     return cv && { id: cv.doc.id, kind: cv.doc.kind, waiting: cv.waiting };
   });
   const [busy, setBusy] = useState(false);

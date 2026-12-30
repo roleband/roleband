@@ -260,10 +260,10 @@ async def _pursuit_of(session: AsyncSession, job_id: int) -> Pursuit:
     return pursuit
 
 
-async def _in_pipeline(session: AsyncSession, job_id: int) -> bool:
-    """The board shows the role. One the person took out of the pipeline keeps
-    its pursuit, and any pursuit write would put it back."""
-    return await session.scalar(select(Pursuit.id).where(Pursuit.job_id == job_id, shown_on_board())) is not None
+async def pursuit_in_pipeline(session: AsyncSession, job_id: int) -> int | None:
+    """The pursuit of a role the board shows. One the person took out of the
+    pipeline keeps its pursuit, and any pursuit write would put it back."""
+    return await session.scalar(select(Pursuit.id).where(Pursuit.job_id == job_id, shown_on_board()))
 
 
 async def _draft_of(session: AsyncSession, pursuit_id: int, kind: str, *, waiting: bool = False) -> PursuitDocument | None:
@@ -469,7 +469,7 @@ async def draft_cv(
     lands after the person took the role out does not bring it back."""
     _checked(filename, content)
     await _lock_writes(session, job_id)
-    if not await _in_pipeline(session, job_id):
+    if await pursuit_in_pipeline(session, job_id) is None:
         raise LookupError("the role is not in the pipeline")
     pursuit = await _pursuit_of(session, job_id)
     last = await _draft_of(session, pursuit.id, CV, waiting=True)

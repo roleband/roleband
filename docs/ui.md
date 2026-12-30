@@ -799,10 +799,11 @@ free to name.
   Other controls in it stay siblings, so nothing nests. Test the whole-card
   click with `page.mouse`; Playwright refuses a locator click on a covered
   element.
-- **A whole-row target** (a notification row, a review option, the posting's
-  folding More like this heading) is a bare `<button>` or link carrying layout
-  and no button chrome. It still owns hover, focus and disabled, and its ring
-  is drawn inside.
+- **A whole-row target** (a notification row, a review option, a point of the CV
+  tab, the CV's pages, the posting's folding More like this heading) is a bare
+  `<button>` or link carrying layout and no button chrome. It still owns hover,
+  focus and disabled, and its ring is drawn inside, or around the CV's pages,
+  which are paper.
 - **A field that opens a picker** (a next step's day) is a bare `<button>`
   drawn as the field box around it, so a click anywhere on it opens the
   picker. It owns hover and focus, rings inside its edge as a field does, and
@@ -1462,8 +1463,8 @@ A rail tab is a place with standing content: a list, a queue with a backlog,
 or settings. It renders `PageHeader`, then its toolbar, then its content.
 `TabBar` has two looks. Pills are a row of their own under a page title.
 Words (`look="words"`) are for a bar that shares its row with other things,
-the Pipeline's views beside their tools and a role's Posting and Workspace
-under its title: a view is its word, and the chosen one has a short mark at
+the Pipeline's views beside their tools and a role's Posting, Workspace
+and CV under its title: a view is its word, and the chosen one has a short mark at
 the bar's foot, on the row's hairline. A word bar is a large control tall;
 `band="row"` makes it the height of the toolbar row it stands in.
 Settings (`routes/SettingsRoute.tsx`) and Profile mount
@@ -2033,6 +2034,22 @@ the way, offered at the end of the read and by the Workspace's step.
   reader, which asks first. The open role is read again
   every 15 seconds while it is on screen, so an assistant's draft shows without
   opening the role again.
+- **The CV tab** (`CvTab.tsx`) follows Workspace once the person's assistant put a
+  CV or notes on the role, and shows what those notes say of the CV against the
+  posting ([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)). The app
+  judges nothing and offers no field to write in: the work goes on in the
+  person's chat, and *Back to chat* is the way there. The open questions lead;
+  then each thing the posting asks under Strong, Thin or Missing, with the CV's
+  own lines and where they stand. A group's name holds under the tabs. The marks
+  differ in form (full, half, dashed), never in colour alone. The CV stands in
+  the side column in place of the Pipeline section: its score, then its pages,
+  drawn from the file (`cvPdf.ts`, loaded with the first CV) with the quoted
+  lines marked; a point pressed marks its own lines more. A Word file, or a PDF
+  that cannot be read, is a `FilePage`.
+- **A CV's score is one ring** with the number in it, *Fit for this role*, and what
+  the usual CV scored, in words that never change with the result. It belongs to
+  one file: a newer draft has none until it is scored, and a CV that went shows
+  none.
 - **The Workspace's side column is drawn in one go** (`usePostingPipeline`):
   the blocks that lead it, then the Pipeline section and the documents under
   them. While the role, the saved arrangement or the Workspace's own code is on

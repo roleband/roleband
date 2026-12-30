@@ -160,9 +160,10 @@ function Posting({ initial, other, asked = null }: { initial: Job; other?: Job; 
         <button type="button" onClick={() => pipeline.readCv(() => setOffered(true))}>Press the CV step</button>
       </nav>
       <p data-testid="tab">{pipeline.tab ?? "no tabs"}</p>
+      <p data-testid="cv-tab">{pipeline.cvTab ? "shown" : "none"}</p>
       <p data-testid="notes">{job?.pursuit?.notes ?? ""}</p>
       <p data-testid="starred">{job?.is_favorite ? "starred" : "not starred"}</p>
-      <main aria-label="Main column">{pipeline.tab === "workspace" ? pipeline.workspace : "The posting"}</main>
+      <main aria-label="Main column">{pipeline.tab === "workspace" || pipeline.tab === "cv" ? pipeline.workspace : "The posting"}</main>
       <aside aria-label="Side column" ref={setColumn}>{pipeline.section}</aside>
       <p>{pipeline.applied ? "View posting" : "View & apply"}</p>
       <p data-testid="offered">{offered ? "a new CV is offered" : "nothing is offered"}</p>
@@ -1084,6 +1085,77 @@ describe("the CV the posting speaks of", () => {
     await act(async () => refuse(new ApiError("another CV is held", 409, "document-held")));
     expect(await screen.findByText(msg("applications-cv-use-failed"))).toBeInTheDocument();
     expect(cv()).toBe("review");
+  });
+});
+
+describe("the CV tab of a role", () => {
+  const doc = (id: number) => ({ id, kind: "cv" as const, filename: `cv ${id}.pdf`, media_type: "text/plain", size_bytes: 5, attached_at: daysAgo(0) });
+  const open = (documents: NonNullable<typeof detail>["documents"], asked: RoleTab | null = "cv") => {
+    detail = { ...applicationDetailFixture({
+      application: applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "researching", stage_since: daysAgo(3) }),
+    }), documents };
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), asked);
+  };
+  const tab = () => screen.getByTestId("tab");
+
+  it("shows the CV in the side column in place of the Pipeline section", async () => {
+    open({ drafts: [], for_review: [doc(6)], submissions: [] });
+    expect(await within(column()).findByRole("button", { name: msg("applications-cv-use") })).toBeInTheDocument();
+    expect(tab()).toHaveTextContent("cv");
+    expect(row(msg("applications-posting-row"))).toBeUndefined();
+  });
+
+  it("is on the bar while the role is read and when it could not be, so there is a way off it", async () => {
+    vi.mocked(api.application).mockRejectedValue(new Error("offline"));
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("researching") }), "cv");
+    expect(tab()).toHaveTextContent("cv");
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("shown");
+    expect(await within(main()).findByText(msg("applications-ws-load-failed"))).toBeInTheDocument();
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("shown");
+  });
+
+  it("is the Workspace where an address asks for a CV the role does not have", async () => {
+    open({ drafts: [], for_review: [], submissions: [] });
+    await waitFor(() => expect(tab()).toHaveTextContent("workspace"));
+    expect(screen.getByTestId("cv-tab")).toHaveTextContent("none");
+  });
+
+  it("opens the reader where another window chose a CV since the role was read", async () => {
+    vi.mocked(api.chooseDraft).mockRejectedValue(new ApiError("held", 409, "document-held"));
+    open({ drafts: [], for_review: [doc(6)], submissions: [] });
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-use") }));
+    expect(await screen.findByRole("dialog", { name: "cv 6.pdf" })).toBeInTheDocument();
+  });
+
+  it("chooses the draft in place, and stays once it is chosen", async () => {
+    vi.mocked(api.chooseDraft).mockImplementation(async () => {
+      const documents = { drafts: [doc(6)], for_review: [], submissions: [] };
+      if (detail) detail = { ...detail, documents };
+      return { documents, step: null };
+    });
+    open({ drafts: [], for_review: [doc(6)], submissions: [] });
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-use") }));
+    expect(api.chooseDraft).toHaveBeenCalledExactlyOnceWith(101, 6, { replaces: null });
+    expect(await within(column()).findByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeInTheDocument();
+    expect(tab()).toHaveTextContent("cv");
+  });
+
+  it("reads the copy that went, once there is no CV to send", async () => {
+    detail = { ...applicationDetailFixture({
+      application: applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "applied", stage_since: daysAgo(1) }),
+      documents: { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), documents: [doc(5)] }] },
+    }) };
+    renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "cv");
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-read") }));
+    const reader = within(await screen.findByRole("dialog", { name: "cv 5.pdf" }));
+    expect(reader.queryByRole("button", { name: msg("applications-cv-use") })).toBeNull();
+  });
+
+  it("opens the reader, which asks, where the choice would delete a CV the person chose", async () => {
+    open({ drafts: [doc(5)], for_review: [doc(6)], submissions: [] });
+    await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-use") }));
+    expect(await screen.findByRole("dialog", { name: "cv 6.pdf" })).toBeInTheDocument();
+    expect(api.chooseDraft).not.toHaveBeenCalled();
   });
 });
 

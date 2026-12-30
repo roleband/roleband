@@ -2125,7 +2125,15 @@ the review step on the board chooses the draft its card named (`cv_to_review`,
 `choose_draft`), and one that no longer waits refuses it.
 `chosen_at` is the moment of the choice and of the step it ticked, so opening
 that step again takes back that choice alone
-([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). A role's one CV
+([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). What the
+assistant noted while it made that CV is one `pursuit_cv_notes` row per pursuit
+(`tracker/agents/cv_notes.py`): the open questions, what the person told it, the
+points the posting asks with the CV's lines, and the scores. `pursuits.save_cv_notes`
+replaces it whole against the revision read, and refuses quotes that are not in the
+posting's text or in the draft it names, whose words `tracker/agents/document_text.py`
+reads for that alone. `document_id` goes null when another draft takes the place of
+that one (`about_draft` stays), so its score is never read as the new draft's
+([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)). A role's one CV
 step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
 or choosing a CV ticks it. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,

@@ -166,12 +166,14 @@ role-job-detail-role = { $choice ->
 role-job-detail-back-2 = Back
 # kind=aria note="Back, naming the view the posting returns to: Radar, Board, Considering or Up next"
 role-job-detail-back-to = Back to { $view }
-# kind=aria note="A posting's two tabs for a role in the pipeline: the posting, and the person's own work on the role"
+# kind=aria note="A posting's tabs for a role in the pipeline: the posting, the person's own work on the role, and the CV made for it"
 role-job-detail-tabs = Posting and workspace
 # kind=label note="The tab that shows the posting itself, beside Workspace"
 role-job-detail-tab-posting = Posting
 # kind=label
 role-job-detail-tab-workspace = Workspace
+# kind=label note="The tab that shows the CV made for the role, after Workspace"
+role-job-detail-tab-cv = CV
 # kind=tooltip
 role-job-detail-compare-is-full-max = Compare is full: { $compareCap } at most
 # kind=label wording=as-is

@@ -3,7 +3,7 @@ import type { ApplicationCard } from "../../api";
 import { coverBackground, positionKey, positionPath } from "../../routing/paths";
 import { boardStage } from "./board";
 
-export type RoleTab = "posting" | "workspace";
+export type RoleTab = "posting" | "workspace" | "cv";
 
 /** The tab a role opens on from the pipeline: its posting while it is being
  *  considered, the person's own work on it from then on. */

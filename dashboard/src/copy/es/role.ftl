@@ -82,6 +82,7 @@ role-job-detail-back-to = Volver a { $view }
 role-job-detail-tabs = Oferta y espacio de trabajo
 role-job-detail-tab-posting = Oferta
 role-job-detail-tab-workspace = Espacio de trabajo
+role-job-detail-tab-cv = CV
 role-job-detail-compare-is-full-max = La comparación está llena: { $compareCap } como máximo
 role-job-detail-compare = { $choice ->
     [yes] En comparación

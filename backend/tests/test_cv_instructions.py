@@ -8,12 +8,14 @@ client's bundled index. What only the person may do is never among them.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 
 import pytest
 
 from tests.test_top_picks_skill import PLACEHOLDERS, _index, _is_mention, _operation_of, _spans
+from tracker.agents.operations.cv_notes import SaveCvNotesInput
 from tracker.agents.operations.outcomes import outcome
 from tracker.cli import commands
 from tracker.cli.errors import success_envelope
@@ -41,6 +43,10 @@ def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(lin
         cv = tmp_path / "cv.pdf"
         cv.write_bytes(b"%PDF-1.4 a CV")
         words[words.index("PATH")] = str(cv)
+    if "@FILE" in words:
+        notes = tmp_path / "notes.json"
+        notes.write_text(re.search(r"```json\n(.*?)```", SKILL, re.DOTALL).group(1), encoding="utf-8")
+        words[words.index("@FILE")] = f"@{notes}"
     try:
         args = build_parser().parse_args(words[1:])
     except UsageError as error:
@@ -63,16 +69,16 @@ def _operations() -> list[str | None]:
     return named
 
 
-def test_the_skill_reads_the_role_and_the_person_before_it_writes_and_ends_on_the_draft():
+def test_the_skill_reads_the_role_and_the_person_before_it_writes_and_ends_on_the_draft_and_its_notes():
     named = _operations()
-    assert named[0] == "opportunities.get" and named[-1] == "pursuits.draft_cv"
-    assert {"pursuits.get", "pursuits.documents", "pursuits.document_file", "background.get"} <= set(named)
+    assert named[0] == "opportunities.get" and named[-2:] == ["pursuits.draft_cv", "pursuits.save_cv_notes"]
+    assert {"pursuits.get", "pursuits.documents", "pursuits.document_file", "background.get", "pursuits.cv_notes"} <= set(named)
 
 
-def test_the_skill_changes_nothing_but_the_draft_and_the_start_of_the_role():
+def test_the_skill_changes_nothing_but_the_draft_its_notes_and_the_start_of_the_role():
     """The person chooses, applies and sends. The one stage it sets is the start."""
     writes = {name for name in _operations() if name and _index()[name]["access"] == "write"}
-    assert writes == {"pursuits.save", "pursuits.patch", "pursuits.draft_cv"}
+    assert writes == {"pursuits.save", "pursuits.patch", "pursuits.draft_cv", "pursuits.save_cv_notes"}
     patches = [line for line in _commands() if line.startswith("roleband pursuits patch")]
     assert [re.findall(r"--(?!expected|idempotency|json|if-)([a-z-]+) (\S+)", line) for line in patches] == [
         [("stage", "researching")]
@@ -90,6 +96,7 @@ def _answers(operation: str) -> set[str]:
 READS = {
     "continue_with": "opportunities.get", "stage": "pursuits.get", "revision": "pursuits.get",
     "for_review": "pursuits.documents", "chosen_cv_kept": "pursuits.draft_cv",
+    "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes",
 }
 
 
@@ -115,6 +122,18 @@ def test_a_draft_put_back_is_a_new_write():
     ends = " ".join(SKILL[SKILL.index("pursuits draft-cv ID"):].split())
     assert "Use a new `KEY` each time" in ends
     assert "same one again only when a call got no answer or failed with `error.retryable` true" in ends
+
+
+def test_the_notes_it_shows_are_ones_the_engine_takes():
+    """The one example an assistant copies the shape from."""
+    example = json.loads(re.search(r"```json\n(.*?)```", SKILL, re.DOTALL).group(1))
+    filled = json.loads(json.dumps(example).replace('""', '"words"'))
+    notes = SaveCvNotesInput.model_validate({"opportunity_id": 4821, "if_revision": 0, **filled})
+    assert set(example) == set(SaveCvNotesInput.model_fields) - {"opportunity_id", "if_revision"}
+    assert notes.points[0].standing == "thin"
+    answered = _index()["pursuits.cv_notes"]["output_schema"]["properties"]
+    assert {"told", "revision"} <= set(answered)
+    assert "Never score your own work" in SKILL and "not the chance of an interview" in SKILL
 
 
 def test_a_person_who_asks_for_a_cv_is_led_to_the_file_and_it_to_the_customs():

@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from tracker.agents.cv_notes import Quotes, Standing
 from tracker.agents.pursuits import DocumentAction, DocumentKind, StepAction, StepKind
 from tracker.api.schemas.base import Built
 from tracker.api.schemas.jobs import PursuitStage
@@ -188,6 +189,51 @@ class ApplicationDocuments(Built):
     submissions: list[ApplicationSubmission]
 
 
+class CvNoteQuestion(Built):
+    """What only the person can settle, as their assistant asked it."""
+
+    question: str = Field(json_schema_extra=text("content"))
+    why: str = Field(json_schema_extra=text("content"))
+
+
+class CvNoteLine(Built):
+    """A line of the CV, as the file has it."""
+
+    #: The employer or section it stands under.
+    place: str = Field(json_schema_extra=text("content"))
+    #: 1 for the first; null when the file has no pages or was not read.
+    page: int | None
+    text: str = Field(json_schema_extra=text("content"))
+
+
+class CvNotePoint(Built):
+    """One thing the posting asks, in its words, and how it stands in the CV."""
+
+    asks: str = Field(json_schema_extra=text("content"))
+    standing: Standing = Field(json_schema_extra=text("code"))
+    lines: list[CvNoteLine]
+    note: str = Field(json_schema_extra=text("content"))
+
+
+class ApplicationCvNotes(Built):
+    """What the person's assistant noted while it made the role's CV."""
+
+    revision: int
+    saved_at: datetime
+    #: The CV the points and the score are about; null before a draft, or when it is gone.
+    document_id: int | None
+    #: The draft they are about gave its place to one nobody has read yet.
+    of_earlier_draft: bool
+    #: `not_checked` when the CV's words could not be read to find its lines.
+    quotes: Quotes = Field(json_schema_extra=text("code"))
+    open: list[CvNoteQuestion]
+    points: list[CvNotePoint]
+    #: How well that CV shows what the posting asks, 0 to 100 in fives, and the
+    #: same reader's score of the CV the person had before; null when not given.
+    score: int | None
+    usual_score: int | None
+
+
 class ProposalFields(Built):
     """What a proposal asks for: a new round's fields (`round_add`), or a
     round's new date (`round_date`); none for a cancellation."""
@@ -237,6 +283,8 @@ class ApplicationDetailResponse(Built):
     stages_reached: list[StageReached]
     done_steps: list[ApplicationStep]
     documents: ApplicationDocuments
+    #: Null until an assistant saves some.
+    cv_notes: ApplicationCvNotes | None
 
 
 class ApplicationProposalResponse(Built):

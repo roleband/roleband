@@ -66,6 +66,10 @@ export type ApplicationSubmission = Schemas["ApplicationSubmission"];
 /** A role's drafts and every application it sent. */
 export type ApplicationDocuments = Schemas["ApplicationDocuments"];
 
+/** What the person's assistant noted while it made the role's CV: the open
+ *  questions, the points the posting asks, and the score. */
+export type ApplicationCvNotes = Schemas["ApplicationCvNotes"];
+
 /** The kinds of document a role keeps. */
 export type DocumentKind = ApplicationDocument["kind"];
 

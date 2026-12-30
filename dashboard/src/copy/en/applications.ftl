@@ -800,6 +800,48 @@ applications-cv-changes-say = { $adds ->
     }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it find the draft through the roleband command, and the person adds what to change"
 applications-cv-changes-sentence = Use the roleband command to change my CV draft for role { $id }: “{ $title }” at { $company }.
+# kind=label note="A heading on a role's CV tab, over the questions the person's assistant left for them"
+applications-cv-turn = Your turn
+# kind=button note="On a role's CV tab: opens the way back to the person's assistant, where the CV is made"
+applications-cv-back = Back to chat
+# kind=sentence note="In the pop-up of Back to chat: how to go on with the CV"
+applications-cv-back-say = Go on in the chat you had, or in a new one. Your assistant finds its notes on this role.
+# kind=sentence note="Copied and said to the person's assistant; the role's number lets it find its notes and the draft through the roleband command"
+applications-cv-back-sentence = Use the roleband command to go on with my CV for role { $id }: “{ $title }” at { $company }.
+# kind=label note="A heading on the CV tab: what the posting asks that the CV shows well"
+applications-cv-strong = Strong
+# kind=label note="A heading on the CV tab: what the posting asks that the CV shows only in part"
+applications-cv-thin = Thin
+# kind=label note="A heading on the CV tab: what the posting asks that the CV does not show"
+applications-cv-missing = Missing
+# kind=label note="Beside a line of the CV: the page it is on and the employer or section it stands under, as the CV writes it"
+applications-cv-line = page { $page }, { $place }
+# kind=label note="Beside a line of the CV that stands under no named section: the page it is on"
+applications-cv-line-page = page { $page }
+# kind=label note="Under a small page of the CV: its number"
+applications-cv-page = { $number }
+# kind=label note="Beside the score of a CV, on the CV tab: what the number says. It is never the chance of an interview"
+applications-cv-fit = Fit for this role
+# kind=aria note="The ring of the score, for a screen reader"
+applications-cv-score-said = Fit { $score } of 100
+# kind=status note="Under Fit for this role: the score the person's own CV had before this draft was made"
+applications-cv-usual-scored = Your usual CV scored { $score }
+# kind=label note="Under Fit for this role while there is no draft: the score is that of the CV the person had before"
+applications-cv-usual = Your usual CV
+# kind=label note="In place of the score of a CV nobody has scored"
+applications-cv-no-score = No score yet
+# kind=sentence note="Under No score yet, and where the assistant left no notes: how to get them"
+applications-cv-ask-notes = Ask for it in the chat.
+# kind=sentence note="On the CV tab when the person's assistant left no notes on the draft; Ask for it in the chat follows"
+applications-cv-no-notes = Your assistant left no notes on this CV.
+# kind=sentence note="Over the points of the CV tab once a newer draft took the place of the one they are about"
+applications-cv-earlier = These notes are about the draft before this one.
+# kind=sentence note="Under the points of the CV tab when the CV is a file whose words could not be read, such as a scan"
+applications-cv-not-checked = The lines above could not be checked against this file.
+# kind=status note="On the CV tab in place of the pages while the assistant has made no draft"
+applications-cv-draft-soon = The draft comes back here
+# kind=button note="On the CV tab: opens the CV to read"
+applications-cv-read = Read it
 # kind=button note="In the CV reader's head: saves the file to the computer"
 applications-cv-download = Download
 # kind=aria note="The round button on the CV page's corner, shown on hover: saves the file to the computer"
