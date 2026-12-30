@@ -39,7 +39,9 @@ Notable changes to RoleBand, newest first. The format follows
 - **Base pay follows the company's own ranges.** Where a company posts a pay range
   for a level, the figure for that level now comes from the range, unless at least
   five government filings from the latest year say otherwise. One person's offer
-  no longer stands for a whole level.
+  no longer stands for a whole level. Where three postings or more, no older than
+  the filings, state a range that the filed figure lies outside, the range decides
+  however many filings there are.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 
