@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass
+from functools import cached_property, lru_cache
 
 from tracker.platform.util import normalize_text
 
@@ -18,11 +19,22 @@ _WS_RE = re.compile(r"\s+")
 _TOKEN_RE = re.compile(r"[\w+#.]+", re.UNICODE)
 
 
+@lru_cache(maxsize=1_024)
+def _section(key: str) -> str:
+    return normalize_text(key).casefold().replace(" ", "_")
+
+
 @dataclass(frozen=True)
 class Passage:
     section_key: str
     section_title: str
     text: str
+
+    @cached_property
+    def key(self) -> tuple[str, str]:
+        """The section and the text as they are compared, formatting folded."""
+        text = _BULLET_RE.sub("", normalize_text(self.text).casefold())
+        return _section(self.section_key), _WS_RE.sub(" ", text).strip()
 
 
 @dataclass(frozen=True)
@@ -72,15 +84,20 @@ def _passages(sections: list[dict] | None, fallback: str | None) -> list[Passage
     return out
 
 
-def passages(sections: list[dict] | None, fallback: str | None) -> list[Passage]:
-    """A description as the passages `compare_descriptions` compares."""
-    return _passages(sections, fallback)
+class Description:
+    """One posting's description, read once: a posting compared with many
+    others is split and normalized the first time only."""
 
+    def __init__(self, sections: list[dict] | None, text: str | None) -> None:
+        self.passages = _passages(sections, text)
 
-def passage_key(passage: Passage) -> tuple[str, str]:
-    section = normalize_text(passage.section_key).casefold().replace(" ", "_")
-    text = _BULLET_RE.sub("", normalize_text(passage.text).casefold())
-    return section, _WS_RE.sub(" ", text).strip()
+    @cached_property
+    def keys(self) -> Counter[tuple[str, str]]:
+        return Counter(p.key for p in self.passages)
+
+    @cached_property
+    def tokens(self) -> Counter[str]:
+        return Counter(token for p in self.passages for token in _TOKEN_RE.findall(p.key[1]))
 
 
 def compare_descriptions(
@@ -91,20 +108,25 @@ def compare_descriptions(
     *,
     snippet_limit: int = 12,
 ) -> DescriptionDiff:
-    left = _passages(left_sections, left_text)
-    right = _passages(right_sections, right_text)
+    return compare(
+        Description(left_sections, left_text), Description(right_sections, right_text), snippet_limit=snippet_limit
+    )
+
+
+def compare(
+    left_description: Description, right_description: Description, *, snippet_limit: int = 12
+) -> DescriptionDiff:
+    left, right = left_description.passages, right_description.passages
     if not left or not right:
         return DescriptionDiff(False, False, 0, len(left), len(right), 1.0, 0.0, (), ())
 
-    left_counts = Counter(passage_key(p) for p in left)
-    right_counts = Counter(passage_key(p) for p in right)
-    shared_counts = left_counts & right_counts
+    shared_counts = left_description.keys & right_description.keys
     shared = sum(shared_counts.values())
 
     left_remaining = shared_counts.copy()
     left_only: list[Passage] = []
     for passage in left:
-        key = passage_key(passage)
+        key = passage.key
         if left_remaining[key] > 0:
             left_remaining[key] -= 1
         else:
@@ -113,7 +135,7 @@ def compare_descriptions(
     right_remaining = shared_counts.copy()
     right_only: list[Passage] = []
     for passage in right:
-        key = passage_key(passage)
+        key = passage.key
         if right_remaining[key] > 0:
             right_remaining[key] -= 1
         else:
@@ -121,12 +143,7 @@ def compare_descriptions(
 
     unmatched = len(left_only) + len(right_only)
     total = len(left) + len(right)
-    left_tokens = Counter(
-        token for passage in left for token in _TOKEN_RE.findall(passage_key(passage)[1])
-    )
-    right_tokens = Counter(
-        token for passage in right for token in _TOKEN_RE.findall(passage_key(passage)[1])
-    )
+    left_tokens, right_tokens = left_description.tokens, right_description.tokens
     token_union = sum((left_tokens | right_tokens).values())
     token_shared = sum((left_tokens & right_tokens).values())
     return DescriptionDiff(

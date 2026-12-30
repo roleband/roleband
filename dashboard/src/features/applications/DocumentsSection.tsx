@@ -36,6 +36,7 @@ import {
   applicationsCvReadFailed,
   applicationsCvReady,
   applicationsCvUse,
+  applicationsCvUseFailed,
   applicationsCvUseConfirm,
   applicationsDocumentReplace,
   applicationsDocumentsHistoryLetter,
@@ -64,7 +65,7 @@ import { errorDocumentNotFound } from "../../copy/gen/errors";
 import { Button, Dialog, FileDrop, FilePage, Icon, Msg, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
 import { errorText } from "../../api/errorText";
 import { companyName } from "../../format";
-import { HandOff, useAssistants } from "../../patterns/assistantInvite/HandOff";
+import { HandOff, inSentence, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { recordDay, recordMoment } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
 import { saveFile } from "./saveFile";
@@ -295,6 +296,12 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
     setBelow({ about: displaces, since: true });
   }
   const choosing = useRef(false);
+  const { toast } = useToast();
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   const choose = async (on: boolean, over: ApplicationDocument | null = null) => {
     if (choosing.current) return;
     choosing.current = true;
@@ -302,8 +309,11 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
     if (on) setTakesBack(!deletes);
     try {
       const landed = await (on ? onChoose(over?.id ?? null) : onUnchoose());
-      // Another CV was chosen since the question was asked, or the page read.
+      // Another CV was chosen since the question was asked, or the page read:
+      // it is asked again about that one, or a message says so where the
+      // reader has closed meanwhile.
       if (landed === "held") {
+        if (!open.current) toast({ key: "applications", tone: "error", text: applicationsCvUseFailed() });
         setBelow(null);
         setRefused({ named: over?.id ?? null });
         use.current?.focus();
@@ -436,10 +446,10 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
       )}
       {waiting && below === "changes" && assistants && (
         <div className="app-cv-reader-changes" role="group" aria-label={applicationsCvAskChanges()}>
-          <p>{applicationsCvChangesSay({ adds: assistants.adds && assistants.ready !== "none" ? "yes" : "no" })}</p>
+          <p>{applicationsCvChangesSay({ adds: assistants.adds ? "yes" : "no" })}</p>
           <HandOff
             aside
-            sentence={applicationsCvChangesSentence({ id: jobId, title: role.title, company: companyName(role.company) })}
+            sentence={applicationsCvChangesSentence({ id: jobId, title: inSentence(role.title), company: inSentence(companyName(role.company)) })}
             hosts={assistants.hosts}
           />
         </div>

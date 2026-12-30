@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from tracker.ats_detect import detect_ats, detect_surface
+from tracker.ats_detect import board_address, detect_ats, detect_links, detect_surface
 from tracker.schema import BoardRegion
 
 
@@ -438,3 +438,49 @@ def test_a_shared_workday_host_names_its_tenant_in_the_token(url):
 ])
 def test_a_shared_workday_url_that_names_no_board_is_nothing(url):
     assert detect_ats(url) is None
+
+
+@pytest.mark.parametrize("html,board", [
+    # Every role on the company's own page opens on its job board.
+    ('<a href="https://boards.greenhouse.io/spacex/jobs/1?gh_jid=1">A</a>'
+     '<a href="https://boards.greenhouse.io/spacex/jobs/2">B</a>', ("greenhouse", "spacex")),
+    # The board's own script on an otherwise empty page.
+    ('<script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>', ("greenhouse", "acme")),
+    # Links held as data, escaped as JSON and as HTML.
+    (r'{"url":"https:\/\/jobs.ashbyhq.com\/Crusoe\/1"}', ("ashby", "Crusoe")),
+    ('<a href="https://jobs.eu.lever.co/acme/1?a=1&amp;b=2">A</a>', ("lever", "acme")),
+])
+def test_a_careers_page_names_the_one_board_its_links_lead_to(html, board):
+    found = detect_links(html)
+    assert found is not None and (found.adapter, found.board_token) == board
+
+
+@pytest.mark.parametrize("html", [
+    "",
+    '<a href="https://www.spacex.com/careers/jobs?programs=SpaceXSI">All roles</a>',
+    # Two boards: the page does not say which is the company's.
+    '<a href="https://jobs.ashbyhq.com/acme/1">A</a><a href="https://boards.greenhouse.io/parentco/jobs/1">B</a>',
+    # An embedded form that names no tenant is no board called "embed".
+    '<iframe src="https://boards.greenhouse.io/embed/job_app?token=1"></iframe>',
+])
+def test_a_page_whose_links_name_no_single_board_names_none(html):
+    assert detect_links(html) is None
+
+
+@pytest.mark.parametrize("known", [board_address("greenhouse", "acme", None), board_address("greenhouse", "Acme", None)])
+def test_a_page_still_linking_to_the_board_it_left_names_the_other_one(known):
+    html = """<a href="https://boards.greenhouse.io/acme/jobs/1">Old</a>
+              <a href="https://jobs.ashbyhq.com/acmehq/1">New</a>"""
+    found = detect_links(html, besides=known)
+    assert found is not None and (found.adapter, found.board_token) == ("ashby", "acmehq")
+    assert detect_links(html) is None
+    assert detect_links('<a href="https://boards.greenhouse.io/ACME/jobs/1">Old</a>', besides=known) is None
+
+
+@pytest.mark.parametrize(("reads", "host", "names_another"), [
+    ("global", "jobs.lever.co", False), (None, "jobs.lever.co", False), ("global", "jobs.eu.lever.co", True),
+    ("eu", "jobs.eu.lever.co", False), ("eu", "jobs.lever.co", True),
+])
+def test_the_same_token_in_another_region_is_another_board(reads, host, names_another):
+    found = detect_links(f'<a href="https://{host}/acme/1">Role</a>', besides=board_address("lever", "acme", reads))
+    assert (found is not None) is names_another

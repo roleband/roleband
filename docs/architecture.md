@@ -987,7 +987,8 @@ without a comparison still refuses an adapter-collected company.
 
 A company that moves its roles to another job board leaves its page gone from
 its address (`board_missing`) or listing nothing. `board_relocate.find_moved_board`
-looks for the new board: the board the company's careers page names, then the
+looks for the new board: the board the company's careers page names (the page
+itself, or the one board its links lead to, `ats_detect.detect_links`), then the
 company's name on Ashby, Greenhouse, Workable, Lever and SmartRecruiters, a
 guess counting only if its roles overlap what RoleBand read there. Where a
 family's probe only proves a board is there (Lever, SmartRecruiters), a board
@@ -1005,7 +1006,11 @@ since reading it is how a move is found at all; each provider's board route is
 a listing request, so `source_policy.may_ask_board` decides that read: a search
 nobody started never asks a source read at its user's direction whether a board
 is there. A gone page rings a Coverage notice that offers the board found, and
-the person's answer is `PUT /api/companies/{company}/board`.
+the person's answer is `PUT /api/companies/{company}/board`. A careers page can
+link to a partner's or a parent's board, so a linked one needs the evidence a
+guessed name needs, and one that another company we know is read from
+(`company_store.company_on_board`) never moves the company on its own, and the
+offer says whose it is.
 An empty page rings nothing, since it is far more often a company between
 openings. The `board_moves` post-pass (`workflows/board_moves.py`) searches for
 both on its own, for companies the run read, once a week at most, and moves a
@@ -1333,6 +1338,13 @@ request to the price feed is reserved in `price_feed_requests` before it is sent
 and the hour, the New York day and the month's symbols are counted from those
 rows (limits are settings, the free plan's by default).
 
+Place sets are formed a company at a time, and comparing its texts is the cost, so
+the pass (`lineage/place_set_refresh.py`) keeps one md5 per company of everything
+the rule reads of it: its postings, open and closed, and what a person decided
+about them. Only a company whose md5 moved is formed again; a change to the rule's
+code or its setting forms them all. Each batch commits its sets with their md5s, so
+a run that is cut off resumes.
+
 Groupings stack postings, never merge them: lineage, duplicates, twins and place
 sets leave every posting and its history in place, and the detector never
 overwrites a human review decision.
@@ -1360,6 +1372,14 @@ enabled at once, each with its adapter and token; `backend/tracker/company_direc
 read through `company_directory.py`, is the larger set of live boards nobody
 recommends, searched by name.
 `tracked_company` is the single record of what the user follows.
+
+A company whose roles another company's board lists is merged into that company
+(`company_catalog.MERGED_COMPANIES`,
+[0077](decisions/0077-a-company-on-anothers-board-merges-into-it.md)): it is no
+longer offered, its names become aliases of the company that lists its roles,
+and `company_store.follow_merged_companies` passes a follow on at startup and
+before a scan, unless the person turned that company off. Its slug, postings and
+reference data stay.
 
 **Board tokens are guesses** until `python -m scripts.check_catalog_tokens`
 confirms them live and naming the right company. A dead token is loud (404, and
@@ -1410,7 +1430,9 @@ descriptions are fetched, so only kept postings cost a detail request.
   `company_comp_level`. Tickers come from the atlas's `company_identity.csv`; a
   price feed answers prices, never identity.
 - **Roles.** The taxonomy is `backend/tracker/taxonomy/roles.py`; which roles are
-  tracked lives in the settings store. No dashboard-only role filters. Titles
+  tracked lives in the settings store. No dashboard-only role filters. The job a
+  title names decides its family, not the team or product beside it
+  ([0078](decisions/0078-the-job-a-title-names-decides-its-family.md)). Titles
   are read in English and, for the families most people track, in German,
   Spanish and Chinese
   ([0059](decisions/0059-a-title-in-german-spanish-or-chinese-names-its-family.md)).
@@ -2116,10 +2138,13 @@ sends and that evidence (`pursuits.documents`) and a file's bytes in parts
 `candidate` ([0053](decisions/0053-an-assistant-reads-what-a-role-sent.md)). The one
 operation that writes one, `pursuits.draft_cv`, puts a CV the assistant made on
 the role with `awaiting_review` set: it stands beside the draft to send, at most
-one, is never sent, and becomes that draft only when the person chooses it
+one, is refused for a role outside the pipeline, is never sent, and becomes
+that draft only when the person chooses it
 (`PUT .../documents/{id}/choice`, `DELETE` to take it back). The choice deletes the
 draft it takes the place of, so it names the one the person saw there
-(`replaces`), and a role holding another refuses it (`document-held`).
+(`replaces`), and a role holding another refuses it (`document-held`). A tick of
+the review step on the board chooses the draft its card named (`cv_to_review`,
+`choose_draft`), and one that no longer waits refuses it.
 `chosen_at` is the moment of the choice and of the step it ticked, so opening
 that step again takes back that choice alone
 ([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). What the

@@ -5,8 +5,10 @@ Contracts:
   no level ("Software Engineer") or one we cannot place ("Engineering Manager")
   answers no band, with filed-only atlas-code/wage-I/flat-rung exceptions;
   a product title files under product management.
-- A filed engineer of another discipline prices that discipline's family where the
-  reader names one and no family where it does not, never software, marketing or legal.
+- An engineer of another discipline, filed or posted, prices that discipline's family
+  where the reader names one and no family where it does not, never software or
+  infrastructure. A filed one, which has no department to correct it, prices no
+  marketing or legal either.
 - A filed company and title are classified once, however many state and year
   cells carry them.
 - The filed figure is the filings-weighted median of the latest year's cells;
@@ -22,8 +24,9 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.bench_level_pay import agreements, coverage, inversions, job_baselines
+from scripts.bench_level_pay import agreements, coverage, figure, inversions, job_baselines
 from tracker.enrich import level_pay
+from tracker.enrich.estimated_pay import EstimatedPay
 from tracker.enrich.level_mapper import read_level
 from tracker.enrich.level_pay import (
     FiledBase,
@@ -82,12 +85,7 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior mfg engineer",
     "senior materials integration engineer",
     "senior chemical engineer",
-    "senior mechanical integration engineer",
-    "senior thermal integration engineer",
     "senior aerospace engineer",
-    "senior propulsion valves engineer",
-    "senior antenna integration engineer",
-    "senior rf integration engineer",
     "senior rfic validation engineer",
     "senior tooling engineer",
     "sr engineer, process",  # a bare "engineer": the next part says of what
@@ -97,6 +95,13 @@ def test_a_filed_title_answers_only_where_the_reader_places_it():
     "senior front end process engineer",  # half of a chip line, not a web page
     "senior back-end manufacturing engineer",
     "senior web handling process engineer",  # a roll of film
+    "senior geotechnical engineer",
+    "senior supplier quality engineer",
+    "senior equipment engineer",
+    "senior fire protection engineer",
+    "senior field service engineer",
+    "senior facilities reliability engineer",  # no server is what it keeps running
+    "senior manufacturing systems engineer",
 ])
 def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     assert filed_bases([_cell(title, 2026, 5, 120_000, company="spacex")]) == {}
@@ -110,6 +115,11 @@ def test_a_filed_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
     "senior rfic engineer",
     "sr. wifi & rf compliance test engineer",
     "sr. tooling designer",
+    "senior mechanical integration engineer",
+    "senior thermal integration engineer",
+    "senior propulsion valves engineer",
+    "senior antenna integration engineer",
+    "senior rf integration engineer",
 ])
 def test_a_filed_physical_engineer_prices_hardware(title):
     assert set(filed_bases([_cell(title, 2026, 1, 160_000, company="spacex")])) == {
@@ -143,6 +153,9 @@ def test_a_filed_physical_engineer_prices_hardware(title):
     "senior backend engineer, compliance",
     "senior engineer",
     "senior database engineer",
+    "senior quality engineer",
+    "senior software engineer, facilities",
+    "senior production engineer",
 ])
 def test_a_filed_software_title_still_prices_software(title):
     assert set(filed_bases([_cell(title, 2026, 1, 190_000, company="spacex")])) == {
@@ -171,6 +184,42 @@ def test_a_posted_compliance_engineer_prices_no_software():
     assert [g.family for g in level_pay.posted_title_grades([row])] == ["legal_policy"]
 
 
+def _posting(title: str, *, department: str = "") -> dict[str, str]:
+    return {"company": "spacex", "title": title, "department": department, "team": "", "raw_level": "",
+            "year": "2026", "base_min": "100000", "base_max": "140000", "n": "1"}
+
+
+@pytest.mark.parametrize("title", [
+    "Senior Manufacturing Engineer", "Sr. Process Engineer", "Senior Staff Geotechnical Engineer",
+    "Senior Supplier Quality Engineer", "Senior Manufacturing Systems Engineer",
+])
+def test_a_posted_engineer_of_a_discipline_we_cannot_place_prices_nothing(title):
+    assert level_pay.posted_title_grades([_posting(title)]) == []
+
+
+@pytest.mark.parametrize(("title", "family"), [
+    ("Senior Manufacturing Software Engineer", SWE),
+    ("Senior Software Engineer, Manufacturing", SWE),
+    ("Senior Site Reliability Engineer, Facilities", "infrastructure_sre"),
+    # The work is named, whatever plant it is for.
+    ("Senior Manufacturing Network Engineer", "infrastructure_sre"),
+    ("Senior Manufacturing Site Reliability Engineer", "infrastructure_sre"),
+    ("Senior Manufacturing DevOps Engineer", "infrastructure_sre"),
+    ("Senior Hardware Design Engineer", HW),
+])
+def test_an_engineer_the_reader_can_place_prices_the_family_posted_or_filed(title, family):
+    assert [g.family for g in level_pay.posted_title_grades([_posting(title)])] == [family]
+    assert {f for _, f, _ in filed_bases([_cell(title.lower(), 2026, 1, 160_000, company="spacex")])} == {family}
+
+
+def test_an_assistant_never_prices_the_job_of_the_person_assisted():
+    """The range is the assistant's, so it stays out of product leadership's figure."""
+    director = {**_posting("Director of Product Management"), "base_min": "238300", "base_max": "327025"}
+    assistant = {**_posting("Senior Executive Assistant to SVP of Product (SASE)"), "base_max": "163000"}
+    placed = {(g.family, g.band) for g in level_pay.posted_title_grades([director, assistant])}
+    assert placed == {(PM, LevelBand.DIRECTOR_PLUS), ("business_operations_strategy", LevelBand.SENIOR)}
+
+
 def test_a_materials_filing_does_not_move_the_software_figure():
     software = _cell("principal software engineer", 2025, 3, 242_500, company="spacex")
     materials = _cell("principal materials engineer", 2026, 1, 180_000, company="spacex")
@@ -179,7 +228,7 @@ def test_a_materials_filing_does_not_move_the_software_figure():
 
 
 def test_a_posting_of_a_discipline_we_cannot_place_keeps_its_family():
-    """Only a filing goes unpriced: a posting still needs a family to be found."""
+    """It prices nothing, and still needs a family to be found by."""
     job = RawJob(company="spacex", req_id="1", title="Sr. Process Engineer", url="")
     assert level_pay.classify_family(job) == SWE
 
@@ -277,6 +326,44 @@ def test_a_company_is_answered_by_two_bands_of_one_family(monkeypatch):
     assert level_pay.answers("ladder-co")
     assert not level_pay.answers("scattered-co")
     assert not level_pay.answers("absent-co")
+
+
+@pytest.mark.parametrize(("filings", "base", "count"), [
+    (1, 250_000, 1),
+    (4, 250_000, 1),
+    (5, 170_000, 5),
+    (40, 170_000, 40),
+])
+def test_a_filed_figure_leads_the_posted_range_from_five_filings(filings, base, count):
+    """The count behind the figure is the winning evidence's own."""
+    _, both = _base("co", SWE, LevelBand.SENIOR, 170_000, n=filings, posted=(200_000, 300_000))
+    assert both.base == base
+    assert figure(both) == (base, count)
+
+
+def test_a_few_filings_yield_to_an_older_range_and_never_to_an_estimate_beside_it():
+    """The range answers for the level whatever its year; an estimate only fills a gap."""
+    key, filed = _base("co", SWE, LevelBand.SENIOR, 170_000, n=4)
+    assert filed.filed.year > 2020
+    assert LevelBase(*key, filed=filed.filed, posted=PostedBase(2020, 1, 200_000, 300_000),
+                     estimated=EstimatedPay("5", 230_000, None, None)).base == 250_000
+
+
+def test_one_filing_still_prices_a_level_the_company_posts_no_range_for():
+    """It leads a collected estimate too, whatever its count."""
+    key, filed = _base("co", SWE, LevelBand.SENIOR, 170_000, n=1)
+    assert filed.base == 170_000
+    assert LevelBase(*key, filed=filed.filed, posted=None,
+                     estimated=EstimatedPay("5", 230_000, None, None)).base == 170_000
+
+
+def test_the_filings_that_count_are_the_latest_years():
+    """Older filings are history, so they do not lift a thin year over the limit."""
+    filed = filed_bases([
+        _cell("senior software engineer", 2026, 1, 170_000),
+        _cell("senior software engineer", 2025, 40, 160_000),
+    ])[("google", SWE, LevelBand.SENIOR)]
+    assert LevelBase("google", SWE, LevelBand.SENIOR, filed, PostedBase(2026, 1, 200_000, 300_000)).base == 250_000
 
 
 def test_the_shipped_atlas_prices_google_engineering_in_band_order():

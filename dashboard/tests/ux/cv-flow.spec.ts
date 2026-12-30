@@ -249,6 +249,26 @@ test("a drafted CV is reviewed from the posting, chosen there, and leaves Apply 
   await expect(detail(page).locator(".jd-aside")).not.toContainText(msg("applications-step-review-cv"));
 });
 
+test("a draft the assistant puts on the role meanwhile is there to review as the person comes back to the window", async ({ page }) => {
+  const role = await installRole(page, { saved: true, stage: "researching" });
+  await page.goto(URL_OF);
+  await expect(detail(page).getByRole("tab", { name: msg("role-job-detail-tab-workspace") })).toBeVisible();
+  await expect(card(page, TAILOR)).toBeVisible();
+  const scroll = page.locator(".cover-scroll");
+  await card(page, TAILOR).scrollIntoViewIfNeeded();
+  const before = await scroll.evaluate((el) => el.scrollTop);
+
+  role.documents = { drafts: [], for_review: [cv(6, "Robin CV, OpenAI.pdf")], submissions: [] };
+  await page.evaluate(() => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await expect(card(page, REVIEW)).toBeVisible();
+  expect(await scroll.evaluate((el) => el.scrollTop), "the page stays where they left it").toBe(before);
+});
+
 test("a role that could not be read is read again by a press on its CV step, which then opens the draft that waits", async ({ page }) => {
   const role = await installRole(page, { saved: true, stage: "researching", documents: { drafts: [], for_review: [cv(6, "Robin CV, OpenAI.pdf")], submissions: [] } });
   await assistants(page, ["codex"]);

@@ -114,7 +114,7 @@ role-job-detail-tailor-back = { $adds ->
        *[yes] The draft comes back to this role for you to review.
     }
 # kind=sentence note="Copied and said to the person's assistant; the role's number lets it read this posting through the roleband command"
-role-job-detail-tailor-sentence = Use the roleband command to tailor my CV for role { $id }: { $title } at { $company }.
+role-job-detail-tailor-sentence = Use the roleband command to tailor my CV for role { $id }: “{ $title }” at { $company }.
 # kind=status note="At the foot of the Tailor CV popover, for a role not past Considering: starting the CV moves it. $ways is either when a button that opens the assistant stands over the sentence to copy, copy when there is only the sentence. $stage is taxonomy-stage-researching"
 role-job-detail-tailor-moves = { $ways ->
         [copy] Copying it moves the role to { $stage }.

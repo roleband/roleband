@@ -1051,6 +1051,17 @@
       "title": "Company Unfollowed",
       "type": "boolean"
      },
+     "cv_to_review": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cv To Review"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -1268,6 +1279,7 @@
      "next_action",
      "next_action_due",
      "steps",
+     "cv_to_review",
      "next_interview",
      "awaiting_outcome",
      "unscheduled_round",
@@ -3052,6 +3064,17 @@
       "title": "Company Unfollowed",
       "type": "boolean"
      },
+     "cv_to_review": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cv To Review"
+     },
      "ended_at_stage": {
       "anyOf": [
        {
@@ -3265,6 +3288,7 @@
      "next_action",
      "next_action_due",
      "steps",
+     "cv_to_review",
      "next_interview",
      "awaiting_outcome",
      "unscheduled_round",
@@ -29375,7 +29399,7 @@
    },
    "MovedBoard": {
     "additionalProperties": false,
-    "description": "A careers page a company's roles moved to, verified to answer.\n\n`roles` is what it lists now (None when it was not counted in full: its\nfamily is not read here, or only part of it was read);\n`shared` how many of those RoleBand read at the company before. `found_by`:\n`page` the company's own careers page names it, `name` guessed from the\ncompany's name and its roles overlap, `address` the person gave it.",
+    "description": "A careers page a company's roles moved to, verified to answer.\n\n`roles` is what it lists now (None when it was not counted in full: its\nfamily is not read here, or only part of it was read);\n`shared` how many of those RoleBand read at the company before. `found_by`:\n`page` the company's own careers page names it, `name` guessed from the\ncompany's name and its roles overlap, `address` the person gave it. `company` is another company whose board\nit is, whose roles would all be read as this one's; null when it is nobody\nelse's we know.",
     "properties": {
      "adapter": {
       "title": "Adapter",
@@ -29394,6 +29418,18 @@
      "board_token": {
       "title": "Board Token",
       "type": "string"
+     },
+     "company": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company",
+      "x-text": "content"
      },
      "found_by": {
       "enum": [
@@ -29426,7 +29462,8 @@
      "board_region",
      "roles",
      "shared",
-     "found_by"
+     "found_by",
+     "company"
     ],
     "title": "MovedBoard",
     "type": "object"
@@ -47426,7 +47463,7 @@
      "choose_draft": {
       "anyOf": [
        {
-        "type": "boolean"
+        "type": "integer"
        },
        {
         "type": "null"
@@ -56677,7 +56714,7 @@
     "operationId": "pursuit_draft_cv_api_agent_v1_pursuits__opportunity_id__documents_cv_draft_post",
     "parameters": [
      {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "in": "path",
       "name": "opportunity_id",
       "required": true,
@@ -58997,7 +59034,7 @@
   },
   "/api/companies/names": {
    "get": {
-    "description": "Each company's name by slug: every catalog company, and every tracked\none, whose stored name wins. The dashboard reads it once, before its first\nrender, so every screen names a company the way the company does (\"PwC\",\n\"CrowdStrike\") rather than by its slug, including the level table's\nreference companies on an install that follows none of them. The\ndirectory's thousands of other companies are not in it.",
+    "description": "Each company's name by slug: every catalog company, and every tracked\none, whose stored name wins. The dashboard reads it once, before its first\nrender, so every screen names a company the way the company does (\"PwC\",\n\"CrowdStrike\") rather than by its slug, including the level table's\nreference companies on an install that follows none of them, a merged\ncompany among them. The directory's thousands of other companies are not in it.",
     "operationId": "companies_names_api_companies_names_get",
     "responses": {
      "200": {
@@ -63261,6 +63298,7 @@
     "summary": "Delete Step Ep"
    },
    "patch": {
+    "description": "Change a step, tick it done or open it again. A tick of Review your CV\nchooses the CV it names (`choose_draft`); where that one no longer waits,\nnothing changes (404 `document-not-found`).",
     "operationId": "update_step_ep_api_jobs__job_id__pursuit_steps__step_id__patch",
     "parameters": [
      {

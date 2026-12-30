@@ -264,7 +264,7 @@ def test_only_the_reviewed_companies_have_a_guide():
         "plaid", "brex", "ramp", "adyen", "klarna", "revolut", "tower-research-capital", "hudson-river-trading",
         "two-sigma", "xtx-markets", "citadel", "citadel-securities", "samsara", "skydio", "nuro", "aurora", "figure",
         "tesla", "boston-consulting-group", "bain-company", "roland-berger", "mckinsey-company", "oliver-wyman",
-        "asana", "dropbox", "gusto", "meta", "flexport", "adobe", "shopify", "booking", "uber",
+        "asana", "dropbox", "gusto", "meta", "flexport", "adobe", "shopify", "booking", "uber", "spacex",
     }
 
 

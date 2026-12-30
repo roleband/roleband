@@ -127,6 +127,168 @@ PHYSICAL_ENGINEERING_CONTROLS = {
 }
 
 
+#: The same engineers under the longer names employers print: a discipline that designs or
+#: tests a product, up to the "engineer" it qualifies.
+PHYSICAL_ENGINEERING_IN_MORE_WORDS = (
+    "Photonics Hardware Validation Engineer",
+    "Senior Principal Photonics Test Engineer",
+    "Hardware Design Engineer",
+    "Staff Hardware Applications Engineer",
+    "Staff Hardware Reliability Engineer",
+    "Staff Power Electronics Engineer",
+    "Principal Motor Engineer",
+    "Senior Electrical Systems Engineer",
+    "Principal Satellite Platform Engineer",
+    "MTS Packaging Engineer",
+    "Senior Optical Engineer",
+    "Senior PCB Design Engineer",
+    "RF Systems Engineer",
+    "Sr. Thermal Systems Engineer",
+    # "Engineer" stands bare, so the next part says of what.
+    "Staff Engineer, SRAM Circuit Design",
+    "Senior Engineer - Analog Design",
+)
+#: Near misses: the word names what the work serves, or the software in the product.
+PHYSICAL_ENGINEERING_IN_MORE_WORDS_CONTROLS = {
+    "Senior Satellite Software Engineer": "software_engineering",
+    "Software Engineer, Satellite Platform": "software_engineering",
+    "Senior AI Engineer, Battery Systems": "software_engineering",
+    "Optical Network Engineer": "infrastructure_sre",
+    "Hardware Security Engineer": "security_engineering",
+    "Hardware Solutions Engineer": "solutions_sales_eng",
+    "Hardware Support Engineer": "it_support",
+    "Power Platform Engineer": "infrastructure_sre",
+    "Mechanical Field Engineer": "solutions_sales_eng",
+    "Semiconductor Facilities Engineer": "software_engineering",
+    "PCBA Supplier Industrialization Engineer": "software_engineering",
+    "Senior Site Reliability Engineer, Hardware": "infrastructure_sre",
+    "Senior Systems Engineer": "infrastructure_sre",
+}
+
+#: The first part that names a job says what the job is. The team, the product or the
+#: customer after it does not, even where its words name an engineering family.
+THE_JOB_COMES_FIRST = {
+    "Principal, HR Business Partner, Applied AI Solutions PXT": "people_recruiting",
+    "Principal Sales Specialist, Analytics, US-FSI Technical Sales Specialists": "sales_business_development",
+    "Sr. Enterprise Account Manager, Engineering, Construction, Real Estate": "sales_business_development",
+    "Senior Account Executive, Public Relations (Cybersecurity)": "sales_business_development",
+    "Sr. Solutions Architect - Applied AI for Emerging Products": "solutions_sales_eng",
+    "Senior Technical Program Manager, Engineering Infrastructure Operations and Planning":
+        "technical_program_management",
+    "Product Manager, Engineering Productivity": "product_management",
+    "Program Manager, Engineering": "program_management",
+    "Technical Recruiter, Machine Learning": "people_recruiting",
+    "Senior Product Designer, AI/ML Platform": "design_ux",
+    "Customer Success Manager, Data Platform": "customer_success",
+}
+#: The rule reaches no further than a part that names a specific job.
+THE_JOB_COMES_FIRST_CONTROLS = {
+    # A generic engineer: the later part says which engineering.
+    "Software Engineer, Machine Learning": "ml_ai_research",
+    "Senior Software Engineer, Data Platform": "data_engineering",
+    # The organisation is written first and names no job.
+    "Machine Learning - Engineering Program Manager": "program_management",
+    "User Experience - Quality Engineering Manager": "engineering_management",
+    # Seniority alone names no job.
+    "Senior Manager, Applied Science - Manipulation & Autonomy": "ml_ai_research",
+    "Manager, Engineering": "engineering_management",
+    # After the rank, the function is the job and the next part its team.
+    "Director, Product Management - Data Science": "product_management",
+    "Manager, Engineering - Frontend Developer Experience": "engineering_management",
+    # The manager of a specialisation keeps the specialisation.
+    "Engineering Manager, Forward Deployed": "solutions_sales_eng",
+    "Technical Lead Manager, Data Engineering": "engineering_management",
+    # An organisation named by "Engineering" or "Management" is still an organisation.
+    "Apple Services Engineering (ASE) Compute - Software Engineering Manager": "engineering_management",
+    "Supply Chain Program Management, Program Manager II": "program_management",
+    # What the lead or the architect designs is in the next part.
+    "Analog Design Lead - Custom Silicon Management": "hardware_engineering",
+    "Physical Design Lead, ASIC": "hardware_engineering",
+    "Chip Package Design Lead, Custom Silicon": "hardware_engineering",
+    "Senior Design Lead, Custom Silicon": "hardware_engineering",
+    "Principal Architect, SoC and Systems Modelling": "hardware_engineering",
+    # A second business job keeps list order.
+    "Tax Manager - Foundry - Group Product Manager": "product_management",
+}
+
+#: "Director of Product" followed by another function leads that function.
+PRODUCT_AND_ANOTHER_FUNCTION = {
+    "Director of Product Marketing": "marketing_communications",
+    "Director, Product Marketing, AI": "marketing_communications",
+    "Head of Product Marketing": "marketing_communications",
+    "Director, Product Design - AI & Context": "design_ux",
+    "Head of Product Design": "design_ux",
+    "Senior Director, Product & Technology Finance": "finance_accounting",
+    "Director of Product Finance, Compute & Infrastructure Demand": "finance_accounting",
+    "Director of Product Counsel": "legal_policy",
+    "Head of Product Legal": "legal_policy",
+    "Director, Product & Solutions Marketing": "marketing_communications",
+    "Director, Product Data Science": "data_science",
+    "Associate Director, Product Compliance": "legal_policy",
+    "Director, Product Partnerships": "sales_business_development",
+    "Director, Product Analytics": "data_science",
+    "Director, Product Operations": "business_operations_strategy",
+    "Director of Product Support": "customer_success",
+}
+PRODUCT_LEADERSHIP_CONTROLS = (
+    "Director of Product",
+    "Director, Product, Payments",
+    "Director of Product Management, Marketing Cloud",
+    "Head of Product, Design Systems",
+    "VP of Product and Growth",
+    "VP of Product and Design",
+    "Director, Product Growth",
+    "Director, Product Line Management - Custom Silicon",
+    "Senior Director of Product Strategy",
+)
+
+#: Whoever it assists, an assistant runs an office.
+ASSISTANTS = (
+    "Senior Executive Assistant to SVP of Product (SASE)",
+    "Executive Assistant to the VP of Engineering",
+    "Assistant to CEO",
+    "Executive Assistant II",
+    "Executive Assistant Consultant",
+    "Executive Assistant & Office Manager",
+    "Executive Assistant, Machine Learning",
+    "Administrative Assistant, Data Science",
+)
+#: An assistant that is the product, or a rank.
+ASSISTANT_CONTROLS = {
+    "Staff Applied AI Engineer, Assistant": "ml_ai_research",
+    "Principal Product Manager, Lightroom Mobile AI Assistant": "product_management",
+    "Assistant General Counsel": "legal_policy",
+    "Assistant Controller": "finance_accounting",
+    "Senior Product Manager, Personal Assistant Platform": "product_management",
+    "Personal Assistant Product Manager": "product_management",
+    "Personal Assistant Platform - Senior Product Manager": "product_management",
+    "Software Engineer, Executive Assistant Tools": "software_engineering",
+    # A range of a firm's grades.
+    "Assistant to Senior Consultant - Full Stack .NET Developer": "software_engineering",
+}
+
+
+@pytest.mark.parametrize("title", PHYSICAL_ENGINEERING_IN_MORE_WORDS)
+def test_a_physical_engineer_is_hardware_however_many_words_name_the_discipline(title):
+    assert _family(title) == "hardware_engineering"
+    assert _family(title.lower()) == "hardware_engineering"
+
+
+@pytest.mark.parametrize(("title", "family"), {
+    **PHYSICAL_ENGINEERING_IN_MORE_WORDS_CONTROLS, **THE_JOB_COMES_FIRST, **THE_JOB_COMES_FIRST_CONTROLS,
+    **PRODUCT_AND_ANOTHER_FUNCTION, **dict.fromkeys(PRODUCT_LEADERSHIP_CONTROLS, "product_management"),
+    **dict.fromkeys(ASSISTANTS, "business_operations_strategy"), **ASSISTANT_CONTROLS,
+}.items())
+def test_the_job_a_title_names_decides_its_family(title, family):
+    assert _family(title) == family
+
+
+def test_an_industry_that_spells_a_department_is_not_the_job():
+    title = "Agentic Commerce Architecture & Delivery Manager | Communications, Media, & Technology"
+    assert _family(title) != "marketing_communications"
+    assert _family("Director, Communications, Media Relations") == "marketing_communications"
+
+
 @pytest.mark.parametrize("title", PHYSICAL_ENGINEERING)
 def test_a_physical_engineer_is_hardware_with_no_department(title):
     assert _family(title) == "hardware_engineering"

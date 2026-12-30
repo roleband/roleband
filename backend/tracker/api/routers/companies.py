@@ -36,6 +36,7 @@ from tracker.api.schemas.text_class import text as text_class
 from tracker.ats_detect import DetectedBoard
 from tracker.board_relocate import check_address, find_moved_board
 from tracker.board_resolve import board_answers, resolve_pasted_board
+from tracker.company_catalog import MERGED_COMPANIES
 from tracker.company_directory import directory_company, directory_size, search_directory
 from tracker.company_discovery import (
     COMPANY_DISCOVERY,
@@ -45,6 +46,7 @@ from tracker.company_store import (
     CONSENT_TEXT_MAX,
     CompanyError,
     add_company,
+    company_on_board,
     ensure_builtins,
     get_tracked_companies,
     is_builtin,
@@ -297,9 +299,10 @@ async def companies_names(session: SessionDep) -> dict:
     one, whose stored name wins. The dashboard reads it once, before its first
     render, so every screen names a company the way the company does ("PwC",
     "CrowdStrike") rather than by its slug, including the level table's
-    reference companies on an install that follows none of them. The
-    directory's thousands of other companies are not in it."""
-    names = {slug: company.display for slug, company in COMPANY_DISCOVERY.items()}
+    reference companies on an install that follows none of them, a merged
+    company among them. The directory's thousands of other companies are not in it."""
+    names = {slug: company["display"] for slug, company in MERGED_COMPANIES.items()}
+    names.update({slug: company.display for slug, company in COMPANY_DISCOVERY.items()})
     names.update(await display_names(session))
     return {"names": names}
 
@@ -452,23 +455,31 @@ async def find_company_board(slug: str, payload: FindBoardPayload, session: Sess
     if row is None:
         raise api_error(404, ErrorCode.COMPANY_NOT_FOUND, f"'{slug}' is not a tracked company", slug=slug)
     known = await last_read_titles(session, slug)
+    display = row.display or slug
     await end_read(session)
     async with public_client(user_agent=get_settings().scraper_user_agent) as client:
         if payload.careers_url:
             found = await check_address(
                 payload.careers_url.strip(), slug=slug, adapter=row.adapter,
-                board_token=row.board_token, known=known, client=client,
+                board_token=row.board_token, board_region=row.board_region, known=known, client=client,
             )
         else:
             found = await find_moved_board(
-                slug=slug, display=row.display or slug, adapter=row.adapter,
-                board_token=row.board_token, careers_url=row.careers_url, known=known, client=client,
+                slug=slug, display=display, adapter=row.adapter,
+                board_token=row.board_token, board_region=row.board_region,
+                careers_url=row.careers_url, known=known, client=client,
                 # The person asked this question and is waiting on it, so a
                 # board on a user-directed source is asked; following the
                 # company there still needs their agreement.
                 person_asked=True,
             )
-    return {"candidate": found.suggestion() if found is not None else None}
+    if found is None:
+        return {"candidate": None}
+    owner = await company_on_board(
+        session, slug, display, adapter=found.adapter, board_token=found.board_token,
+        board_region=found.board_region,
+    )
+    return {"candidate": {**found.suggestion(), "company": owner}}
 
 
 @router.put("/api/companies/{slug}/board", response_model=TrackedCompanyRow)

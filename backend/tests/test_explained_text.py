@@ -7,6 +7,7 @@ change is all that counts".
 
 from __future__ import annotations
 
+from tracker.lineage.content_diff import Description
 from tracker.lineage.explained_text import MAX_OTHER_WORDS, differs_by_explained_passages
 
 ROLE = [
@@ -23,7 +24,9 @@ def text(*extra: str, role: list[str] = ROLE) -> str:
 
 def same(left: str, right: str, *, left_places=("London, UK",), right_places=("Berlin, Germany",),
          recurrence=NEVER) -> bool:
-    return differs_by_explained_passages(None, left, left_places, None, right, right_places, recurrence)
+    return differs_by_explained_passages(
+        Description(None, left), left_places, Description(None, right), right_places, recurrence
+    )
 
 
 def test_a_local_benefits_block_is_not_a_different_role():

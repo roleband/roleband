@@ -59,6 +59,7 @@ from tracker.company_discovery import (
     company_wall,
     connector_state,
     has_consented,
+    is_merged_away,
 )
 from tracker.company_store import (
     CONSENT_TEXT_MAX,
@@ -256,7 +257,7 @@ async def search(session: AsyncSession, query: str, *, limit: int) -> CompanyFin
         if rank is not None:
             named.append((rank, _found(company.slug, name, row, rank, counts)))
     for slug, row in tracked.items():
-        if slug in COMPANY_DISCOVERY or slug in hidden:
+        if slug in COMPANY_DISCOVERY or slug in hidden or is_merged_away(slug, row):
             continue
         rank = _match(needle, row.display, [slug])
         if rank is not None:

@@ -60,9 +60,14 @@ from tracker.api.routers import (
     usage,
 )
 from tracker.api.usage_counter import UsageCounter
-from tracker.company_store import ensure_builtins, ensure_catalog_connectors
+from tracker.company_store import (
+    ensure_builtins,
+    ensure_catalog_connectors,
+    follow_merged_companies,
+)
 from tracker.config import get_settings
 from tracker.db.session import get_session_factory
+from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.platform import preparation
 from tracker.platform.browser_port import PORT_SESSION_ENV
 from tracker.platform.local_http import ENGINE_SESSION_ENV, Authority, origin, required, serving_tls
@@ -92,6 +97,9 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
         # is dropped from every run with no error; the catalog is read back into
         # it here so the roster is correct the moment the API is up.
         await ensure_catalog_connectors(session)
+        if await follow_merged_companies(session):
+            # Its "careers page gone" notice goes with the follow.
+            await generate_coverage_notifications(session)
         await session.commit()
         # Profile row per tracked company (blueprint identity as seed claims), so
         # /company lists a new company immediately — a plugin's facts then

@@ -95,9 +95,9 @@ async def _chunk_scope(session: AsyncSession | None) -> AsyncIterator[AsyncSessi
         raise
 
 
-async def commit_in_batches(
-    ids: Sequence[int],
-    work: Callable[[AsyncSession, list[int]], Awaitable[int]],
+async def commit_in_batches[Key: (int, str)](
+    ids: Sequence[Key],
+    work: Callable[[AsyncSession, list[Key]], Awaitable[int]],
     *,
     size: int,
     label: str,

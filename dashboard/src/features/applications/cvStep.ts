@@ -25,11 +25,19 @@ export function cvChosen(detail: ApplicationDetail, documents: ApplicationDocume
 }
 
 /** The choice is taken back: the step it finished (`finished`, null where it
- *  finished none) is open again, unless the role has an open step for its CV.
- *  A review step done for an earlier CV stays done. */
+ *  finished none) is open again. An open step for the role's CV is the one to
+ *  review it instead, and what is done stays done. */
 export function cvUnchosen(detail: ApplicationDetail, documents: ApplicationDocuments, finished: number | null): ApplicationDetail {
+  const already = detail.application.steps.find((one) => one.kind != null);
+  if (already) {
+    return {
+      ...detail,
+      documents,
+      application: { ...detail.application, ...withStep(detail.application, { ...already, kind: "review_cv" }) },
+    };
+  }
   const step = detail.done_steps.find((one) => one.id === finished);
-  if (!step || detail.application.steps.some((one) => one.kind != null)) return { ...detail, documents };
+  if (!step) return { ...detail, documents };
   return {
     ...detail,
     documents,

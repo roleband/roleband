@@ -137,6 +137,7 @@ uber,Uber,true,UBER,NYSE,1543151,,uber.com,San Francisco,34000,2009,,,government
 broadcom,Broadcom,true,AVGO,Nasdaq,1730168,,broadcom.com,Palo Alto,33000,1961,,,government_disclosure,2026-10-19,"Founded counts the semiconductor business it grew from, as the company does."
 snyk,Snyk,false,,,,,snyk.io,Boston,1000,2015,,,employer_published,2026-10-19,
 ubisoft,Ubisoft,true,UBI,Euronext Paris,,,ubisoft.com,Saint-Mandé,16590,1986,,,employer_published,2026-10-19,
+spacex,SpaceX,true,SPCX,Nasdaq,1181412,,spacex.com,Starbase,22000,2002,,,government_disclosure,2026-12-29,"Headcount is full-time employees, xAI and X included."
 1-800-got-junk,,,,,,,1800gotjunk.com,,,1989,,,employer_published,2026-12-29,
 1-resource-group,,,,,,,1resourcegroup.com,Houston,,,,,employer_published,2026-12-29,
 10a-labs,,,,,,,10alabs.com,,,,,,employer_published,2026-12-29,
@@ -4394,7 +4395,6 @@ sound-ventures,,,,,,,soundventures.com,,,,,,employer_published,2026-12-29,
 soundcloud,,,,,,,soundcloud.com,,,,,,employer_published,2026-12-29,
 sourgum,,,,,,,sourgum.com,Jersey City,,,,,employer_published,2026-12-29,
 sovrn,,,,,,,sovrn.com,Boulder,,,,,employer_published,2026-12-29,
-spacex,,,,,,,spacex.com,,,2002,,,employer_published,2026-12-29,
 spacex-global,,,,,,,spacex.com,,,2002,,,employer_published,2026-12-29,
 spacial,,,,,,,spacial.io,,,,,,employer_published,2026-12-29,
 span,,,,,,,span.io,,,,,,employer_published,2026-12-29,

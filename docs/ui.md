@@ -1957,7 +1957,7 @@ the way, offered at the end of the read and by the Workspace's step.
   beforehand in the hand-off's last line and after in a message whose Undo puts
   it back where it was. Where the person's settings let no assistant make the
   change, it says the assistant gives them the file, never that a draft comes
-  back.
+  back; *Ask for changes* says the same.
 - **A role's Interviews block shows what is to come** (`WorkspaceInterviews.tsx`).
   Changes to the rounds proposed from mail or the calendar wait over them. A
   round behind the person with no outcome asks *How did it go?* (`OutcomeAsk`)
@@ -2027,7 +2027,9 @@ the way, offered at the end of the read and by the Workspace's step.
   reader, which never turns to a draft the person has not read. The Workspace's CV step reads in
   the person's language from its kind: *Tailor your CV* opens the hand-off at the
   step, and *Review your CV* opens the draft. Ticking *Review your CV* chooses the draft on
-  the page, and one that replaced it since is refused. Where the role has a chosen CV already,
+  the page, and one that replaced it since is refused. The refusal, here and in Up next, says
+  that the CV changed and to review it, never to try again: a second tick would choose the new
+  draft unread. Where the role has a chosen CV already,
   the tick finishes the step and chooses nothing: the draft takes that CV's place only in the
   reader, which asks first. The open role is read again
   every 15 seconds while it is on screen, so an assistant's draft shows without

@@ -1,6 +1,5 @@
 {"built": "2026-09-24", "snapshots": ["CC-MAIN-2026-39", "CC-MAIN-2026-34", "CC-MAIN-2026-30"],
  "companies": [
-  {"adapter": "greenhouse", "board_region": null, "board_token": "spacex", "display": "SpaceX", "named_by": "board", "slug": "spacex"},
   {"adapter": "greenhouse", "board_region": null, "board_token": "veterinarypracticepartners", "display": "Veterinary Practice Partners", "named_by": "board", "slug": "veterinary-practice-partners"},
   {"adapter": "greenhouse", "board_region": null, "board_token": "remotecom", "display": "Remote", "named_by": "board", "slug": "remote"},
   {"adapter": "ashby", "board_region": null, "board_token": "Crusoe", "display": "Crusoe", "named_by": "address", "slug": "crusoe"},
@@ -12500,4 +12499,7 @@
   {"adapter": "workable", "board_region": null, "board_token": "decisionassociates", "display": "Decision Associates", "named_by": "board", "slug": "decision-associates"},
   {"adapter": "workable", "board_region": null, "board_token": "decolonizing-wealth-project", "display": "Decolonizing Wealth Project", "named_by": "board", "slug": "decolonizing-wealth-project"},
   {"adapter": "workable", "board_region": null, "board_token": "deeproute-dot-a-i", "display": "Deeproute.ai", "named_by": "board", "slug": "deeproute-ai"}
+ ],
+ "retired": [
+  {"adapter": "greenhouse", "board_region": null, "board_token": "spacex", "slug": "spacex"}
  ]}

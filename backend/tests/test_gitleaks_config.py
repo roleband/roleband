@@ -146,3 +146,25 @@ def test_every_exception_is_needed(tmp_path):
     """Without the exceptions, each excused line is a finding."""
     flagged = {path for path, _rule in _scan(_tree(tmp_path), _defaults(tmp_path))}
     assert flagged == set(EXCUSED)
+
+
+@pytest.mark.parametrize("row", [
+    '  {"display": "Acme", FIELD},\n',
+    '  {\nFIELD,\n"display": "Acme"\n  },\n',
+    '  {\n FIELD,\n "display": "Acme"\n  },\n',
+    '  {\n    FIELD,\n    "display": "Acme"\n  },\n',
+], ids=["reordered", "own-line", "own-line-one-space", "own-line-indented"])
+def test_a_secret_in_a_board_token_of_another_shape_is_found(tmp_path, row):
+    """The directory's exception accepts its own rows, not the field's name."""
+    path = "backend/tracker/company_directory.json"
+    secrets_ = [_random(string.ascii_letters + string.digits, 32) for _ in range(8)]
+    found = []
+    for name, config in (("by-default", _defaults(tmp_path)), ("with-exceptions", CONFIG)):
+        tree = tmp_path / name
+        for n, value in enumerate(secrets_):
+            (tree / str(n) / path).parent.mkdir(parents=True)
+            (tree / str(n) / path).write_text(EXCUSED[path] + row.replace("FIELD", '"board_' + f'token": "{value}"'))
+        found.append(_scan(tree, config))
+    by_default, with_exceptions = found
+    # The excused row beside each is the only finding the exception takes away.
+    assert with_exceptions and len(by_default) - len(with_exceptions) == len(secrets_)

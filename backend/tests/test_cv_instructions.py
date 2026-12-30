@@ -16,7 +16,9 @@ import pytest
 
 from tests.test_top_picks_skill import PLACEHOLDERS, _index, _is_mention, _operation_of, _spans
 from tracker.agents.operations.cv_notes import SaveCvNotesInput
+from tracker.agents.operations.outcomes import outcome
 from tracker.cli import commands
+from tracker.cli.errors import success_envelope
 from tracker.cli.main import UsageError, build_parser
 from tracker.platform.agent_hosts import ROLEBAND_SKILL
 
@@ -83,11 +85,43 @@ def test_the_skill_changes_nothing_but_the_draft_its_notes_and_the_start_of_the_
     ]
 
 
+def _answers(operation: str) -> set[str]:
+    schema = _index()[operation]["output_schema"]
+    return set(schema.get("properties", {})) | {
+        name for part in schema.get("$defs", {}).values() for name in part.get("properties", {})
+    }
+
+
+#: The operation whose answer holds each field the file reads.
+READS = {
+    "continue_with": "opportunities.get", "stage": "pursuits.get", "revision": "pursuits.get",
+    "for_review": "pursuits.documents", "chosen_cv_kept": "pursuits.draft_cv",
+    "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes",
+}
+
+
 def test_the_answers_it_reads_are_ones_the_operations_give():
-    documents = _index()["pursuits.documents"]["output_schema"]["properties"]
-    assert "`for_review`" in SKILL and "for_review" in documents
-    drafted = _index()["pursuits.draft_cv"]["output_schema"]["properties"]
-    assert re.findall(r"`data\.(chosen_\w+)`", SKILL) == ["chosen_cv_kept"] and "chosen_cv_kept" in drafted
+    read = set(re.findall(r"`data\.(\w+)`", SKILL)) | {"for_review"}
+    assert read == set(READS) and "`for_review`" in SKILL
+    for field, operation in READS.items():
+        assert field in _answers(operation), f"{operation} answers no {field}"
+    envelope = success_envelope("status", {}, request_id="r")
+    assert set(re.findall(r"`(workspace_id)`", SKILL)) == {"workspace_id"} <= set(envelope)
+
+
+def test_the_refusals_it_explains_exit_as_it_says():
+    """The person's settings, a role out of the pipeline, and a failure worth one more try."""
+    said = {int(status) for status in re.findall(r"\b[Ee]xit (\d+)", SKILL)}
+    assert said == {outcome("category_disabled").exit_status, outcome("not_found").exit_status}
+    assert set(re.findall(r"`error\.(\w+)`", SKILL)) == {"retryable"}
+
+
+def test_a_draft_put_back_is_a_new_write():
+    """Under its old key a draft the person discarded answers as if it were on
+    the role again (`meta.replayed`), and nothing is."""
+    ends = " ".join(SKILL[SKILL.index("pursuits draft-cv ID"):].split())
+    assert "Use a new `KEY` each time" in ends
+    assert "same one again only when a call got no answer or failed with `error.retryable` true" in ends
 
 
 def test_the_notes_it_shows_are_ones_the_engine_takes():

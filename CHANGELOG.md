@@ -23,6 +23,23 @@ Notable changes to RoleBand, newest first. The format follows
   plus commission in the job board's salary field. RoleBand now reads the
   employer's label there and shows such a range as total pay. A posting
   corrects itself the next time its company is scanned.
+- **Scans no longer stall on similar jobs.** With a long list of jobs, a scan could
+  spend hours updating which ones are similar, and started again if it was cut
+  off. The update now takes minutes, saves as it goes and shows its progress in
+  the log.
+- **Scans finish sooner when little has changed.** Every scan compared all your
+  postings again to find the ones that are the same role in several places. It now
+  looks only at the companies where something changed.
+- **A title is read for the job it names.** The job now decides where a role is
+  filed, ahead of the team or product beside it: a Director of Product Marketing
+  is in marketing, a recruiter for a machine learning team is in recruiting, and
+  an engineer who designs hardware is in hardware. Roles you already have are
+  filed again after the update, so a Board can gain or lose a few. Pay figures
+  follow, and plant and site engineers no longer count towards software pay.
+- **Base pay follows the company's own ranges.** Where a company posts a pay range
+  for a level, the figure for that level now comes from the range, unless at least
+  five government filings from the latest year say otherwise. One person's offer
+  no longer stands for a whole level.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place.
 

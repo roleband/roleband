@@ -106,6 +106,15 @@ def test_only_a_board_beyond_doubt_moves_on_its_own(found_by, board, last_listed
     assert moves_on_its_own(_found(found_by), board=board, last_listed=last_listed, ever_read=ever_read) is moves
 
 
+@pytest.mark.parametrize(("board", "moves"), [
+    (["Founding Engineer", "Account Executive", "Designer"], False),
+    ([*SEEN[:5], "Recruiter"], True),
+], ids=["two-common-titles", "repeats-the-listing"])
+def test_a_board_the_page_only_links_to_must_show_what_a_guess_must(board, moves):
+    linked = replace(_found("page"), linked=True)
+    assert moves_on_its_own(linked, board=board, last_listed=SEEN, ever_read=[*SEEN, *board]) is moves
+
+
 def test_the_name_bar_is_five_titles():
     four = SEEN[:4]
     assert AUTO_MOVE_MIN_SHARED == 5
@@ -647,3 +656,59 @@ def test_the_pass_runs_on_full_scans_only_and_has_an_off_switch():
 def test_the_search_memory_drops_what_it_cannot_read():
     assert board_moves._read_searched({"a": NOW.isoformat(), "b": "yesterday"}) == {"a": NOW}
     assert board_moves._read_searched(None) == {}
+
+
+def _linking(page: str, token: str, titles: list[str]) -> httpx.AsyncClient:
+    """`page` is the company's own and links each role to the Ashby board `token`."""
+    links = "".join(f'<a href="https://jobs.ashbyhq.com/{token}/{i}">{t}</a>' for i, t in enumerate(titles))
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        url = str(request.url).split("?")[0]
+        if url == page:
+            return httpx.Response(200, text=links)
+        if url == f"{ASHBY}{token}":
+            return httpx.Response(200, json={"jobs": [{"id": t, "title": t} for t in titles]})
+        return httpx.Response(404, json={"error": "not found"})
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handle))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parent_known", [False, True])
+async def test_a_board_the_page_links_to_moves_it_unless_it_is_another_companys(db_session, parent_known):
+    """The same page, board and roles. Once another company reads that board,
+    moving there would show all of that company's roles under this one."""
+    page, titles = "https://quietco.example/careers", SEEN
+    binding_id = await _company(db_session, "quietco", display="Quietco", token="quietco", titles=titles,
+                                careers_url=page)
+    await _empty_for(db_session, "quietco", binding_id, days=5)
+    if parent_known:
+        await _company(db_session, "parentco", display="Parent Co", token="parentco", titles=[], adapter="ashby",
+                       enabled=False)
+    await db_session.commit()
+
+    async with _linking(page, "parentco", [*titles, "Rocket Welder"]) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+
+    if parent_known:
+        assert summary["moved"] == [] and summary["suggested"] == ["quietco"]
+        assert await _board(db_session, "quietco") == ("greenhouse", "quietco")
+    else:
+        assert summary["moved"] == ["quietco -> ashby:parentco"]
+
+
+@pytest.mark.asyncio
+async def test_a_link_to_a_strangers_board_moves_no_one(db_session):
+    """A large company has listed every common title, so a small board its page
+    links to (a portfolio, a partner) shares a few by chance."""
+    page, few = "https://bigco.example/careers", ["Software Engineer", "Account Executive"]
+    binding_id = await _company(db_session, "bigco", display="BigCo", token="bigco", careers_url=page,
+                                titles=[*few, *(f"Role {i}" for i in range(200))])
+    await _empty_for(db_session, "bigco", binding_id, days=5)
+    await db_session.commit()
+
+    async with _linking(page, "tinystartup", [*few, "Rocket Welder"]) as client:
+        summary = await follow_moved_boards(db_session, now=NOW, client=client)
+
+    assert (summary["moved"], summary["suggested"]) == ([], ["bigco"])
+    assert await _board(db_session, "bigco") == ("greenhouse", "bigco")

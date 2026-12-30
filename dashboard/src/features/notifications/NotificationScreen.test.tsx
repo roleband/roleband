@@ -355,7 +355,7 @@ describe("NotificationScreen — a failed action says why", () => {
     meta: { company: "hex-technologies", display: "Hex Technologies", cause: "board_missing" },
   });
   const board = {
-    adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name",
+    adapter: "ashby", board_token: "hex", board_region: null, roles: 36, shared: 30, found_by: "name", company: null,
   } as const;
 
   beforeEach(() => {

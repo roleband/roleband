@@ -7,12 +7,14 @@ claim asks the database once for the roster, not once per fact.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import replace
 
 import pytest
 from sqlalchemy import event, select
 
+from scripts.atlas_completeness import GAPS_FILE
 from tracker.company_directory import directory
 from tracker.company_discovery import named_companies
 from tracker.db.models import CompanyFact, CompanyProfile, TrackedCompany
@@ -36,8 +38,10 @@ def _directory_rows() -> dict[str, CompanyIdentity]:
 def test_directory_companies_have_identity_rows():
     rows = _directory_rows()
     assert rows["phamily"].website == "phamily.com" and rows["phamily"].hq_city == "Cincinnati"
-    assert set(rows) <= set(directory())
-    assert not set(rows) & named_companies()
+    # A named company the dataset has no levels for yet reads as a directory row.
+    waiting = set(json.loads(GAPS_FILE.read_text(encoding="utf-8"))["identity"])
+    assert set(rows) - waiting <= set(directory())
+    assert not (set(rows) - waiting) & named_companies()
 
 
 def test_a_new_company_fact_re_levels_no_posting():

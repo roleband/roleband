@@ -60,7 +60,8 @@ from tracker.intelligence_runtime.disclosed_comp import (
     settle_open_bands,
 )
 from tracker.lineage.detect import detect_lineage, rebuild_lineage_projection
-from tracker.lineage.place_sets import PlaceSetReads, rebuild_place_sets
+from tracker.lineage.place_set_refresh import refresh_place_sets
+from tracker.lineage.place_sets import PlaceSetReads
 from tracker.lineage.twins import detect_twins
 from tracker.platform.util import describe_exception
 from tracker.plugins import reestimate as reestimate_module
@@ -568,9 +569,8 @@ async def _pass_embeddings(ctx: PostPassContext) -> dict:
     work no later failure can take back, and `stale_predicate` makes the
     remainder its own queue next run.
 
-    The pass is the only post-pass that self-commits mid-way besides
-    `reference`; `run_post_passes` tolerates that (`expire_on_commit=False`)
-    and still commits after it returns.
+    `run_post_passes` tolerates a pass that commits mid-way
+    (`expire_on_commit=False`) and still commits after it returns.
     """
     # Adopt the shared tier choice before encoding anything. The
     # decision file is per-checkout while the vectors land in the one shared
@@ -690,10 +690,10 @@ async def _pass_profile_inference(ctx: PostPassContext) -> None:
 
 
 async def _pass_place_sets(ctx: PostPassContext) -> None:
-    # One role listed once per place: whole-corpus and pure over
-    # stored rows, so a capped run may refresh it. Before lineage, so the
+    # One role listed once per place: any company whose stored rows moved, and
+    # pure over them, so a capped run may refresh it. Before lineage, so the
     # detector's same-set gate reads this run's sets.
-    ctx.results["place_sets"] = await rebuild_place_sets(ctx.session)
+    ctx.results["place_sets"] = await refresh_place_sets(ctx.session)
 
 
 async def _pass_lineage(ctx: PostPassContext) -> None:
@@ -745,6 +745,7 @@ async def _pass_twins(ctx: PostPassContext) -> None:
 async def _pass_similarity(ctx: PostPassContext) -> None:
     # Precomputed nearest-neighbor sets (within/cross company), refreshed for
     # what changed since the last run; whole-corpus, so capped runs keep it too.
+    # It commits in batches, so a run cut short keeps what it saved.
     ctx.results["similarity_rows"] = await refresh_similarity(ctx.session)
 
 

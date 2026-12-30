@@ -21,13 +21,15 @@ Which companies are searched (`wants_search`, `due`):
   longest unsearched first.
 
 What moves (`board_relocate.moves_on_its_own`): a board the company's own
-careers page names whose roles overlap what RoleBand read there, or a board
-found under its name that repeats most of what the company last listed. Where
+careers page turns out to be, whose roles overlap what RoleBand read there, or
+a board that page links to, or found under the company's name, that repeats
+most of what the company last listed. Where
 the titles fall short, a board either way that lists one of the very roles
 the company left open, judged by duplicate detection's rules
 (`workflows.moved_roles`), moves it too: a small company cannot pass a title
-count. Anything weaker moves nothing; a gone page keeps its Coverage notice, where the
-person can still accept a weaker suggestion.
+count. Anything weaker moves nothing, and neither does another company's board
+the careers page links to (`company_store.company_on_board`); a gone page keeps
+its Coverage notice, where the person can still accept a suggestion.
 
 A move is `company_store.record_board_move`, the write the person's own answer
 makes: the old binding retires, the new one closes nothing until it is read in
@@ -55,6 +57,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.board_relocate import MovedBoard, find_moved_board, moves_on_its_own
 from tracker.company_store import (
     CompanyError,
+    company_on_board,
     is_builtin,
     record_board_move,
     require_consent_to_follow,
@@ -182,11 +185,23 @@ async def _search_one(
     await session.commit()
     found = await find_moved_board(
         slug=slug, display=company.display, adapter=company.adapter,
-        board_token=company.board_token, careers_url=company.careers_url,
+        board_token=company.board_token, board_region=company.board_region, careers_url=company.careers_url,
         known=ever_read, client=http,
     )
     if found is None:
         return "nothing", None
+    if found.found_by == "page":
+        # A careers page can link to a parent's board. Moving there would show
+        # all of the parent's roles under this company, so it is suggested.
+        owner = await company_on_board(
+            session, slug, company.display, adapter=found.adapter, board_token=found.board_token,
+            board_region=found.board_region,
+        )
+        await session.commit()
+        if owner is not None:
+            logger.info("board moves: %s:%s is %s's board; left for the person who follows %s",
+                        found.adapter, found.board_token, owner, slug)
+            return "suggested", found
     if not moves_on_its_own(found, board=found.titles, last_listed=last_listed, ever_read=ever_read):
         # A board another guess matched exactly (`rivalled`) is not the
         # company's on any evidence read there: the roles it lists again would

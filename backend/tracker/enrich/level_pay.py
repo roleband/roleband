@@ -17,9 +17,8 @@ Three kinds of evidence, kept apart because they measure different things:
   filing-only rules: an exact code at the title head names a rung of the
   applicable family ladder, without changing posting readings; a cell whose filings
   are 90%+ at wage level I reads entry, and at a flat firm (an entry hire plus
-  one rung) a plain title reads that one rung. An engineer of a discipline the
-  reader can only call software, marketing or legal ("Process Engineer",
-  "Compliance Engineer") has no family and prices nothing. Postings never read these rules. The figure is
+  one rung) a plain title reads that one rung. A filed engineer of communications or
+  compliance has no family and prices nothing. Postings never read these rules. The figure is
   the median of the cells' medians weighted by filings, over the latest filing
   year the key has; an older year is history. A filing states the offered base
   FROM, which sits at or below the posted range's middle.
@@ -35,15 +34,20 @@ Three kinds of evidence, kept apart because they measure different things:
   evidence survives an older direct cell. Range-to-level mapping stays under
   the two-anchor rule (`levels.pay_grades`). Each figure carries ranges and posting count.
 - **estimated**: estimated pay points (`estimated_pay.csv`). The atlas alone places
-  each original rung label, in its family ladder. A filed or posted base wins;
+  each original rung label, in its family ladder. Filed or posted evidence wins;
   estimated base fills remaining keys. Annualised equity and estimated cash bonus
   remain separate points. The collected points carry no sample counts and do
   not tell a zero component from a missing one, so neither is invented. No company policy
   is inferred; cash at a no-annual-bonus firm may be sign-on and cannot price annual bonus.
 
-No n floor: every figure carries its count. No fallback to another family,
+A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up
+(`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
+nothing better answers, and every figure carries its count. No fallback to another family,
 year or parent company, and no live source lookup: a key with no captured
 evidence is absent.
+
+Filed or posted, an engineer of a discipline the reader can only call software or
+infrastructure ("Process Engineer", "Supplier Quality Engineer") prices nothing.
 
 Pure: reads the atlas files; cached per process.
 """
@@ -63,7 +67,7 @@ from tracker.levels.atlas import ESTIMATED_PAY, POSTED_PAY, TITLE_PAY, read_rows
 from tracker.levels.ladder import band_for, reading_ladder
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES, PayGrade
 from tracker.schema import UNPLACED_BASES, LevelBand, RawJob
-from tracker.taxonomy.title_parse import segments
+from tracker.taxonomy.roles import SOFTWARE_WORD, engineer_parts
 
 Key = tuple[str, str, LevelBand]  # company, taxonomy family, band
 
@@ -89,6 +93,12 @@ class PostedBase:
         return (self.base_min + self.base_max) // 2
 
 
+#: Filings a filed figure needs to lead the company's own posted range. A few filings
+#: are a few people's offers, perhaps years old; the range is what the company says the
+#: level pays.
+FILINGS_TO_LEAD_POSTED = 5
+
+
 @dataclass(frozen=True)
 class LevelBase:
     company: str
@@ -99,15 +109,22 @@ class LevelBase:
     estimated: EstimatedPay | None = None
 
     @property
-    def base(self) -> int:
-        """Filed offer, else posted midpoint, else estimated point; never mixed."""
-        if self.filed is not None:
-            return self.filed.base
+    def evidence(self) -> FiledBase | PostedBase | EstimatedPay:
+        """The one kind of evidence that prices this key: enough filings, else the posted
+        range, else the few filings there are, else the estimated point."""
+        if self.filed is not None and (self.posted is None or self.filed.filings >= FILINGS_TO_LEAD_POSTED):
+            return self.filed
         if self.posted is not None:
-            return self.posted.mid
+            return self.posted
         if self.estimated is not None:
-            return self.estimated.base
+            return self.estimated
         raise ValueError("no base evidence")
+
+    @property
+    def base(self) -> int:
+        """The offer, the range's middle or the estimated point; never mixed."""
+        found = self.evidence
+        return found.mid if isinstance(found, PostedBase) else found.base
 
 
 def weighted_median(points: Iterable[tuple[int, int]]) -> int:
@@ -132,50 +149,54 @@ WAGE_LEVEL_I_SHARE = 0.9
 _WAGE_LEVELS = ("level_i", "level_ii", "level_iii", "level_iv")
 
 
-#: Engineering disciplines that are not software. The posting reader files an engineer
-#: it knows no better about under software, and one who works on communications or
-#: compliance under marketing or legal. There the department can still correct it and
-#: the posting stays in view; a filing has no department, and its figure would price
-#: that family.
+#: Engineering disciplines that are not software, and that the reader does not file as
+#: hardware: those that run a plant, a site or a supplier, and those that name an office
+#: job as often. The reader files an engineer it knows no better about under software or
+#: infrastructure, and one who works on communications or compliance under marketing or
+#: legal.
 _OTHER_DISCIPLINE = re.compile(
     r"\b(?:process|manufacturing|mfg|materials?|chemical|civil|structur(?:al|es)|mechanical|thermal"
-    r"|aerospace|propulsion|antenna|rf|rfic|tooling|industrial|communications|compliance)\b", re.I)
-#: Words that make it software whatever it is for ("Manufacturing Software Engineer").
-#: Robotic process automation is software too. "Front end" and "back end" in two words
-#: are also the halves of a chip line, and a "web" is also a roll of film, so those say
-#: software only right before "engineer".
-_SOFTWARE_WORD = re.compile(
-    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
-    r"|robotic process|(?:front[- ]end|back[- ]end|web) engineer)\b", re.I)
-#: "Engineer" and nothing but a level beside it, so the next part says of what
-#: ("Sr Engineer, Process").
-_BARE_ENGINEER = re.compile(
-    r"\W*(?:(?:senior|sr|junior|jr|staff|principal|distinguished|fellow|lead|associate|engineer|[iv]+|\d)\b\W*)+", re.I)
+    r"|aerospace|propulsion|antenna|rf|rfic|tooling|industrial|communications|compliance"
+    r"|geotechnical|environmental|transportation|roadway|highway|construction|commissioning|facilit(?:y|ies)"
+    r"|maintenance|equipment|supplier|field service|nuclear|welding|fire protection|hvac|piping"
+    r"|industriali[sz]ation|turbomachinery|mechanisms?|powertrain|aerodynamics?|aerothermal|fluids?"
+    r"|metrology|lithography|etch)\b", re.I)
+#: The families the word "engineer" alone files into.
+_ENGINEER_FAMILIES = frozenset({"software_engineering", "infrastructure_sre"})
+#: Infrastructure work by its own name, whatever plant it is for ("Manufacturing Network
+#: Engineer"). A "systems" or "reliability" engineer names a kind of work alone.
+_NAMED_INFRASTRUCTURE = re.compile(r"\b(?:network|site reliability|sre|\w*devops)\b", re.I)
 #: The families whose own words an engineer's subject can say.
 _SUBJECT_FAMILIES = frozenset({"marketing_communications", "legal_policy"})
 
 
 def _engineers_another_discipline(title: str) -> bool:
-    """The part of the title that says "engineer" names a discipline other than
-    software. A discipline in a later part is the team ("AI Engineer, Manufacturing"),
-    unless "engineer" stands bare."""
-    return any(
-        re.search(r"\bengineer\b", part, re.I)
-        and _OTHER_DISCIPLINE.search(title if _BARE_ENGINEER.fullmatch(part) else part)
-        for part in segments(title)
-    )
+    """What the engineer of this title works on names a discipline other than software."""
+    return any(_OTHER_DISCIPLINE.search(part) for part in engineer_parts(title))
+
+
+def _only_the_word_engineer(family: str | None, title: str) -> bool:
+    """The reader called an engineer of another discipline software or infrastructure for
+    want of a better family. The posting stays in view there; its pay is no evidence of
+    what the family pays."""
+    return (family in _ENGINEER_FAMILIES and not SOFTWARE_WORD.search(title)
+            and not any(_NAMED_INFRASTRUCTURE.search(part) for part in engineer_parts(title))
+            and _engineers_another_discipline(title))
 
 
 @cache
 def _filed_family(company: str, title: str) -> str | None:
     """The family a filed title classifies into, or None for an engineer of another
-    discipline the reader can only call software, marketing or legal. A filing carries
-    no department or team, so company and title are the whole input; the same pair recurs
-    across states and years, and both the reader and the filing-only rules ask for it."""
+    discipline the reader can only call software, infrastructure, marketing or legal. A
+    filing carries no department or team, so company and title are the whole input, and
+    nothing corrects a marketing or legal reading of the engineer's subject; the same pair
+    recurs across states and years, and both the reader and the filing-only rules ask for
+    it."""
     family = classify_family(RawJob(company=company, req_id="", title=title, url=""))
-    misread = family in _SUBJECT_FAMILIES or (
-        family == "software_engineering" and not _SOFTWARE_WORD.search(title))
-    return None if misread and _engineers_another_discipline(title) else family
+    if _only_the_word_engineer(family, title) or (
+            family in _SUBJECT_FAMILIES and _engineers_another_discipline(title)):
+        return None
+    return family
 
 
 @cache
@@ -287,7 +308,8 @@ def posted_title_grades(rows: Iterable[dict[str, str]]) -> list[PayGrade]:
     """Independently stated titles price pay, including single postings.
 
     Re-read title context without a range. Dual levels, role-word guesses,
-    unconfirmed titles and pay-derived readings price nothing. The existing
+    unconfirmed titles, pay-derived readings and an engineer of a discipline the
+    reader cannot place price nothing. The existing
     range mappings are not changed by these cells.
     """
     grades = []
@@ -297,7 +319,8 @@ def posted_title_grades(rows: Iterable[dict[str, str]]) -> list[PayGrade]:
                      raw_level=row["raw_level"] or None)
         family = classify_family(raw)
         reading = read_level(raw, family)
-        if family is None or not title_states_band(raw.title, reading, raw.raw_level, raw.company):
+        if (family is None or _only_the_word_engineer(family, raw.title)
+                or not title_states_band(raw.title, reading, raw.raw_level, raw.company)):
             continue
         grades.append(PayGrade(raw.company, family, int(row["base_min"]), int(row["base_max"]),
                                int(row["year"]), None, raw.title, int(row["n"]), reading.band))

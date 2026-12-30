@@ -24,7 +24,7 @@ import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
 import type { PostingApplication } from "./usePostingApplication";
 import type { PostingPursuit } from "./useRoleWrite";
-import { useQuickChange } from "./useQuickChange";
+import { cvChanged, useQuickChange } from "./useQuickChange";
 import { stepWords } from "./stepWords";
 
 const NO_ACTIVITY: readonly ActivityItem[] = [];
@@ -258,6 +258,7 @@ export function usePostingWorkspace(
         paintDetail((current) => (current.application.job_id === card.job_id ? cvUnchosen(current, documents, step.id) : current));
       }),
       text: applicationsUpnextDone({ step: stepWords(step) }),
+      refused: cvChanged(card.title),
     });
   }, [card, detail, change, writeRole, paintDetail]);
 
