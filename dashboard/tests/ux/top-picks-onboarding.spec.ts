@@ -559,22 +559,41 @@ test.describe("the light on the field", () => {
   });
 
   test("a letter on its way is gone once reduced motion is turned on", async ({ page }) => {
+    // On a clock only this test moves a letter stays where it is on its way, so nothing but the setting
+    // takes it away, however late the browser tells the page.
+    await page.clock.install();
     const held = await installOnboarding(page, { picks: reads(5, 0), access: connected() });
     await page.goto("/top-picks");
     const letter = onboarding(page).locator(".field-light-letter");
     await expect.poll(() => away(page, ".is-now")).toBeLessThan(1.5);
-    // Turned on in the page, as the flight is short.
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    held.picks = reads(5, 3);
+    // Less at a time than a flight takes, so none is stepped over.
+    await expect.poll(async () => {
+      await page.clock.runFor(250);
+      return letter.isVisible();
+    }, { intervals: [50], timeout: 15_000 }).toBe(true);
+
+    // WebKit tells the page of the setting with its next frame, which a busy machine can hold back for seconds.
+    await page.evaluate(() => {
+      const setting = matchMedia("(prefers-reduced-motion: reduce)");
+      setting.addEventListener("change", () => { (window as unknown as { __told: boolean }).__told = setting.matches; });
+    });
+    await expect(letter, "it is on its way until the setting is turned on").toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => (window as unknown as { __told?: boolean }).__told, undefined, { timeout: 15_000 });
+    await expect(letter).toBeHidden();
+
+    // Every place a letter is drawn at from now on, through the time the other two would have flown in.
     await letter.evaluate((node) => {
+      const seen: string[] = [];
+      (window as unknown as { __letter: string[] }).__letter = seen;
       new MutationObserver(() => {
-        if (!(node as HTMLElement).hidden) (window as unknown as { __flew: boolean }).__flew = true;
+        if (!(node as HTMLElement).hidden) seen.push((node as HTMLElement).style.transform);
       }).observe(node, { attributes: true });
     });
-    held.picks = reads(5, 3);
-    await page.waitForFunction(() => (window as unknown as { __flew?: boolean }).__flew, undefined, { timeout: 12_000 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(letter).toBeHidden({ timeout: 500 });
-    await page.waitForTimeout(1_500);
-    await expect(letter, "nor does the next one set off").toBeHidden();
+    await page.clock.runFor(10_000);
+    expect(await page.evaluate(() => (window as unknown as { __letter: string[] }).__letter), "nor does the next one set off").toEqual([]);
   });
 
   test("before setup he goes where the person points in the field, and takes no press", async ({ page }, testInfo) => {
