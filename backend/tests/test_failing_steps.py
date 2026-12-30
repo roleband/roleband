@@ -14,13 +14,13 @@ from sqlalchemy import select, update
 from tracker.config import get_settings
 from tracker.db.models import DerivationState, Notification
 from tracker.notifications.failing_steps import (
-    ERROR_LENGTH,
     RINGS_AFTER_DAYS,
     FailingStep,
     classify_failing_steps,
     reconcile_failing_steps,
     rings,
 )
+from tracker.platform.util import HEADLINE_LENGTH
 from tracker.workflows import post_passes
 from tracker.workflows.post_passes import (
     FAILED_DAYS,
@@ -95,7 +95,7 @@ def test_a_step_is_told_once_it_failed_on_three_days(days, told):
         "DataError: invalid input for query argument $3: 'my salary floor' (an integer is required)",
         "DataError: invalid input for query argument $3",
     ),
-    ("ValueError: " + "x" * 5000, "ValueError: " + "x" * (ERROR_LENGTH - len("ValueError: "))),
+    ("ValueError: " + "x" * 5000, "ValueError: " + "x" * (HEADLINE_LENGTH - len("ValueError: "))),
     ("", ""),
 ])
 def test_the_details_say_what_went_wrong_without_the_data_it_went_wrong_over(error, shown):

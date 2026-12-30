@@ -28,6 +28,7 @@ from tracker.notifications.render import (
     affected_slugs,
     company_namer,
 )
+from tracker.platform.util import error_headline
 
 
 def _duration_seconds(run: ScrapeRun) -> float | None:
@@ -468,7 +469,7 @@ def run_diagnostics(
             for source, errors in _read_sources(run).errors.items()
             for error in errors
         ],
-        "notes": run.notes or None,
+        "notes": error_headline(run.notes) if run.notes else None,
     }
 
 
@@ -532,7 +533,11 @@ def classify_sync_result(
     `names` maps a company slug to the name the user knows it by (the store
     reads `tracked_company.display`, the name Coverage copy uses); a company
     it does not name falls back to `_company_label`.
+
+    An error is told by its headline, in the words and in the details; the run's
+    own record keeps the whole of it.
     """
+    failure = error_headline(failure) if failure else None
     run_sources = _read_sources(run)
     told = run_sources.told
     # Drift on a source the run reads as fine (`ok`, `lossy`, an empty board)
@@ -655,7 +660,7 @@ def classify_sync_result(
         cause_say: list[S.Say | str] = (
             [*_reason_say(reasons, label), *([S.say("notif-next-scan-retries")] if _retried(run, reasons) else [])]
             if reasons
-            else [S.say("notif-problems-at", affected=run.notes or S.say("notif-run-failed"))]
+            else [S.say("notif-problems-at", affected=error_headline(run.notes or "") or S.say("notif-run-failed"))]
         )
         meta["say"] = _said(
             S.say("notif-scan-failed"),

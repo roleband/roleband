@@ -11,8 +11,7 @@ of it.
 - **In the feed only.** Nothing here asks for a desktop banner: there is nothing
   to do about it at once.
 - **One row, whatever the number of steps.** Which steps, and their errors, are
-  in the row's details. An error is cut to its message (`_message`): the details
-  are made to be copied into a report.
+  in the row's details, each error cut to its headline (`error_headline`).
 - **Not for a step whose failure fails its scan.** Each such scan already says
   so (`notif-scan-derivation-failed`).
 - **Not for a step no scan runs.** This row changes only when a scan ends.
@@ -24,7 +23,6 @@ for that long.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,6 +35,7 @@ from tracker.notifications import say as S
 from tracker.notifications.channels import deliver
 from tracker.notifications.events import ClassifiedNotif, _said
 from tracker.platform.local_zone import local_zone
+from tracker.platform.util import error_headline
 
 SOURCE_TYPE = "steps"
 #: The row's key: there is at most one.
@@ -47,11 +46,6 @@ CATEGORY = "steps_failing"
 #: person hears of it: three daily full scans, as
 #: `Settings.coverage_stale_after_days` waits for a company.
 RINGS_AFTER_DAYS = 3
-
-#: The longest error a row's details carry.
-ERROR_LENGTH = 300
-#: The value asyncpg quotes when it refuses one, after the argument's number.
-_ARGUMENT_VALUE = re.compile(r"(query argument \$\d+): .*")
 
 
 @dataclass(frozen=True)
@@ -70,14 +64,6 @@ def rings(step: FailingStep) -> bool:
     return step.days >= RINGS_AFTER_DAYS
 
 
-def _message(error: str) -> str:
-    """The error without the data it was raised over. A database error's first line
-    says what went wrong; the lines after it hold the statement and its values,
-    which can be the person's own."""
-    first = error.partition("\n")[0].strip()
-    return _ARGUMENT_VALUE.sub(r"\1", first)[:ERROR_LENGTH]
-
-
 def classify_failing_steps(steps: Sequence[FailingStep]) -> ClassifiedNotif:
     since = min(step.since for step in steps).astimezone(local_zone()).date()
     return ClassifiedNotif(
@@ -86,7 +72,7 @@ def classify_failing_steps(steps: Sequence[FailingStep]) -> ClassifiedNotif:
         meta={
             "diagnostics": {
                 "problems": [
-                    {"source": step.name, "name": step.name, "reason": None, "errors": [_message(step.error)], "drift": []}
+                    {"source": step.name, "name": step.name, "reason": None, "errors": [error_headline(step.error)], "drift": []}
                     for step in steps
                 ],
             },

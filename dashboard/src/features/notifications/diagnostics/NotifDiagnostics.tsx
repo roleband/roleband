@@ -52,7 +52,7 @@ export interface Diagnostics {
   /** Companies read and in the run; null when the row does not say. */
   companies: { read: number; total: number } | null;
   problems: ProblemRow[];
-  /** The error of a step after the scan (`meta.failure`), as raised. */
+  /** The error of a step after the scan (`meta.failure`), its first line. */
   failure: string | null;
 }
 
