@@ -1,4 +1,4 @@
-# 0076: A company on another's board merges into it
+# 0077: A company on another's board merges into it
 
 ## Context
 
