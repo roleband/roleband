@@ -51,6 +51,7 @@ from tracker.enrich.level_mapper import (
     read_level,
     title_states_band,
 )
+from tracker.enrich.level_pay import titled_elsewhere
 from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
@@ -395,7 +396,7 @@ def cmd_pay_grades(company: str, year: int) -> int:
     return 0
 
 
-def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]:
+def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple, str]]:
     """Band-level pay rows for every company outside a rung table.
 
     Per (company, family, exact range, year), the anchors are postings whose
@@ -406,8 +407,8 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
     A range stored as base pay whose own words call it something else (`said_base`)
     anchors nothing: on-target earnings are no band's base.
 
-    Returns (rows, report lines, the keys of ranges whose anchors disagree or that
-    no posting calls base pay). A
+    Returns (rows, report lines, the ranges whose anchors disagree or that no posting
+    calls base pay: key -> why). A
     refusal is a result, not an absence: `merge_rows` has to tell a range this
     corpus cannot see from one it is contradicting.
     """
@@ -454,7 +455,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
             printed = f" [{raw.raw_level}]" if reading.basis is LevelBasis.STATED else ""
             titles[key][(reading.band.value, f"{r.title.strip()}{printed}")] += 1
     rows, report = [], []
-    rejected = {(*key, year) for key in not_base - called_base}
+    rejected = {(*key, year): "no posting calls the range base pay" for key in not_base - called_base}
     for key, bands in sorted(groups.items()):
         total = sum(bands.values())
         band, n = bands.most_common(1)[0]
@@ -462,7 +463,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], set[tuple]]
             continue
         if n * 5 < total * 4:
             report.append(f"UNMAPPED {key}: anchors disagree {dict(bands)}")
-            rejected.add((*key, year))
+            rejected[(*key, year)] = f"its anchors disagree {dict(bands)}"
             continue
         company, family, low, high = key
         anchor = max(((t, c) for (b, t), c in titles[key].items() if b == band), key=lambda tc: tc[1])[0]
@@ -475,6 +476,44 @@ def band_key(row: dict) -> tuple[str, str, int, int, int]:
     """A band row's identity: the cell and the exact range it was measured at."""
     return (row["company"], row["family"], int(row["base_min"]),
             int(row["base_max"]), int(row["year"]))
+
+
+def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str]:
+    """The held rows whose anchor title is now another family's: key -> what it reads.
+
+    A row keeps the family its postings had when it was measured. Where the anchor
+    names another family's job, the title alone settles it, for a row of any year.
+    Where it names no family, only its postings can: the row goes when every posting
+    of `year` that carries the anchor and states the row's exact range as base pay
+    reads elsewhere, and no such posting is silence. A plain software title contradicts
+    nothing: many departments post it at one range, and the row does not say which it
+    was.
+    """
+    held = list(held)
+    ranges = {(row["company"], int(row["base_min"]), int(row["base_max"])) for row in held}
+    families: dict[tuple, set[str | None]] = defaultdict(set)
+    for r in jobs:
+        posted = (r.company, r.disclosed_base_min, r.disclosed_base_max)
+        if posted not in ranges:
+            continue
+        raw = _job_raw(r)
+        if raw.source_disclosed_comp is None or level_date(raw).year != year:
+            continue
+        family, title = classify_family(raw), r.title.strip()
+        # An anchor carries the printed rung in brackets where that stated its band.
+        for anchor in (title, f"{title} [{raw.raw_level}]"):
+            families[(*posted, year, anchor)].add(family)
+    refiled = {}
+    for row in held:
+        key = company, family, low, high, measured = band_key(row)
+        anchor = row["anchor"]
+        if named := titled_elsewhere(company, anchor, family):
+            refiled[key] = f"its title reads {named}"
+        elif classify_family(_raw(company, anchor)) is None:
+            read = families.get((company, low, high, measured, anchor))
+            if read and family not in read:
+                refiled[key] = f"its postings read {', '.join(sorted(f or 'no family' for f in read))}"
+    return refiled
 
 
 def merge_rows(
@@ -492,8 +531,9 @@ def merge_rows(
     Silence is not the same as disagreement, which is why `rejected` is here. A
     range whose anchors now disagree is not carried: this corpus says the range
     names no one band, and the dissenting postings are never guessed into
-    agreement. A range with too little evidence to decide either way keeps what
-    was measured when there was enough.
+    agreement. Nor is a row whose anchor is now another family's title
+    (`refiled_rows`). A range with too little evidence to decide either way keeps
+    what was measured when there was enough.
     """
     measured = list(measured)
     decided = {band_key(row) for row in measured} | set(rejected)
@@ -527,11 +567,15 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     for line in report:
         print(line)
     held = held_rows(target)
-    rows = merge_rows(held, measured, rejected)
-    dropped = sum(1 for row in held if band_key(row) in set(rejected))
+    contradicted = refiled_rows(held, jobs, year) | rejected
+    rows = merge_rows(held, measured, contradicted)
+    kept = {band_key(row) for row in rows}
+    gone = [row for row in held if band_key(row) not in kept]
+    for row in gone:
+        print(f"DROPPED {band_key(row)} {row['anchor']!r}: {contradicted[band_key(row)]}")
     print(f"{len(measured)} band rows measured for {year}, "
           f"{len(rows) - len(measured)} carried forward, "
-          f"{dropped} dropped for anchors that now disagree, {len(rows)} in the table")
+          f"{len(gone)} dropped, {len(rows)} in the table")
     print(f"by company {dict(Counter(row['company'] for row in rows).most_common())}")
     if target is not None:
         # The atlas's canonical form, so a rebuild diffs as data.

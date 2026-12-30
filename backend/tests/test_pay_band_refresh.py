@@ -15,7 +15,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.bench_level_bands import _corpus, band_key, band_rows, held_rows, merge_rows
+from scripts import bench_level_bands
+from scripts.bench_level_bands import (
+    _corpus,
+    band_key,
+    band_rows,
+    cmd_pay_bands,
+    held_rows,
+    merge_rows,
+    refiled_rows,
+)
 from tracker.db.models import Job
 
 COLUMNS = ("company", "family", "base_min", "base_max", "year", "band", "anchor", "anchors")
@@ -28,14 +37,15 @@ def stored():
 
     def build(title: str, *, company: str = "acme",
               base_min: int = 200_000, base_max: int = 300_000,
-              pay_text: str | None = None, basis: str = "base") -> SimpleNamespace:
+              pay_text: str | None = None, basis: str = "base",
+              department: str | None = None, raw_level: str | None = None, year: int = 2026) -> SimpleNamespace:
         return SimpleNamespace(
             id=abs(hash((company, title, base_min))) % 100_000, company=company, title=title,
-            department=None, team=None, raw_level=None, description=None, status="open",
+            department=department, team=None, raw_level=raw_level, description=None, status="open",
             disclosed_base_min=base_min, disclosed_base_max=base_max,
             disclosed_currency="USD", disclosed_pay_basis=basis, disclosed_pay_period="year",
-            posted_at=datetime(2026, 6, 1, tzinfo=UTC), first_posted_at=None,
-            first_seen=datetime(2026, 6, 1, tzinfo=UTC),
+            posted_at=datetime(year, 6, 1, tzinfo=UTC), first_posted_at=None,
+            first_seen=datetime(year, 6, 1, tzinfo=UTC),
             stated_min=base_min, stated_max=base_max,
             source_facts=None, disclosed_source="text", disclosed_snippet=None, description_text=pay_text,
         )
@@ -188,7 +198,7 @@ def test_band_rows_names_the_range_its_anchors_disagree_on(stored):
 
     assert rows == []
     assert len(report) == 1 and "disagree" in report[0]
-    assert rejected == {("acme", "software_engineering", 200_000, 300_000, 2026)}
+    assert rejected.keys() == {("acme", "software_engineering", 200_000, 300_000, 2026)}
 
 
 def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
@@ -197,7 +207,7 @@ def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
 
     rows, _, rejected = band_rows(jobs, 2026)
 
-    assert rejected == set()
+    assert rejected == {}
     assert [r["band"] for r in rows] == ["staff"]
 
 
@@ -276,3 +286,115 @@ def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_ca
     measured, _, rejected = band_rows(jobs, 2026)
 
     assert merge_rows([row()], measured, rejected) == [row()]
+
+
+# --- a row whose title is now another family's job ----------------------------- #
+
+NO_FAMILY = "Director, GSOC Operations, Travel Risk & Access Management"
+
+
+@pytest.mark.parametrize("year", [2025, 2026])
+def test_a_row_anchored_by_another_familys_job_leaves_the_table(year):
+    """The title alone says it, so no posting is needed and the year does not matter."""
+    other = row(family="product_management", band="director_plus", year=year, anchor="Director, Product Marketing")
+
+    refiled = refiled_rows([row(), other], [], 2026)
+
+    assert refiled == {band_key(other): "its title reads marketing_communications"}
+    assert merge_rows([row(), other], [], refiled) == [row()]
+
+
+@pytest.mark.parametrize(("family", "anchor"), [
+    ("software_engineering", "Staff Engineer"),
+    # A department chose the family, and no posting is left to say it does not.
+    ("ml_ai_research", "Staff Software Engineer"),
+    ("hardware_engineering", NO_FAMILY),
+    ("operations_facilities", "Head of Production, Compute & Comms"),
+    # Its pay prices nothing, but its postings are filed here and read their level here.
+    ("software_engineering", "Staff Civil Engineer"),
+])
+def test_a_row_whose_title_does_not_contradict_it_is_kept_in_silence(family, anchor):
+    assert refiled_rows([row(family=family, anchor=anchor)], [], 2026) == {}
+
+
+@pytest.mark.parametrize(("department", "reads"), [
+    (None, "no family"), ("Data Science", "data_science"), ("Hardware Engineering", None),
+])
+def test_a_title_of_no_family_is_settled_by_the_postings_that_carry_it(stored, department, reads):
+    held = row(family="hardware_engineering", band="director_plus", anchor=NO_FAMILY)
+
+    refiled = refiled_rows([held], [stored(NO_FAMILY, department=department)], 2026)
+
+    assert refiled == ({band_key(held): f"its postings read {reads}"} if reads else {})
+
+
+def test_one_posting_still_filed_in_the_family_keeps_the_row(stored):
+    held = [row(family="hardware_engineering", anchor=NO_FAMILY)]
+
+    assert refiled_rows(held, [stored(NO_FAMILY), stored(NO_FAMILY, department="Hardware Engineering")], 2026) == {}
+
+
+def test_a_software_title_of_another_department_does_not_speak_against_the_row(stored):
+    """Many departments post it at one range; the one the row was measured in may have closed."""
+    held = [row(family="ml_ai_research", anchor="Staff Software Engineer")]
+
+    assert refiled_rows(held, [stored("Staff Software Engineer", department="Payments")], 2026) == {}
+
+
+@pytest.mark.parametrize("posting", [
+    {"title": f"{NO_FAMILY}, Asia"}, {"company": "other"}, {"base_min": 199_000}, {"base_max": 301_000},
+    {"year": 2025}, {"basis": "total"},
+])
+def test_only_the_rows_own_postings_speak_against_it(stored, posting):
+    """Another title, company, range, year or kind of pay is silence about this row."""
+    held = [row(family="hardware_engineering", anchor=NO_FAMILY)]
+
+    assert refiled_rows(held, [stored(**{"title": NO_FAMILY, **posting})], 2026) == {}
+
+
+def test_an_anchor_with_a_printed_level_is_matched_to_its_posting(stored):
+    held = [row(family="hardware_engineering", anchor=f"{NO_FAMILY} [D2]")]
+
+    assert list(refiled_rows(held, [stored(f"{NO_FAMILY} ", raw_level="D2")], 2026)) == [band_key(held[0])]
+    assert refiled_rows(held, [stored(NO_FAMILY, raw_level="D1")], 2026) == {}
+
+
+def test_a_refresh_writes_the_table_without_contradicted_rows_and_says_why(stored, tmp_path, monkeypatch, capsys):
+    """Through the command: each contradicted row goes with its reason, a silent one stays,
+    and a range measured afresh in the family replaces a row its old title could not hold."""
+    held = [
+        row(company="gone", family="product_management", anchor="Director, Product Design", band="director_plus"),
+        row(company="silent"),
+        row(company="afresh", family="product_management", anchor="Director, Product Design", band="director_plus"),
+        row(company="split"),
+        row(company="commission"),
+    ]
+    target = tmp_path / "atlas" / "pay_bands.csv"
+    target.parent.mkdir()
+    with target.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(held)
+
+    async def corpus(*, pay_words: bool) -> tuple[list, list]:
+        return [stored("Director, Product Management", company="afresh"),
+                stored("Director, Product Management, Payments", company="afresh"),
+                stored("Senior Software Engineer", company="split"), stored("Staff Software Engineer", company="split"),
+                stored("Staff Engineer", company="commission", basis="total")], []
+
+    monkeypatch.setattr(bench_level_bands, "_corpus", corpus)
+
+    assert cmd_pay_bands(2026, write=True, out=tmp_path) == 0
+
+    assert [(r["company"], r["anchor"]) for r in held_rows(target)] == [
+        ("afresh", "Director, Product Management"), ("silent", "Staff Engineer")]
+    said = capsys.readouterr().out.splitlines()
+    assert [line for line in said if line.startswith("DROPPED")] == [
+        "DROPPED ('gone', 'product_management', 200000, 300000, 2026) 'Director, Product Design': "
+        "its title reads design_ux",
+        "DROPPED ('split', 'software_engineering', 200000, 300000, 2026) 'Staff Engineer': "
+        "its anchors disagree {'senior': 1, 'staff': 1}",
+        "DROPPED ('commission', 'software_engineering', 200000, 300000, 2026) 'Staff Engineer': "
+        "no posting calls the range base pay",
+    ]
+    assert "1 band rows measured for 2026, 1 carried forward, 3 dropped, 2 in the table" in said
