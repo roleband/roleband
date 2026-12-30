@@ -23,6 +23,11 @@ Notable changes to RoleBand, newest first. The format follows
   plus commission in the job board's salary field. RoleBand now reads the
   employer's label there and shows such a range as total pay. A posting
   corrects itself the next time its company is scanned.
+- **Stated pay is read right in more spellings.** A 401(k) written straight after an
+  hourly rate no longer hides the rate, and a yearly salary "with monthly pay" stays
+  yearly. Amounts written "60 000" or "60.000" are told apart from an on-target
+  figure beside them, as "60,000" already was, and so is a range called "the 2026
+  OTE range".
 - **Scans no longer stall on similar jobs.** With a long list of jobs, a scan could
   spend hours updating which ones are similar, and started again if it was cut
   off. The update now takes minutes, saves as it goes and shows its progress in

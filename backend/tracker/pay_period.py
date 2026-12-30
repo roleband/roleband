@@ -108,6 +108,8 @@ def _words(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern, re.IGNORECASE)
 
 
+_MONTHLY_PAY = r"\bmonthly\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+
 #: A UNIT names the period outright ("per month", "/hr", "annually"). A general
 #: word only leans ("hourly", "monthly", "salary"): "Salary: €4,500 - €5,500
 #: per month" is monthly, so a unit outranks a general word, and "salary or
@@ -120,8 +122,7 @@ _PERIOD_UNITS: tuple[tuple[PayPeriod, re.Pattern[str]], ...] = (
     # "monthly" would lean one way and "salary" the other. "8,000 monthly" does
     # too, for its own amount only (`attached_words`).
     (PayPeriod.month, _words(
-        r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b"
-        r"|\bmonthly\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+        r"\bper\s+(?:month|mo)\b|\ba\s+month\b|/\s*(?:mo|month)\b|" + _MONTHLY_PAY
     )),
     (PayPeriod.year, _words(r"\bper\s+(?:year|annum|yr)\b|\ba\s+year\b|/\s*(?:yr|year|annum)\b|\bannually\b")),
     # A day or a week is a unit we name but never show, so it reads `unclear`:
@@ -192,16 +193,33 @@ _SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
 _OWN_MONTHLY_RE = _words(
     r"(?<=\d)((?:\s*+k\b)?(?:\s*+" + TRAILING_SIGN + r")?(?:\s*+\(?" + CURRENCY_CODE + r"\)?)?)\s*+monthly\b"
 )
+#: "monthly pay" after an amount is not its unit where "with" adds it, or the pay
+#: itself is called yearly: it says how often the pay is paid ("Annual salary:
+#: $25,000 - $30,000 with monthly pay"). "Annual leave" or "annual salary review"
+#: before the amount calls no pay yearly.
+_MONTHLY_PAY_RE = _words(_MONTHLY_PAY)
+_WITH_RE = _words(r"\bwith\s+(?:a\s+)?(?:(?:semi|bi)[-\s]?)?$")
+_CALLED_YEARLY_RE = _words(
+    r"\b(?:annual|yearly)\s+(?:(?:base|gross|starting)\s+)?(?:salary|pay|rate|wage|compensation)\b"
+    r"(?!\s+(?:review|increase|adjustment|raise)s?\b)"
+)
+_LAST_DIGIT_RE = re.compile(r".*\d", re.DOTALL)
 #: The next amount after a band's own: what follows it is said of that one
 #: ("$18,000 - $24,000 plus $500 monthly pay supplement").
 _NEXT_AMOUNT_RE = re.compile(SIGN + r"\s*+\d")
 
 
-def attached_words(pay_text: str, start: int, end: int) -> PayPeriod | None:
+def attached_words(
+    pay_text: str, start: int, end: int, *, may_be_yearly: bool = False
+) -> PayPeriod | None:
     """The period the words next to the amount at `start:end` name, within the
     amount's own sentence: Cobalt's "The hourly range for this role is $84 -
     $106. A candidate's salary is..." is hourly, and the next sentence's
-    "salary" must not cancel it."""
+    "salary" must not cancel it.
+
+    `may_be_yearly` says the amount's size can be a year's pay. Only then can a
+    "monthly pay" after it be a payment schedule; a smaller amount is a month's
+    pay however the words are joined ("€5,000 - €6,000 with monthly pay")."""
     near = max(0, start - _WORD_LEAD)
     far = pay_text[max(0, start - _SENTENCE_REACH) : near]
     stops = list(_FAR_STOP_RE.finditer(far))
@@ -220,7 +238,14 @@ def attached_words(pay_text: str, start: int, end: int) -> PayPeriod | None:
     own = _OWN_MONTHLY_RE.search(amount + trail)
     if own is not None and own.start() <= len(amount):
         return period_words(lead + _OWN_MONTHLY_RE.sub(r"\1 per month", amount + trail, count=1))
-    return period_words(lead + amount + trail)
+    stated = amount + trail
+    after = _LAST_DIGIT_RE.match(amount)
+    paid = _MONTHLY_PAY_RE.search(stated, after.end()) if may_be_yearly and after else None
+    if paid is not None and after is not None and (
+        _WITH_RE.search(stated[after.end() : paid.start()]) or _CALLED_YEARLY_RE.search(lead + amount)
+    ):
+        stated = stated[: paid.start()] + stated[paid.end() :]
+    return period_words(lead + stated)
 
 
 def decide_period(

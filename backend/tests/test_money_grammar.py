@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from tracker.intelligence.prefilter import has_pay_pattern
-from tracker.pay_disclosure import extract_grounded_band
+from tracker.pay_disclosure import FieldWords, basis_of_field, extract_grounded_band
 
 
 def _read(text: str) -> tuple | None:
@@ -74,6 +74,21 @@ def test_a_dollar_is_whose_the_posting_says(text, currency):
     # Paid monthly, stated by the year.
     ("Salary: $120,000 - $150,000, paid monthly", (120_000, 150_000, "USD", "year")),
     ("Annual salary: $90,000 - $120,000. Monthly wellness allowance.", (90_000, 120_000, "USD", "year")),
+    ("Annual salary: $25,000 - $30,000 with monthly pay", (25_000, 30_000, "USD", "year")),
+    ("Salary: $25,000 - $30,000 with semi-monthly pay", (25_000, 30_000, "USD", "year")),
+    ("Annual salary: $25,000 with monthly pay", (25_000, 25_000, "USD", "year")),
+    ("Annual salary: $25,000 - $30,000, monthly pay", (25_000, 30_000, "USD", "year")),
+    # The controls: the amount's own unit, and a size no year can hold.
+    ("Annual salary: $25,000 - $30,000", (25_000, 30_000, "USD", "year")),
+    ("Salary: $25,000 - $30,000 monthly pay", (25_000, 30_000, "USD", "month")),
+    ("Compensation: SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Salary: €5,000 - €6,000 with monthly pay", (5_000, 6_000, "EUR", "month")),
+    # "annual" about something else, and a joining word that is not the schedule's.
+    ("14 days annual leave, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Yearly contract, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Annual salary review, SGD 18,000 - 24,000 gross monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Salary: SGD 18,000 - 24,000 basic and fixed monthly salary", (18_000, 24_000, "SGD", "month")),
+    ("Salary: SGD 18,000 - 24,000 with 13th monthly salary", (18_000, 24_000, "SGD", "month")),
 ])
 def test_monthly_names_the_unit_only_of_its_own_amount(text, band):
     assert _read(text) == band
@@ -99,7 +114,95 @@ def test_numbers_that_are_no_money_state_no_pay(text):
     assert _read(text) is None
 
 
+@pytest.mark.parametrize("plan", ["401(k)", "401k", "401 (k)", "403(b)", "457(b)", "401(a)"])
+def test_a_retirement_plan_is_no_thousands_group_of_the_amount_before_it(plan):
+    band = (18, 24, "USD", "hour")
+    assert _read(f"Hourly rate: $18 - $24, {plan} match") == band
+    assert _read(f"Hourly rate: $18 - $24 {plan} match") == band
+
+
+@pytest.mark.parametrize(("text", "band"), [
+    ("Salary: EUR 24 401 - EUR 30 403 per year", (24_401, 30_403, "EUR", "year")),
+    ("Salary: 12 403 € a month", (12_403, 12_403, "EUR", "month")),
+])
+def test_an_amount_that_ends_like_a_plan_is_still_read_whole(text, band):
+    assert _read(text) == band
+
+
+#: The ways a posting writes 60,000 to 150,000 without a comma.
+_MARKS = ["\u00a0", " ", "\u202f", ".", "'", "\u2019"]
+
+
+@pytest.mark.parametrize("mark", [",", *_MARKS])
+def test_one_end_of_a_range_is_no_figure_however_its_thousands_are_parted(mark):
+    text = "Salary: EUR 60,000 for juniors to 80,000 for seniors"
+    assert _read(text.replace(",", mark)) is None
+    # The control: with no second amount the figure stands.
+    assert _read(f"Salary: EUR 60{mark}000 for juniors") == (60_000, 60_000, "EUR", "year")
+
+
+@pytest.mark.parametrize("share", [
+    "0.125% - 0.250% equity", "plus 0.250% equity", "plus 1.125 % equity", "for a level 1 100% remote role",
+    "plus 0.10% equity", "plus 0.125 points of equity",
+])
+def test_a_share_beside_a_figure_is_no_second_amount(share):
+    assert _read(f"Compensation: $140,000 base salary, {share}") == (140_000, 140_000, "USD", "year")
+
+
 # --- base or on-target
+
+
+@pytest.mark.parametrize("mark", [",", *_MARKS])
+def test_another_figures_on_target_name_is_not_the_bands_however_it_is_written(mark):
+    def basis(text: str) -> str:
+        text = text.replace("_", mark)
+        band = extract_grounded_band(text, text)
+        assert (band.base_min, band.base_max) == (60_000, 80_000)
+        return band.pay_basis.value
+
+    assert basis("Base salary 60_000 - 80_000 EUR, OTE 120_000 - 150_000 EUR") == "unclear"
+    assert basis("OTE 60_000 - 80_000 EUR") == "total"
+
+
+@pytest.mark.parametrize(("text", "basis"), [
+    ("Salary range: $220,000 - $330,000 per year. This is the OTE range.", "total"),
+    ("Salary range: $220,000 - $330,000 per year. This is the 2026 OTE range.", "total"),
+    ("Salary range: $220,000 - $330,000 per year. This is the 2026-2027 OTE range.", "total"),
+    # An amount the size of a year is one where its currency says so.
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 EUR.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is EUR 2030.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is €2030.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 - 2040 EUR.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 per month.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 monthly.", "unclear"),
+    ("Pay range: €1,500 - €1,900 per month. With the bonus, OTE is 2030 gross.", "unclear"),
+    ("Salary range: $150,000 - $180,000. This is the OTE range with 0.125% equity.", "total"),
+])
+def test_a_year_beside_an_on_target_name_is_no_other_figure(text, basis):
+    band = extract_grounded_band(text, text)
+    assert band.disclosed
+    assert band.pay_basis.value == basis
+
+
+@pytest.mark.parametrize("label", ["OTE", "2026 OTE"])
+def test_a_salary_field_labelled_with_a_year_is_named_like_one_without(label):
+    assert basis_of_field([FieldWords((label,), None, (200_000, 250_000))], [200_000, 250_000]).value == "total"
+
+
+@pytest.mark.parametrize(("note", "own"), [
+    ("OTE 2000 to 2500 EUR", (2_000, 2_500)),
+    ("OTE 2000 - 2500", (2_000, 2_500)),
+    ("OTE 1500 - 2000", (1_500, 2_000)),
+    ("OTE EUR 2000 - 2040", (2_000, 2_040)),
+    ("OTE, 0.125% equity", (200_000, 250_000)),
+    ("2025 - 2026 OTE", (200_000, 250_000)),
+])
+def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
+    assert basis_of_field([FieldWords((None,), note, own)], own).value == "total"
+
+
+def test_a_bare_number_the_size_of_a_year_still_leaves_a_range_unread():
+    assert _read("Salary: EUR 1950 per month for juniors to 2050 for seniors") is None
 
 
 @pytest.mark.parametrize(("text", "basis"), [

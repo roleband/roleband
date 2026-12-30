@@ -46,7 +46,10 @@ and only reports what the posting literally says.
   year can hold is yearly whatever word sits beside it: no one is paid
   $150,000 an hour or a month. Where the size fits more than one period, a word
   that contradicts it gives `unclear`: shown with no unit, never split, never
-  counted. A range stated over several years ("2 YEAR" on Ashby) is divided to
+  counted. "Annual salary: $25,000 - $30,000 with monthly pay" is yearly: a
+  "monthly pay" that "with" adds to the amount, or that follows an amount called
+  annual pay, says how often it is paid, where the size can be a year's.
+  A range stated over several years ("2 YEAR" on Ashby) is divided to
   one year; one stored whole and `unclear` is divided by the `pay_periods`
   pass, by the count its quote names ("per 2 years"), when that share can be
   a year's pay; a smaller one ($600-$800 per 2 years) stays whole and
@@ -68,7 +71,8 @@ and only reports what the posting literally says.
   "120'000"), the signs before or after an amount ("€60.000", "66 000€",
   "250 000 zł"), the country before a dollar ("CA$", "AU$", in capitals, so "a
   $150,000 salary" is no Australian one) and the codes. Every band pattern and
-  the prefilter are built from it. A bare "$" is US dollars unless a code sits
+  the prefilter are built from it. A retirement plan after an amount is no
+  thousands group of it: "$24 401(k) match" states 24. A bare "$" is US dollars unless a code sits
   beside it or in its label: "$140,000 - $160,000 (CAD)", "Pay range (CAD):
   $140,000". A posting's country never decides: most Canadian postings with a
   bare "$" are US and Canada roles paid in US dollars.
@@ -83,7 +87,9 @@ and only reports what the posting literally says.
 - **On-target earnings** make a band total only where the name is that band's:
   the nearest figure to it, in whatever spelling. "Base salary range: $150,000 -
   $190,000. OTE range: $300,000 - $380,000" states a base and another figure,
-  and "not eligible for OTE" names nothing.
+  and "not eligible for OTE" names nothing. A year is no figure: "This is the
+  2026 OTE range" names the band. Four digits with a currency, a period or "gross"
+  beside them, or joined to an amount as a range, are an amount.
 - **A salary field** (Ashby) is base pay unless the employer's words around it
   say more, because sellers' on-target earnings are entered there too:
   `basis_of_field` reads the amount's label and its tier's title, then the tier's
