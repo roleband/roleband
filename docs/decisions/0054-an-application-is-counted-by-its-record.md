@@ -25,7 +25,8 @@ both views:
 - **A stay:** an application starts at Considering when it joins the board (its
   star or its pursuit's creation, whichever came first). Every write that
   changes the stage starts a stay in the new one; a write that leaves the
-  stage as it was starts nothing.
+  stage as it was starts nothing. A move that was undone, and its Undo, start
+  nothing either ([0080](0080-an-undo-takes-back-a-whole-move.md)).
 - **Reached:** an application reached a stage when its record holds a stay
   there, and counts once however often it came back. Every application
   reached Considering. A skipped stage is not reached, and the funnel shows

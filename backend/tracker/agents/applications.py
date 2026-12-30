@@ -30,6 +30,7 @@ from tracker.db.models import (
     ENDED_STAGES,
     OWES_NOTHING,
     PIPELINE_LEAVES,
+    PURSUIT_UNDONE,
     Favorite,
     Job,
     Pursuit,
@@ -39,6 +40,7 @@ from tracker.db.models import (
     PursuitStep,
     shown_on_board,
     stage_changes,
+    undone,
 )
 from tracker.db.queries.contact import last_contact
 from tracker.db.queries.jobs import unfollowed_among
@@ -171,8 +173,10 @@ async def board(session: AsyncSession, *, now: datetime, job_id: int | None = No
         .where(
             PursuitEvent.from_stage.not_in(sorted(ENDED_STAGES)),
             PursuitEvent.to_stage.in_(sorted(ENDED_STAGES)),
-            # A restore puts an ended role back where it was, not into its ending.
-            PursuitEvent.event_type.not_in(sorted(PIPELINE_LEAVES)),
+            # A restore and an Undo put an ended role back where it was, not
+            # into its ending.
+            PursuitEvent.event_type.not_in(sorted(PIPELINE_LEAVES | {PURSUIT_UNDONE})),
+            ~undone(),
         )
         .ext(distinct_on(PursuitEvent.pursuit_id))
         .order_by(PursuitEvent.pursuit_id, PursuitEvent.id.desc())

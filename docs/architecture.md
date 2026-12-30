@@ -2115,7 +2115,9 @@ stand-in calendar.
 A step may carry a kind: `tailor_cv` is the step the engine adds the first
 time a role reaches Researching or Networking, once per role
 (`pursuits.cv_step_added_at`, also set by a first move to Applied or later, so
-a role applied to first never gets it), while the view choice `pipeline.tailor-cv-step`
+a role applied to first never gets it; the Undo of the move that set it clears
+it, unless the person has made the step theirs,
+[0080](decisions/0080-an-undo-takes-back-a-whole-move.md)), while the view choice `pipeline.tailor-cv-step`
 is on and the role holds no CV the person chose or sent. Where a draft waits for
 their review by then, the step it adds is `review_cv`, to review it. `_write_pursuit`
 adds the step with the stage move, and ticks it when the role reaches Applied or
@@ -2212,6 +2214,16 @@ its pursuit returns to Considering, so the board's rule (`shown_on_board`)
 leaves it out of every pipeline read; saving it again brings it back at
 Considering, and the removal's Undo restores the stage it left and its star
 ([0062](decisions/0062-a-role-leaves-the-pipeline-and-keeps-its-record.md)).
+A stage move keeps all it did on its own event (`detail.did`: the star, the send,
+the step it ticked or added, the round, the reminders it retracted), and its Undo
+(`POST /api/jobs/{job_id}/pursuit/moves/{move_id}/undo`, `undo_move`) takes back
+the whole of it in one transaction or refuses and changes nothing. The `undone`
+event names what it undoes, and every reader of the record leaves both out
+(`db.models.undone`), so the role reads as if the move never happened; History
+lists both. A pursuit only that move made is deleted with it when nothing else
+hangs from it, so a role never pursued has none
+([0080](decisions/0080-an-undo-takes-back-a-whole-move.md)).
+`backend/tests/test_move_undo_db.py` holds it.
 How long a company has been silent is one derived time, the last contact
 (`db/queries/contact.last_contact`), read by the board as `last_contact_at` and by
 the quiet reminder. A write to a pursuit, its comments or its rounds reconciles the

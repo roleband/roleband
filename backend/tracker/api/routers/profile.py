@@ -15,12 +15,15 @@ from sqlalchemy import select
 
 from tracker.agents import forgetting
 from tracker.agents.pursuits import (
+    DraftHeld,
+    MovedSince,
     NotesMoved,
     PursuitStage,
     PursuitUpdate,
     StepNeedsWords,
     list_pursuits,
     public_pursuit,
+    undo_move,
     write_pursuit,
 )
 from tracker.api.deps import SessionDep
@@ -30,6 +33,7 @@ from tracker.api.schemas.profile import (
     OfferResponse,
     PayFloorResponse,
     PursuitListResponse,
+    PursuitUndoResponse,
     PursuitWrite,
     PursuitWriteResponse,
     StoredOffer,
@@ -280,14 +284,15 @@ async def set_pursuit_ep(
     """Create/update the pursuit for one opportunity. Same helper the agent
     pursuit writes use (one transaction: current row + append-only event), actor
     recorded as `user`. There is deliberately no DELETE: `withdrawn` is a
-    stage, and history is the point."""
+    stage, and history is the point. `undo_move_ep` takes back one move."""
     fields = payload.model_dump(exclude_unset=True)
     notes_was = fields.pop("notes_was", None)
     put_back = bool(fields.pop("notes_put_back", None))
+    fields.pop("interview", None)
     try:
         written = await write_pursuit(
             session, job_id, PursuitUpdate.model_validate(fields), actor="user", notes_was=notes_was,
-            new_notes_session=put_back,
+            new_notes_session=put_back, interview=payload.interview,
         )
     except LookupError as err:
         raise api_error(404, ErrorCode.JOB_NOT_FOUND, str(err)) from err
@@ -301,6 +306,28 @@ async def set_pursuit_ep(
     await session.commit()
     return {
         "pursuit": public_pursuit(written.pursuit),
-        "submission_id": written.submission_id,
-        "ticked_step_id": written.ticked_step_id,
+        "move_id": written.move_id,
+    }
+
+
+@router.post("/api/jobs/{job_id}/pursuit/moves/{move_id}/undo", response_model=PursuitUndoResponse)
+async def undo_move_ep(job_id: int, move_id: int, session: SessionDep) -> dict:
+    """Take back one move and all it did, in one transaction. Sent again, it
+    changes nothing more. A role that moved since (409 `moved-since`), or that
+    holds a newer draft of a kind the move sent (409 `draft-held`), stays as it
+    is."""
+    try:
+        undone = await undo_move(session, job_id, move_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.MOVE_NOT_FOUND, str(err)) from err
+    except MovedSince as err:
+        raise api_error(409, ErrorCode.MOVED_SINCE, str(err)) from err
+    except DraftHeld as err:
+        raise api_error(409, ErrorCode.DRAFT_HELD, str(err)) from err
+    # What an assistant's records say of a round leaves with the round.
+    if undone.round_removed:
+        await forgetting.forget_round(session, job_id)
+    await session.commit()
+    return {
+        "pursuit": public_pursuit(undone.pursuit) if undone.pursuit is not None else None, "is_favorite": undone.saved,
     }

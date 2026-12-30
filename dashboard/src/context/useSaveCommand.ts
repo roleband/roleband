@@ -42,14 +42,17 @@ export function useSaveCommand() {
   const { savedChanged } = useJobActions();
 
   return useCallback(
-    <T>(write: RoleSave<T>): Promise<SaveResult> =>
-      saveRole({
+    <T>(write: RoleSave<T>): Promise<SaveResult> => {
+      let saved = write.next;
+      return saveRole({
         ...write,
+        holds: (answer) => (saved = write.holds ? write.holds(answer) : write.next),
         announce: (saved) => {
           refreshStats();
           savedChanged({ jobId: write.jobId, saved });
         },
-      }).then((outcome) => ({ jobId: write.jobId, saved: write.next, outcome })),
+      }).then((outcome) => ({ jobId: write.jobId, saved, outcome }));
+    },
     [saveRole, refreshStats, savedChanged],
   );
 }

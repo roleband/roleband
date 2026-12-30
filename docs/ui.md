@@ -913,6 +913,12 @@ as it was, and a hidden role always leaves something to press, a refused Undo
 included. One role's writes go in the order they were pressed, and only the
 newest draws and speaks. A screen brings its writes, its drawing and its words.
 
+A stage move's Undo is one write, for the Board, the role page and a list row alike
+(`features/applications/useStageMove.ts`): the engine takes back the move and all it did, and the card
+is drawn at once as it was, with the days it had. An Undo that did not land says why and leaves
+Undo to press again; one refused because the role has moved on does not
+([0080](decisions/0080-an-undo-takes-back-a-whole-move.md)).
+
 ## Text selection
 
 A control's label is not prose and does not belong in a reader's clipboard.

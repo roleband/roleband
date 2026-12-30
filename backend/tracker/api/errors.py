@@ -47,6 +47,7 @@ class ErrorCode(StrEnum):
     STEP_NOT_FOUND = "step-not-found"
     DOCUMENT_NOT_FOUND = "document-not-found"
     SUBMISSION_NOT_FOUND = "submission-not-found"
+    MOVE_NOT_FOUND = "move-not-found"
     PLUGIN_NOT_FOUND = "plugin-not-found"
     CREDENTIAL_NOT_FOUND = "credential-not-found"
     # The request itself is malformed: a client defect, said generically.
@@ -112,6 +113,8 @@ class ErrorCode(StrEnum):
     NOTHING_TO_SEND = "nothing-to-send"
     # A send taken back while the role holds a new draft of a kind it sent.
     DRAFT_HELD = "draft-held"
+    # The role moved, or left the pipeline, after the move an Undo names.
+    MOVED_SINCE = "moved-since"
     # The role's notes changed after the text a save started from; the
     # answer carries them as `current`, for the page to merge.
     NOTES_MOVED = "notes-moved"

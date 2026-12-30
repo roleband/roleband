@@ -16886,6 +16886,7 @@
      "step-not-found",
      "document-not-found",
      "submission-not-found",
+     "move-not-found",
      "plugin-not-found",
      "credential-not-found",
      "invalid-input",
@@ -16937,6 +16938,7 @@
      "document-sent",
      "nothing-to-send",
      "draft-held",
+     "moved-since",
      "notes-moved",
      "picks-scope-moved",
      "picks-scope-refused",
@@ -39483,10 +39485,46 @@
     "title": "PursuitState",
     "type": "object"
    },
+   "PursuitUndoResponse": {
+    "additionalProperties": false,
+    "description": "`POST /api/jobs/{job_id}/pursuit/moves/{move_id}/undo`: the role as the\nUndo left it.",
+    "properties": {
+     "is_favorite": {
+      "title": "Is Favorite",
+      "type": "boolean"
+     },
+     "pursuit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/JobPursuit"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "pursuit",
+     "is_favorite"
+    ],
+    "title": "PursuitUndoResponse",
+    "type": "object"
+   },
    "PursuitWrite": {
     "additionalProperties": false,
     "description": "`PUT /api/jobs/{job_id}/pursuit`: the fields to change, and for new\nnotes the text they were written over.",
     "properties": {
+     "interview": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InterviewWrite"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "next_action": {
       "anyOf": [
        {
@@ -39593,36 +39631,24 @@
     "additionalProperties": false,
     "description": "`PUT /api/jobs/{job_id}/pursuit`: the pursuit as written, without its opportunity.",
     "properties": {
+     "move_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Move Id"
+     },
      "pursuit": {
       "$ref": "#/components/schemas/JobPursuit"
-     },
-     "submission_id": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Submission Id"
-     },
-     "ticked_step_id": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Ticked Step Id"
      }
     },
     "required": [
      "pursuit",
-     "submission_id",
-     "ticked_step_id"
+     "move_id"
     ],
     "title": "PursuitWriteResponse",
     "type": "object"
@@ -62287,7 +62313,7 @@
   },
   "/api/jobs/{job_id}/pursuit": {
    "put": {
-    "description": "Create/update the pursuit for one opportunity. Same helper the agent\npursuit writes use (one transaction: current row + append-only event), actor\nrecorded as `user`. There is deliberately no DELETE: `withdrawn` is a\nstage, and history is the point.",
+    "description": "Create/update the pursuit for one opportunity. Same helper the agent\npursuit writes use (one transaction: current row + append-only event), actor\nrecorded as `user`. There is deliberately no DELETE: `withdrawn` is a\nstage, and history is the point. `undo_move_ep` takes back one move.",
     "operationId": "set_pursuit_ep_api_jobs__job_id__pursuit_put",
     "parameters": [
      {
@@ -62887,6 +62913,55 @@
      }
     },
     "summary": "Update Interview Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/moves/{move_id}/undo": {
+   "post": {
+    "description": "Take back one move and all it did, in one transaction. Sent again, it\nchanges nothing more. A role that moved since (409 `moved-since`), or that\nholds a newer draft of a kind the move sent (409 `draft-held`), stays as it\nis.",
+    "operationId": "undo_move_ep_api_jobs__job_id__pursuit_moves__move_id__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "move_id",
+      "required": true,
+      "schema": {
+       "title": "Move Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PursuitUndoResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Undo Move Ep"
    }
   },
   "/api/jobs/{job_id}/pursuit/offer": {

@@ -76,6 +76,7 @@ error-interview-not-found = Esa entrevista ya no existe.
 error-step-not-found = Ese siguiente paso ya no existe.
 error-document-not-found = Ese archivo ya no existe.
 error-submission-not-found = Esa candidatura ya no está marcada como enviada.
+error-move-not-found = Ese movimiento ya no se puede deshacer.
 
 error-comment-not-yours = Solo puedes cambiar tus propios comentarios.
 
@@ -100,6 +101,7 @@ error-document-held = Este puesto ya tiene uno listo para enviar. Sustitúyelo d
 error-document-sent = Esa copia se envió con una candidatura, así que se queda como estaba.
 error-nothing-to-send = No hay ningún CV ni carta esperando a enviarse.
 error-draft-held = Ya hay uno más reciente aquí. Descártalo primero para deshacer.
+error-moved-since = Este puesto se ha vuelto a mover desde entonces, así que se queda donde está.
 error-proposal-answered = Ya respondiste a esa propuesta.
 error-proposal-changed = Esa propuesta cambió mientras la mirabas. Inténtalo de nuevo.
 error-proposal-not-found = Esa propuesta ya no existe.

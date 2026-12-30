@@ -69,7 +69,14 @@ async function installRole(page: Page, start: Partial<Role> = {}): Promise<Role>
     role.stage = (request.postDataJSON() as { stage: PursuitStage }).stage;
     role.saved = true;
     role.writes.push(`stage ${role.stage}`);
-    return route.fulfill({ json: { pursuit: pursuit() } });
+    return route.fulfill({ json: { pursuit: pursuit(), move_id: 7 } });
+  });
+  // The one move these specs undo saved the role: undone, it is out again.
+  await mockApi(page, "POST", `/api/jobs/${ID}/pursuit/moves/7/undo`, (route) => {
+    role.stage = "saved";
+    role.saved = false;
+    role.writes.push("undo");
+    return route.fulfill({ json: { pursuit: pursuit(), is_favorite: false } });
   });
   await mockApi(page, ["PUT", "DELETE"], `/api/jobs/${ID}/favorite`, (route, request) => {
     role.saved = request.method() === "PUT";
@@ -197,7 +204,7 @@ test("Undo of the start puts a role nobody had saved back out of the pipeline", 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: msg("applications-move-undo") }).click();
   await expect(detail(page).getByRole("button", { name: msg("jobs-save"), exact: true })).toBeVisible();
-  expect(role.writes).toEqual(["stage researching", "remove"]);
+  expect(role.writes).toEqual(["stage researching", "undo"]);
 });
 
 test("a role further on keeps its stage, and the hand-off says nothing of a move", async ({ page }) => {
