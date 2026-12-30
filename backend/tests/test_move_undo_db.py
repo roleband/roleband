@@ -116,9 +116,11 @@ async def _seen(api_client, db_session, job: int) -> dict[str, Any]:
     rest of the app takes the role for."""
     span = {"start": (NOW - 3 * DAY).isoformat(), "end": (NOW + 3 * DAY).isoformat()}
     posting = await _ok(api_client.get(f"/api/jobs/{job}"))
+    # The board's read promises no order: each view sorts its cards.
+    board = (await _ok(api_client.get("/api/applications")))["applications"]
     seen = {
         "role": await _detail(api_client, job),
-        "board": await _ok(api_client.get("/api/applications")),
+        "board": sorted(board, key=lambda card: card["job_id"]),
         "funnel": await _ok(api_client.get("/api/applications/funnel")),
         "week": await _ok(api_client.get("/api/applications/week", params=span)),
         "posting": {key: posting[key] for key in ("is_favorite", "pursuit")},
@@ -464,6 +466,25 @@ async def test_a_draft_the_assistant_made_since_keeps_waiting(api_client, db_ses
     assert await _steps(api_client, job) == []
     assert len((await _detail(api_client, job))["documents"]["for_review"]) == 1
     await _move(api_client, job, "researching")
+    assert await _steps(api_client, job) == ["review_cv"]
+
+
+async def test_a_step_opened_again_says_what_there_is_to_do_now(api_client, db_session, roles):
+    """Ticked as Tailor your CV, and the assistant's draft came after: undone,
+    the step is to review that draft."""
+    job, _ = roles
+    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True))
+    await ensure_workspace_id(db_session)
+    await db_session.commit()
+    await _considering(api_client, job)
+    await _move(api_client, job, "researching")
+    assert await _steps(api_client, job) == ["tailor_cv"]
+    move = await _move(api_client, job, "applied")
+    await _ok(api_client.post(
+        f"{PREFIX}/pursuits/{job}/documents/cv-draft", headers={IDEMPOTENCY_KEY_HEADER: "draft-for-undo-02"},
+        json={"filename": "CV for Acme.pdf", "content_base64": base64.b64encode(CV).decode()},
+    ))
+    await _ok(_undo(api_client, job, move))
     assert await _steps(api_client, job) == ["review_cv"]
 
 
