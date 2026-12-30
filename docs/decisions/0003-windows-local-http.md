@@ -74,7 +74,12 @@ seconds. The ticket travels in the URL fragment and is removed before app startu
 requests or diagnostics. Its exchange returns a separate tab credential. That key
 stays in memory/sessionStorage and signs requests; it is never sent as a bearer
 or cookie. A tab the dashboard itself opens on one of its screens starts with a copy
-of that storage and signs with the same key. Browser credentials last as long as the engine and cannot issue another
+of that storage and signs with the same key. That includes the tab a person asks for
+by clicking a link to one of its screens with Ctrl, Cmd or Shift held or with the middle
+button: the browser would open it without the copy, so a page that holds a key opens it
+instead, and the new page gets no hold on it. No key is issued or sent for this. A tab
+opened from a typed or bookmarked address starts with no copy and is locked, even beside
+a signed-in one. Browser credentials last as long as the engine and cannot issue another
 handoff. The engine keeps 32; opening another ends the oldest. An API process
 records a browser key, with the origin it was issued at, before returning it, and
 adopts the recorded keys of the origin it serves when it starts, so an API restart
@@ -119,3 +124,17 @@ system, and the API remains unsuitable for network exposure.
 
 Real two-standard-account acceptance, packaged state retention and browser
 lifecycle acceptance remain separate release requirements.
+
+## Alternatives considered
+
+- **A tab without a key asking an open signed-in tab for one**, over a
+  `BroadcastChannel`. It would sign in every new tab, typed addresses too, but
+  any page at the origin could ask. At a release's stable address
+  ([decision 0042](0042-windows-release-browser-address.md)) a page another
+  account's program served while the engine was stopped could stay open and be
+  given a live key once the engine runs.
+- **The engine issuing each new tab a key of its own.** A browser key could then
+  obtain more keys, which the rule against another handoff prevents, and since the
+  engine keeps 32, opening many tabs would end the key of the one they came from.
+- **The key in localStorage.** Every tab at the origin would be signed in, with no
+  signed-in tab open, and a later listener at a stable address could read it.

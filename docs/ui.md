@@ -764,11 +764,14 @@ chosen. Those are `newTab` on `ui/RouterLink` and on
 glyph means "opens a new tab" wherever it stands. Both take `APP_NEW_TAB`
 (`ui/newTab.ts`), whose `rel="opener"` starts the new tab with a copy of this
 one's session: on an engine that authenticates, a tab without it is locked
-(`tests/ux/new-tab-signed-in.spec.ts`). A link that leaves RoleBand keeps
-`rel="noreferrer"`, so the page it opens has no hold on this one. Every other
-move inside the app stays in its tab: opening a role, going back, moving between
-screens, and a trip to Settings to change something, whose result the page left
-behind in another tab would not show.
+(`tests/ux/new-tab-signed-in.spec.ts`). A tab the person asks for themselves,
+with Ctrl, Cmd or Shift held or with the middle button, needs nothing from the
+link: `openNewTabsSignedIn` (`dashboard/src/api/localAuthentication.ts`) sees to
+it for every link to a screen, so a component leaves those clicks alone. A link
+that leaves RoleBand keeps `rel="noreferrer"`, so the page it opens has no hold
+on this one. Every other move inside the app stays in its tab: opening a role,
+going back, moving between screens, and a trip to Settings to change something,
+whose result the page left behind in another tab would not show.
 
 **A tag that can be neither primitive asks for the look**
 ([decision 0038](decisions/0038-a-tag-that-is-not-a-primitive-asks-for-the-button-look.md)).

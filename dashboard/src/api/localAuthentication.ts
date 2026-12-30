@@ -1,5 +1,5 @@
 /* Browser credentials stay in this tab and the tabs the app opens from it, which start with a copy
- * (ui/newTab.ts). Only request-bound signatures leave them. */
+ * (ui/newTab.ts, `openNewTabsSignedIn`). Only request-bound signatures leave them. */
 type Session = { key_id: string; secret: string; origin: string };
 const STORAGE = "roleband.local-session";
 const HANDOFF = "#roleband=";
@@ -88,6 +88,47 @@ export function watchBrowserHandoff(reload: () => void = () => window.location.r
   };
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);
+}
+
+/** The link to another screen of the app that `event` lands on, if the click asks for a new tab or window. */
+function newTabLink(event: MouseEvent): HTMLAnchorElement | null {
+  const asked = event.type === "auxclick" ? event.button === 1
+    : event.button === 0 && (event.metaKey || event.ctrlKey || event.shiftKey);
+  if (!asked || !(event.target instanceof Element)) return null;
+  const link = event.target.closest("a[href]");
+  // A blob: address names this origin too, and in an editor a click with a key held is the editor's.
+  return link instanceof HTMLAnchorElement && !link.isContentEditable && !link.hasAttribute("download")
+    && link.protocol === window.location.protocol && link.origin === window.location.origin ? link : null;
+}
+
+function openSignedIn(event: MouseEvent): void {
+  const link = newTabLink(event);
+  if (link === null || event.defaultPrevented || state.kind !== "keyed" || !kept(state.session)) return;
+  // The browser reads the keys held from the click under way, so the tab opens behind this one, in
+  // front of it or in a window of its own as the person asked.
+  const tab = window.open(link.href, "_blank");
+  // Refused, as by a popup blocker: the browser's own new tab is still better than none.
+  if (tab === null) return;
+  event.preventDefault();
+  // The copy is made as the tab opens, so neither page needs a hold on the other after that.
+  tab.opener = null;
+}
+
+/** Opens the new tabs the person asks for with a key held or the middle button. The browser starts
+ * its own without a copy of sessionStorage, whatever the link's `rel`, so on an engine that
+ * authenticates they would be locked. A page with no stored key leaves every click to the browser.
+ *
+ * Each click is taken at its link, not here: a handler that cancels a click on its way down, as the
+ * one ending a card's drag does, is respected, and one that stops it on its way up does not hide it. */
+export function openNewTabsSignedIn(): () => void {
+  // The same listener is added to a link only once, however often it is clicked.
+  const reach = (event: MouseEvent) => newTabLink(event)?.addEventListener(event.type as "click" | "auxclick", openSignedIn);
+  window.addEventListener("click", reach, true);
+  window.addEventListener("auxclick", reach, true);
+  return () => {
+    window.removeEventListener("click", reach, true);
+    window.removeEventListener("auxclick", reach, true);
+  };
 }
 
 function forgetStored(): void {
