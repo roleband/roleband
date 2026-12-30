@@ -26,6 +26,7 @@ export { FileDrop, FilePage } from "./FilePage";
 export type { FileDropProps, FilePageProps } from "./FilePage";
 export { RouterLink } from "./RouterLink";
 export type { RouterLinkProps } from "./RouterLink";
+export { APP_NEW_TAB } from "./newTab";
 export { FilterChip } from "./FilterChip";
 export type { FilterChipProps } from "./FilterChip";
 export { Segmented } from "./Segmented";

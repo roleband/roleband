@@ -45,7 +45,8 @@ Notable changes to RoleBand, newest first. The format follows
   the filings, state a range that the filed figure lies outside, the range decides
   however many filings there are.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
-  your place.
+  your place. On Windows, a company or levels page that opens in a new tab loads
+  again, instead of saying "Couldn't reconnect".
 
 ## [0.5.3]
 
