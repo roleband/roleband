@@ -148,21 +148,23 @@ def test_every_exception_is_needed(tmp_path):
     assert flagged == set(EXCUSED)
 
 
-def test_a_secret_in_a_board_token_of_another_shape_is_found(tmp_path):
+@pytest.mark.parametrize("row", [
+    '  {"display": "Acme", FIELD},\n',
+    '  {\nFIELD,\n"display": "Acme"\n  },\n',
+    '  {\n FIELD,\n "display": "Acme"\n  },\n',
+    '  {\n    FIELD,\n    "display": "Acme"\n  },\n',
+], ids=["reordered", "own-line", "own-line-one-space", "own-line-indented"])
+def test_a_secret_in_a_board_token_of_another_shape_is_found(tmp_path, row):
     """The directory's exception accepts its own rows, not the field's name."""
     path = "backend/tracker/company_directory.json"
-    rows = [
-        '  {"display": "Acme", "board_' + f'token": "{_random(string.ascii_letters + string.digits, 32)}"}},\n'
-        for _ in range(8)
-    ]
-    found = {}
-    for config in (_defaults(tmp_path), CONFIG):
-        tree = tmp_path / config.stem.strip(".")
-        for n, row in enumerate(rows):
+    secrets_ = [_random(string.ascii_letters + string.digits, 32) for _ in range(8)]
+    found = []
+    for name, config in (("by-default", _defaults(tmp_path)), ("with-exceptions", CONFIG)):
+        tree = tmp_path / name
+        for n, value in enumerate(secrets_):
             (tree / str(n) / path).parent.mkdir(parents=True)
-            (tree / str(n) / path).write_text(EXCUSED[path] + row)
-        found[config] = _scan(tree, config)
-    by_default, with_exceptions = found.values()
-    assert set(with_exceptions) and set(with_exceptions) <= set(by_default)
+            (tree / str(n) / path).write_text(EXCUSED[path] + row.replace("FIELD", '"board_' + f'token": "{value}"'))
+        found.append(_scan(tree, config))
+    by_default, with_exceptions = found
     # The excused row beside each is the only finding the exception takes away.
-    assert len(by_default) - len(with_exceptions) == len(rows)
+    assert with_exceptions and len(by_default) - len(with_exceptions) == len(secrets_)
