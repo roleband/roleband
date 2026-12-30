@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { NavTabDef } from "../navigation";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -59,8 +59,15 @@ export function PipelineRailGroup({ tab, expanded, box, handle, arranging = fals
   // it takes hold of the group, as a press on the star does. The star is the
   // one stop for the keyboard, so the arrows move the group from one place.
   const hold = arranging && handle
-    ? { draggable: false as const, tabIndex: -1, onPointerDown: handle.onPointerDown, onClick: handle.onClick }
+    ? { draggable: false as const, tabIndex: -1, onPointerDown: handle.onPointerDown, onClickCapture: handle.onClickCapture }
     : null;
+
+  const backToView = (to: string) => (event: MouseEvent) => {
+    // Held to be moved, or asked for in a tab of its own: not a press that goes back.
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate({ pathname: to, search: viewSearch });
+  };
 
   return (
     <div className="rail-family" {...box}>
@@ -88,7 +95,7 @@ export function PipelineRailGroup({ tab, expanded, box, handle, arranging = fals
             // The view under an open role: marked as the place, not the page,
             // and a press goes back to it.
             return under === to
-              ? <Link key={view.slug} {...entry} {...hold} aria-current="true" onClick={hold?.onClick ?? ((event) => { event.preventDefault(); navigate({ pathname: to, search: viewSearch }); })} />
+              ? <Link key={view.slug} {...entry} {...hold} aria-current="true" onClick={backToView(to)} />
               : <NavLink key={view.slug} {...entry} {...hold} />;
           })}
         </div>

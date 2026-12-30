@@ -49,7 +49,7 @@ export interface HandleProps {
   "aria-describedby"?: string;
   onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
-  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onClickCapture?: (event: MouseEvent<HTMLElement>) => void;
 }
 
 const HINT_ID = "rail-arrange-hint";
@@ -155,8 +155,9 @@ export function useRailArrange(
       "data-handle": entry.id,
       draggable: false,
       "aria-describedby": HINT_ID,
-      // In the mode a press takes hold of the entry rather than opening it.
-      onClick: (event) => event.preventDefault(),
+      // In the mode a press takes hold of the entry rather than opening it. Cancelled on its way down,
+      // so a press with a key held opens no tab either (`openNewTabsSignedIn`).
+      onClickCapture: (event) => event.preventDefault(),
       onKeyDown: (event) => {
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         event.preventDefault();

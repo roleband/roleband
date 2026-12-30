@@ -726,6 +726,14 @@ ${digest("{}")}`) } }));
       expect(open).not.toHaveBeenCalled();
     });
 
+    it("is not made of a link in an editor, which opens its own", async () => {
+      const { open } = await page(company);
+      // jsdom does not say what is editable.
+      Object.defineProperty(document.body.querySelector("a")!, "isContentEditable", { value: true });
+      expect(browserFollows("click", { ctrlKey: true })).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
     it.each([
       ["cancels and stops, as the one ending a drag does", (event: Event) => { event.preventDefault(); event.stopPropagation(); }],
       ["only cancels", (event: Event) => event.preventDefault()],

@@ -79,7 +79,8 @@ by clicking a link to one of its screens with Ctrl, Cmd or Shift held or with th
 button: the browser would open it without the copy, so a page that holds a key opens it
 instead, and the new page gets no hold on it. No key is issued or sent for this. A tab
 opened from a typed or bookmarked address starts with no copy and is locked, even beside
-a signed-in one. Browser credentials last as long as the engine and cannot issue another
+a signed-in one. The page is not told when a link is opened from the browser's own menu
+or dragged to the tab bar, so it cannot open those tabs instead. Browser credentials last as long as the engine and cannot issue another
 handoff. The engine keeps 32; opening another ends the oldest. An API process
 records a browser key, with the origin it was issued at, before returning it, and
 adopts the recorded keys of the origin it serves when it starts, so an API restart

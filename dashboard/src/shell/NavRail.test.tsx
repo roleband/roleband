@@ -1,7 +1,7 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { NavRail } from "./NavRail";
 import { forgetViewChoices, setViewChoice, viewChoicesRead } from "../hooks/viewChoices";
 import { api } from "../api";
@@ -350,6 +350,31 @@ describe("arranging the side bar", () => {
     expect(board()).not.toHaveAttribute("tabindex");
     await user.click(board());
     expect(screen.getByTestId("where")).toHaveTextContent("/pipeline/board");
+  });
+
+  it("opens no tab for a press with a key held, on a page that opens its own new tabs", async () => {
+    fakeViewChoiceServer({});
+    // A page signed in to an engine that authenticates (api/localAuthentication).
+    vi.resetModules();
+    const { localFetch, openNewTabsSignedIn } = await import("../api/localAuthentication");
+    sessionStorage.setItem("roleband.local-session", JSON.stringify({
+      key_id: "b4".repeat(16), secret: "a7".repeat(32), origin: window.location.origin,
+    }));
+    // Refused before it is sent, once the page has taken up its key.
+    await expect(localFetch("https://example.test/")).rejects.toThrow("invalid-engine-request-target");
+    const open = vi.spyOn(window, "open").mockReturnValue({ opener: window } as unknown as Window);
+    onTestFinished(openNewTabsSignedIn());
+    onTestFinished(() => { open.mockRestore(); sessionStorage.clear(); });
+
+    arranged(true);
+    for (const name of ["Radar", "Pipeline", "Board"]) {
+      fireEvent.click(within(nav()).getByRole("link", { name }), { ctrlKey: true });
+    }
+    expect(open).not.toHaveBeenCalled();
+
+    act(() => setArranging(false));
+    fireEvent.click(within(nav()).getByRole("link", { name: "Board" }), { ctrlKey: true });
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it("says a move that was not saved on the Features page, and keeps the move for this visit", async () => {
