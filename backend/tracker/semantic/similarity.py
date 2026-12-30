@@ -98,6 +98,11 @@ _BATCH = 2000
 #: order two that are nearly as near, so the database chooses among these.
 _SPARE = 5
 
+#: How far the database's cosine may sit from the one found in memory and the
+#: vectors still be the ones that were read. Wider than single precision strays,
+#: and too narrow to change who is near.
+_MOVED = 1e-4
+
 #: Vectors read from the database at a time.
 _READ = 4000
 
@@ -205,8 +210,13 @@ async def _recompute(session: AsyncSession, vectors: VectorTable, ids: Collectio
     """Replace each source's rows with its current neighbours. Returns rows written.
 
     The database scores and ranks what `vectors` found, and keeps `k`: the cache
-    compares a stored score with the database's own cosine (`_SCORE_TOLERANCE`)."""
-    sources, neighbours = await asyncio.to_thread(vectors.nearest, ids, k + _SPARE)
+    compares a stored score with the database's own cosine (`_SCORE_TOLERANCE`).
+
+    A re-embed can commit while the refresh runs. A source whose vector, or that
+    of a neighbour found for it, is no longer the one that was read gets no rows:
+    the next refresh takes it for new. Rows chosen for the old vector would carry
+    the new one's scores, and nothing would tell that they are wrong."""
+    sources, neighbours, cosines = await asyncio.to_thread(vectors.nearest, ids, k + _SPARE)
     await session.execute(delete(JobSimilarity).where(among(JobSimilarity.job_id, ids)))
     written = await session.scalars(
         text(
@@ -214,21 +224,24 @@ async def _recompute(session: AsyncSession, vectors: VectorTable, ids: Collectio
             WITH scored AS (
                 SELECT j.id AS job_id, n.id AS neighbor_job_id,
                        CASE WHEN n.company = j.company THEN 'within' ELSE 'cross' END AS scope,
-                       1 - (n.embedding <=> j.embedding) AS score
-                FROM unnest(CAST(:sources AS bigint[]), CAST(:neighbours AS bigint[])) AS found(job_id, neighbor_id)
+                       1 - (n.embedding <=> j.embedding) AS score, found.cosine
+                FROM unnest(
+                    CAST(:sources AS bigint[]), CAST(:neighbours AS bigint[]), CAST(:cosines AS float8[])
+                ) AS found(job_id, neighbor_id, cosine)
                 JOIN jobs j ON j.id = found.job_id
                 JOIN jobs n ON n.id = found.neighbor_id
                 WHERE {_SOURCE} AND n.status = 'open' AND n.in_scope IS true AND n.embedding IS NOT NULL
             ), ranked AS (
-                SELECT *, row_number() OVER (PARTITION BY job_id, scope ORDER BY score DESC, neighbor_job_id) - 1 AS rank
+                SELECT *, row_number() OVER (PARTITION BY job_id, scope ORDER BY score DESC, neighbor_job_id) - 1 AS rank,
+                       bool_or(abs(score - cosine) > :moved) OVER (PARTITION BY job_id) AS moved
                 FROM scored
             )
             INSERT INTO job_similarity (job_id, neighbor_job_id, scope, rank, score)
-            SELECT job_id, neighbor_job_id, scope, rank, score FROM ranked WHERE rank < :k
+            SELECT job_id, neighbor_job_id, scope, rank, score FROM ranked WHERE rank < :k AND NOT moved
             RETURNING id
             """
         ),
-        {"sources": sources, "neighbours": neighbours, "k": k},
+        {"sources": sources, "neighbours": neighbours, "cosines": cosines, "k": k, "moved": _MOVED},
     )
     return len(written.all())
 
@@ -274,12 +287,14 @@ async def _moved(session: AsyncSession, since: datetime) -> set[int]:
     return set(rows.all())
 
 
-async def _displaced(session: AsyncSession, vectors: VectorTable, arrivals: set[int], k: int) -> set[int]:
+async def _displaced(
+    session: AsyncSession, vectors: VectorTable, arrivals: set[int], stale: set[int], k: int
+) -> set[int]:
     """Sources an arrival now belongs among: a valid neighbour that is new or
     moved, nearer to the source than its farthest kept neighbour in that scope,
     or in a scope where the source keeps fewer than `k`. The nearest-neighbour
     relation is not symmetric, so this is read from every source, not from the
-    arrival's own list.
+    arrival's own list. The `stale` are recomputed anyway, and left out.
 
     A source that already lists the arrival is left out, so a refresh that was
     cut short does not start its finished sources again. For the same reason an
@@ -300,7 +315,7 @@ async def _displaced(session: AsyncSession, vectors: VectorTable, arrivals: set[
     )
     outranked, close = await asyncio.to_thread(
         vectors.displaced, arrivals, within=full["within"], cross=full["cross"],
-        listed=[(row.job_id, row.neighbor_job_id) for row in listed], tolerance=_SCORE_TOLERANCE,
+        listed=[(row.job_id, row.neighbor_job_id) for row in listed], leave_out=stale, tolerance=_SCORE_TOLERANCE,
     )
     for start in range(0, len(close), _PAIRS):
         sources, nearby = close[start:start + _PAIRS].T.tolist()
@@ -379,7 +394,7 @@ async def refresh_similarity(
         stale = arrivals | await _invalid_sources(session)
         if arrivals:
             vectors = await _read_vectors(session)
-            outranked = await _displaced(session, vectors, arrivals, k) - stale
+            outranked = await _displaced(session, vectors, arrivals, stale, k)
             displaced = len(outranked)
             await recompute(outranked, "displaced jobs")
         changed = len(stale)

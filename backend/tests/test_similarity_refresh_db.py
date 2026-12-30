@@ -15,6 +15,7 @@ from datetime import timedelta
 import numpy as np
 import pytest
 from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.factories import T0, make_job
 from tracker.config import get_settings
@@ -321,6 +322,34 @@ async def test_an_arrival_that_only_ties_starts_nobody_again(db_session, monkeyp
     asked = _spy(monkeypatch)
     await refresh_similarity(db_session, k=1, now=later + timedelta(minutes=1))
     assert asked == [arrival.id]
+
+
+@pytest.mark.parametrize("moved", ["a1", "g1"])
+async def test_a_posting_re_embedded_while_a_refresh_runs_is_put_right_by_the_next(db_session, monkeypatch, moved):
+    """The vectors are read once and the scores come later. `embedded_at` is when
+    the other transaction began, so by its date the new vector is already read."""
+    job_id = (await _corpus(db_session))[moved].id
+    other_session = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    read = similarity._read_vectors
+
+    async def read_then_moved(session):
+        vectors = await read(session)
+        async with other_session() as other:
+            await other.execute(
+                update(Job).where(Job.id == job_id).values(embedding=_at(58), embedded_at=T0 + timedelta(minutes=59))
+            )
+            await other.commit()
+        return vectors
+
+    with monkeypatch.context() as patch:
+        patch.setattr(similarity, "_read_vectors", read_then_moved)
+        await _refresh(db_session, at=T0 + timedelta(hours=1), full=True)
+    assert job_id not in {source for source, *_rest in await _table(db_session)}
+
+    await _refresh(db_session, at=T0 + timedelta(hours=2))
+    refreshed = await _table(db_session)
+    await _refresh(db_session, at=T0 + timedelta(hours=3), full=True)
+    assert refreshed == await _table(db_session)
 
 
 async def test_no_neighbours_asked_for_writes_none(db_session):

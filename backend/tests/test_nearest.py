@@ -40,10 +40,11 @@ def _by_hand(corpus, source: int) -> dict[str, list[int]]:
 
 
 def test_the_nearest_of_every_posting_in_each_scope(corpus):
-    ids, *_rest, table = corpus
+    ids, _company, _open, score, table = corpus
     found: dict[int, set[int]] = {i: set() for i in ids}
-    for source, neighbour in zip(*table.nearest(ids, K), strict=True):
+    for source, neighbour, cosine in zip(*table.nearest(ids, K), strict=True):
         assert neighbour not in found[source], "a neighbour is listed once"
+        assert cosine == pytest.approx(score[source, neighbour], abs=1e-6)
         found[source].add(neighbour)
     for source in ids:
         by_hand = _by_hand(corpus, source)
@@ -77,6 +78,16 @@ def test_a_posting_that_already_lists_the_arrival_is_not_displaced_by_it(corpus)
     assert table.displaced({arrival}, within={}, cross={}, listed=listed, tolerance=0)[0] == {others[0]}
 
 
+def test_a_posting_left_out_is_not_displaced_and_still_arrives():
+    table = VectorTable([(1, "apple", True), (2, "meta", True), (3, "google", True)], 2)
+    table.fill([1, 2, 3], np.array([[1, 0], [1, 0], [1, 0]], dtype=np.float32))
+    tie = {1: 1.0, 2: 1.0, 3: 1.0}
+    found, close = table.displaced({1, 2}, within={}, cross=tie, listed=[], leave_out={1, 2}, tolerance=1e-6)
+    assert (found, close.tolist()) == (set(), [[3, 1], [3, 2]])
+    found, close = table.displaced({1, 2}, within={}, cross={}, listed=[], leave_out={1, 2}, tolerance=1e-6)
+    assert (found, close.tolist()) == ({3}, [])
+
+
 def test_a_closed_arrival_displaces_nothing(corpus):
     ids, _company, is_open, _score, table = corpus
     closed = {i for i in ids if not is_open[i]}
@@ -99,4 +110,4 @@ def test_an_arrival_too_close_to_tell_is_named_with_its_posting():
 def test_no_open_posting_leaves_every_list_empty():
     table = VectorTable([(1, "apple", False), (2, "meta", False)], 2)
     table.fill([1, 2], np.array([[1, 0], [0, 1]], dtype=np.float32))
-    assert table.nearest([1, 2], K) == ([], [])
+    assert table.nearest([1, 2], K) == ([], [], [])

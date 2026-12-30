@@ -44,17 +44,21 @@ class VectorTable:
         length = np.linalg.norm(vectors, axis=1, keepdims=True)
         self._unit[[self._row[job_id] for job_id in ids]] = vectors / np.where(length > 0, length, 1)
 
-    def nearest(self, job_ids: Collection[int], k: int) -> tuple[list[int], list[int]]:
+    def nearest(self, job_ids: Collection[int], k: int) -> tuple[list[int], list[int], list[float]]:
         """The `k` nearest open postings of each posting, in its own company and
-        in the others: two lists that pair up, a posting and one neighbour of it."""
+        in the others: three lists that go together, a posting, one neighbour of
+        it and their cosine."""
         sources: list[int] = []
         neighbours: list[int] = []
+        cosines: list[float] = []
 
         def keep(row: int, scores: np.ndarray, start: int) -> None:
             top = np.arange(len(scores)) if len(scores) <= k else np.argpartition(scores, -k)[-k:]
-            found = start + top[np.isfinite(scores[top])]
+            top = top[np.isfinite(scores[top])]
+            found = start + top
             sources.extend([int(self.ids[row])] * len(found))
             neighbours.extend(self.ids[found].tolist())
+            cosines.extend(scores[top].tolist())
 
         rows = [self._row[job_id] for job_id in job_ids if job_id in self._row]
         for at in range(0, len(rows), _BLOCK):
@@ -66,7 +70,7 @@ class VectorTable:
                 keep(row, scores[first:last], first)
                 scores[first:last] = -np.inf
                 keep(row, scores, 0)
-        return sources, neighbours
+        return sources, neighbours, cosines
 
     def displaced(
         self,
@@ -75,6 +79,7 @@ class VectorTable:
         within: dict[int, float],
         cross: dict[int, float],
         listed: Collection[tuple[int, int]],
+        leave_out: Collection[int] = (),
         tolerance: float,
     ) -> tuple[set[int], np.ndarray]:
         """The postings an arrival now belongs among the neighbours of, and the
@@ -86,7 +91,8 @@ class VectorTable:
         comes within `tolerance` of the score beats it: those are the pairs,
         left out for a posting that another arrival displaces anyway. `listed`
         holds the (posting, neighbour) pairs already kept, which displace
-        nothing."""
+        nothing. A posting in `leave_out` is never named as displaced, and may
+        still be an arrival."""
         rows = [self._row[a] for a in arrivals if self._row.get(a, self._offered) < self._offered]
         kept: dict[int, list[int]] = {}
         for source, neighbour in listed:
@@ -94,6 +100,8 @@ class VectorTable:
                 kept.setdefault(neighbour, []).append(self._row[source])
         to_beat_within = np.array([within.get(int(i), -np.inf) for i in self.ids])
         to_beat_cross = np.array([cross.get(int(i), -np.inf) for i in self.ids])
+        left_out = [self._row[i] for i in leave_out if i in self._row]
+        to_beat_within[left_out] = to_beat_cross[left_out] = np.inf
         hit = np.zeros(len(self.ids), dtype=bool)
         close: list[tuple[int, np.ndarray]] = []
         for at in range(0, len(rows), _BLOCK):
