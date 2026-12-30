@@ -245,6 +245,8 @@ def test_a_measured_range_anchored_by_another_job_prices_nothing(anchor, family)
     ("Staff Site Reliability Engineer, Facilities", "infrastructure_sre"),
     # The title alone names no family; the department did.
     ("Head of Production, Maritime", "operations_facilities"),
+    # Read alone it is infrastructure; in a manufacturing department, operations.
+    ("Head of Production, Compute & Comms", "operations_facilities"),
     # A plant engineer a department filed in hardware is hardware's own.
     ("Staff Manufacturing Engineer", HW),
 ])

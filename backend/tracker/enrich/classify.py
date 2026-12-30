@@ -195,17 +195,21 @@ def match_location_groups(job: RawJob) -> list[str]:
     return location_slugs_for(job.locations)
 
 
+def department_can_overrule(title: str) -> bool:
+    """Whether a department decides the family of this title even where the title alone
+    names one. A head of production leads a factory or a publisher's output, and the
+    product or team after it is no engineering role ("Head of Production, Compute & Comms")."""
+    return bool(re.search(r"\bhead of production\b", title, re.I))
+
+
 def classify_family(job: RawJob) -> str | None:
     """Title wins; department/team only refine generic or unknown titles. An
     hourly frontline role is filed in no discipline, whatever its department."""
     if is_frontline_associate(job.title):
         return None
     department = " ".join(p for p in (job.department, job.team) if p)
-    # Physical production leadership is operations. The title alone cannot
-    # distinguish a factory from a publisher, and its product/team suffix is
-    # no engineering role ("Head of Production, Compute & Comms").
-    if (re.search(r"\bhead of production\b", job.title, re.I)
-            and re.search(r"\bmanufacturing\b", department, re.I)):
+    # Physical production leadership is operations.
+    if department_can_overrule(job.title) and re.search(r"\bmanufacturing\b", department, re.I):
         return "operations_facilities"
     title_family = classify_role(job.title)
     if title_family not in (None, "software_engineering"):
@@ -219,6 +223,7 @@ __all__ = [
     "classify_domain",
     "classify_domains",
     "classify_family",
+    "department_can_overrule",
     "location_groups_for",
     "match_location_groups",
     "source_category",
