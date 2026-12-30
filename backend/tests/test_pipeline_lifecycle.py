@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
 from tests.picks_scope_contract_seed import ok_data, patch_scope, seed_roles
+from tracker import osnotify
 from tracker.config import COMPANIES, get_settings
 from tracker.connectors import ADAPTER_REGISTRY, BaseAdapter
 from tracker.connectors.recipes.outcome import SourceOutcome, run_status_for
@@ -761,6 +762,59 @@ async def test_a_step_that_fails_costs_neither_the_scan_nor_the_steps_after_it(
     assert "exception" not in (run.notes or "")
     steps = dict((await db_session.execute(select(DerivationState.name, DerivationState.last_status))).all())
     assert steps == {"skills_requirements": "error", "disclosed_comp": "ok"}
+
+
+async def test_a_step_that_keeps_failing_is_told_once_in_the_feed_and_never_on_the_desktop(
+    db_session, board, monkeypatch, tmp_path, desktop_banners
+):
+    """Each scan ends well, so the scan's own notice says nothing. The step's
+    failures reach the feed once they span days, as one row that does not ring
+    again, and it goes when the step works."""
+    alerts = tmp_path / "alerts"
+    monkeypatch.setenv(osnotify.ALERTS_ENV, str(alerts))
+    works = False
+
+    async def step(ctx) -> None:
+        if not works:
+            await ctx.session.execute(text("SELECT no_such_column"))
+
+    monkeypatch.setattr(post_passes, "POST_PASSES", (post_passes.PostPass("similarity", step),))
+    board.plans["apple"] = (["one"], "complete")
+
+    async def notices_after_a_scan() -> list[tuple]:
+        result = await pipeline.run_pipeline(companies=["apple"], hydrate=False)
+        assert result["status"] == "ok"
+        rows = await db_session.execute(
+            select(Notification.id, Notification.title, Notification.body, Notification.read_at)
+            .where(Notification.category == "steps_failing")
+        )
+        return list(map(tuple, rows))
+
+    assert await notices_after_a_scan() == [], "one failure is usually gone by the next scan"
+
+    began = datetime.now(UTC) - timedelta(days=4)
+    await db_session.execute(update(DerivationState).values(
+        detail={"error": "earlier", post_passes.FAILING_SINCE: began.isoformat()}
+    ))
+    await db_session.commit()
+    [(row_id, title, body, _)] = await notices_after_a_scan()
+    assert title == "Part of your radar has stopped updating"
+    assert "has kept failing since" in body
+    details = await db_session.scalar(select(Notification.meta).where(Notification.id == row_id))
+    [problem] = details["diagnostics"]["problems"]
+    assert problem["source"] == "similarity"
+    assert "no_such_column" in problem["errors"][0], "the newest error, not the first"
+
+    read_at = datetime.now(UTC)
+    await db_session.execute(update(Notification).where(Notification.id == row_id).values(read_at=read_at))
+    await db_session.commit()
+    assert await notices_after_a_scan() == [(row_id, title, body, read_at)], "still failing: told once"
+
+    works = True
+    assert await notices_after_a_scan() == []
+
+    assert desktop_banners == []
+    assert not list(alerts.glob("*")), "nothing for the app to show on the desktop"
 
 
 async def test_a_listing_is_compared_with_what_a_step_wrote_while_it_was_read(db_session, board, monkeypatch):

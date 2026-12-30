@@ -263,6 +263,10 @@ app started has no folder and shows nothing; at most 20 alerts wait, and the app
 drops one older than an hour and shows at most three from one look. Both sides
 read `launcher/windows/contracts/engine-alerts.json`, on both systems.
 
+Two conditions make no alert. Data that is out of date reaches only `alerts.log`,
+since the next scan refreshes it. A step that keeps failing after the scans reaches
+only the [feed](copy.md#notifications-are-said-twice).
+
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so
 every bundled byte traces to that commit. It refuses a bundle whose engine lacks a skill

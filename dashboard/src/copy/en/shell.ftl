@@ -342,6 +342,8 @@ shell-notif-scan-stopped = Scan stopped
 shell-notif-top-pick = New top pick
 # kind=label note="The icon of a notification that the Top picks checks fell behind"
 shell-notif-picks-stalled = Checks fell behind
+# kind=heading note="The icon of a notification that a step after the scans has kept failing for days"
+shell-notif-steps-failing = Part of your radar stopped updating
 # kind=label note="A category this version does not know yet"
 shell-notif-other = Notification
 # kind=toast

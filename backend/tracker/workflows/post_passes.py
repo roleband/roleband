@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +63,7 @@ from tracker.lineage.detect import detect_lineage, rebuild_lineage_projection
 from tracker.lineage.place_set_refresh import refresh_place_sets
 from tracker.lineage.place_sets import PlaceSetReads
 from tracker.lineage.twins import detect_twins
+from tracker.notifications.failing_steps import FailingStep
 from tracker.platform.util import describe_exception
 from tracker.plugins import reestimate as reestimate_module
 from tracker.plugins.reestimate import reestimate
@@ -880,6 +881,10 @@ POST_PASSES: tuple[PostPass, ...] = (
 )
 
 
+#: The key in a failed pass's `derivation_state.detail` for when it began to fail.
+FAILING_SINCE = "failing_since"
+
+
 async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, detail: dict) -> None:
     """Upsert the per-pass derivation-state row (freshness/health projection).
 
@@ -890,8 +895,13 @@ async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, deta
     Best-effort: this is observability, not the pass's own work, so a failure to
     record must never break the run. On error we roll back and log; the pass
     result already stands, committed before this call.
+
+    A failure's detail also keeps `failing_since`, when the failures in a row
+    began: a pass that has never succeeded has no `last_ok_at` to count from.
     """
     now = func.now()
+    if not ok:
+        detail = {**detail, FAILING_SINCE: datetime.now(UTC).isoformat()}
     values = {
         "name": name,
         "last_run_at": now,
@@ -901,10 +911,17 @@ async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, deta
     if ok:
         values["last_ok_at"] = now
     stmt = pg_insert(DerivationState).values(**values)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[DerivationState.name],
-        set_={k: v for k, v in values.items() if k != "name"},
-    )
+    refreshed: dict[str, Any] = {k: v for k, v in values.items() if k != "name"}
+    if not ok:
+        began = DerivationState.detail[FAILING_SINCE].astext
+        refreshed["detail"] = case(
+            (
+                and_(DerivationState.last_status == "error", began.is_not(None)),
+                stmt.excluded.detail.concat(func.jsonb_build_object(FAILING_SINCE, began)),
+            ),
+            else_=stmt.excluded.detail,
+        )
+    stmt = stmt.on_conflict_do_update(index_elements=[DerivationState.name], set_=refreshed)
     try:
         await session.execute(stmt)
         await session.commit()
@@ -913,6 +930,24 @@ async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, deta
         logger.warning(
             "derivation-state record for %s failed: %s", name, describe_exception(exc), exc_info=True
         )
+
+
+async def failing_steps(session: AsyncSession, settings: Settings) -> list[FailingStep]:
+    """The enabled passes whose newest run failed without failing the scan, for
+    the feed (`notifications/failing_steps.py`). A fatal pass is left out: its
+    scan says it failed."""
+    quiet = {p.name for p in POST_PASSES if not p.fatal and p.enabled(settings)}
+    rows = await session.execute(
+        select(DerivationState.name, DerivationState.last_run_at, DerivationState.detail).where(
+            DerivationState.last_status == "error", DerivationState.name.in_(quiet)
+        )
+    )
+    return [
+        FailingStep(name, datetime.fromisoformat(detail[FAILING_SINCE]), last_run_at, str(detail.get("error") or ""))
+        for name, last_run_at, detail in rows
+        # A failure recorded without its start is dated by the next one.
+        if last_run_at is not None and isinstance(detail, dict) and FAILING_SINCE in detail
+    ]
 
 
 async def run_post_passes(ctx: PostPassContext) -> None:

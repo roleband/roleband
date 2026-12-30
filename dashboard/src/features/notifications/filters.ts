@@ -15,6 +15,7 @@ import {
   notificationsCategoryScanFailed,
   notificationsCategoryScanProblems,
   notificationsCategoryScanning,
+  notificationsCategoryStepsFailing,
   notificationsCategoryTopPicks,
 } from "../../copy/gen/notifications";
 
@@ -59,6 +60,9 @@ export const SYNC_CATEGORIES: [string, () => string][] = [
   // The person's assistant stopped reading new roles for their top picks:
   // the other thing besides a scan that keeps the radar current.
   ["picks_stalled", notificationsCategoryPicksChecks],
+  // A step after the scans has failed for days: the scans are fine, and what
+  // the step works out about roles is not.
+  ["steps_failing", notificationsCategoryStepsFailing],
 ];
 
 /* Roles. Every entry here is about a role the user SAVED or is PURSUING --

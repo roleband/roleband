@@ -163,12 +163,15 @@ export function notifDetailText(n: Notification): string {
   const lines = [notifSummaryText(n)];
   if (!d) return lines.join("\n");
 
-  lines.push("");
-  lines.push(
-    notificationsNotifDiagnosticsRunStartedTook({ value: String(d.run_id ?? "?"), value2: String(d.run_status ?? "?"), value3: String(d.started_at ?? "?"), duration_seconds: String(fmtDuration(
-      d.duration_seconds,
-    )) }),
-  );
+  // A row about steps that keep failing is about no one run.
+  if (d.run_id !== null) {
+    lines.push("");
+    lines.push(
+      notificationsNotifDiagnosticsRunStartedTook({ value: String(d.run_id), value2: String(d.run_status ?? "?"), value3: String(d.started_at ?? "?"), duration_seconds: String(fmtDuration(
+        d.duration_seconds,
+      )) }),
+    );
+  }
   if (d.failure) lines.push(d.failure);
   if (d.companies) lines.push(notificationsNotifDiagnosticsCompaniesRead(d.companies));
   for (const p of d.problems) {

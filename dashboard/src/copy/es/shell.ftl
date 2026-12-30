@@ -183,6 +183,7 @@ shell-notif-coverage = Problema de cobertura en una empresa que sigues
 shell-notif-scan-stopped = Escaneo detenido
 shell-notif-top-pick = Nuevo destacado
 shell-notif-picks-stalled = Revisiones retrasadas
+shell-notif-steps-failing = Una parte de tu radar no se actualiza
 shell-notif-other = Notificación
 shell-notif-mark-read-failed = No se pudo marcar como leída. Inténtalo de nuevo.
 shell-bell-aria-count = Notificaciones, { $badge }

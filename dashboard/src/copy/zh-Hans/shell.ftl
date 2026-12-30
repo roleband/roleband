@@ -175,6 +175,7 @@ shell-notif-coverage = 你关注的一家公司出现覆盖问题
 shell-notif-scan-stopped = 扫描已停止
 shell-notif-top-pick = 新的首选
 shell-notif-picks-stalled = 检查落后了
+shell-notif-steps-failing = 雷达有一部分停止更新
 shell-notif-other = 通知
 shell-notif-mark-read-failed = 无法标记为已读。请重试。
 shell-bell-aria-count = 通知，{ $badge }
