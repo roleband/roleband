@@ -429,19 +429,20 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         ),
         readers=("tracker/db/queries/jobs.py",),
     ),
-    # One role listed once per place. Rebuilt whole by the pass;
-    # a person's `rejected` membership is the one row it never writes.
+    # One role listed once per place. The pass forms a company's sets again when
+    # its postings moved; a person's `rejected` membership is the one row it
+    # never writes.
     "job_place_set": TableOwnership(
         claim="post_pass:place_sets",
         lifecycle="derived",
         writers=("tracker/lineage/place_sets.py",),
-        readers=("tracker/lineage/place_sets.py",),
+        readers=("tracker/lineage/place_set_refresh.py", "tracker/lineage/place_sets.py"),
     ),
     "job_place_set_member": TableOwnership(
         claim="post_pass:place_sets",
         lifecycle="derived",
         writers=("tracker/lineage/place_sets.py",),
-        readers=("tracker/lineage/place_sets.py",),
+        readers=("tracker/lineage/place_set_refresh.py", "tracker/lineage/place_sets.py"),
     ),
     "profile_suggestions": TableOwnership(
         claim="post_pass:profile_inference",

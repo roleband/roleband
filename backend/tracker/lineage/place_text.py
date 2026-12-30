@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 from tracker.taxonomy.locations import region_aliases
 
@@ -60,11 +61,14 @@ def words(text: str | None) -> list[str]:
 def place_words(labels: Iterable[str]) -> frozenset[str]:
     """The words of the place labels and the other spelling of any state or
     province they name ("New York" -> "ny"), less arrangement words."""
-    found: set[str] = set()
-    for label in labels:
-        found.update(words(label))
-        found.update(region_aliases(label))
-    return frozenset(found - _ARRANGEMENT_WORDS)
+    return frozenset().union(*(_label_words(label) for label in labels))
+
+
+@lru_cache(maxsize=20_000)
+def _label_words(label: str) -> frozenset[str]:
+    # Every pair of texts asks for its postings' labels, and one label's state
+    # names cost a search each.
+    return frozenset({*words(label), *region_aliases(label)} - _ARRANGEMENT_WORDS)
 
 
 def _figures_follow_a_place(run: list[str], allowed: frozenset[str]) -> bool:

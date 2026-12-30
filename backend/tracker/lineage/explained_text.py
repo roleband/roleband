@@ -41,7 +41,7 @@ import re
 from collections.abc import Callable, Iterable
 from difflib import SequenceMatcher
 
-from tracker.lineage.content_diff import Passage, compare_descriptions, passage_key
+from tracker.lineage.content_diff import Description, Passage, compare
 from tracker.lineage.place_text import (
     GENERIC_PLACE_WORDS,
     differs_only_by_place,
@@ -94,9 +94,9 @@ def passage_class(
 ) -> str:
     """What a passage only one posting has is: one of `EXPLAINED`, or
     `substantive`. `recurrence(key)` is how many of the company's postings
-    hold the passage (`content_diff.passage_key`)."""
+    hold the passage (`Passage.key`)."""
     text = passage.text
-    if recurrence(passage_key(passage)[1]) >= min_recurrence:
+    if recurrence(passage.key[1]) >= min_recurrence:
         return "boilerplate"
     if _PAY.search(text) and re.search(r"\d", text):
         return "pay"
@@ -114,11 +114,9 @@ def passage_class(
 
 
 def differs_by_explained_passages(
-    left_sections: list[dict] | None,
-    left_text: str | None,
+    left: Description,
     left_places: Iterable[str],
-    right_sections: list[dict] | None,
-    right_text: str | None,
+    right: Description,
     right_places: Iterable[str],
     recurrence: Callable[[str], int],
     min_recurrence: int = BOILERPLATE_MIN,
@@ -126,9 +124,7 @@ def differs_by_explained_passages(
     """True when every passage only one side has is explained, and what is
     left differs by at most `MAX_OTHER_WORDS` words or only by place."""
     left_places, right_places = list(left_places), list(right_places)
-    diff = compare_descriptions(
-        left_sections, left_text, right_sections, right_text, snippet_limit=10_000
-    )
+    diff = compare(left, right, snippet_limit=10_000)
     if not diff.comparable:
         return False
     places = [*left_places, *right_places]
