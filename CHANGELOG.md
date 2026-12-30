@@ -46,7 +46,8 @@ Notable changes to RoleBand, newest first. The format follows
   however many filings there are.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place. On Windows, a company or levels page that opens in a new tab loads
-  again, instead of saying "Couldn't reconnect".
+  again, instead of saying "Couldn't reconnect". So does any page you open in a new
+  tab yourself, with Ctrl or Shift held or with the middle mouse button.
 
 ## [0.5.3]
 
