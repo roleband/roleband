@@ -45,6 +45,8 @@ REVIEWED: Mapping[str, str] = {
 SCHEMAS: Mapping[str, str] = {atlas.DATASET: atlas.SCHEMA_VERSION, benefits_builtin.DATASET: benefits_builtin.SCHEMA_VERSION}
 
 _URL = re.compile(r"https?://|www\.", re.I)
+#: A company's own address may begin with `www.`: some sites answer nowhere else.
+OWN_SITE = re.compile(r"(?<=,)www\.[a-z0-9.-]+(?=,)")
 #: The one dataset file that links: its card points to the licence.
 _MAY_LINK = {(benefits_builtin.DATASET, "README.md")}
 
@@ -118,6 +120,8 @@ def _outside_names(folders: Mapping[str, Path]) -> list[str]:
                 if vendor_names.IN_DATA.search(line):
                     # Not quoted: the message would print the name the file must not hold.
                     out.append(f"{where}:{number}: names an outside pay source")
+                if (name, path.name) == (atlas.DATASET, atlas.IDENTITY.file):
+                    line = OWN_SITE.sub("", line, count=1)
                 if (name, path.name) not in _MAY_LINK and _URL.search(line):
                     out.append(f"{where}:{number}: holds a URL")
     return out
