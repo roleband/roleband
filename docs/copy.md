@@ -382,11 +382,13 @@ feed can still tell a person about an individual careers page confirmed gone,
 or a failure of the scan itself. [Provider recovery](decisions/0072-provider-recovery-stays-in-collection.md).
 
 **A step that keeps failing** after the scans (similar roles, levels, places) is
-one `steps_failing` row, in the feed and never on the desktop, once its failures
-span three days (`backend/tracker/notifications/failing_steps.py`). Each scan
-rewrites it, and deletes it once no step's failures span that long: a step that
-began to fail since does not keep it. A step whose failure fails its scan is told
-by that scan instead.
+one `steps_failing` row, in the feed and never on the desktop, once it has failed
+on three separate days with no success between
+(`backend/tracker/notifications/failing_steps.py`). A day without a scan does not
+count. Each scan rewrites the row, and deletes it once no step has failed for that
+long: a step that began to fail since does not keep it. Its details hold each
+step's error without the statement and values a database error carries. A step
+whose failure fails its scan is told by that scan instead.
 
 **The daily digest** is one row per local day that has a new role
 (`backend/tracker/notifications/digest.py`). A scan writes it when it finishes,

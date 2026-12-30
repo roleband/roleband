@@ -25,6 +25,7 @@ needs. Nothing here replaces the pipeline itself. Four claims:
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
@@ -776,7 +777,7 @@ async def test_a_step_that_keeps_failing_is_told_once_in_the_feed_and_never_on_t
 
     async def step(ctx) -> None:
         if not works:
-            await ctx.session.execute(text("SELECT no_such_column"))
+            await ctx.session.execute(text("SELECT no_such_column, :note"), {"note": "my salary floor"})
 
     monkeypatch.setattr(post_passes, "POST_PASSES", (post_passes.PostPass("similarity", step),))
     board.plans["apple"] = (["one"], "complete")
@@ -794,7 +795,8 @@ async def test_a_step_that_keeps_failing_is_told_once_in_the_feed_and_never_on_t
 
     began = datetime.now(UTC) - timedelta(days=4)
     await db_session.execute(update(DerivationState).values(
-        detail={"error": "earlier", post_passes.FAILING_SINCE: began.isoformat()}
+        last_run_at=datetime.now(UTC) - timedelta(days=2),
+        detail={"error": "earlier", post_passes.FAILING_SINCE: began.isoformat(), post_passes.FAILED_DAYS: 2},
     ))
     await db_session.commit()
     [(row_id, title, body, _)] = await notices_after_a_scan()
@@ -804,6 +806,9 @@ async def test_a_step_that_keeps_failing_is_told_once_in_the_feed_and_never_on_t
     [problem] = details["diagnostics"]["problems"]
     assert problem["source"] == "similarity"
     assert "no_such_column" in problem["errors"][0], "the newest error, not the first"
+    recorded = await db_session.scalar(select(DerivationState.detail).execution_options(populate_existing=True))
+    assert "my salary floor" in recorded["error"], "a database error does carry its values"
+    assert "my salary floor" not in json.dumps(details), "and the notice, made to be copied, does not"
 
     read_at = datetime.now(UTC)
     await db_session.execute(update(Notification).where(Notification.id == row_id).values(read_at=read_at))

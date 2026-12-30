@@ -182,7 +182,7 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
     yield "picks-never-ran", classify_picks_stalled(Stall("never_ran", 40, None))
 
     failing = [
-        FailingStep(name, START - timedelta(days=days), START, "RuntimeError: no such column")
+        FailingStep(name, START - timedelta(days=days), days, "RuntimeError: no such column")
         for name, days in (("place_sets", 3), ("similarity", 5))
     ]
     yield "step-failing-for-days", classify_failing_steps(failing[:1])
