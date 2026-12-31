@@ -26,25 +26,34 @@ from tracker.notifications.pursuit_due import generate_pursuit_due_notifications
 pytestmark = pytest.mark.asyncio
 
 
+NOW = datetime.now(UTC).replace(microsecond=0)
+
+
+class _Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz is not None else NOW.replace(tzinfo=None)
+
+
 @pytest.fixture(autouse=True)
-def _the_day_is_utc(monkeypatch):
-    """A silence is counted in the machine's calendar days, so the zone is
-    pinned: whole days ago is that many days in it at any hour, clock changes
-    included."""
+def _the_day_is_one_utc_day(monkeypatch):
+    """A silence is counted in the machine's calendar days, so the zone and the
+    moment are pinned: whole days before `NOW` is that many days at any hour,
+    clock changes and a midnight during the test included."""
     monkeypatch.setattr(pursuit_due, "local_zone", lambda: UTC)
+    monkeypatch.setattr(pursuit_due, "datetime", _Clock)
 
 
 async def _pursuit(db_session, stage: str, silence: timedelta, *, due: datetime | None = None) -> Pursuit:
     """A pursuit whose only contact, its own creation, is `silence` ago."""
-    now = datetime.now(UTC)
     job = Job(
         company="openai", req_id=f"r-{stage}", dedupe_key=f"openai:r-{stage}", title="Staff PM",
         url="https://careers.example.test/r1", level_band="staff", status="open",
-        first_seen=now - timedelta(days=60), last_seen=now, in_scope=True,
+        first_seen=NOW - timedelta(days=60), last_seen=NOW, in_scope=True,
     )
     db_session.add(job)
     await db_session.flush()
-    pursuit = Pursuit(job_id=job.id, stage=stage, next_action_due=due, created_at=now - silence)
+    pursuit = Pursuit(job_id=job.id, stage=stage, next_action_due=due, created_at=NOW - silence)
     db_session.add(pursuit)
     await db_session.commit()
     return pursuit
@@ -57,17 +66,16 @@ async def _add(db_session, row) -> None:
 
 def _comment(pursuit: Pursuit, ago: timedelta) -> PursuitComment:
     return PursuitComment(
-        pursuit_id=pursuit.id, actor="user", body="The recruiter wrote back", created_at=datetime.now(UTC) - ago
+        pursuit_id=pursuit.id, actor="user", body="The recruiter wrote back", created_at=NOW - ago
     )
 
 
 def _round(pursuit: Pursuit, scheduled: timedelta | None, outcome: str | None = None) -> PursuitInterview:
     """A round added a month ago and last edited when it took place."""
-    now = datetime.now(UTC)
-    at = None if scheduled is None else now + scheduled
+    at = None if scheduled is None else NOW + scheduled
     return PursuitInterview(
         pursuit_id=pursuit.id, position=1, label="Panel", scheduled_at=at, outcome=outcome,
-        created_at=now - timedelta(days=30), updated_at=min(at or now - timedelta(days=30), now),
+        created_at=NOW - timedelta(days=30), updated_at=min(at or NOW - timedelta(days=30), NOW),
     )
 
 
@@ -134,7 +142,7 @@ async def test_a_quiet_company_rings_once_and_again_only_after_a_new_contact(db_
     pursuit = await _pursuit(db_session, "applied", timedelta(days=30))
     (first,) = await _quiet(db_session)
     first_since = first.meta["since"]
-    first.read_at = datetime.now(UTC)
+    first.read_at = NOW
     await db_session.commit()
     (again,) = await _quiet(db_session)
     assert (again.id, again.read_at is not None) == (first.id, True), "the same silence does not ring twice"
@@ -154,7 +162,7 @@ async def test_a_quiet_reminder_leaves_when_the_silence_ends(db_session, change)
     if change == "contact":
         db_session.add(_comment(pursuit, timedelta(hours=1)))
     elif change == "follow_up_date":
-        pursuit.next_action_due = datetime.now(UTC) + timedelta(days=3)
+        pursuit.next_action_due = NOW + timedelta(days=3)
     elif change == "round":
         db_session.add(_round(pursuit, timedelta(days=3)))
     else:
@@ -205,7 +213,7 @@ async def test_a_comment_or_a_round_settles_the_reminder_in_its_own_write(api_cl
     await call("DELETE", f"/comments/{comment['id']}")
     assert await rung(), "with the comment gone, the silence is as long as it was"
 
-    ahead = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    ahead = (NOW + timedelta(days=3)).isoformat()
     booked = (await call("POST", "/interviews", label="Panel", scheduled_at=ahead))["interview"]
     assert not await rung()
     await call("DELETE", f"/interviews/{booked['id']}")
@@ -222,5 +230,5 @@ async def test_a_comment_or_a_round_settles_the_reminder_in_its_own_write(api_cl
 
 
 async def test_a_pursuit_with_a_follow_up_date_is_the_follow_up_reminder_s_alone(db_session):
-    await _pursuit(db_session, "applied", timedelta(days=30), due=datetime.now(UTC) + timedelta(days=2))
+    await _pursuit(db_session, "applied", timedelta(days=30), due=NOW + timedelta(days=2))
     assert await _quiet(db_session) == []

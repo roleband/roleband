@@ -34,6 +34,7 @@ from tracker.db.models import (
     PursuitEvent,
     PursuitOffer,
 )
+from tracker.notifications import pursuit_due
 from tracker.notifications.tracked import tracked_job_ids
 from tracker.picks import verdicts
 from tracker.user_profile import offer as offers
@@ -48,6 +49,21 @@ OFFER = {"revision": 0, "terms": {
     "grant": None, "strike": None, "price": None, "vesting": None, "sign_on": [None, None],
 }}
 ROUND = {"label": "Recruiter screen", "scheduled_at": (NOW + 2 * DAY).isoformat(), "format": "video"}
+
+
+class _Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz is not None else NOW.replace(tzinfo=None)
+
+
+@pytest.fixture(autouse=True)
+def reminders_clock(monkeypatch) -> None:
+    """The reminders count their days to `NOW`: every move and every Undo writes
+    their words again, and "no news in 21 days" must not turn 22 at a midnight
+    between the two. What the person does keeps the running clock, by which an
+    Undo tells what came after the move."""
+    monkeypatch.setattr(pursuit_due, "datetime", _Clock)
 
 
 @pytest.fixture
