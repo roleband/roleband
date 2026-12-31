@@ -96,6 +96,7 @@ class TestClassification:
             "a reason nobody has reviewed yet",
             # The Linux lane provisions the golden test's model, so a missing one is a failure there.
             "MiniLM ONNX artifacts not provisioned locally",
+            "this Windows account may not create symbolic links (Developer Mode is off)",
         ],
     )
     def test_required_reasons_are_not_optional(self, reason):
@@ -120,6 +121,11 @@ class TestClassification:
         """The Linux lane is where these run, so there the same reason is a failure."""
         assert skip_policy.is_optional(reason, windows=True)
         assert not skip_policy.is_optional(reason, windows=False)
+
+    def test_the_windows_lane_has_to_make_its_symbolic_links(self):
+        """A developer's PC may lack the right to; a runner that lost it would drop the tests unseen."""
+        assert not skip_policy.is_optional(
+            "this Windows account may not create symbolic links (Developer Mode is off)", windows=True)
 
     def test_an_optional_pattern_does_not_excuse_a_longer_reason(self):
         """Full match, not search: a prefix must not smuggle a new reason in."""

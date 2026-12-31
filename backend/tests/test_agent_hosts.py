@@ -301,6 +301,7 @@ def test_an_unedited_older_skill_reads_as_outdated_and_an_edited_one_does_not(ho
     assert connection(host) == "connected"
 
 
+@pytest.mark.usefixtures("symlinks")
 @pytest.mark.parametrize("host", agent_hosts.HOSTS)
 def test_a_linked_skill_reads_as_current_since_connect_keeps_it(home, host, tmp_path):
     _connect(host)

@@ -26,6 +26,12 @@ import pytest
 # imported, so this comes before the first of them.
 os.environ.pop("ROLEBAND_DATASET_DIR", None)
 
+# Importing NumPy makes its OpenBLAS commit a buffer of about 30 MB per CPU, in
+# every worker and every process a test starts. Windows charges all of it to the
+# machine's commit limit, so on a PC with many cores a run can end in MemoryError
+# over memory no test uses. The workers inherit this; a value the caller set wins.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 #: The fewest workers a run gets: what a four-CPU CI runner can give.
 MIN_WORKERS = 4
 #: The most workers a run gets; past it the workers contend more than they gain.

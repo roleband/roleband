@@ -853,6 +853,7 @@ def test_the_store_is_this_accounts_only(store, github):
     assert store.root.stat().st_mode & 0o077 == 0
 
 
+@pytest.mark.usefixtures("symlinks")
 def test_a_link_in_place_of_a_file_is_damage(store, github, tmp_path):
     two_editions(store, github)
     path = store.folder(edition_id(E2)) / "atlas" / "rungs.csv"

@@ -319,7 +319,9 @@ name or docstring, then write the smallest test that fails when it breaks.
 Backend commands run from `backend/`, dashboard commands from `dashboard/`.
 Backend tests run in parallel: `-n auto` in `backend/pytest.ini`, sized by
 `backend/conftest.py` to the machine (at least 4 workers, at most 10, leaving
-cores and memory free); unattended preflight runs 4. `--shard INDEX/TOTAL`
+cores and memory free); unattended preflight runs 4. It also gives NumPy's OpenBLAS
+one thread, unless `OPENBLAS_NUM_THREADS` is set, because each thread's buffer is
+committed in every worker. `--shard INDEX/TOTAL`
 (also in `backend/conftest.py`) runs one of TOTAL parts of the selection, split by
 test file, as CI does. Use
 `.venv/bin/python -m pytest -n 0` for `--pdb` or readable output. Install the
@@ -476,7 +478,9 @@ a process unless it is named there, and a test module that can reach one without
 **Skips.** With no reachable server, database tests skip locally. CI sets
 `ROLEBAND_REQUIRE_INTEGRATION=1`, which turns every skip into a failure unless
 its reason matches `OPTIONAL_SKIPS` in `backend/tests/skip_policy.py`. A new,
-legitimate skip is added there with the reason it may stay a skip.
+legitimate skip is added there with the reason it may stay a skip. A test that
+makes a symbolic link takes the `symlinks` fixture: it skips on a Windows account
+without the right to make one (turn on Developer Mode to run it), never in CI.
 
 **Clusters that outlive their run.** The embedded server stays up after the
 last process that opened it exits, as the app needs, and each running cluster
