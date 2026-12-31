@@ -1,5 +1,5 @@
 import type { ApplicationCvNotes, ApplicationDetail, ApplicationDocument } from "../../api";
-import { currentCv, sentCv } from "./DocumentsSection";
+import { currentCv, sentCv } from "./cvStep";
 
 /** The points in the order the page groups them. */
 export const STANDINGS = ["strong", "thin", "missing"] as const;
@@ -17,6 +17,22 @@ export function shownScore(notes: ApplicationCvNotes | null, doc: ApplicationDoc
   if (!doc) return notes?.usual_score == null ? null : { of: "usual", score: notes.usual_score };
   if (notes?.score == null || notes.document_id !== doc.id) return { of: "none" };
   return { of: "draft", score: notes.score, usual: notes.usual_score };
+}
+
+/** The notes speak of a CV before the one on the tab: its file is gone, or it
+ *  is still on the role, chosen or sent, beside a newer one. */
+export const ofEarlierCv = (notes: ApplicationCvNotes, doc: ApplicationDocument | null): boolean =>
+  notes.of_earlier_draft || (doc != null && notes.document_id != null && notes.document_id !== doc.id);
+
+/** What names each point while the notes are saved again: what it asks, and
+ *  which of the points that ask the same it is. */
+export function pointNames(points: ApplicationCvNotes["points"]): string[] {
+  const met = new Map<string, number>();
+  return points.map(({ asks }) => {
+    const nth = (met.get(asks) ?? 0) + 1;
+    met.set(asks, nth);
+    return `${nth} ${asks}`;
+  });
 }
 
 /** The CV the tab is about: the one that waits or is ready to send, else the

@@ -236,7 +236,9 @@ async def reference_inputs(session: AsyncSession, providers: Providers | None = 
     # Every slot: readers take them all from the applied record.
     record = providers.record()
     ours_rows = await pay_level_rows(session, Providers(plugins=providers.plugins))
-    builtin_pay = index_rows(cached_rows()) if get_settings().builtin_pay_enabled else None
+    # On a thread: a table no process has built yet takes seconds, and the
+    # engine answers every screen from this loop.
+    builtin_pay = index_rows(await asyncio.to_thread(cached_rows)) if get_settings().builtin_pay_enabled else None
     if builtin_pay is not None:
         record["builtin_pay"] = build_fingerprint()
     ours = SourceInputs(OURS, _digest(builtin_fingerprint(), record.get("builtin_pay"), rows=ours_rows),

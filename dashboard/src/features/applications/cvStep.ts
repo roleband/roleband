@@ -3,7 +3,8 @@ import { withoutStep, withStep } from "./board";
 
 /* A role's one CV step follows its CVs. The engine moves it in the write that
    changes them; these paint the same move with that write, so the step and the
-   CV never disagree on the page while the role is read again. */
+   CV never disagree on the page while the role is read again. Which of the
+   role's CVs each part of the page is about is asked here too. */
 
 /** The step is done: from the open steps to the done ones, the latest first. */
 export function stepDone(detail: ApplicationDetail, step: ApplicationStep, at: string): ApplicationDetail {
@@ -74,4 +75,26 @@ export function stepReopened(detail: ApplicationDetail, step: ApplicationStep, d
 export function chosenByTick(documents: ApplicationDocuments, step: ApplicationStep): ApplicationDocument | null {
   if (step.kind !== "review_cv" || documents.drafts.some((doc) => doc.kind === "cv")) return null;
   return documents.for_review.find((doc) => doc.kind === "cv") ?? null;
+}
+
+/** The chosen CV or letter that choosing `doc` would put aside. */
+export const putAside = (documents: ApplicationDocuments, doc: ApplicationDocument) =>
+  documents.drafts.find((d) => d.kind === doc.kind && d.id !== doc.id) ?? null;
+
+/** The CV the role's step and its posting speak of: the one that waits for the
+ *  person, or else the one they chose and have not sent. */
+export function currentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; waiting: boolean } | null {
+  const waiting = documents.for_review.find((d) => d.kind === "cv");
+  if (waiting) return { doc: waiting, waiting: true };
+  const chosen = documents.drafts.find((d) => d.kind === "cv");
+  return chosen ? { doc: chosen, waiting: false } : null;
+}
+
+/** The CV of the latest application that carried one, with the day it went. */
+export function sentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; at: string } | null {
+  for (const sent of documents.submissions) {
+    const doc = sent.documents.find((one) => one.kind === "cv");
+    if (doc) return { doc, at: sent.sent_at };
+  }
+  return null;
 }

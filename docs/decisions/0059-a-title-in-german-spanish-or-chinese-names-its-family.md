@@ -38,7 +38,7 @@ from everyone while the same role titled in English shows.
 
 - German, Spanish and Chinese postings for those roles reach the Boards that
   track them, with the level and place rules every posting gets.
-- Search reads a query by the same table (`roles.family_named`), so a query
+- Search reads a query by the same table (`roles.classify_role`), so a query
   in one of these languages narrows to its family too, and the words it was
   read from leave the query's remainder (`roles.keyword_spans`).
 - A dual title keeps its second role in any of these languages as in English:

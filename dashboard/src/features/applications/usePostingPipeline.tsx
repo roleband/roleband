@@ -5,7 +5,8 @@ import { errorText } from "../../api/errorText";
 import { applicationsCvReadFailed, applicationsWsLoadFailed } from "../../copy/gen/applications";
 import type { StageSlug } from "../../copy/vocabulary";
 import { AsyncBoundary, useToast } from "../../ui";
-import { CvReader, DocumentsSection, currentCv } from "./DocumentsSection";
+import { CvReader, DocumentsSection } from "./DocumentsSection";
+import { currentCv, putAside } from "./cvStep";
 import { hasCvTab, tabCv } from "./cvNotes";
 import { PipelineSection } from "./PipelineSection";
 import { PostingStage, type StageMenuAt } from "./PostingStage";
@@ -188,7 +189,7 @@ export function usePostingPipeline(
   const [stageRow, setStageRow] = useState<HTMLButtonElement | null>(null);
   const [asking, setAsking] = useStateForJob<Asking>(jobId);
   const [readingCv, setReadingCv] = useStateForJob<true>(jobId);
-  const [cvPoint, setCvPoint] = useStateForJob<number>(jobId);
+  const [cvPoint, setCvPoint] = useStateForJob<string>(jobId);
   const openCv = useCallback(() => setReadingCv(true), [setReadingCv]);
   const { toast } = useToast();
   // A press on the CV of an unread role waits for the page's own read of it,
@@ -216,7 +217,7 @@ export function usePostingPipeline(
     // the CV's own page takes it.
     window.requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
-      column?.querySelector<HTMLElement>('[data-kind="cv"] .ui-file-sheet')?.focus();
+      column?.querySelector<HTMLElement>('[data-kind="cv"] .ui-file-sheet, .app-cv-pages, .app-cv-file .ui-file-sheet')?.focus();
     });
   };
 
@@ -304,7 +305,7 @@ export function usePostingPipeline(
    *  delete another they chose is asked about in the reader. */
   const useCv = async (): Promise<boolean> => {
     if (!cv) return false;
-    if (detail?.documents.drafts.some((one) => one.kind === "cv" && one.id !== cv.doc.id)) {
+    if (detail && putAside(detail.documents, cv.doc)) {
       openCv();
       return false;
     }

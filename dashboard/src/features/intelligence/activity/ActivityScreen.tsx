@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, isNotFound } from "../../../api";
 import type { ActivityApp, ActivityCategory, ActivityPage } from "../../../api/agentActivity";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
+import { useDayTurn } from "../../../hooks/useDayTurn";
 import { useMeasuredCssSize } from "../../../hooks/useMeasuredCssSize";
 import { PageHeader } from "../../../patterns/PageHeader";
 import { useSearchParam } from "../../../routing/useSearchParam";
@@ -91,20 +92,6 @@ function rangeStart(range: Range, now: Date): string | null {
 
 const localMidnight = (now: Date) => new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
-/** The reader's local midnight, moving on to the next one while the screen
- *  stays open. A timer never fires early; the margin covers a clock that
- *  lands a little short of the day's edge. */
-function useLocalMidnight(): number {
-  const [midnight, setMidnight] = useState(() => localMidnight(new Date()));
-  useEffect(() => {
-    const today = new Date(midnight);
-    const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-    const id = window.setTimeout(() => setMidnight(localMidnight(new Date())), next - Date.now() + 1000);
-    return () => window.clearTimeout(id);
-  }, [midnight]);
-  return midnight;
-}
-
 /** An entry the address names that is not on the loaded page (a link from
  *  an older one): read on its own, never swapped for one that is. */
 function NamedEntry({ id }: { id: number }) {
@@ -149,7 +136,9 @@ export function ActivityScreen() {
 
   // Read once per range and day: a start that moved on every render would
   // refetch forever, and one that stayed put past midnight would name yesterday.
-  const today = useLocalMidnight();
+  // The range moves on with the reader's day while the screen stays open.
+  useDayTurn();
+  const today = localMidnight(new Date());
   const since = useMemo(() => rangeStart(range, new Date(today)), [range, today]);
   // The pages read so far, by the cursor each was read with. Any filter edit
   // starts over at the newest: a cursor belongs to the list it was read from.

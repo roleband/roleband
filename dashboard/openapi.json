@@ -56484,7 +56484,7 @@
     "operationId": "pursuit_save_cv_notes_api_agent_v1_pursuits__opportunity_id__cv_notes_put",
     "parameters": [
      {
-      "description": "The opportunity the CV is for. It must have a pursuit.",
+      "description": "The opportunity the CV is for. It must be in the person's pipeline.",
       "in": "path",
       "name": "opportunity_id",
       "required": true,

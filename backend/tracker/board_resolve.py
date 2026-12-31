@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 #: mid-JSON reads as no board at all.
 PROBE_MAX_BYTES = 16_000_000
 
-__all__ = ["PROBE_MAX_BYTES", "PageReading", "board_answers", "detect_by_page", "read_page", "resolve_pasted_board"]
+__all__ = ["PROBE_MAX_BYTES", "PageReading", "board_answers", "read_page", "resolve_pasted_board"]
 
 #: Why a page that names a known family still left its company pending.
 PendingReason = Literal["policy_refused", "board_silent"]
@@ -63,13 +63,6 @@ class PageReading:
     reason: PendingReason | None
     #: True when the page is not the board: its links lead there.
     linked: bool = False
-
-
-async def detect_by_page(
-    url: str, *, slug: str, client: httpx.AsyncClient, person_asked: bool = False
-) -> DetectedBoard | None:
-    """The verified board behind a careers page, or None (`read_page`'s board)."""
-    return (await read_page(url, slug=slug, client=client, person_asked=person_asked)).board
 
 
 async def read_page(

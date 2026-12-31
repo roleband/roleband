@@ -42,6 +42,7 @@ CV = pdf_of(
     ["Tidewell Analytics", "Wrote the compaction scheduler in Go"],
 )
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+QUOTES = json.loads((Path(__file__).parent / "fixtures" / "cv_quotes.json").read_text())
 TOLD = "The feed carries 40 million events a day, not 4 billion"
 QUESTION = {"question": "Was the ledger ever audited?", "why": "The posting asks for it."}
 
@@ -189,22 +190,27 @@ async def test_a_quote_of_punctuation_alone_is_no_quote(api_client, role):
     assert (await _save(api_client, role, points=[_point("...")])).status_code == 422
 
 
-@pytest.mark.parametrize(("held", "quote", "found"), (
-    ("Processed 4.0 million events", "Processed 40 million events", False),
-    ("Processed 40 million events", "Processed 4.0 million events", False),
-    ("Processed 140 million events", "40 million events", False),
-    ("Processed 4.5 million events", "5 million events", False),
-    ("Grew the team from 4 to 12", "Grew the team from 4 to 1", False),
-    ("Changed churn by -5%", "churn by 5%", False),
-    ("Changed churn by 5%", "churn by -5%", False),
-    ("Saved 1,200 hours", "Saved 1,200 hours", True),
-    ("Built the ledger in 2019.\n3 engineers reported to me", "3 engineers reported to me", True),
-    ("Ran 12 closes in 2017-2021.", "closes in 2017 - 2021", True),
-    ("Kept 40TB online, all of 2020, with no loss", "online, all of 2020", True),
-    ("Processed 140 events, then 40 events", "40 events", True),
-))
-async def test_a_changed_number_is_never_found(held, quote, found):
-    assert (cv_notes._Source("Jane Doe", held).page_of(quote) == 2) is found
+@pytest.mark.parametrize("case", QUOTES, ids=lambda case: f"{case['quote']} in {case['held']}")
+async def test_a_quote_is_found_by_the_rules_the_page_marks_it_with(case):
+    """`cvMarks.test.ts` reads the same cases."""
+    assert (cv_notes._Source("Jane Doe", case["held"]).page_of(case["quote"]) == 2) is case["found"]
+
+
+async def test_a_draft_deleted_between_two_reads_is_not_found(api_client, role, monkeypatch, db_session):
+    """Another session discards the draft right after its row was read."""
+    await _pursue(api_client, role)
+    document = await _draft(api_client, role)
+    find = role_documents.document_on
+
+    async def then_discarded(session, job_id, document_id):
+        row = await find(session, job_id, document_id)
+        monkeypatch.setattr(role_documents, "document_on", find)
+        assert (await api_client.delete(f"/api/jobs/{role}/pursuit/documents/{document}")).status_code == 200
+        return row
+
+    monkeypatch.setattr(role_documents, "document_on", then_discarded)
+    refused = await _save(api_client, role, document_id=document, points=[STRONG])
+    assert refused.status_code == 404 and refused.json()["error"]["code"] == "not_found"
 
 
 async def test_a_cv_sent_while_it_is_read_takes_no_notes(api_client, role, monkeypatch):
@@ -273,6 +279,43 @@ async def test_a_word_file_that_declares_entities_is_not_read(encoding):
     plain = f'<?xml version="1.0" encoding="{encoding}"?><w:document xmlns:w="urn:w"><w:t>Jane Doe</w:t></w:document>'
     read = await document_text.read_text(docx_of(xml=plain.encode(encoding)), WORD)
     assert read is not None and read.pages[0].split() == ["Jane", "Doe"]
+
+
+def _run(words: str) -> str:
+    return f"<w:r><w:t>{words}</w:t></w:r>"
+
+
+@pytest.mark.parametrize(("paragraph", "quote", "found"), (
+    # Word cuts a line into runs anywhere, inside a number or a word too.
+    (_run("Kept uptime at 99") + _run(".9% and saved 1,") + _run("200 hours"), "uptime at 99.9% and saved 1,200 hours", True),
+    (_run("Post") + _run("greSQL"), "PostgreSQL", True),
+    (_run("Ran 1") + _run("40 closes"), "40 closes", False),
+    # What stands between two runs, and between two paragraphs, parts them.
+    (_run("Since 2019") + "<w:r><w:tab/></w:r>" + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + '<w:r><w:ptab w:alignment="right"/></w:r>' + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + "<w:r><w:br/></w:r>" + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + "<w:r><w:cr/></w:r>" + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + '<w:r><w:sym w:font="Symbol" w:char="F0B7"/></w:r>' + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + "</w:p><w:p>" + _run("3 engineers"), "3 engineers", True),
+    (_run("Since 2019") + f"<w:r><w:txbxContent><w:p>{_run('3 engineers')}</w:p></w:txbxContent></w:r>" + _run("7 teams"), "3 engineers", True),
+    (_run("Since 2019") + f"<w:r><w:txbxContent><w:p>{_run('3 engineers in 4')}</w:p></w:txbxContent></w:r>" + _run("7 teams"), "7 teams", True),
+    (_run("Led it 2017") + "<w:r><w:noBreakHyphen/></w:r>" + _run("2021 there"), "Led it 2017", True),
+    (_run("churn by ") + "<w:r><w:noBreakHyphen/></w:r>" + _run("5%"), "churn by 5%", False),
+))
+async def test_a_word_file_reads_as_it_shows(paragraph, quote, found):
+    space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    xml = f'<w:document xmlns:w="{space}"><w:body><w:p>{paragraph}</w:p></w:body></w:document>'
+    read = await document_text.read_text(docx_of(xml=xml.encode()), WORD)
+    assert (cv_notes._Source(*read.pages).page_of(quote) is not None) is found
+
+
+async def test_a_file_of_more_words_than_a_cv_holds_is_not_read(monkeypatch):
+    monkeypatch.setattr(document_text, "MAX_CHARS", 100)
+    assert await document_text.read_text(b"Jane Doe " * 11, "text/plain") is not None
+    for content, media_type in (
+        (b"Jane Doe " * 12, "text/plain"), (docx_of("Jane Doe " * 12), WORD), (pdf_of(["Jane Doe " * 6], ["Jane Doe " * 6]), "application/pdf"),
+    ):
+        assert await document_text.read_text(content, media_type) is None, media_type
 
 
 async def test_a_word_file_that_unpacks_too_large_is_not_read(monkeypatch):

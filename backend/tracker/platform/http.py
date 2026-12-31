@@ -118,8 +118,10 @@ def backoff_for_transport_error(attempt: int, retry: RetryPolicy) -> float:
 
 def backoff_for_status(headers: httpx.Headers, attempt: int, retry: RetryPolicy) -> float:
     """The requested wait. The retry loop decides whether it fits inline."""
-    seconds = retry_after_seconds(_retry_after(headers), datetime.now(UTC))
-    return backoff_for_transport_error(attempt, retry) if seconds is None else seconds
+    header = _retry_after(headers)
+    seconds = retry_after_seconds(header, datetime.now(UTC))
+    # A date already past comes from a clock behind ours: it names no wait.
+    return seconds if seconds or header.isdigit() else backoff_for_transport_error(attempt, retry)
 
 
 class RetryDeadlineExceeded(Exception):
@@ -207,6 +209,19 @@ def _body_size(resp: httpx.Response) -> int:
         return len(resp.content)
     except httpx.ResponseNotRead:
         return 0
+
+
+async def _wait_out_pause(
+    breaker: CircuitBreaker, retry: RetryPolicy, deadline: float | SourceClock | None
+) -> None:
+    """Wait out a pause an earlier request left on this scope when it is short
+    enough to wait inline and the caller has the time; `breaker.check` refuses
+    the rest."""
+    pause = breaker.pause_seconds
+    if 0 < pause <= retry.max_backoff and deadline_allows(deadline, pause):
+        # A timer may fire a clock tick early, and the breaker would refuse the send.
+        await asyncio.sleep(pause + 0.05)
+        _note_progress(deadline)
 
 
 class _Attempts:
@@ -315,6 +330,7 @@ async def request_with_retry(
     attempted = False
     while True:
         if breaker is not None:
+            await _wait_out_pause(breaker, retry, deadline)
             try:
                 breaker.check()
             except CircuitOpenError as exc:
@@ -397,6 +413,7 @@ async def stream_with_retry(
     attempted = False
     while True:
         if breaker is not None:
+            await _wait_out_pause(breaker, retry, deadline)
             try:
                 breaker.check()
             except CircuitOpenError as exc:

@@ -9,18 +9,20 @@ Postgres: the inputs are read as an md5 in SQL.
 from __future__ import annotations
 
 import ast
+from dataclasses import fields
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, select, text, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.place_set_rows import BODY, NOW, pending_duplicate, place_set_job
 from tracker.config import get_settings
 from tracker.db.models import Job, JobPlaceSet, JobTwinLink
 from tracker.lineage import place_set_refresh as refresh_module
 from tracker.lineage.place_set_refresh import refresh_place_sets
-from tracker.lineage.place_sets import rebuild_place_sets, review_place_set_member
+from tracker.lineage.place_sets import Posting, rebuild_place_sets, review_place_set_member
 
 pytestmark = pytest.mark.asyncio
 
@@ -106,6 +108,23 @@ CHANGES = {
 }
 
 
+#: The case of `CHANGES` that moves each field the rule reads of a posting.
+MOVED_BY = {
+    "title": "title", "locations": "places", "cities": "cities", "text_hash": "text", "family": "family",
+    "level_band": "level", "first_seen": "first seen", "employer_label": "employer's label",
+    "employer_job": "employer's job", "primary": "own place", "first_posted": "employer's date",
+}
+
+
+async def test_every_field_the_rule_reads_has_a_change_that_must_be_seen():
+    """The md5 of a company covers what the rule reads, by a query of its own. A
+    field added to `Posting` needs a case here, or its changes go unseen."""
+    # Which row it is, whose, and how its text class was reached.
+    given = {"id", "company", "text_match"}
+    assert {field.name for field in fields(Posting)} - given == set(MOVED_BY)
+    assert set(MOVED_BY.values()) <= set(CHANGES)
+
+
 @pytest.mark.parametrize("change", CHANGES)
 async def test_a_changed_posting_forms_its_company_again_and_no_other(db_session, monkeypatch, change):
     jobs = await _corpus(db_session)
@@ -114,6 +133,29 @@ async def test_a_changed_posting_forms_its_company_again_and_no_other(db_session
     await db_session.commit()
     await refresh_place_sets(db_session)
     assert formed == ["brex"]
+    await _is_a_whole_rebuild(db_session)
+
+
+async def test_a_posting_that_changes_while_its_company_is_formed_is_left_to_the_next_run(db_session, monkeypatch):
+    """The md5s are read before the sets are formed, so what changes in between
+    is not recorded as done."""
+    jobs = await _corpus(db_session)
+    other_writer = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    await db_session.execute(update(Job).where(Job.id == jobs["brex1"].id).values(status="closed"))
+    await db_session.commit()
+    real = refresh_module.rebuild_place_sets
+
+    async def then_another_closes(session, **options):
+        formed = await real(session, **options)
+        async with other_writer() as writer:
+            await writer.execute(update(Job).where(Job.id == jobs["brex2"].id).values(status="closed"))
+            await writer.commit()
+        return formed
+
+    with monkeypatch.context() as patch:
+        patch.setattr(refresh_module, "rebuild_place_sets", then_another_closes)
+        await refresh_place_sets(db_session)
+    await refresh_place_sets(db_session)
     await _is_a_whole_rebuild(db_session)
 
 

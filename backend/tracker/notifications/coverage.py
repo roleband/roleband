@@ -222,23 +222,19 @@ def _ids(items: list[dict]) -> list[int]:
 async def generate_coverage_notifications(session: AsyncSession, *, now: datetime | None = None) -> int:
     """Reconcile `coverage` rows against the followed companies that ring now."""
     now = now or datetime.now(UTC)
-    items, coverage_outage = await coverage_report(session, now)
+    items, _ = await coverage_report(session, now)
     burst = missing_burst(items)
-    silent_causes = {CAUSE_UNREACHABLE, CAUSE_UNREADABLE, CAUSE_PARTIAL}
     stale = [item for item in items if item["automatic"] and item["stale"] and item["cause"] == CAUSE_UNKNOWN]
     outage = is_outage(stale, sum(1 for item in items if item["automatic"]))
     ringing = [item for item in items if rings(item, outage=outage, burst=burst)]
-    # Existing provider notices age out through normal coverage reconciliation.
-    retained = [
-        *ringing, *(item for item in items if item["automatic"] and item["stale"] and item["cause"] in silent_causes)
-    ]
 
-    # Retract first: a company scanned again since the last pass must lose its
-    # row in the same transaction that would otherwise re-assert it.
+    # Retract first: a company that no longer rings, scanned again or tried and
+    # refused since the last pass, must lose its row in the same transaction
+    # that would otherwise re-assert it. A refused one is said in Settings.
     keep = [
-        and_(Notification.source_type == SOURCE_TYPE, Notification.source_id.in_(_ids(retained)))
-    ] if retained else []
-    if coverage_outage:
+        and_(Notification.source_type == SOURCE_TYPE, Notification.source_id.in_(_ids(ringing)))
+    ] if ringing else []
+    if outage:
         keep.append(Notification.source_type == OUTAGE_SOURCE_TYPE)
     stale_rows = delete(Notification).where(
         Notification.category == CATEGORY,

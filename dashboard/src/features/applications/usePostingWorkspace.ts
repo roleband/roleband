@@ -3,6 +3,7 @@ import { api, ApiError, type NotesVersion, type ActivityItem, type ApplicationDe
 import { errorText } from "../../api/errorText";
 import { useJobWorkspace } from "../../context/JobWorkspace";
 import { useAsyncResource, useRefetchOn } from "../../hooks/useAsyncResource";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import { useToast } from "../../ui";
 import {
   applicationsCommentDeleteFailed,
@@ -22,7 +23,7 @@ import { withStep, withoutStep, type StepFields } from "./board";
 import { chosenByTick, cvChosen, cvUnchosen, documentDiscarded, stepDone, stepReopened } from "./cvStep";
 import { OUTCOME_LABEL } from "./interviewWords";
 import type { NotesSaved } from "./NotesEditor";
-import type { PostingApplication } from "./usePostingApplication";
+import { ROLE_POLL_MS, type PostingApplication } from "./usePostingApplication";
 import type { PostingPursuit } from "./useRoleWrite";
 import { cvChanged, useQuickChange } from "./useQuickChange";
 import { stepWords } from "./stepWords";
@@ -128,9 +129,13 @@ export function usePostingWorkspace(
     () => (showing ? refreshFeed({ preserveData: true }) : Promise.resolve()),
     [showing, refreshFeed],
   );
-  // The feed's owners: the Workspace coming on screen, and a write that landed.
+  // The feed's owners: the Workspace coming on screen, a write that landed, and
+  // the same interval the role is read at for what the person's assistant did.
+  // The interval waits for a feed that is held: a read would drop the words of
+  // one that failed, and Try again with them, and start a slow first one over.
   useRefetchOn(showing, readFeed);
   useRefetchOn(favVersion, readFeed);
+  useVisibleInterval(readFeed, ROLE_POLL_MS, { enabled: showing && feed.data != null, leading: false });
 
   /** The application and the feed of `target`, if it is still the open role. */
   const readBoth = useCallback(
@@ -213,13 +218,20 @@ export function usePostingWorkspace(
     [jobId, stepWrite, paintSteps],
   );
 
+  /** Paints what a write answered, on the role the write was made on alone. */
+  const paintRole = useCallback(
+    (jobId: number, paint: (current: ApplicationDetail) => ApplicationDetail) =>
+      paintDetail((current) => (current.application.job_id === jobId ? paint(current) : current)),
+    [paintDetail],
+  );
+
   const reopenStep = useCallback(
     (step: ApplicationStep) => {
       if (jobId == null) return Promise.resolve(false);
       return stepWrite(
         async () => {
           const { step: opened, documents } = await api.updateStep(jobId, step.id, { done: false });
-          paintDetail((current) => (current.application.job_id === jobId ? stepReopened(current, opened, documents) : current));
+          paintRole(jobId, (current) => stepReopened(current, opened, documents));
         },
         () => paintSteps(
           (current) => withStep(current, { ...step, done_at: null }),
@@ -227,7 +239,7 @@ export function usePostingWorkspace(
         ),
       );
     },
-    [jobId, stepWrite, paintSteps, paintDetail],
+    [jobId, stepWrite, paintSteps, paintRole],
   );
 
   /** A step is done: it moves to the done steps, latest first, and its toast
@@ -246,21 +258,21 @@ export function usePostingWorkspace(
       send: () => writeRole(card, async () => {
         if (!cv) return api.updateStep(card.job_id, step.id, { done: true });
         const { documents, step: finished } = await api.chooseDraft(card.job_id, cv.id, { replaces: null });
-        paintDetail((current) => (current.application.job_id === card.job_id ? cvChosen(current, documents, finished) : current));
+        paintRole(card.job_id, (current) => cvChosen(current, documents, finished));
       }),
       undo: () => writeRole(card, async () => {
         if (!cv) {
           const { step: opened, documents } = await api.updateStep(card.job_id, step.id, { done: false });
-          paintDetail((current) => (current.application.job_id === card.job_id ? stepReopened(current, opened, documents) : current));
+          paintRole(card.job_id, (current) => stepReopened(current, opened, documents));
           return;
         }
         const { documents } = await api.unchooseDraft(card.job_id, cv.id);
-        paintDetail((current) => (current.application.job_id === card.job_id ? cvUnchosen(current, documents, step.id) : current));
+        paintRole(card.job_id, (current) => cvUnchosen(current, documents, step.id));
       }),
       text: applicationsUpnextDone({ step: stepWords(step) }),
       refused: cvChanged(card.title),
     });
-  }, [card, detail, change, writeRole, paintDetail]);
+  }, [card, detail, change, writeRole, paintDetail, paintRole]);
 
   /** How a round went, in one click; its toast takes it back. */
   const setOutcome = useCallback(
@@ -320,8 +332,7 @@ export function usePostingWorkspace(
         } catch (error) {
           if (!(error instanceof ApiError && error.code === "proposal-answered")) throw error;
         }
-        paintDetail((current) => {
-          if (current.application.job_id !== jobId) return current;
+        paintRole(jobId, (current) => {
           const interviews = round == null
             ? current.interviews
             : current.interviews.some((one) => one.id === round.id)
@@ -331,7 +342,7 @@ export function usePostingWorkspace(
         });
       }).finally(() => answering.current.delete(proposal.id));
     },
-    [card, stepWrite, paintDetail],
+    [card, stepWrite, paintRole],
   );
 
   /** The notes live on the pursuit, which the posting's own read carries.
@@ -419,11 +430,6 @@ export function usePostingWorkspace(
    *  engine answered them, on the role the write was made on. The
    *  announcement reads the role again, but a read that fails keeps the
    *  application last read, and the page would show them as they were. */
-  const paintRole = useCallback(
-    (jobId: number, paint: (current: ApplicationDetail) => ApplicationDetail) =>
-      paintDetail((current) => (current.application.job_id === jobId ? paint(current) : current)),
-    [paintDetail],
-  );
   const paintDocuments = useCallback(
     (jobId: number, documents: ApplicationDocuments) => paintRole(jobId, (current) => ({ ...current, documents })),
     [paintRole],

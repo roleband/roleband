@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import QUOTES from "../../../../backend/tests/fixtures/cv_quotes.json";
 import { quoted, type Run } from "./cvMarks";
 
 /** Runs one under another, each UTF-16 unit ten points wide. */
@@ -49,6 +50,10 @@ describe("a quoted line on a CV's page", () => {
     const page = lines("Ran 140 closes", "Ran 4.0 million", "Ran 40 closes");
     expect(on1(page, "40 closes").map((box) => box.y)).toEqual([672]);
     expect(on1(lines("Ran 4.0 million"), "40 million")).toEqual([]);
+  });
+
+  it.each(QUOTES)("is found where the engine finds it: $quote in $held", ({ held, quote, found }) => {
+    expect(quoted(lines(...held.split("\n")), { text: quote, page: null }, 1).length > 0).toBe(found);
   });
 
   it("marks to the foot of the page a quote that goes on overleaf", () => {

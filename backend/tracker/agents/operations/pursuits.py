@@ -424,11 +424,7 @@ async def pursuit_of(session: AsyncSession, opportunity_id: int, *, postings: bo
         )
     ).first()
     if row is None:
-        raise OperationError(
-            "not_found",
-            "There is no pursuit for this opportunity.",
-            details={"opportunity_id": opportunity_id},
-        )
+        raise pursuit_not_found(opportunity_id)
     pursuit, job = row
     return await pursuit_item(session, pursuit, job, postings=postings)
 
@@ -467,6 +463,13 @@ async def pursuit_item(session: AsyncSession, pursuit: Pursuit, job: Job | None,
 def reread(opportunity_id: int) -> list[NextAction]:
     """What a refused write suggests: read the pursuit again."""
     return [NextAction(operation=PURSUITS_GET.id, arguments={"opportunity_id": opportunity_id})]
+
+
+def pursuit_not_found(opportunity_id: int) -> OperationError:
+    """The refusal of a read, or of a write that states no revision."""
+    return OperationError(
+        "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
+    )
 
 
 def no_pursuit(opportunity_id: int, expected_revision: int) -> OperationError:

@@ -415,7 +415,9 @@ async def pursuit_draft_cv(
     params = op.input_as(documents.DraftCvInput)
     return await op.write(
         lambda: documents.draft_cv(op.session, params),
-        described=documents.CvDraftActivity(params.opportunity_id, op.shares("public_posting")),
+        described=documents.CvActivity(
+            params.opportunity_id, op.shares("public_posting"), "pursuit.cv_drafted", "Drafted your CV",
+        ),
     )
 
 
@@ -445,7 +447,9 @@ async def pursuit_save_cv_notes(
         on_revision_conflict=[
             NextAction(operation=cv_notes.PURSUITS_CV_NOTES.id, arguments={"opportunity_id": params.opportunity_id})
         ],
-        described=cv_notes.CvNotesActivity(params.opportunity_id, op.shares("public_posting")),
+        described=documents.CvActivity(
+            params.opportunity_id, op.shares("public_posting"), "pursuit.cv_noted", "Saved notes on your CV",
+        ),
     )
 
 

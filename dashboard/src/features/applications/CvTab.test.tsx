@@ -53,7 +53,7 @@ const undo = vi.fn(async () => true);
 const read = vi.fn();
 
 function Tab({ detail }: { detail: ApplicationDetail }) {
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const card = detail.application;
   return (
     <>
@@ -104,6 +104,21 @@ describe("the CV tab", () => {
     await userEvent.click(screen.getByRole("button", { name: "Experience managing managers" }));
     expect(thin).toHaveAttribute("aria-pressed", "false");
     expect(lit()).toBe(0);
+    await userEvent.click(thin);
+    await userEvent.click(thin);
+    expect(thin, "a second press lets it go").toHaveAttribute("aria-pressed", "false");
+    expect(lit()).toBe(0);
+  });
+
+  it("tells apart two points that quote the same words of the posting", async () => {
+    const [, thin, strong] = notes.points;
+    show(detailWith({ cv_notes: { ...notes, points: [thin, { ...strong, asks: thin.asks }] } }));
+    await waitFor(() => expect(document.querySelectorAll(".app-cv-sheet i")).toHaveLength(2));
+    const both = screen.getAllByRole("button", { name: thin.asks });
+    // The strong ones lead, so the first on the page is the second in the notes.
+    await userEvent.click(both[0]);
+    expect(both.map((one) => one.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    expect([...document.querySelectorAll(".app-cv-sheet i")].map((one) => one.hasAttribute("data-on"))).toEqual([false, true]);
   });
 
   it("takes the CV from here, and the press stays as Undo", async () => {
@@ -141,7 +156,7 @@ describe("the CV tab", () => {
   });
 
   it("says when the notes are about the draft before, and gives this one no score and no marks", async () => {
-    show(detailWith({ cv_notes: { ...notes, document_id: 5, of_earlier_draft: true } }));
+    show(detailWith({ cv_notes: { ...notes, document_id: null, of_earlier_draft: true } }));
     expect(screen.getByText(msg("applications-cv-earlier"))).toBeInTheDocument();
     expect(side().getByRole("img", { name: msg("applications-cv-no-score") })).toBeInTheDocument();
     expect(side().queryByText("60")).toBeNull();
@@ -149,6 +164,35 @@ describe("the CV tab", () => {
     await waitFor(() => expect(pdf.marks).toHaveBeenCalledTimes(2));
     await act(() => Promise.all(vi.mocked(pdf.marks).mock.results.map((one) => one.value as Promise<unknown>)));
     expect(document.querySelectorAll(".app-cv-sheet i")).toHaveLength(0);
+  });
+
+  it("says so when a newer draft stands beside the chosen one the notes are about", () => {
+    const newer = { ...draft, id: 7 };
+    const documents = { drafts: [draft], for_review: [newer], submissions: [] };
+    const view = show(detailWith({ documents, cv_notes: { ...notes, quotes: "not_checked" } }));
+    expect(side().getByRole("img", { name: msg("applications-cv-no-score") })).toBeInTheDocument();
+    expect(screen.getByText(msg("applications-cv-earlier"))).toBeInTheDocument();
+    // What was not checked is that other file, not the one on the tab.
+    expect(screen.queryByText(msg("applications-cv-not-checked"))).toBeNull();
+    view.rerender(tree(detailWith({ documents, cv_notes: { ...notes, document_id: null } })));
+    expect(screen.queryByText(msg("applications-cv-earlier")), "these name no CV").toBeNull();
+  });
+
+  it("lets a CV's file go when the tab is left, also while it is still opening", async () => {
+    const first = show(detailWith());
+    await waitFor(() => expect(pdf.marks).toHaveBeenCalled());
+    expect(pdf.close).not.toHaveBeenCalled();
+    first.unmount();
+    expect(pdf.close).toHaveBeenCalledOnce();
+
+    let opened!: (file: CvPdf) => void;
+    openCvPdf.mockReturnValue(new Promise((resolve) => { opened = resolve; }));
+    openCvPdf.mockClear();
+    const second = show(detailWith());
+    await waitFor(() => expect(openCvPdf).toHaveBeenCalled());
+    second.unmount();
+    await act(async () => opened(pdf));
+    expect(pdf.close).toHaveBeenCalledTimes(2);
   });
 
   it("without notes, says so and how to get them", () => {

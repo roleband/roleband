@@ -247,6 +247,8 @@ class OpenTextReads:
                 # The adapter re-checks the policy on entry: it must see the
                 # consent the gate saw.
                 consent=target.consent,
+                # A pause the service asked for that outlasts the budget is refused at once.
+                deadline=time.monotonic() + budget,
             )
             adapter.max_retries = ON_OPEN_RETRIES
             async with asyncio.timeout(budget), adapter:

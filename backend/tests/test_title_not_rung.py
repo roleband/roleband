@@ -56,6 +56,13 @@ def test_a_vice_president_elsewhere_is_still_an_executive(company, title):
     # The rung is the assisted person's, or one the role may reach.
     ("Senior Executive Assistant to SVP of Product (SASE)", LevelBand.SENIOR),
     ("Executive Assistant to CEO and VP of Sales", LevelBand.MID),
+    ("Executive Assistant to VPs", LevelBand.MID),
+    ("Executive Assistant to a Senior Vice President", LevelBand.MID),
+    ("Executive Assistant (to VP of Sales)", LevelBand.MID),
+    ("Administrative Assistant for the VP of Sales", LevelBand.MID),
+    ("Senior Executive Assistant to two VPs", LevelBand.SENIOR),
+    ("Personal Assistants to Directors", LevelBand.MID),
+    ("Administrative Assistant for Operations (Senior)", LevelBand.SENIOR),
     ("Recruiter (Path to Head of Talent)", LevelBand.MID),
     # The controls: a rung that is the role's own.
     ("Assistant Vice President, Operations", LevelBand.DIRECTOR_PLUS),

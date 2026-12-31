@@ -45,7 +45,7 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES
-from tracker.agents.operations.pursuits import VIA
+from tracker.agents.operations.pursuits import VIA, pursuit_not_found
 from tracker.db.models import CandidateBackground, CandidateDocument, Job, Pursuit, PursuitDocument
 from tracker.picks.background import MAX_DOCUMENT_BYTES
 
@@ -215,12 +215,6 @@ PURSUITS_DRAFT_CV = OperationDescriptor(
 OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_DOCUMENTS, PURSUITS_DOCUMENT_FILE, PURSUITS_DRAFT_CV)
 
 
-def _no_pursuit(opportunity_id: int) -> OperationError:
-    return OperationError(
-        "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
-    )
-
-
 def _no_document(opportunity_id: int, document_id: int) -> OperationError:
     return OperationError(
         "not_found", "This pursuit has no document with this id. pursuits.documents lists them.",
@@ -263,7 +257,7 @@ async def _evidence(session: AsyncSession, document_ids: list[int]) -> dict[int,
 async def documents_of(session: AsyncSession, opportunity_id: int) -> RoleDocuments:
     pursuit_id = await session.scalar(select(Pursuit.id).where(Pursuit.job_id == opportunity_id))
     if pursuit_id is None:
-        raise _no_pursuit(opportunity_id)
+        raise pursuit_not_found(opportunity_id)
     listed = await role_documents.documents_of(session, pursuit_id, shape=lambda row: row)
     kept: list[PursuitDocument] = [
         *listed["drafts"], *listed["for_review"], *(row for sent in listed["submissions"] for row in sent["documents"]),
@@ -354,7 +348,7 @@ async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Pa
             "invalid_input", "content_base64 is not base64.", details={"field": "content_base64"},
         ) from None
     try:
-        row, replaced = await role_documents.draft_cv(
+        drafted = await role_documents.draft_cv(
             session, params.opportunity_id, filename=params.filename, content=content, now=datetime.now(UTC),
             via=VIA, directory=directory,
         )
@@ -372,33 +366,29 @@ async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Pa
             "save the opportunity with pursuits.save only when they want it there.",
             details={"opportunity_id": params.opportunity_id},
         ) from None
-    chosen = await session.scalar(
-        select(PursuitDocument.id).where(
-            PursuitDocument.pursuit_id == row.pursuit_id, PursuitDocument.kind == row.kind,
-            PursuitDocument.submission_id.is_(None), PursuitDocument.awaiting_review.is_(False),
-        )
-    )
     return CvDrafted(
-        opportunity_id=params.opportunity_id, document_id=row.id, replaced_draft=replaced, chosen_cv_kept=chosen is not None,
+        opportunity_id=params.opportunity_id, document_id=drafted.document.id,
+        replaced_draft=drafted.replaced_draft, chosen_cv_kept=drafted.chosen_cv_kept,
     )
 
 
 @dataclass(frozen=True)
-class CvDraftActivity:
-    """What a drafted CV lists on the Activity screen: the role it is for,
-    never the file's name, which can carry the person's own. The row names the
-    role's posting only while the person shares postings."""
+class CvActivity:
+    """What an assistant's work on a CV lists on the Activity screen: `did`, and
+    the role it is for, never the file's name, which can carry the person's own,
+    nor a word of its notes. The row names the role's posting only while the
+    person shares postings."""
 
     opportunity_id: int
     postings: bool
+    topic: Literal["pursuit.cv_drafted", "pursuit.cv_noted"]
+    did: str
 
     async def before(self, session: AsyncSession) -> dict[str, str] | None:
         job = await session.get(Job, self.opportunity_id)
         return {"title": job.title, "company": job.company} if job is not None and self.postings else None
 
     def entry(self, before: Any, result: BaseModel) -> Changed:
-        if not isinstance(result, CvDrafted):
-            raise TypeError(f"a drafted CV answers CvDrafted, not {type(result).__name__}")
         facts: dict[str, Any] = {**(before or {}), "opportunity_id": self.opportunity_id}
         at = f" for {facts['title']} at {facts['company']}" if before else ""
-        return Changed(Said("pursuit.cv_drafted", f"Drafted your CV{at}", facts))
+        return Changed(Said(self.topic, f"{self.did}{at}", facts))

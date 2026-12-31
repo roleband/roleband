@@ -270,14 +270,74 @@ async def test_a_long_retry_after_holds_the_scope_without_blocking_the_worker(mo
             return (await request_with_retry(*args, **options)).status_code
 
         assert await read(breaker) == 429
-        clock.advance(3599)
+        clock.advance(3500)
         with tally_transport() as tally, pytest.raises(CircuitOpenError) as refused:
             await read(breaker)
-        assert not refused.value.blocked and refused.value.retry_after == 1
+        assert not refused.value.blocked and refused.value.retry_after == 100
         assert tally.requests == 0 and tally.retry_after_until is not None
-        clock.advance(1)
+        clock.advance(100)
         assert await read(breaker) == 200
     assert sleeps == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize(("asked", "waited_out"), [("30", True), ("31", False)])
+async def test_a_short_pause_an_earlier_request_left_is_waited_out(monkeypatch, streamed, status, asked, waited_out):
+    """The host asked for it, so the next request does not come sooner; and as
+    it is short, the next request is not refused either."""
+    clock = _FakeClock()
+    sent: list[tuple[float, str]] = []
+
+    async def sleep(seconds: float) -> None:
+        clock.advance(seconds)
+
+    def answer(request):
+        sent.append((clock(), request.url.path))
+        busy = request.url.path == "/busy"
+        return httpx.Response(status, headers={"Retry-After": asked}) if busy else httpx.Response(200)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    breaker = CircuitBreaker(5, clock=clock)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        async def read(path, deadline=None):
+            args = (client, "GET", f"https://x.test{path}")
+            options = {"retry": RetryPolicy(max_retries=2), "breaker": breaker, "deadline": deadline}
+            if streamed:
+                async with stream_with_retry(*args, **options) as response:
+                    return response.status_code
+            return (await request_with_retry(*args, **options)).status_code
+
+        assert await read("/busy") == status
+        gave_up = sent[-1][0]
+        no_time = SourceClock(stall_seconds=5, hard_deadline=1e9, clock=clock)
+        with pytest.raises(CircuitOpenError):
+            await read("/next", no_time)
+        if waited_out:
+            assert await read("/next") == 200
+            assert sent[-1][0] >= gave_up + int(asked)
+        else:
+            with pytest.raises(CircuitOpenError):
+                await read("/next")
+    assert [path for _at, path in sent] == (["/busy"] * 3 + ["/next"] if waited_out else ["/busy"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("asked", "waits"), [("past", [1, 2, 4]), ("0", [0, 0, 0])])
+async def test_a_retry_after_date_already_past_names_no_wait(monkeypatch, asked, waits):
+    """The date comes from a clock behind ours, so the retries keep their usual spacing."""
+    sleeps = []
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    past = format_datetime(datetime.now(UTC) - timedelta(seconds=60), usegmt=True)
+    busy = httpx.Response(503, headers={"Retry-After": past if asked == "past" else asked})
+    async with httpx.AsyncClient(transport=_transport([busy] * 4)) as client:
+        await request_with_retry(client, "GET", "https://x.test/", retry=RetryPolicy(max_retries=3))
+    assert sleeps == waits
 
 
 @pytest.mark.asyncio

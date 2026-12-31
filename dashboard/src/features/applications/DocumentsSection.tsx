@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { currentCv, putAside, sentCv } from "./cvStep";
 import {
   api,
   isNotFound,
@@ -516,19 +517,6 @@ function useReading(documents: ApplicationDocuments, reading: Reading | null, fo
   return shown;
 }
 
-/** The chosen CV or letter that choosing `doc` would put aside. */
-const putAside = (documents: ApplicationDocuments, doc: ApplicationDocument) =>
-  documents.drafts.find((d) => d.kind === doc.kind && d.id !== doc.id) ?? null;
-
-/** The CV the role's step and its posting speak of: the one that waits for the
- *  person, or else the one they chose and have not sent. */
-export function currentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; waiting: boolean } | null {
-  const waiting = documents.for_review.find((d) => d.kind === "cv");
-  if (waiting) return { doc: waiting, waiting: true };
-  const chosen = documents.drafts.find((d) => d.kind === "cv");
-  return chosen ? { doc: chosen, waiting: false } : null;
-}
-
 /** The writes a reader makes. Each resolves true once it has landed. */
 export interface DocumentWrites {
   onKeep: (kind: DocumentKind, file: File, replaces: ApplicationDocument | null) => Promise<boolean>;
@@ -538,15 +526,6 @@ export interface DocumentWrites {
   /** `replaces` is the CV the person sees it take the place of. */
   onChoose: (doc: ApplicationDocument, replaces: number | null) => Promise<Chosen>;
   onUnchoose: (doc: ApplicationDocument) => Promise<boolean>;
-}
-
-/** The CV of the latest application that carried one, with the day it went. */
-export function sentCv(documents: ApplicationDocuments): { doc: ApplicationDocument; at: string } | null {
-  for (const sent of documents.submissions) {
-    const doc = sent.documents.find((one) => one.kind === "cv");
-    if (doc) return { doc, at: sent.sent_at };
-  }
-  return null;
 }
 
 /** The role's current CV open to read, from the step or the posting's end,
@@ -579,6 +558,7 @@ export function CvReader({ jobId, role, documents, orSent = false, applied, now,
   if (!opened) return null;
   return (
     <DocumentReader
+      key={opened.doc.id}
       jobId={jobId}
       role={role}
       doc={opened.doc}

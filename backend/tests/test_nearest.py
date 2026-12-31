@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -105,6 +107,15 @@ def test_an_arrival_too_close_to_tell_is_named_with_its_posting():
     assert (found, close.tolist()) == ({1}, [])
     found, close = table.displaced({2}, within={}, cross=tie, listed=[(1, 2)], tolerance=1e-6)
     assert (found, close.tolist()) == (set(), [])
+
+
+def test_ordinary_vectors_warn_of_nothing(corpus):
+    """An arithmetic warning would read as a corrupt vector."""
+    ids, *_rest, table = corpus
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        table.nearest(ids, K)
+        table.displaced(set(ids[:40]), within={}, cross={}, listed=[], tolerance=0)
 
 
 def test_no_open_posting_leaves_every_list_empty():
