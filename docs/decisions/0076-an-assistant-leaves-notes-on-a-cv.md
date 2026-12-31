@@ -28,8 +28,9 @@ notice: a requirement the posting does not have, or a line their CV does not.
   hyphenation, a quote mark or another sign changes nothing, and a changed letter
   or number does. A quote may begin or end inside a word, since the text of a PDF
   can run two words together. A number keeps its point, comma and minus, and is
-  never matched by a part of a longer one; a quote may start after the minus,
-  which may be a list's dash. The page finds the same lines by the same rules
+  never matched by a part of a longer one, nor two numbers with a sign between
+  them by one, so 3-5 is not 35; a quote may start after the minus, which may be
+  a list's dash. The page finds the same lines by the same rules
   (`cvMarks.ts`), and `backend/tests/fixtures/cv_quotes.json` holds the two equal.
 - To look a line up, the engine reads the words of an assistant's own draft on the
   role (`tracker/agents/document_text.py`): a PDF with pypdf, a Word file, plain

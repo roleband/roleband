@@ -15,6 +15,8 @@ interface Letters {
   /** Where something between two kept characters was left out, and each side of
    *  a minus: before a number it may be a list's dash. */
   gaps: ReadonlySet<number>;
+  /** Where what was left out between two digits is a sign, so 3-5 is not 35. */
+  signs: ReadonlySet<number>;
   /** For each UTF-16 unit of `text`, the part of the source it came from. */
   from: number[];
   until: number[];
@@ -23,6 +25,11 @@ interface Letters {
 const DIGIT = /^\p{Nd}$/u;
 const LETTER = /^\p{L}$/u;
 const KEPT = /^[\p{L}\p{N}]$/u;
+const SIGN = /^[\p{P}\p{S}]$/u;
+
+/** The whole character that ends, or starts, at a place in a text: some take two units. */
+const charBefore = (text: string, at: number) => Array.from(text.slice(Math.max(at - 2, 0), at)).pop() ?? "";
+const charAfter = (text: string, at: number) => Array.from(text.slice(at, at + 2))[0] ?? "";
 
 /** One case for a letter, as the engine's `casefold`: up and down again makes
  *  \u00df and its capital \u1e9e the ss they are, and a dotless \u0131 is no i. */
@@ -30,12 +37,14 @@ const fold = (letter: string) => (letter === "\u0131" ? letter : letter.toLowerC
 
 function letters(source: string): Letters {
   const read: { char: string; from: number; until: number }[] = [];
-  // A letter is folded with its accents: a PDF may give the two apart.
-  for (const { 0: cluster, index } of source.matchAll(/.\p{M}*/gsu)) {
+  // A letter is folded with what completes it: a PDF may give apart an accent,
+  // the later parts of a Korean syllable or the voicing mark of a narrow kana.
+  for (const { 0: cluster, index } of source.matchAll(/.[\p{M}\u1160-\u11ff\uff9e\uff9f]*/gsu)) {
     for (const char of Array.from(cluster.normalize("NFKC"), fold).join("")) read.push({ char, from: index, until: index + cluster.length });
   }
   let text = "";
   const gaps = new Set([0]);
+  const signs = new Set<number>();
   const from: number[] = [];
   const until: number[] = [];
   read.forEach(({ char, ...at }, index) => {
@@ -44,6 +53,7 @@ function letters(source: string): Letters {
     const minus = /^[-\u2212]$/.test(char) && DIGIT.test(after) && !KEPT.test(before);
     const kept = minus ? "-" : KEPT.test(char) || (/^[.,]$/.test(char) && DIGIT.test(before) && DIGIT.test(after)) ? char : "";
     if (minus || !kept) gaps.add(text.length);
+    if (!kept && SIGN.test(char)) signs.add(text.length);
     text += kept;
     if (minus) gaps.add(text.length);
     for (let unit = 0; unit < kept.length; unit++) {
@@ -51,17 +61,23 @@ function letters(source: string): Letters {
       until.push(at.until);
     }
   });
-  return { text, gaps, from, until };
+  for (const at of signs) if (!DIGIT.test(charBefore(text, at)) || !DIGIT.test(charAfter(text, at))) signs.delete(at);
+  return { text, gaps, signs, from, until };
 }
 
 /** Where the quote starts on the page, -1 when it is not there. A number at
  *  either end of it is the whole number there, never a part of one, and it may
- *  start after its minus. */
-function find(page: Letters, wanted: string): number {
+ *  start after its minus. Two numbers with a sign between them are never one
+ *  number on the other side. */
+function find(page: Letters, quote: Letters): number {
+  const wanted = quote.text;
   const cut = (at: number, own: string, beside: string) => DIGIT.test(own) && beside !== "" && !page.gaps.has(at) && !LETTER.test(beside);
   for (let at = page.text.indexOf(wanted); at >= 0; at = page.text.indexOf(wanted, at + 1)) {
     const end = at + wanted.length;
-    if (!cut(at, wanted[0], page.text.charAt(at - 1)) && !cut(end, wanted[wanted.length - 1], page.text.charAt(end))) return at;
+    if (cut(at, charAfter(wanted, 0), charBefore(page.text, at)) || cut(end, charBefore(wanted, wanted.length), charAfter(page.text, end))) continue;
+    const joined = [...quote.signs].some((inside) => !page.gaps.has(at + inside))
+      || [...page.signs].some((sign) => sign > at && sign < end && !quote.gaps.has(sign - at));
+    if (!joined) return at;
   }
   return -1;
 }
@@ -83,7 +99,8 @@ const oneLine = (a: Run, b: Run) => Math.abs(a.y - b.y) < b.height / 2;
  *  on overleaf. */
 export function quoted(runs: readonly Run[], quote: Quote, number: number): Run[] {
   if (quote.page != null && quote.page !== number) return [];
-  const wanted = letters(quote.text).text;
+  const asked = letters(quote.text);
+  const wanted = asked.text;
   if (!/[\p{L}\p{N}]/u.test(wanted)) return [];
   let words = "";
   const starts = runs.map((run, index) => {
@@ -95,7 +112,7 @@ export function quoted(runs: readonly Run[], quote: Quote, number: number): Run[
     return start;
   });
   const page = letters(words);
-  let start = find(page, wanted);
+  let start = find(page, asked);
   if (start < 0 && quote.page === number) {
     // The longest start of the quote the page ends with, if it is most of a line.
     const most = Math.min(wanted.length - 1, page.text.length);

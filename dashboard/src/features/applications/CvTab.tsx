@@ -149,7 +149,7 @@ export function CvMain({ card, detail, chosen, onChoose, now }: {
             <h2 id={`${ids}-${standing}`} className="eyebrow app-cv-label app-cv-group">{GROUP[standing]()}</h2>
             <ul className="app-cv-points">
               {group.map(({ point, index }) => (
-                <PointRow key={index} point={point} on={chosen === names[index]} onPress={() => onChoose(chosen === names[index] ? null : names[index])} />
+                <PointRow key={names[index]} point={point} on={chosen === names[index]} onPress={() => onChoose(chosen === names[index] ? null : names[index])} />
               ))}
             </ul>
           </section>

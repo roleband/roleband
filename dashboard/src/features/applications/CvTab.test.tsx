@@ -121,6 +121,17 @@ describe("the CV tab", () => {
     expect([...document.querySelectorAll(".app-cv-sheet i")].map((one) => one.hasAttribute("data-on"))).toEqual([false, true]);
   });
 
+  it("keeps a point pressed and the keyboard on it when the notes are saved again in another order", async () => {
+    const [first, ...rest] = notes.points.map((point) => ({ ...point, standing: "thin" as const }));
+    const view = show(detailWith({ cv_notes: { ...notes, points: [first, ...rest] } }));
+    const pressed = () => screen.getByRole("button", { name: first.asks });
+    pressed().focus();
+    await userEvent.keyboard("{Enter}");
+    view.rerender(tree(detailWith({ cv_notes: { ...notes, revision: 3, points: [...rest, first] } })));
+    expect(pressed()).toHaveAttribute("aria-pressed", "true");
+    expect(pressed()).toHaveFocus();
+  });
+
   it("takes the CV from here, and the press stays as Undo", async () => {
     const view = show(detailWith());
     // By the keyboard, whose place has to outlast the change.
