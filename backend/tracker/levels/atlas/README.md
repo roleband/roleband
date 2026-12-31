@@ -216,7 +216,9 @@ what was measured when there was enough. Three things contradict a row:
   job, that settles it, for a row of any year. Where it names no family, the row goes
   only when every posting of the refreshed year that carries the title and states that
   exact range as base pay reads elsewhere. A plain software title contradicts nothing:
-  many departments post it at one range.
+  many departments post it at one range. Nor does a head of production whose title
+  alone names another family ("Head of Production, Compute"): only a department settles
+  that title, so the row stays.
 
 A build leaves out a range its postings call on-target or total pay, here and in
 `posted_pay`, and a salary field nobody names at a role that may be paid commission. A row
@@ -273,7 +275,8 @@ fewer filings, then an estimated aggregate. A filed offer outside the posted
 range gives way to it when three or more postings, no older than the filings, state
 that range. A `pay_grades` or `pay_bands` range is left out where its anchor title names
 another family's job, or a plant, site or supplier engineer filed under software or
-infrastructure.
+infrastructure. A head of production's range stays: only a department settles that title,
+and the row holds none.
 Annualised equity comes from the aggregate, or is zero where the company grants
 none. An empty equity cell is unknown, never zero.
 
