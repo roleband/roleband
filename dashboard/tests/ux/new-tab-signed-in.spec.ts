@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import type { ApplicationInterview } from "../../src/api";
 import { msg } from "../../src/test/msg";
-import { applicationCardFixture, applicationDetailFixture, jobFixture } from "../../src/test/fixtures";
+import { applicationCardFixture, applicationDetailFixture, jobFixture, jobListFixture } from "../../src/test/fixtures";
 import { googleDetail, installCompanyProfileRoutes } from "./companiesHarness";
 import { HANDOFF, test } from "./engineAuthentication";
 import { expect, mockApi, mockGet, type Page } from "./fixtures";
@@ -10,7 +10,7 @@ import { installEveryRoute } from "./routesHarness";
 /* On an engine that authenticates, a tab's key is in its sessionStorage and
  * nowhere else, so a tab the app opens beside the person's work is signed in
  * only if it starts with a copy (docs/ui.md, Controls). Each link here opens
- * its real screen. */
+ * its real screen, whether the link asks for a new tab or the person does. */
 
 const ROUND: ApplicationInterview = {
   id: 31, position: 1, label: "Screen", scheduled_at: null, all_day: false, format: null, link: null,
@@ -80,4 +80,43 @@ test("the employer's page gets no hold on the tab that opened it", async ({ page
   const tab = await popup;
   await tab.waitForURL(jobFixture.url);
   expect(await tab.evaluate(() => window.opener)).toBeNull();
+});
+
+const ASKS_FOR_A_TAB: [string, Parameters<Locator["click"]>[0]][] = [
+  ["Ctrl or Cmd", { modifiers: ["ControlOrMeta"] }],
+  ["Shift", { modifiers: ["Shift"] }],
+  ["the middle button", { button: "middle" }],
+];
+
+for (const [gesture, click] of ASKS_FOR_A_TAB) {
+  test(`a company on the Radar clicked with ${gesture} opens signed in, with no hold on the Radar`, async ({ page, refused }) => {
+    await mockGet(page, "/api/jobs?**", (route) => route.fulfill({
+      json: { ...jobListFixture, items: [{ ...jobFixture, company: "google" }] },
+    }));
+    await page.goto(`/${HANDOFF}`);
+    const company = page.locator(".job-row").first().locator(".job-fact-company").getByRole("link");
+    await expect(company).toHaveAttribute("href", "/company/google");
+    const opened = page.context().waitForEvent("page");
+    await company.click(click);
+    const tab = await opened;
+    await expect(tab).toHaveURL(/\/company\/google$/);
+    await expect(profile(tab)).toBeVisible();
+    await expect(tab.getByText(msg("error-engine-locked"))).toHaveCount(0);
+    expect(await tab.evaluate(() => window.opener)).toBeNull();
+
+    // One tab, and the Radar stays where it was.
+    expect(page.context().pages()).toHaveLength(2);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(company).toBeVisible();
+    expect(refused).toEqual([]);
+  });
+}
+
+test("an address typed in a new tab stays locked beside a signed-in one", async ({ page }) => {
+  await page.goto(`/company/google${HANDOFF}`);
+  await expect(profile(page)).toBeVisible();
+  const typed = await page.context().newPage();
+  await typed.goto(new URL("/company/google", page.url()).href);
+  await expect(typed.getByRole("main").getByText(msg("error-engine-locked"))).toBeVisible();
+  await expect(profile(typed)).toHaveCount(0);
 });

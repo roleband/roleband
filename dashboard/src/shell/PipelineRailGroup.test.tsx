@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,13 @@ describe("the rail beside a role opened from the Pipeline", () => {
     const rail = railOver("/pipeline/up-next");
     await userEvent.click(rail.getByRole("link", { name: "Up next" }));
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/pipeline\/up-next\?filter=kept$/);
+  });
+
+  it.each(["ctrlKey", "metaKey", "shiftKey"])("stays on the role when the view under it is asked for in a new tab, with %s held", (held) => {
+    const rail = railOver("/pipeline/up-next");
+    // The click left alone is the browser's to open.
+    expect(fireEvent.click(rail.getByRole("link", { name: "Up next" }), { [held]: true })).toBe(true);
+    expect(screen.getByTestId("where")).toHaveTextContent(role);
   });
 
   it("opens another view afresh when that one is pressed", async () => {
