@@ -342,9 +342,10 @@ def test_cli_termination_stops_its_detached_child_and_records_cancellation(cli_t
     try:
         deadline = time.monotonic() + 10
         ready = Path(env["CHECK_READY"])
-        while not ready.exists() and time.monotonic() < deadline:
+        # The file exists before the child has written its pid into it.
+        while not (ready.exists() and ready.read_text()) and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert ready.exists(), "the child never started"
+        assert ready.exists() and ready.read_text(), "the child never said it started"
         child_pid = int(ready.read_text())
         process.send_signal(signal.SIGTERM)
         stdout, _ = process.communicate(timeout=10)
