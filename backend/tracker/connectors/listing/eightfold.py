@@ -446,8 +446,9 @@ class EightfoldAdapter(BaseAdapter):
 
     async def _positions_of(self, requisition: str, tenant: EightfoldTenant) -> list[str] | None:
         """The positions the board lists under `requisition`, by its own search;
-        None when it gave no readable answer. The search matches words, so only
-        a row naming exactly this requisition counts."""
+        None when it gave no readable answer, or none among the rows of its
+        first page while it counts more. The search is loose and ranks other
+        requisitions too, so only a row naming exactly this one counts."""
         resp = await self.get(
             tenant.list_url, params={"domain": tenant.domain, "query": requisition, "start": 0}
         )
@@ -455,13 +456,15 @@ class EightfoldAdapter(BaseAdapter):
             return None
         body = resp.json()
         data = body.get("data") if tenant.pcsx and isinstance(body, dict) else body
-        positions = data.get("positions") if isinstance(data, dict) else None
-        if not isinstance(positions, list):
+        if not isinstance(data, dict) or not isinstance(positions := data.get("positions"), list):
             return None
-        return [
+        found = [
             str(pos["id"]) for pos in positions
             if isinstance(pos, dict) and pos.get("id") and str(_requisition(pos)) == requisition
         ]
+        count = data.get("count")
+        whole = isinstance(count, int) and count <= len(positions)
+        return found if found or whole else None
 
     async def _read_detail(self, position_id: str, tenant: EightfoldTenant) -> httpx.Response:
         if tenant.pcsx:

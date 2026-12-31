@@ -352,9 +352,10 @@ async def test_a_requisition_the_board_does_not_name_is_never_read_as_another(an
     assert adapter.drift.alerts, "said, not silent"
 
 
-def _board(positions: dict[str, str], *, search: int = 200):
+def _board(positions: dict[str, str], *, search: int = 200, count: int | None = None):
     """NVIDIA's routes over `{position id: requisition}`: a detail for each, 404
-    for any other, and the search. `asked` records what was requested."""
+    for any other, and the search, which counts `count` rows in all. `asked`
+    records what was requested."""
     asked: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -362,7 +363,9 @@ def _board(positions: dict[str, str], *, search: int = 200):
         if request.url.path.endswith("/search"):
             asked.append(f"search {params['query']}")
             rows = [{"id": int(p), "atsJobId": r, "name": "t"} for p, r in positions.items()]
-            return httpx.Response(search, json=_nvidia_page(*rows))
+            page = _nvidia_page(*rows)
+            page["data"]["count"] = len(rows) if count is None else count
+            return httpx.Response(search, json=page)
         asked.append(params["position_id"])
         if params["position_id"] not in positions:
             return httpx.Response(404, json={})
@@ -389,14 +392,18 @@ async def test_a_position_replaced_under_its_requisition_is_followed(positions, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("positions", "search", "liveness"), [
-    ({"22": "JR1"}, 200, PostingLiveness.LISTED),
-    ({"22": "JR10"}, 200, PostingLiveness.GONE),
-    ({"22": "JR1"}, 503, PostingLiveness.UNKNOWN),
-], ids=["another-position", "absent", "search-failed"])
-async def test_a_job_is_gone_only_when_no_position_carries_its_requisition(positions, search, liveness):
+@pytest.mark.parametrize(("positions", "search", "count", "liveness"), [
+    ({"22": "JR1"}, 200, None, PostingLiveness.LISTED),
+    ({"22": "JR1"}, 200, 40, PostingLiveness.LISTED),
+    ({"22": "JR10"}, 200, None, PostingLiveness.GONE),
+    ({}, 200, None, PostingLiveness.GONE),
+    # Not on the first page, and there are more: it may be on the next.
+    ({"22": "JR10"}, 200, 40, PostingLiveness.UNKNOWN),
+    ({"22": "JR1"}, 503, None, PostingLiveness.UNKNOWN),
+], ids=["another-position", "found-among-more", "absent", "nothing-found", "more-pages", "search-failed"])
+async def test_a_job_is_gone_only_when_no_position_carries_its_requisition(positions, search, count, liveness):
     adapter = build_adapter("nvidia", "eightfold")
-    _, handler = _board(positions, search=search)
+    _, handler = _board(positions, search=search, count=count)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         adapter._client = client
         answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id="11", requisition="JR1")])
