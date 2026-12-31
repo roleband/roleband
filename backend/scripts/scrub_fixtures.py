@@ -17,6 +17,8 @@ which `--check` asserts):
     route the adapter reads, indices renumbered, shared values still shared,
     plus the posting links the page renders. Only the first stream line is
     kept, the one `extract.turbo_stream` reads.
+  - Shopify (Remix 3) pages: the role browser's `roles` and the role count the
+    page states; a posting page's JobPosting microdata alone.
   - Atlassian (Uniform) pages: the page's composition with only the components
     the adapter reads, each with the one parameter it reads.
 * **Scrub** (every fixture under `tests/fixtures/listings`): a Google Tag
@@ -61,6 +63,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
 from tracker.connectors.extract.composition import components, page_composition, parameter
+from tracker.connectors.extract.islands import island_props
 from tracker.connectors.extract.turbo_stream import decode_turbo_stream
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "listings"
@@ -400,6 +403,39 @@ def reduce_react_router(page: str, route: str, keys: tuple[str, ...], *, links: 
 
 
 # --------------------------------------------------------------------------- #
+# Remix 3 pages
+# --------------------------------------------------------------------------- #
+
+
+def reduce_island(page: str, component: str, name: str) -> str:
+    """The page's `component` islands with only the prop `name`, and its status lines."""
+    kept = {f"h{n}": {"exportName": component, "props": {name: props.get(name)}}
+            for n, props in enumerate(island_props(page, component), 1)}
+    if not kept:
+        raise ValueError(f"no {component} island on the page")
+    status = [node.html or "" for node in HTMLParser(page).css('[role="status"]')]
+    data = json.dumps({"h": kept}, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+    return (
+        "<!DOCTYPE html>\n<html><body>\n" + "\n".join(status)
+        + '\n<script type="application/json" id="rmx-data">' + data + "</script>\n</body></html>\n"
+    )
+
+
+def reduce_marked_posting(page: str) -> str:
+    """The posting's article with only its own microdata properties, each verbatim."""
+    scope = HTMLParser(page).css_first('article[itemtype$="schema.org/JobPosting"]')
+    if scope is None:
+        raise ValueError("no JobPosting microdata on the page")
+    props = [n.html or "" for n in scope.css("[itemprop]")
+             if (own := _own_scope(n)) is not None and own.mem_id == scope.mem_id]
+    return (
+        '<!DOCTYPE html>\n<html><body>\n<article itemscope="" itemtype="https://schema.org/JobPosting"'
+        f' data-job="{scope.attributes.get("data-job")}">\n'
+        + "\n".join(props) + "\n</article>\n</body></html>\n"
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Uniform compositions
 # --------------------------------------------------------------------------- #
 
@@ -456,6 +492,8 @@ REDUCERS: dict[str, Html] = {
     "shopify/roles.json": _json_html(
         lambda page: reduce_react_router(page, "($locale)/careers", ("roles",), links="/careers/")
     ),
+    "shopify/islands.json": _json_html(lambda page: reduce_island(page, "RoleBrowser", "roles")),
+    "shopify/posting_66cff4f4.html": reduce_marked_posting,
     "shopify/posting_ef12f6c3.html": lambda page: reduce_react_router(
         page, "($locale)/careers/$posting", ("jobPosting",),
     ),

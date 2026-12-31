@@ -857,13 +857,13 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         provider="shopify",
         access_class=AccessClass.HTML_EXTRACTION,
         review=ReviewResult.UNREVIEWED,
-        listing_surface="GET https://www.shopify.com/careers (React Router loader data in the page)",
-        detail_surface="GET https://www.shopify.com/careers/{slug}_{posting id} (loader data)",
+        listing_surface="GET https://www.shopify.com/careers (the data the page carries)",
+        detail_surface="GET https://www.shopify.com/careers/{slug}_{posting id} (JobPosting microdata, or loader data)",
         robots=RobotsEvidence(
             status=RobotsStatus.ALLOWED,
-            checked=date(2026, 9, 27),
+            checked=date(2026, 12, 31),
             robots_url="https://www.shopify.com/robots.txt",
-            sha256="8c90bf29637302cb2290753d5b750ff2ba0b1b47e84dd4c34359bf56dce04722",
+            sha256="8908a0de43780d1ea6ebbb9e0a9ccca748f9a03febee98a22d2d8bf8ce7cb1b6",
             target="/careers",
             winning_rule=None,
             note="No rule matches `/careers` or `/careers/{slug}_{id}`. Careers rules:"
@@ -874,8 +874,8 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         request_identity=_CHROME_UA,
         evidence=(
             "Shopify's own careers page; its Ashby board (`shopify`) answers 404",
-            "the streamed rows carry the hiring team's names and emails; the adapter"
-            " reads a field allowlist and never keeps a raw row",
+            "rows streamed as Ashby records carry the hiring team's names and emails;"
+            " the adapter reads a field allowlist and never keeps a raw row",
         ),
     ),
     "successfactors": SourceReview(
