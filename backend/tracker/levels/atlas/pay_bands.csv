@@ -511,13 +511,11 @@ digitalocean,product_management,186400,279600,2026,staff,"Staff Product Manager,
 digitalocean,security_engineering,180000,215000,2026,staff,"Staff Product Security Engineer, Secure Design (Kernel and Virtualization)",2
 digitalocean,software_engineering,191200,239000,2026,staff,"Staff Engineer, Network Infrastructure",11
 digitalocean,software_engineering,249600,312000,2026,principal,"Principal Engineer, Model Optimizations",3
-divergent,software_engineering,141380,224500,2026,staff,Staff C++ Software Engineer,2
 docker,product_management,280000,300000,2026,principal,"Principal Product Manager, DHI",2
 docker,software_engineering,170350,275550,2026,staff,"Staff Software Engineer, AI Gateway",5
 docker,software_engineering,219000,352000,2026,principal,"Senior Principal Engineer, Docker and Ecosystem",3
 doordash,business_operations_strategy,197200,290000,2026,director_plus,"Director, New Growth Bets - Strategy & Operations",3
 doordash,data_science,255000,375000,2026,director_plus,"Director, Analytics, DashOS",2
-doordash,design_ux,124500,183000,2026,staff,"Staff Product Designer, Dasher Growth",5
 doordash,infrastructure_sre,193800,285000,2026,staff,"Staff Software Engineer, Event Streaming Systems",3
 doordash,ml_ai_research,203500,299300,2026,staff,"Staff Machine Learning Engineer, Causal Inference",5
 doordash,ml_ai_research,242800,357000,2026,principal,Senior Staff Machine Learning Engineer,2
@@ -775,13 +773,6 @@ metropolis,sales_business_development,145000,165000,2026,director_plus,"Director
 metropolis,sales_business_development,160000,180000,2026,director_plus,"Director, Business Development (San Francisco)",4
 metrostar,product_management,166000,189000,2026,senior,Sr. Product Manager I (6841),4
 metrostar,program_management,156000,190000,2026,senior,Sr. Project Manager I (6870),3
-mgac,program_management,100000,150000,2026,senior,Data Center Construction- Mid to Senior Project Manager (ML Racks/Low Voltage),4
-mgac,program_management,110000,140000,2026,senior,Data Center Construction- Mid to Senior Project Manager,9
-mgac,program_management,110000,150000,2026,senior,Data Center Construction- Mid to Senior Project Manager (Low Voltage),2
-mgac,program_management,110000,160000,2026,senior,Data Center Construction- Mid to Senior Commissioning Project Manager,2
-mgac,program_management,115000,150000,2026,senior,Data Center Construction- Mid to Senior Project Manager,2
-mgac,program_management,120000,160000,2026,senior,Data Center Construction- Mid to Senior  Project Manager,5
-mgac,program_management,135000,160000,2026,senior,Data Center Construction- Mid to Senior  Project Manager,2
 micron,software_engineering,121000,207000,2026,staff,"Staff Engineer, SSD Validation",4
 micron,software_engineering,145000,246000,2026,staff,Staff Design Engineer,2
 micron,software_engineering,146000,297000,2026,principal,"Principal Foundry Interface Design Engineer, HBM",2
@@ -849,7 +840,6 @@ mixpanel,product_management,223000,262500,2026,senior,"Senior Product Manager, D
 moloco,product_management,211200,264000,2026,principal,"Group Product Manager, GenAI Creatives",2
 moloco,product_management,248000,310000,2026,director_plus,"Director of Product Management, Ads Quality and Performance - Moloco Commerce Media",3
 moloco,technical_program_management,204000,255000,2026,staff,Staff Technical Program Manager - Creatives,2
-monday-com,solutions_sales_eng,123000,156000,2026,senior,Forward Deployed Consultant (Open to Senior Level),2
 mongodb,product_management,151000,297000,2026,staff,"Staff Product Manager, AI Builder Experience",3
 monks,design_ux,160000,190000,2026,director_plus,"Creative Director, Interactive Digital Experiences",2
 morpho,product_management,220000,290000,2026,staff,"Staff Product Manager, Institutional Credit",2
@@ -983,12 +973,11 @@ pwc,data_science,155000,410000,2026,principal,Fraud Analytics - AI Modeling - Di
 pwc,engineering_management,155000,410000,2026,principal,"Engineering Director, Google Cloud",2
 pwc,software_engineering,150000,438000,2026,principal,Tax Innovation - Software Engineering - Director,2
 pwc,solutions_sales_eng,99000,232000,2026,senior,"P&C Technical Solutions Architect, Manager",2
-qualcomm,hardware_engineering,121800,182600,2026,staff,ASICS Design Verification Engineer-Senior to Staff,2
 qualcomm,hardware_engineering,141300,211900,2026,staff,System Level Test Engineer - Staff,10
 qualcomm,hardware_engineering,145600,218400,2026,staff,SOC Design Verification Engineer-Staff,15
 qualcomm,hardware_engineering,160200,240200,2026,staff,Package Design Engineer - Staff,6
 qualcomm,hardware_engineering,169800,254600,2026,principal,"Sr. Staff Hardware Design Engineer, AI Accelerators",10
-qualcomm,hardware_engineering,174400,261600,2026,principal,"Senior Staff Engineer, Diagnostics and AI",5
+qualcomm,hardware_engineering,174400,261600,2026,principal,"Senior Staff Engineer, Diagnostics and AI",4
 qualcomm,hardware_engineering,186700,280100,2026,principal,"Thermal Limits Engineer, Senior Staff",4
 qualcomm,hardware_engineering,190200,285400,2026,principal,ASIC Design Verification Engineer (Security Group) - Sr Staff,3
 qualcomm,hardware_engineering,191800,287800,2026,principal,"Packaging SIPI Engineer, Sr. Staff",4
@@ -1003,7 +992,7 @@ qualcomm,infrastructure_sre,190200,285400,2026,principal,Sr. Staff / Principal S
 qualcomm,it_support,119600,179400,2026,staff,"IT Engineer, Staff - Top Secret Clearance Required",2
 qualcomm,ml_ai_research,162000,243000,2026,staff,Staff Machine Learning Engineer – Automotive Cybersecurity,2
 qualcomm,ml_ai_research,174000,261000,2026,staff,Staff Machine Learning Engineer – AI/ML Compiler,2
-qualcomm,ml_ai_research,194400,291600,2026,principal,"Senior Staff Engineer, Machine Learning Engineering ( On-device Learning SW )",4
+qualcomm,ml_ai_research,194400,291600,2026,principal,"Senior Staff Engineer, Machine Learning Engineering ( On-device Learning SW )",3
 qualcomm,product_management,165200,247800,2026,senior,"SR, Product Manager",3
 qualcomm,product_management,181800,272600,2026,staff,"Staff Product Manager, AI Product Management - Data Center Business Unit",10
 qualcomm,product_management,198200,297400,2026,director_plus,"Director, GPU Product Management",11
@@ -1049,7 +1038,6 @@ relativity-space,technical_program_management,152000,228000,2026,staff,Staff Tec
 reltio,security_engineering,145000,207000,2026,staff,Staff Application Security Engineer,2
 renesas-electronics,product_management,210000,270000,2026,principal,Principal Product Manager (Hyperscalers),2
 renesas-electronics,software_engineering,180000,223000,2026,principal,"Senior Staff Engineer, Product Marketing (AI datacenter infrastructure)",2
-retell-ai,software_engineering,225000,350000,2026,staff,Staff Frontend Engineer,2
 revenuecat,product_management,230000,230000,2026,senior,"Senior Product Manager, Funnels",4
 rhoda-ai,hardware_engineering,225000,280000,2026,staff,Staff Thermal Systems Integration Engineer,2
 ripple,security_engineering,224000,300000,2026,principal,"Senior Staff Security Engineer, AI Security",2
@@ -1165,7 +1153,6 @@ sila,software_engineering,151000,191000,2026,staff,"Staff NPI Engineer, Integrat
 silvus-technologies,software_engineering,180000,220000,2026,principal,Principal Embedded Software Engineer,2
 simplisafe,ml_ai_research,183500,244600,2026,staff,Staff Machine Learning Engineer,2
 sk-hynix-memory-solutions-america-inc,hardware_engineering,165000,220000,2026,principal,Sr. Staff / Principal Firmware Engineer - Flash Interface Layer (FIL),2
-skylight,product_management,90000,125000,2026,staff,Staff Product Manager (HHS),2
 skylo,product_management,225000,240000,2026,principal,"Principal Product Manager, Platform Services",2
 snorkel-ai,product_management,260000,300000,2026,staff,Staff Product Manager - Data Products,2
 snowflake,product_management,228000,299200,2026,director_plus,"Director, Product PR",2
@@ -1224,7 +1211,6 @@ tastytrade,product_management,150000,180000,2026,senior,"Senior Product Manager,
 tatari,product_management,175000,225000,2026,principal,"Principal Product Manager, Reporting and Measurement",3
 teneo-external-feed-for-linkedin,marketing_communications,130000,150000,2026,director_plus,"Vice President, Corporate Communications",2
 teneo-external-feed-for-linkedin,marketing_communications,175000,230000,2026,director_plus,"Senior Vice President, Corporate Communications",2
-tenstorrent,software_engineering,100000,500000,2026,principal,"Sr. Staff Engineer, IP Runtime",2
 the-farmer-s-dog,product_management,170000,190000,2026,senior,"Senior Product Manager 2, Acquisition",2
 the-new-york-times,design_ux,148000,170000,2026,director_plus,Associate Creative Director,2
 the-nuclear-company,finance_accounting,176000,204000,2026,director_plus,"Director of Accounting, Nuclear",2
@@ -1237,18 +1223,12 @@ the-trade-desk,software_engineering,137300,251800,2026,staff,"Staff Software Eng
 themuralgroup,infrastructure_sre,270400,365000,2026,staff,"Staff Infrastructure Engineer, Networking",2
 tiktok,software_engineering,219000,353600,2026,staff,Staff Software Development Engineer in Test (Multiple Positions),2
 tillster,product_management,145000,170000,2026,senior,"Senior Technical Product Manager — On-Premise Solutions (Kiosk, POS & Self-Service)",4
-timmons-group,program_management,90000,140000,2026,senior,Civil Project Manager/Senior Project Manager - Water & Wastewater,21
-timmons-group,program_management,90000,160000,2026,senior,Civil Project Manager/Senior Project Manager - Structure & Bridge Design,4
-timmons-group,program_management,100000,150000,2026,senior,Civil Project Manager/Senior Project Manager - Traffic Analysis and Planning,2
-timmons-group,program_management,100000,170000,2026,senior,Civil Project Manager/Senior Civil Project Manager - Transportation Group,2
-timmons-group,program_management,100000,200000,2026,senior,Civil Project Manager/Senior Civil Project Manager - Transportation Group,2
 tin-can,product_management,160000,200000,2026,senior,"Senior Product Manager, Hardware",2
 toast,product_management,190000,304000,2026,principal,"Principal Product Manager, Enterprise",3
 toast,software_engineering,193000,309000,2026,staff,"Staff Software Engineer, Tech Lead, Team Management",8
 toast,software_engineering,230000,368000,2026,principal,Principal Software Engineer,3
 tremendous,product_management,225000,300000,2026,senior,Senior Product Manager - Platform,3
 triumph-arcade,software_engineering,200000,400000,2026,senior,Senior Software Engineer (Infrastructure),2
-true-anomaly,hardware_engineering,160000,215000,2026,staff,Avionics Production Engineer (Senior-Staff),2
 true-anomaly,infrastructure_sre,205000,295000,2026,staff,Staff Mission Cloud Engineer,3
 true-anomaly,software_engineering,205000,315000,2026,staff,"Staff Software Engineer, Elixir",2
 trustly,software_engineering,218000,328000,2026,staff,"Staff Software Engineer, Settlement & Ledger",9

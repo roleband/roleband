@@ -53,15 +53,18 @@ from tracker.levels.titles import (
     rank_for_title,
 )
 from tracker.levels.vocabulary import (
+    A_RUNG,
     AMBIGUOUS_IC,
     AMBIGUOUS_MGMT,
     ENTRY_RE,
+    FLIGHT_DIRECTOR,
     INTERN_RE,
     MGMT_L6,
     NOT_STAFF,
     PRINCIPAL,
     SENIOR,
     STAFF,
+    a_rung_band,
     has_word,
     junior_marked,
     names_director,
@@ -102,6 +105,8 @@ _TRAILING_NUM_RE = re.compile(
 # google's own profile rule `\bstaff\b -> L6`, so guarding one tier would just
 # move the wrong answer to the other.
 #
+# `FLIGHT_DIRECTOR` says why a flight director is one.
+#
 # The reporting clause is the same rule applied to a different word: a role
 # reporting "to the VP of Applied Science" is not a VP, exactly as an org path is
 # not evidence about a level (`head_with_seniority` exists for that case, but it
@@ -112,19 +117,19 @@ _TRAILING_NUM_RE = re.compile(
 # after it, or at a bracket that holds a plain rank ("for Operations (Senior)"). Any
 # other bracket is still the other person's: "to the SVP (Senior Vice President)".
 _RUNG_FALSE_FRIEND_RE = re.compile(
-    rf"\bchief of staff\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
+    rf"\bchief of staff\b|{FLIGHT_DIRECTOR}|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
     r"|(?:executive|administrative|personal) assistants?\s*\(?(?:to|for))\b"
     r"(?:(?!,|\s\((?:senior|sr\.?|staff|lead|principal|junior|jr\.?|[ivx]+|\d)\)|\s[-–—|]\s).)*",
     re.IGNORECASE)
 
 
 def others_ranks(text: str) -> list[tuple[int, int]]:
-    """Where a text on an assistant or a chief of staff names a rank that is not
-    the role's: the person assisted, or the staff."""
+    """Where a text on an assistant, a chief of staff or a flight director names a
+    rank that is not the role's: the person assisted, the staff, or the flight."""
     return [
         found.span() for found in _RUNG_FALSE_FRIEND_RE.finditer(text)
         if re.search(r"\bassistants?\b", text[: found.start()], re.IGNORECASE)
-        or re.match(r"chief of staff\b|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
+        or re.match(rf"chief of staff\b|{FLIGHT_DIRECTOR}|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
     ]
 
 
@@ -419,9 +424,45 @@ def is_level_guess(title: str, reading: LevelReading, company: str | None = None
 
 _DUAL_SPLIT = re.compile(r"\s*(?:/|\band\b|\bor\b|&|\+)\s*")
 _DUAL_CODES = re.compile(
-    r"\b(?:I{1,3}|IV|V|VI|VII|(?:IC|L|E)\d+)\s*(?:/|\band\b|\bor\b|&)\s*"
+    r"\b(?:I{1,3}|IV|V|VI|VII|(?:IC|L|E)\d+)\s*(?:/|\band\b|\bor\b|\bto\b|&|[-–])\s*"
     r"(?:I{1,3}|IV|V|VI|VII|(?:IC|L|E)\d+|senior|sr\.?|staff|principal)\b", re.I,
 )
+
+
+#: The rung words that stand together ("Senior Staff", "Sr. Associate", "Mid-Level").
+_RUNGS = rf"{A_RUNG}\.?(?:[- ]?(?:level|career)\b)?(?:\s+{A_RUNG}\.?)*"
+_JOINS = r"\s*(?:/|\||&|\+|[-–—]|\b(?:(?:up\s+)?to|and|or)\b)\s*"
+_TWO_RUNGS_RE = re.compile(rf"(?P<one>{_RUNGS})(?={_JOINS}(?P<other>{_RUNGS}))")
+#: "Civil Project Manager/Senior Project Manager": the role once with a rung, once without.
+#: After a dash or a bar the role alone may open a team's name ("Senior Developer -
+#: Developer Acceleration"), so there only the second with a rung counts. Alone, the role
+#: ends its part of the title: "Data and Data Platform Engineer" repeats a word.
+_SAME_ROLE_RE = re.compile(
+    rf"(?=\b(?P<role>[a-z][\w.]+(?:\s[\w.]+){{0,4}})(?:{_JOINS}(?P<other>{_RUNGS}\s+(?P=role))"
+    r"|\s*(?:/|&|\b(?:to|and|or)\b)\s*(?P<bare>(?P=role))(?=\s*(?:$|[-–—,:|/()])|\s+(?:i{1,3}|iv|v|\d|for|in)\b))\b)")
+#: "(Senior) Consultant": the role with a rung or without.
+_OPTIONAL_RUNG_RE = re.compile(rf"\((?P<rung>{_RUNGS})\)\s+(?P<role>\w[^,|(/]*)")
+#: "Open to Senior Level", "(multiple levels)".
+_ANY_LEVEL_RE = re.compile(rf"\bopen to\b[^,)]*{A_RUNG}|\b(?:all|any|multiple|various|several)\s+levels\b")
+
+
+def names_two_levels(title: str, company: str | None = None) -> bool:
+    """Does the title offer the role at either of two levels: "Senior to Staff", "Project
+    Manager/Senior Project Manager", "(Senior) Consultant"? Never two names of one level
+    ("Director / Senior Director"), nor a rung of another role in the title."""
+    text = _RUNG_FALSE_FRIEND_RE.sub(" ", _not_rung_masked(title, company)).lower()
+    if _ANY_LEVEL_RE.search(text):
+        return True
+    if any(a_rung_band(m["one"]) is not a_rung_band(m["other"]) for m in _TWO_RUNGS_RE.finditer(text)):
+        return True
+    if any(a_rung_band(f"{m['rung']} {m['role']}") is not a_rung_band(m["role"])
+           for m in _OPTIONAL_RUNG_RE.finditer(text)):
+        return True
+    for same in _SAME_ROLE_RE.finditer(text):
+        before = re.split(r"[,|/()]|\s[-–—]\s", text[: same.end("role")])[-1]
+        if a_rung_band(before) is not a_rung_band(same["other"] or same["bare"]):
+            return True
+    return False
 
 
 def title_states_band(title: str, reading: LevelReading, printed: str | None = None,
@@ -439,7 +480,7 @@ def title_states_band(title: str, reading: LevelReading, printed: str | None = N
     if printed:
         return False
     head = _level_text(head_with_seniority(title), company)
-    if _DUAL_CODES.search(head):
+    if _DUAL_CODES.search(head) or names_two_levels(title, company):
         return False
     parts = _DUAL_SPLIT.split(head)
     named = {rung_word_band(f" {part} ") for part in parts} - {None}

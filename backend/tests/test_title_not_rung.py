@@ -95,3 +95,19 @@ def test_a_rung_word_beside_the_masked_phrase_still_reads():
     # Only the declared phrase is masked: the rest of the title keeps its words.
     reading = _read("icapital", "Senior Software Engineer - Vice President")
     assert (reading.band, reading.basis) == (LevelBand.SENIOR, LevelBasis.GENERIC)
+
+
+@pytest.mark.parametrize(("company", "title", "band"), [
+    ("amazon", "Flight Director, Amazon LEO - Mission Operations", LevelBand.MID),
+    ("acme", "Mission Operations, Flight Directors", LevelBand.MID),
+    ("acme", "Senior Flight Director", LevelBand.SENIOR),
+    ("acme", "Lead Engineer, Flight Director", LevelBand.STAFF),
+    # The controls: a director whose work is flight, or whose title says more.
+    ("acme", "Director of Flight Operations", LevelBand.DIRECTOR_PLUS),
+    ("acme", "Director, Flight Software", LevelBand.DIRECTOR_PLUS),
+    ("anduril", "Flight Test Director", LevelBand.DIRECTOR_PLUS),
+    ("acme", "In-Flight Services, Director", LevelBand.DIRECTOR_PLUS),
+    ("acme", "Director, Flight Directors", LevelBand.DIRECTOR_PLUS),
+])
+def test_a_flight_director_runs_a_console_and_names_no_rung(company, title, band):
+    assert _read(company, title).band is band

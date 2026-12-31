@@ -158,6 +158,108 @@ def test_dual_rung_codes_do_not_price_the_upper_level(title):
     assert not title_states_band(title, reading, company=raw.company)
 
 
+def _states(title, company="acme"):
+    from tracker.enrich.level_mapper import title_states_band
+
+    raw = RawJob(company=company, req_id="", title=title, url="")
+    return title_states_band(title, read_level(raw, "software_engineering"), company=company)
+
+
+@pytest.mark.parametrize("title", [
+    # Two rungs joined, in any place of the title.
+    "CPU Verification Engineer (Senior to Staff)", "Senior-Staff Embedded Software Engineer",
+    "Electrical Engineer (Senior-Staff), Power Systems", "Senior | Staff Product Engineer",
+    "Mid to Senior Project Manager", "Mid/Senior Backend Engineer", "Mid-Senior Data Engineer",
+    "Product Engineer (Senior up to Staff Level)", "Data Center Construction - Junior to Mid Project Manager",
+    "Software Engineer (Mid or Senior Level)", "Associate / Senior Associate, Client Service",
+    "Intermediate/Senior Project Manager",
+    # One role, with and without its rung.
+    "Civil Project Manager/Senior Project Manager", "Clinical Scientist/Sr. Clinical Scientist",
+    "Senior Project Engineer or Project Engineer", "Design Engineer - Engineer / Sr. Engineer",
+    "Manager to Senior Manager, Finance", "IT Manager/Sr. IT Manager",
+    "Senior Software Engineer / Software Engineer 2", "Senior Project Manager / Project Manager for GMP",
+    # A rung the hire may or may not hold.
+    "(Senior) Software Engineer", "Strategy & Operations (Sr.) Associate", "Senior (Principal) Product Manager",
+    "Product Manager (Open to Senior Level)", "Senior ASIC Design Engineer (multiple levels)",
+    "Test Engineer II-Senior", "Test Engineer II to Senior",
+])
+def test_a_title_that_names_two_levels_states_neither(title):
+    assert not _states(title)
+
+
+@pytest.mark.parametrize("title", [
+    "Senior Staff Engineer", "Sr. Staff Engineer", "Software Engineer (Senior)", "Senior Level Finance Manager",
+    "Senior Software Engineer, Mid-Market", "Senior Contract Manager - Mid Market/Corporate Team",
+    "Senior Technical Program Manager, Business to Business", "Senior Research and Development Engineer",
+    # Both names are one level.
+    "Director / Senior Director, Finance", "Associate Director/Director, Data Science",
+    "Principal Researcher and Senior Principal Researcher", "Sr. Staff / Principal Firmware Engineer",
+    "Senior CQV Engineer / Senior Validation Engineer", "Senior Civil Project Manager/Senior Project Manager",
+    "(Associate) Director, Evidence",
+    "Director and Associate General Counsel, Corporate Legal", "Head of Marketing / Marketing Director",
+    # A word both sides share is no role offered twice.
+    "Senior Data and Data Platform Engineer", "Senior Business to Business Marketing Manager",
+    "Senior Developer - Developer Acceleration", "Senior C/C++ Software Engineer", "Senior H&H Dams Engineer",
+    "Senior Level Financial Analyst | Financial Analyst [COC0041040]",
+    # The other word names no rung.
+    "Executive Director - Senior Living", "Associate - Middle Office & Digital Operations",
+    # The other rung is another person's, or another team's.
+    "Sr. Executive Recruiter, Principal Engineer Recruiting Team", "Principal, Chief of Staff & Business Operations",
+    "Staff Backend Software Engineer (Level 4)", "Staff+ Software Engineer",
+])
+def test_a_title_that_names_one_level_still_states_it(title):
+    assert _states(title)
+
+
+PER_LEVEL = "The national base pay ranges for this position.\n\nI4\n$124,500\u2014$183,000 USD\n\nI5\n$148,200\u2014$218,000 USD"
+BY_WORD = "Base salary. Senior Engineer: $154,000 - $193,000. Staff Engineer: $184,000 - $254,000."
+
+
+AFTER = "Base pay\n$184,000 - $254,000 (Senior)\n$254,000 - $300,000 (Staff)\n$300,000 - $340,000 (Principal)"
+
+
+@pytest.mark.parametrize("text, title, low, high, kept", [
+    (PER_LEVEL, "Staff Product Designer", 124_500, 183_000, False),
+    (BY_WORD, "Staff Software Engineer", 154_000, 193_000, False),
+    # The words over the range are the title's own.
+    (BY_WORD, "Staff Software Engineer", 184_000, 254_000, True),
+    (BY_WORD, "Sr. Software Engineer", 154_000, 193_000, True),
+    # The span of every level's range is none of theirs.
+    (BY_WORD + "\n\n$154K - $254K", "Senior Software Engineer", 154_000, 254_000, False),
+    # Two names of one level.
+    ("Pay: Junior Engineer: $100,000 - $120,000. Mid-level Engineer: $120,000 - $150,000.",
+     "Jr. Software Engineer", 100_000, 120_000, True),
+    ("Director: $232,000 - $274,000. Senior Director: $279,000 - $331,000.",
+     "Director / Sr. Director, Regulatory Affairs", 232_000, 274_000, True),
+    # The level after its amount.
+    (AFTER, "Senior Software Engineer", 184_000, 254_000, True),
+    (AFTER, "Senior Software Engineer", 254_000, 300_000, False),
+    # One level, spelled two ways.
+    ("Level 4: $154,000 - $193,000. Level 5: $184,000 - $254,000.", "Senior Engineer, L5", 184_000, 254_000, True),
+    ("Level 4: $154,000 - $193,000. Level 5: $184,000 - $254,000.", "Senior Engineer, L5", 154_000, 193_000, False),
+    ("Pay Band I (SF, NYC): $184,000 - $254,000. Pay Band II (rest of US): $154,000 - $193,000.",
+     "Staff Software Engineer", 184_000, 254_000, True),
+    # One range per place, whatever the places are called.
+    ("Base pay range. US Tier I (SF): $184,000 - $254,000. US Tier II (other): $154,000 - $193,000.",
+     "Staff Software Engineer", 184_000, 254_000, True),
+    ("Staff Engineer in New York: $184,000 - $254,000. Staff Engineer in Austin: $154,000 - $193,000.",
+     "Staff Software Engineer", 184_000, 254_000, True),
+])
+def test_a_range_given_for_another_level_prices_nothing(text, title, low, high, kept):
+    built = build([_posting(title=title, disclosed_base_min=low, disclosed_base_max=high, description_text=text)],
+                  {"anthropic"}, "2026-10-10")
+    assert (len(built.rows) == 1) is kept
+    assert built.dropped == ({} if kept else {"a range for another level": 1})
+
+
+def test_a_printed_rung_is_read_with_its_own_range():
+    """The reader takes the lowest printed rung and the lowest range: one level's."""
+    text = "Level 5: 200,000 USD - 322,000 USD. Level 6: 240,000 USD - 379,500 USD."
+    posting = _posting(title="Senior Engineer", disclosed_base_min=200_000, disclosed_base_max=322_000, description_text=text)
+    assert len(build([{**posting, "raw_level": "Level 5/Level 6"}], {"anthropic"}, "2026-10-10").rows) == 1
+    assert build([posting], {"anthropic"}, "2026-10-10").rows == []
+
+
 def test_reviewed_capture_requires_provenance_and_parses_evidence_dates(tmp_path):
     import json
 

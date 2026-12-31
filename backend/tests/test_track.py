@@ -160,3 +160,10 @@ def test_business_ic_manager_in_a_technical_family_stays_with_that_family():
 
 def test_management_is_not_a_manager():
     assert classify_track("Program Management Specialist", "business_operations_strategy") == RoleTrack.BUSINESS_CUSTOMER
+
+
+def test_a_flight_director_leads_a_mission_not_people():
+    for title in ("Flight Director, Mission Operations", "Senior Flight Director"):
+        assert classify_track(title, "security_engineering") == RoleTrack.TECHNICAL, title
+    for title in ("Director of Flight Operations", "Director, Flight Directors", "Flight Test Director"):
+        assert classify_track(title, "security_engineering") == RoleTrack.MANAGEMENT, title

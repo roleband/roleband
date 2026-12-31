@@ -214,6 +214,17 @@ def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
 ON_TARGET = "On-target earnings: $200,000 - $300,000 per year."
 
 
+def test_flight_directors_anchor_no_range(stored):
+    """They run a mission's console: the range they share with engineers is no director's."""
+    jobs = [stored("Flight Director, Mission Operations", department="Security Engineering") for _ in range(2)]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert (measured, rejected) == ([], {})
+    jobs = [stored("Director, Mission Operations", department="Security Engineering") for _ in range(2)]
+    assert [r["band"] for r in band_rows(jobs, 2026)[0]] == ["director_plus"]
+
+
 def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
     """Dropping the postings alone would read as silence and carry the old row on."""
     jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core", pay_text=ON_TARGET)]
@@ -222,6 +233,23 @@ def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
 
     assert measured == []
     assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+
+
+def test_a_sellers_base_stated_under_the_on_target_figure_keeps_its_row(stored):
+    """The posting states both amounts, each on its own line, and calls this one base."""
+    words = "What you can expect\n$400k - $600k (uncapped) OTE\n\n$200k - $300k base\n\nCompensation\n"
+    quote = "$200K - $300K USD per year"
+    jobs = [stored(title, pay_text=words + quote) for title in ("Sales Director, Mortgage", "Sales Director, Auto")]
+    for job in jobs:
+        job.disclosed_source, job.disclosed_snippet = "connector", quote
+        job.source_facts = {"provider": "ashby", "compensation": {"tiers": [{"components": [
+            {"type": "salary", "min": 200_000, "max": 300_000, "source_text": "$200K – $300K"},
+            {"type": "commission", "min": 200_000, "max": 300_000, "source_text": "$200K – $300K Commission"}]}]}}
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert [(r["family"], r["band"], r["anchors"]) for r in measured] == [("sales_business_development", "director_plus", 2)]
+    assert rejected == {}
 
 
 def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
@@ -278,6 +306,46 @@ async def test_a_refresh_reads_what_the_board_called_a_stored_range(scratch_scop
     measured, _, rejected = band_rows(jobs, 2026)
 
     assert [r["base_min"] for r in merge_rows([row()], measured, rejected)] == ([200_000] if kept else [])
+
+
+PER_LEVEL = "Base pay ranges.\n\nI4\n$200,000 - $300,000 USD\n\nI5\n$250,000 - $350,000 USD"
+
+
+def test_a_range_given_for_one_of_several_levels_anchors_none(stored):
+    """The titles say Staff, the posting says I4 and I5: which is Staff, nobody says."""
+    jobs = [stored(title, pay_text=PER_LEVEL) for title in ("Staff Engineer", "Staff Engineer, Core")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert measured == []
+    assert rejected == {band_key(row()): "its postings give a range per level"}
+    alone = [stored("Staff Engineer, Data"), stored("Staff Engineer, Search")]
+    measured, _, rejected = band_rows([*jobs, *alone], 2026)
+    assert ([r["anchors"] for r in measured], rejected) == ([2], {})
+
+
+def test_a_printed_rung_anchors_the_range_the_posting_gives_it(stored):
+    """The reader takes the lowest printed rung and the lowest range: one level's."""
+    jobs = [stored(title, company="microsoft", raw_level="IC4/IC5", pay_text=PER_LEVEL.replace("I4", "IC4").replace("I5", "IC5"))
+            for title in ("Software Engineer", "Software Engineer, Core")]
+
+    assert [(r["band"], r["anchors"]) for r in band_rows(jobs, 2026)[0]] == [("senior", 2)]
+
+
+def test_a_title_that_names_two_levels_anchors_no_range(stored):
+    jobs = [stored("Verification Engineer (Senior to Staff)", department="Software Engineering") for _ in range(2)]
+
+    assert band_rows(jobs, 2026) == ([], [], {})
+
+
+@pytest.mark.parametrize("anchor,kept", [
+    ("Software Engineer (Senior to Staff)", False), ("Senior/Staff Software Engineer", False), ("Staff Software Engineer", True),
+    ("Software Engineer (Senior to Staff) [IC4]", True),  # the printed rung states it
+])
+def test_a_held_row_whose_title_names_two_levels_leaves_the_table(anchor, kept):
+    held = row(anchor=anchor)
+
+    assert refiled_rows([held], [], 2026) == ({} if kept else {band_key(held): "its title names two levels"})
 
 
 def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):
