@@ -6,6 +6,7 @@ import {
 import { companyName } from "../../format";
 import { positionPath } from "../../routing/paths";
 import { FORMAT_LABEL, type DatedRound } from "./interviewWords";
+import { saveFile } from "./saveFile";
 import { isWebLink } from "./webLink";
 
 /* One interview as a calendar file (RFC 5545), for the person's own calendar
@@ -101,14 +102,5 @@ export function interviewCalendarName(interview: Pick<CalendarRound, "label">, r
 
 /** Hands the file to the browser to save or open, as a download. */
 export function saveCalendarFile(name: string, body: string): void {
-  const url = URL.createObjectURL(new Blob([body], { type: "text/calendar;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // After the click has handed the file over.
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  saveFile(new Blob([body], { type: "text/calendar;charset=utf-8" }), name);
 }

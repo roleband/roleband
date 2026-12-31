@@ -831,8 +831,8 @@ applications-cv-usual = Your usual CV
 # kind=label note="In place of the score of a CV nobody has scored"
 applications-cv-no-score = No score yet
 # kind=sentence note="Under No score yet, and where the assistant left no notes: how to get them"
-applications-cv-ask-notes = Ask for it in the chat.
-# kind=sentence note="On the CV tab when the person's assistant left no notes on the draft; Ask for it in the chat follows"
+applications-cv-ask-notes = Ask in the chat.
+# kind=sentence note="On the CV tab when the person's assistant left no notes on the draft; Ask in the chat follows"
 applications-cv-no-notes = Your assistant left no notes on this CV.
 # kind=sentence note="Over the points of the CV tab once a newer draft took the place of the one they are about"
 applications-cv-earlier = These notes are about the draft before this one.

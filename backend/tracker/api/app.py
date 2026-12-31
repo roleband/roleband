@@ -60,11 +60,7 @@ from tracker.api.routers import (
     usage,
 )
 from tracker.api.usage_counter import UsageCounter
-from tracker.company_store import (
-    ensure_builtins,
-    ensure_catalog_connectors,
-    follow_merged_companies,
-)
+from tracker.company_store import settle_roster
 from tracker.config import get_settings
 from tracker.db.session import get_session_factory
 from tracker.notifications.coverage import generate_coverage_notifications
@@ -92,12 +88,7 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
     enable_shared_pacing(PACING_DIR)
     # Resolved here, not at import: the embedded server starts on first use.
     async with get_session_factory()() as session:
-        await ensure_builtins(session)
-        # A company added before its connector shipped keeps `adapter=None` and
-        # is dropped from every run with no error; the catalog is read back into
-        # it here so the roster is correct the moment the API is up.
-        await ensure_catalog_connectors(session)
-        if await follow_merged_companies(session):
+        if await settle_roster(session):
             # Its "careers page gone" notice goes with the follow.
             await generate_coverage_notifications(session)
         await session.commit()

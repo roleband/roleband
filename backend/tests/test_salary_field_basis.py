@@ -236,9 +236,24 @@ def test_a_band_drawn_from_base_and_on_target_tiers_is_unclear():
     ("Pay: $250,000 - $300,000. This range is not the total compensation.", "base"),
     ("Pay: $250,000 - $300,000. This range is one part of total compensation.", "base"),
     ("Compensation: $250K–$300K+ OTE (uncapped)", "total"),
+    # The sign after each amount, and points between the thousands.
+    ("On-target earnings (OTE): 250.000 € - 300.000 €", "total"),
+    ("Base salary: 250.000 € - 300.000 €. OTE: 500.000 € - 600.000 €.", "base"),
+    ("Base salary 200.000 € and 250.000 € - 300.000 € OTE", "total"),
 ])
 def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
     assert _band(_payload(_tier(), text=text)).pay_basis == basis
+
+
+@pytest.mark.parametrize("text", [
+    "Base salary 200.000 € and 300.000 € OTE",
+    "We pay 200.000 € and OTE 300.000 €",
+    "Fixed 200.000 € and 300.000 € on-target earnings.",
+    "Base salary 200.000 € - OTE 300.000 €",
+    "Base salary $200,000 - OTE $300,000",
+])
+def test_base_pay_and_pay_at_target_are_no_range(text):
+    assert _band(_payload(_tier(low=300_000, high=300_000), text=text)).pay_basis == "total"
 
 
 def test_a_job_stored_as_base_pay_is_corrected_when_its_posting_is_read_again():

@@ -1,5 +1,6 @@
 /* Finding a quoted line of a CV among the words of one of its pages, by the
- * rules the engine found it with (`tracker/agents/cv_notes.py`). */
+ * rules the engine found it with (`tracker/agents/cv_notes.py`); the cases in
+ * `backend/tests/fixtures/cv_quotes.json` hold the two equal. */
 
 /** A line of the CV, and the page the engine found it on: null when it read none. */
 export interface Quote {
@@ -11,7 +12,8 @@ export interface Quote {
  *  or comma inside it and the minus before it. */
 interface Letters {
   text: string;
-  /** Where something between two kept characters was left out. */
+  /** Where something between two kept characters was left out, and each side of
+   *  a minus: before a number it may be a list's dash. */
   gaps: ReadonlySet<number>;
   /** For each UTF-16 unit of `text`, the part of the source it came from. */
   from: number[];
@@ -43,6 +45,7 @@ function letters(source: string): Letters {
     const kept = minus ? "-" : KEPT.test(char) || (/^[.,]$/.test(char) && DIGIT.test(before) && DIGIT.test(after)) ? char : "";
     if (minus || !kept) gaps.add(text.length);
     text += kept;
+    if (minus) gaps.add(text.length);
     for (let unit = 0; unit < kept.length; unit++) {
       from.push(at.from);
       until.push(at.until);
@@ -52,7 +55,8 @@ function letters(source: string): Letters {
 }
 
 /** Where the quote starts on the page, -1 when it is not there. A number at
- *  either end of it is the whole number there, never a part of one. */
+ *  either end of it is the whole number there, never a part of one, and it may
+ *  start after its minus. */
 function find(page: Letters, wanted: string): number {
   const cut = (at: number, own: string, beside: string) => DIGIT.test(own) && beside !== "" && !page.gaps.has(at) && !LETTER.test(beside);
   for (let at = page.text.indexOf(wanted); at >= 0; at = page.text.indexOf(wanted, at + 1)) {

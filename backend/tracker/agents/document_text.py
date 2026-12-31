@@ -25,8 +25,15 @@ _WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document
 MAX_PAGES = 20
 #: The most the words of a Word file may unpack to: a small archive can hold a huge one.
 MAX_XML_BYTES = 8 * 1024 * 1024
+#: Far more than any CV holds. Longer text is not read: the check goes through it
+#: a character at a time while the engine waits.
+MAX_CHARS = 500_000
 #: Longer than any CV takes. The check runs while the assistant waits.
 MAX_SECONDS = 10.0
+
+#: What a Word file says between two runs of words. It cuts a line into runs
+#: anywhere, inside a word or a number too, so the end of a run says nothing.
+_BETWEEN_RUNS = {**dict.fromkeys(("p", "tab", "ptab", "br", "cr", "sym"), " "), "noBreakHyphen": "-"}
 
 
 class DocumentText(NamedTuple):
@@ -63,13 +70,14 @@ def _word(content: bytes) -> DocumentText | None:
 
     def start(tag: str, _: object) -> None:
         nonlocal inside
-        inside = tag.endswith("}t")
+        name = tag.rpartition("}")[2]
+        inside = name == "t"
+        words.append(_BETWEEN_RUNS.get(name, ""))
 
     def end(tag: str) -> None:
         nonlocal inside
         inside = False
-        if tag.endswith("}t"):
-            # A run ends where its element does, so words of two paragraphs never join.
+        if tag.endswith("}p"):
             words.append(" ")
 
     def text(data: str) -> None:
@@ -97,6 +105,8 @@ def _read(content: bytes, media_type: str, deadline: float) -> DocumentText | No
             return None
     except Exception as error:  # a file's own faults take many shapes, and none may stop the notes
         logger.info("a role's document could not be read: %s", type(error).__name__)
+        return None
+    if text is not None and sum(map(len, text.pages)) > MAX_CHARS:
         return None
     # A scan has pages and no words on them.
     return text if text is not None and any(page.strip() for page in text.pages) else None

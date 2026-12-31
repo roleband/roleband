@@ -415,6 +415,22 @@ describe("ActivityScreen: filters and pages", () => {
     }
   });
 
+  it("moves the range on after a night the computer slept through, when no timer ran", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 10, 16, 22));
+      renderScreen("/settings/intelligence/activity?range=today");
+      await screen.findByText(ASKED_OFFER);
+      // What the screen still draws of itself after opening is over before the lid shuts.
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      vi.setSystemTime(new Date(2026, 10, 17, 8));
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(lastParams()).toMatchObject({ since: new Date(2026, 10, 17).toISOString() }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks the server for one kind, one kind of data and a span of days", async () => {
     const user = userEvent.setup();
     renderScreen();

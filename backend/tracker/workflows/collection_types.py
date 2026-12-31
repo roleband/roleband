@@ -98,8 +98,8 @@ class SourceStats(TypedDict):
     failure_scope: NotRequired[str]
     policy_reason: NotRequired[str]
     policy_provider: NotRequired[str]
-    #: Why a company was never started (`deferred_collection`): its lane lost
-    #: the network. Ours, like `unattempted` it rides on.
+    #: Why a company was never asked (`deferred_collection`): its lane lost the
+    #: network, or the service asked for a pause. It rides on `unattempted`.
     deferred_reason: NotRequired[str]
     service_hold: NotRequired[str]
     #: No job site accepted a connection when this source failed, or when its

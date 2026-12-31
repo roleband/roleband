@@ -58,15 +58,16 @@ their files end up in the built dashboard or on the user's machine.
 | IBM Plex Sans (variable) and IBM Plex Mono fonts | Fontsource npm packages `@fontsource-variable/ibm-plex-sans` and `@fontsource/ibm-plex-mono` 5.3.0; fonts by IBM | OFL-1.1 | Font files in the built dashboard, imported in `dashboard/src/main.tsx` | No. |
 | World map topology | npm `world-atlas` 2.0.2 (`countries-110m.json`), a TopoJSON redistribution of Natural Earth 4.1.0 vector data | ISC (package metadata) | A lazy chunk of the built dashboard, loaded by `dashboard/src/features/scope/welcome/worldData.ts` | No. Decoded at runtime. |
 | PostHog browser library | npm `posthog-js` 1.434.14 | Apache-2.0 AND MIT (package metadata) | A separate chunk of the built dashboard, loaded by `dashboard/src/diagnostics/sharing.ts` only after the user shares usage data | No. |
-| PDF.js | npm `pdfjs-dist` 6.5.438 (Mozilla) | Apache-2.0 (package metadata) | Separate chunks of the built dashboard, the library and its worker, loaded by `dashboard/src/features/applications/CvPages.tsx` when a CV's pages are drawn | No. |
+| PDF.js | npm `pdfjs-dist` 6.5.438 (Mozilla) | Apache-2.0 (package metadata) | Separate chunks of the built dashboard, the library and its worker, loaded by `dashboard/src/features/applications/CvPages.tsx` when a CV's pages are drawn, and Adobe's character maps (its `cmaps` folder, BSD 3-Clause), each a file fetched when a CV's font names it | No. |
 | Embedded PostgreSQL with pgvector | PyPI `pixeltable-pgserver` 0.7.2 (`github.com/pixeltable/pixeltable-pgserver`) | Apache-2.0 (wheel metadata); PostgreSQL and pgvector use the PostgreSQL licence | The backend virtualenv or app runtime | Setup, or the app build before signing, installs the prebuilt `pg_trgm` below alongside it. App binaries are re-signed. The app includes explicit Postgres and checksum-pinned pgvector notices. |
 | Prebuilt `pg_trgm` and portable pgvector | PostgreSQL 16.15 source archive from `ftp.postgresql.org`; pgvector 0.8.7 for Linux and Windows from its pinned source archive; source, wheel and bundle hashes in `backend/tracker/platform/pgcontrib/manifest.json` | PostgreSQL; each bundle carries the source's `COPYRIGHT`, which also contains pgvector's licence notice | Compiled bundles in `backend/tracker/platform/pgcontrib/`, installed into the backend virtualenv | Source unchanged. `backend/scripts/package_pg_contrib.py` builds against a disposable copy of the exact pinned wheel. `backend/scripts/install_pg_contrib.py` verifies and installs it offline. Bundles cover macOS arm64 (deployment target 14.0), glibc Linux aarch64 and x86_64 (manylinux 2.28), and Windows x64. The Linux and Windows bundles also replace the wheel's CPU-specific `vector` library with a portable build of the same source version: pgvector builds with `-march=native` everywhere but macOS ARM, so the wheel's library stops with an illegal instruction on a CPU that lacks its build machine's features (an x86_64 one without AVX-512, for instance). The manifest pins every installed file's checksum. Setup installs the bundle before migrating, with no compiler. The installer refuses an unsupported platform, a different wheel or PostgreSQL version, or a damaged bundle before it writes anything, and the runtime refuses to start without the required extensions. A new wheel or PostgreSQL source means rebuilding and validating every target: the hand-run `.github/workflows/pg-contrib.yml` builds each bundle on its own platform, and its Windows job also writes `launcher/windows/runtime-lock.txt`, which resolves only on Windows; `VERIFIED_UPSTREAM_VERSIONS` in `embedded_db.py` stops a dependency bump from skipping that. A bundle is executable third-party material: review its build inputs and validation evidence with the binary. |
 | Embedding models | Hugging Face: `lightonai/DenseOn` (ONNX files from `onnx-community/DenseOn-ONNX`) and `sentence-transformers/all-MiniLM-L6-v2` | Apache-2.0 (each repository's model card) | Downloaded into `data/models/` (git-ignored) by `backend/tracker/semantic/provision.py` | No. Each file is pinned by commit and sha256 in `backend/tracker/semantic/manifest.py`. |
 
 ## Notices the licences require
 
-Two licences above ask for their notice to travel with the material. They are
-reproduced here as upstream publishes them at the pinned ref.
+Three licences above ask for their notice to travel with the material. They are
+reproduced here as upstream publishes them at the pinned ref, Adobe's without the
+comment mark before each line.
 
 Scrapling (`D4Vinci/Scrapling` v0.4.11, `LICENSE`), for the HTML sanitizer:
 
@@ -99,6 +100,46 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+Adobe's character maps (`pdfjs-dist` 6.5.438, `cmaps/LICENSE`), for a CV whose
+font names one:
+
+```text
+Copyright 1990-2009 Adobe Systems Incorporated.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or
+without modification, are permitted provided that the
+following conditions are met:
+
+Redistributions of source code must retain the above
+copyright notice, this list of conditions and the following
+disclaimer.
+
+Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following
+disclaimer in the documentation and/or other materials
+provided with the distribution.
+
+Neither the name of Adobe Systems Incorporated nor the names
+of its contributors may be used to endorse or promote
+products derived from this software without specific prior
+written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 Unicode CLDR (`unicode-org/cldr-json` 48.2.2, `LICENSE`), for the country names

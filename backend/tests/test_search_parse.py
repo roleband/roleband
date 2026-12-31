@@ -84,6 +84,13 @@ def test_remainder_keeps_unstructured_skill_terms():
         ("softwareentwickler in berlin", "software_engineering"),
         ("jefe de producto, madrid", "product_management"),
         ("产品经理", "product_management"),
+        # What follows the job is its team or subject, in a query as in a title.
+        ("recruiter, machine learning", "people_recruiting"),
+        ("account executive, compute", "sales_business_development"),
+        ("technical program manager, engineering", "technical_program_management"),
+        ("executive assistant", "business_operations_strategy"),
+        ("software engineer, supply chain", "software_engineering"),
+        ("software engineer, machine learning", "ml_ai_research"),
     ],
 )
 def test_a_query_names_the_family_its_postings_are_filed_under(query, family):

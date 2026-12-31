@@ -789,6 +789,17 @@ async def follow_merged_companies(session: AsyncSession) -> list[str]:
     return passed
 
 
+async def settle_roster(session: AsyncSession) -> list[str]:
+    """Bring the followed companies up to this build's lists, before anything
+    reads the roster: the built-ins have their rows, a company added before its
+    connector shipped gets it (without one every scan drops it with no error),
+    and a follow of a merged company passes on. Returns the merged slugs whose
+    follow was passed on. Commits nothing."""
+    await ensure_builtins(session)
+    await ensure_catalog_connectors(session)
+    return await follow_merged_companies(session)
+
+
 def slugs_to_scan(requested: Iterable[str], roster: Container[str]) -> set[str]:
     """The companies a scan of `requested` reads: a merged company that is not
     in the roster stands for the company that lists its roles."""

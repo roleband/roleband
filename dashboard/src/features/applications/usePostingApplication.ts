@@ -66,7 +66,7 @@ function provisionalCard(job: Job): ApplicationCard {
 }
 
 /** How often the open role is read again for what the person's assistant put on it. */
-const ROLE_POLL_MS = 15_000;
+export const ROLE_POLL_MS = 15_000;
 
 export interface PostingApplication {
   /** The board shows the role. */

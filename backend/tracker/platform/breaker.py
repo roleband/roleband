@@ -156,6 +156,14 @@ class CircuitBreaker:
     def blocked(self) -> bool:
         return self._blocked
 
+    @property
+    def pause_seconds(self) -> float:
+        """What is left of a pause the backend asked for; 0 when there is none,
+        or when the circuit admits nothing after it either."""
+        if self._blocked or self._state == _OPEN:
+            return 0.0
+        return max(0.0, self._deferred_until - self._clock())
+
     def defer(self, seconds: float) -> None:
         """Keep another request in this scope from starting during Retry-After."""
         self._deferred_until = max(self._deferred_until, self._clock() + seconds)

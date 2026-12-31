@@ -36,11 +36,9 @@ from sqlalchemy import exists, func, select, update
 
 from tracker.company_store import (
     ScanTarget,
-    ensure_builtins,
-    ensure_catalog_connectors,
     ensure_source_bindings,
-    follow_merged_companies,
     get_active_targets,
+    settle_roster,
     slugs_to_scan,
 )
 from tracker.config import Settings, get_settings
@@ -461,9 +459,7 @@ async def _ensure_state(
     """Seed what a tick plans from: built-ins, catalog connectors, bindings,
     schedule rows and provider state. With `commit` false the seeding is only
     flushed, so a dry run plans from it and its caller rolls it back."""
-    await ensure_builtins(session)
-    await ensure_catalog_connectors(session)
-    await follow_merged_companies(session)
+    await settle_roster(session)
     await ensure_source_bindings(session)
     targets = await get_active_targets(session)
     if not targets:
@@ -1143,6 +1139,37 @@ async def _has_peer(session, item: DueWork) -> bool:
     ))))
 
 
+async def _retry_at(session, schedule: SyncScheduleState, finished_at: datetime, settings: Settings) -> datetime:
+    """When a binding whose read failed is due again.
+
+    The plan spaces the retries of the companies it reads (`left_to_read`). One
+    read on its own deadline waits twice as long after each failure in a row,
+    and no longer than its next regular time.
+    """
+    backoff = settings.sync_provider_backoff_seconds
+    if settings.sync_schedule_plan_enabled and not _pinned(schedule, ScanMode.RECONCILE):
+        return finished_at + timedelta(seconds=backoff)
+    reads = (
+        ScrapeSourceRun.binding_id == schedule.binding_id,
+        ScrapeSourceRun.scan_mode == ScanMode.RECONCILE.value,
+    )
+    failed = [outcome.value for outcome in PRESSURE_OUTCOMES]
+    answered = select(func.coalesce(func.max(ScrapeSourceRun.id), 0)).where(
+        *reads, ScrapeSourceRun.outcome.not_in([*failed, SourceOutcome.UNATTEMPTED.value]),
+    ).scalar_subquery()
+    tries = await session.scalar(select(func.count()).where(
+        *reads, ScrapeSourceRun.outcome.in_(failed), ScrapeSourceRun.id > answered,
+    ))
+    regular = anchored_deadline(
+        finished_at,
+        cadence_seconds=schedule.reconcile_cadence_seconds,
+        minute_of_day=schedule.reconcile_anchor_minute,
+        timezone=schedule.schedule_timezone,
+    )
+    # Past ten doublings the regular time is always the nearer one.
+    return min(regular, finished_at + timedelta(seconds=backoff * 2 ** min(max(tries - 1, 0), 10)))
+
+
 async def record_work_result(
     session, item: DueWork, stats: dict, finished_at: datetime, settings
 ) -> None:
@@ -1153,8 +1180,8 @@ async def record_work_result(
     already finished.
     """
     if stats.get("deferred_reason"):
-        # A network with no job site answering came before this company
-        # started: nothing was asked, so nothing about it
+        # A network with no job site answering, or a pause the service asked
+        # for, came before this company: nothing was asked, so nothing about it
         # is known. Its schedule stays as it was, still due and still in the
         # first-scan or manual drain. Recorded as `unattempted`, a never-scanned
         # company would leave the drain and wait for the small shards.
@@ -1242,9 +1269,7 @@ async def record_work_result(
     else:
         # Keep authoritative freshness unchanged; retry later, after
         # the provider transition below decides the pressure window.
-        schedule.next_reconcile_at = finished_at + timedelta(
-            seconds=settings.sync_provider_backoff_seconds
-        )
+        schedule.next_reconcile_at = await _retry_at(session, schedule, finished_at, settings)
     if item.mode is ScanMode.RECONCILE:
         schedule.manual_requested_at = None
         schedule.manual_previous_reconcile_at = None

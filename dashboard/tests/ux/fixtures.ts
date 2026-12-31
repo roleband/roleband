@@ -9,7 +9,7 @@ import { test as base, expect } from "@playwright/test";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 
 export { expect };
-export type { Page } from "@playwright/test";
+export type { Locator, Page } from "@playwright/test";
 
 /**
  * Is this request one the unmocked-API guard should refuse?

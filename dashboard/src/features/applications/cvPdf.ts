@@ -7,6 +7,24 @@ import { quoted, type Quote, type Run } from "./cvMarks";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
+/** The character maps a Chinese, Japanese or Korean font may name in place of
+ *  holding its own: without them its words draw as nothing. Each is a file among
+ *  the built ones, fetched when a CV needs it. The page's policy lets it fetch
+ *  no `data:` address, so none is inlined. */
+const maps = import.meta.glob<string>("../../../node_modules/pdfjs-dist/cmaps/*.bcmap", { query: "?url&no-inline", import: "default", eager: true });
+const mapUrl = new Map(Object.entries(maps).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url]));
+
+/** Gives PDF.js the maps by name, where it would look for them in one folder. */
+class CharacterMaps {
+  async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+    const url = kind === "cMapUrl" && mapUrl.get(filename);
+    if (!url) throw new Error(`PDF.js asked for ${filename}, which is not shipped`);
+    const answer = await fetch(url);
+    if (!answer.ok) throw new Error(`${filename}: ${answer.status}`);
+    return new Uint8Array(await answer.arrayBuffer());
+  }
+}
+
 /** Where a marked run of words stands on its page, in fractions of the page. */
 export interface MarkBox {
   left: number;
@@ -35,7 +53,7 @@ async function runsOf(page: PDFPageProxy): Promise<Run[]> {
 
 /** Opens a CV's PDF. Rejects for a file it cannot read, such as a locked one. */
 export async function openCvPdf(bytes: ArrayBuffer): Promise<CvPdf> {
-  const task = getDocument({ data: bytes });
+  const task = getDocument({ data: bytes, BinaryDataFactory: CharacterMaps });
   let file: PDFDocumentProxy;
   try {
     file = await task.promise;

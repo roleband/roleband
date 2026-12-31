@@ -449,7 +449,7 @@ def detect_page(final_url: str, html: str) -> DetectedBoard | None:
     (GitHub: `www.github.careers`). The token is built from the URL, never from
     page text: the page chooses only WHICH family, and that choice is verified
     against the family's own board route before anything activates (the page
-    is attacker-influenced; `board_resolve.detect_by_page`).
+    is attacker-influenced; `board_resolve.read_page`).
     """
     surface = detect_surface(final_url)
     if surface is not None:

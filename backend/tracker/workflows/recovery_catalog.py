@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from tracker import __version__
 from tracker.connectors.recipes.recovery import CATALOG_LIMIT, RecoveryRecipe, compile_catalog
 from tracker.dataset_editions import client
 from tracker.dataset_editions.examine import Report
@@ -24,7 +25,6 @@ logger = logging.getLogger(__name__)
 _CATALOG_FILE = Path("recovery/catalog.json")
 _ASSET = "recovery.catalog.json"
 _SCHEMA = {"recovery": "1.0.0"}
-_ENGINE_CONTRACT = "recovery-1"
 
 
 def _draft(folder: Path) -> tuple[RecoveryRecipe, ...]:
@@ -50,7 +50,7 @@ def refresh(
 ) -> client.Result:
     return client.check(
         store, trust, allowed=allowed, manual=manual, bundled=None, schemas=_SCHEMA,
-        code=_ENGINE_CONTRACT, transport=transport, examine=_examine,
+        code=__version__, transport=transport, examine=_examine,
         asset_limits={_ASSET: CATALOG_LIMIT},
         tag_prefix="recovery-",
     )
@@ -61,7 +61,7 @@ def snapshot(store: Store, trust: Trust | None) -> tuple[RecoveryRecipe, ...]:
     if trust is None:
         return ()
     try:
-        choice = store.settle(trust, bundled=None, code=_ENGINE_CONTRACT, contract=_contract)
+        choice = store.settle(trust, bundled=None, code=__version__, contract=_contract)
         if choice.folder is not None:
             return _draft(choice.folder)
     except (ReleaseError, ValueError, OSError, RecursionError) as exc:

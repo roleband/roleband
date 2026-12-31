@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from tracker.schema import LevelBand, WorkplaceType
 from tracker.taxonomy.countries import BY_SLUG
 from tracker.taxonomy.locations import LOCATION_GROUPS
-from tracker.taxonomy.roles import family_named, get_group, keyword_spans
+from tracker.taxonomy.roles import classify_role, get_group, keyword_spans
 
 
 def _bounded_needles() -> dict[str, tuple[str, ...]]:
@@ -307,17 +307,17 @@ def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQu
             locations.append(slug)
 
     # --- role family ------------------------------------------------------ #
-    # A posting gets exactly one family, by the taxonomy's own precedence
-    # (`roles.family_named`): a sales, support or documentation engineer
-    # before software engineering's catch-all `engineer`. The query is read by
-    # the same rule, so the filter matches how postings are filed; the chosen
+    # A posting gets exactly one family, by `roles.classify_role`: the job its
+    # title names first, and a sales, support or documentation engineer before
+    # software engineering's catch-all `engineer`. The query is read by the
+    # same function, so the filter matches how postings are filed; the chosen
     # family's own keywords leave the remainder. Place names are read first and
     # blanked out here: "silicon" inside "silicon valley" names the region, not
     # the Hardware / Silicon family. The words taken out are the ones the
     # family was read from (`roles.keyword_spans`), matched by the same rule.
     families: list[str] = []
     unplaced = _blanked(text, spans[places_from:])
-    family = family_named(unplaced)
+    family = classify_role(unplaced)
     group = get_group(family) if family else None
     if group is not None:
         spans.extend(keyword_spans(unplaced, group.slug))

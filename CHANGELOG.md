@@ -43,7 +43,8 @@ Notable changes to RoleBand, newest first. The format follows
   follow: a product marketing range no longer sets a company's product pay, and
   plant and site engineers no longer count towards software pay. A level that
   rested only on another job's pay shows no figure from our data. A title such as
-  "VP, Data Science" now counts as management.
+  "VP, Data Science" now counts as management. Search reads your words the same
+  way.
 - **Base pay follows the company's own ranges.** Where a company posts a pay range
   for a level, the figure for that level now comes from the range, unless at least
   five government filings from the latest year say otherwise. One person's offer
@@ -51,6 +52,18 @@ Notable changes to RoleBand, newest first. The format follows
   the filings, state a range that the filed figure lies outside, the range decides
   however many filings there are. A manager's filing no longer counts as entry-level
   pay.
+- **More companies come with facts and pay.** Over 5,000 more companies now show
+  basic facts where the company states them: its website, headquarters, founding
+  year or headcount. Pay figures now draw on the posted ranges of over 1,400 more
+  companies.
+- **SpaceXAI is now SpaceX.** SpaceXAI's own careers page is gone, and its roles are
+  on SpaceX's. If you followed SpaceXAI, you now follow SpaceX and see all of its
+  roles that fit your search. The postings and applications you have at SpaceXAI
+  stay. If you had unfollowed or hidden SpaceX, nothing changes.
+- **Fewer notices about scans.** A careers page that is down, refuses to be read or
+  loads only in part no longer sends you a notice. Settings › Companies says so
+  beside the company. You still get a notice when a careers page is gone from its
+  address, or when no scan has reached it for days.
 - **No more notifications about data being out of date.** RoleBand still queues the
   scan that refreshes it, without telling you each time. If part of your radar
   has not updated for days because something keeps failing, one notice in the app
@@ -63,7 +76,11 @@ Notable changes to RoleBand, newest first. The format follows
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place. On Windows, a company or levels page that opens in a new tab loads
   again, instead of saying "Couldn't reconnect". So does any page you open in a new
-  tab yourself, with Ctrl or Shift held or with the middle mouse button.
+  tab yourself, with Ctrl or Shift held or with the middle mouse button. Undo after
+  a move takes back all of it, with the CV and cover letter it marked as sent. The
+  first notes you write on a saved role stay when you switch tabs. The Pipeline's
+  day words follow midnight while it stays open. The browser tab shows the light
+  in colour.
 
 ## [0.5.3]
 

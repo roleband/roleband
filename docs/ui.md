@@ -2045,7 +2045,8 @@ the way, offered at the end of the read and by the Workspace's step.
   draft unread. Where the role has a chosen CV already,
   the tick finishes the step and chooses nothing: the draft takes that CV's place only in the
   reader, which asks first. The open role is read again
-  every 15 seconds while it is on screen, so an assistant's draft shows without
+  every 15 seconds while it is on screen, and the Workspace's Activity with it, so
+  an assistant's draft shows without
   opening the role again.
 - **The CV tab** (`CvTab.tsx`) follows Workspace once the person's assistant put a
   CV or notes on the role, and shows what those notes say of the CV against the

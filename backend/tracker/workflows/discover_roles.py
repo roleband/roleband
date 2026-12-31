@@ -16,11 +16,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from tracker.company_store import (
-    ensure_builtins,
-    ensure_catalog_connectors,
     ensure_source_bindings,
-    follow_merged_companies,
     get_active_targets,
+    settle_roster,
     slugs_to_scan,
 )
 from tracker.config import get_settings
@@ -85,9 +83,7 @@ async def discover(
         if lock is None:
             return {"status": "deferred", "reason": "pipeline lock held"}
         try:
-            await ensure_builtins(session)
-            await ensure_catalog_connectors(session)
-            await follow_merged_companies(session)
+            await settle_roster(session)
             # Same reconciliation as the scrape: discovery also seeds company
             # rows, so it must not be able to leave one binding-less.
             await ensure_source_bindings(session)

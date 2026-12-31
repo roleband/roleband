@@ -31,7 +31,7 @@ import {
   applicationsDocumentsSent,
 } from "../../copy/gen/applications";
 import { CvPages } from "./CvPages";
-import { STANDINGS, shownScore, tabCv, type ShownScore } from "./cvNotes";
+import { STANDINGS, ofEarlierCv, pointNames, shownScore, tabCv, type ShownScore } from "./cvNotes";
 import { recordMoment } from "./recordDays";
 import "./cvTab.css";
 
@@ -98,9 +98,9 @@ function PointRow({ point, on, onPress }: { point: Point; on: boolean; onPress: 
 export function CvMain({ card, detail, chosen, onChoose, now }: {
   card: ApplicationCard;
   detail: ApplicationDetail;
-  /** The point the person is on, by its place in the notes. */
-  chosen: number | null;
-  onChoose: (index: number | null) => void;
+  /** The point the person is on, by its name (`pointNames`). */
+  chosen: string | null;
+  onChoose: (point: string | null) => void;
   now: Date;
 }) {
   const ids = useId();
@@ -115,6 +115,8 @@ export function CvMain({ card, detail, chosen, onChoose, now }: {
     );
   }
   const waits = notes.open.length > 0;
+  const earlier = ofEarlierCv(notes, cv?.doc ?? null);
+  const names = pointNames(notes.points);
   return (
     <div className="app-cv-tab">
       {/* A CV that went is past answering. */}
@@ -139,7 +141,7 @@ export function CvMain({ card, detail, chosen, onChoose, now }: {
           </div>
         </section>
       )}
-      {notes.of_earlier_draft && notes.points.length > 0 && <p className="app-cv-none">{applicationsCvEarlier()}</p>}
+      {earlier && notes.points.length > 0 && <p className="app-cv-none">{applicationsCvEarlier()}</p>}
       {STANDINGS.map((standing) => {
         const group = notes.points.map((point, index) => ({ point, index })).filter(({ point }) => point.standing === standing);
         return group.length > 0 && (
@@ -147,13 +149,13 @@ export function CvMain({ card, detail, chosen, onChoose, now }: {
             <h2 id={`${ids}-${standing}`} className="eyebrow app-cv-label app-cv-group">{GROUP[standing]()}</h2>
             <ul className="app-cv-points">
               {group.map(({ point, index }) => (
-                <PointRow key={index} point={point} on={chosen === index} onPress={() => onChoose(chosen === index ? null : index)} />
+                <PointRow key={index} point={point} on={chosen === names[index]} onPress={() => onChoose(chosen === names[index] ? null : names[index])} />
               ))}
             </ul>
           </section>
         );
       })}
-      {notes.quotes === "not_checked" && notes.points.some((point) => point.lines.length > 0) && (
+      {!earlier && notes.quotes === "not_checked" && notes.points.some((point) => point.lines.length > 0) && (
         <p className="app-cv-none">{applicationsCvNotChecked()}</p>
       )}
     </div>
@@ -194,7 +196,7 @@ function CvScore({ shown }: { shown: ShownScore }) {
 export function CvAside({ card, detail, chosen, now, onRead, onUse, onUndo }: {
   card: ApplicationCard;
   detail: ApplicationDetail;
-  chosen: number | null;
+  chosen: string | null;
   now: Date;
   /** Opens the CV on the tab to read. */
   onRead: () => void;
@@ -214,7 +216,7 @@ export function CvAside({ card, detail, chosen, now, onRead, onUse, onUndo }: {
     [about, notes],
   );
   const on = useMemo(
-    () => new Set(about && chosen != null ? notes.points[chosen]?.lines.map((line) => line.text) : []),
+    () => new Set(about && chosen != null ? notes.points[pointNames(notes.points).indexOf(chosen)]?.lines.map((line) => line.text) : []),
     [about, notes, chosen],
   );
   const press = async (act: () => Promise<boolean>, took: number | null) => {

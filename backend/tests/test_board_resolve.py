@@ -1,7 +1,7 @@
 """A pasted careers page names its board; the board must answer.
 
 `detect_page` is pure: which family a page's markers name, with the token taken
-from the URL it was served at. `detect_by_page` adds the fetch and the
+from the URL it was served at. `read_page` adds the fetch and the
 verification. Every network answer here is a `MockTransport` serving the real
 fixture bodies, so verification runs each family's own count reader.
 """
@@ -16,7 +16,7 @@ import pytest
 
 from tracker import board_resolve
 from tracker.ats_detect import DetectedBoard, detect_page
-from tracker.board_resolve import detect_by_page, resolve_pasted_board
+from tracker.board_resolve import read_page, resolve_pasted_board
 from tracker.config import get_settings
 
 FIXTURES = Path(__file__).parent / "fixtures/listings"
@@ -57,7 +57,7 @@ def test_a_page_that_names_no_board_we_can_place(url, html):
     assert detect_page(url, html) is None
 
 
-# --- detect_by_page: fetch, policy, verification ---------------------------- #
+# --- read_page: fetch, policy, verification --------------------------------- #
 
 
 def _client(routes: dict[str, httpx.Response], seen: list[str]) -> httpx.AsyncClient:
@@ -84,7 +84,7 @@ async def test_a_jibe_page_whose_board_answers_is_detected():
         "https://jobs.acme.example/api/jobs": httpx.Response(200, text=JIBE),
     }
     async with _client(routes, seen) as client:
-        board = await detect_by_page("https://jobs.acme.example/careers", slug="acme", client=client)
+        board = (await read_page("https://jobs.acme.example/careers", slug="acme", client=client)).board
 
     assert board == DetectedBoard("jibe", "jobs.acme.example")
     assert seen[1].startswith("https://jobs.acme.example/api/jobs")
@@ -114,7 +114,7 @@ async def test_a_redirected_page_names_the_host_that_served_it():
             200, text=RADANCY.replace("careers.arm.com", "careers.acme.example")),
     }
     async with _client(routes, seen) as client:
-        board = await detect_by_page("https://acme.example/careers", slug="acme", client=client)
+        board = (await read_page("https://acme.example/careers", slug="acme", client=client)).board
     assert board == DetectedBoard("radancy", "careers.acme.example")
 
 
@@ -126,7 +126,7 @@ async def test_an_avature_portal_that_states_its_total_is_detected():
         "https://jobs.acme.example/en_US/careers/SearchJobs/": httpx.Response(200, text=AVATURE),
     }
     async with _client(routes, seen) as client:
-        board = await detect_by_page("https://jobs.acme.example/en_US/careers", slug="acme", client=client)
+        board = (await read_page("https://jobs.acme.example/en_US/careers", slug="acme", client=client)).board
     assert board == DetectedBoard("avature", "jobs.acme.example|en_US/careers")
 
 
@@ -142,11 +142,11 @@ async def test_a_board_that_does_not_answer_its_route_is_not_detected():
             200, text="<html>10 cards and no stated total</html>"),
     }
     async with _client(routes, seen) as client:
-        assert await detect_by_page("https://apply.acme.example/en_US/careers", slug="acme", client=client) is None
+        assert (await read_page("https://apply.acme.example/en_US/careers", slug="acme", client=client)).board is None
 
     dead: list[str] = []
     async with _client({"https://jobs.acme.example/": _page("jibeapply")}, dead) as client:
-        assert await detect_by_page("https://jobs.acme.example/", slug="acme", client=client) is None
+        assert (await read_page("https://jobs.acme.example/", slug="acme", client=client)).board is None
     assert len(dead) == 2  # the page, then the probe that 404ed
 
 
@@ -158,7 +158,7 @@ async def test_a_source_policy_refuses_before_the_board_is_probed(monkeypatch):
     seen: list[str] = []
     routes = {"https://jobs.acme.example/": _page("jibeapply")}
     async with _client(routes, seen) as client:
-        assert await detect_by_page("https://jobs.acme.example/", slug="acme", client=client) is None
+        assert (await read_page("https://jobs.acme.example/", slug="acme", client=client)).board is None
     assert seen == ["https://jobs.acme.example/"]
 
 
@@ -168,7 +168,7 @@ async def test_any_failure_leaves_the_company_pending_and_never_raises():
         raise RuntimeError("something nobody planned for")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(explode)) as client:
-        assert await detect_by_page("https://jobs.acme.example/", slug="acme", client=client) is None
+        assert (await read_page("https://jobs.acme.example/", slug="acme", client=client)).board is None
 
 
 @pytest.mark.asyncio
@@ -211,7 +211,7 @@ async def test_a_board_answer_cut_by_the_byte_cap_is_not_a_board(monkeypatch):
     }
     monkeypatch.setattr(board_resolve, "PROBE_MAX_BYTES", len(JIBE) // 2)
     async with _client(routes, []) as client:
-        assert await detect_by_page("https://jobs.acme.example/careers", slug="acme", client=client) is None
+        assert (await read_page("https://jobs.acme.example/careers", slug="acme", client=client)).board is None
 
 
 # --- a pending add names the family its page named, and why ----------------- #

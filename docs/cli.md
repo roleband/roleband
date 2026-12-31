@@ -1232,7 +1232,7 @@ Operation `pursuits.save_cv_notes`. Changes your data under **Tracking progress*
 roleband pursuits save-cv-notes OPPORTUNITY_ID --if-revision IF_REVISION [options]
 ```
 
-- `OPPORTUNITY_ID`: The opportunity the CV is for. It must have a pursuit.
+- `OPPORTUNITY_ID`: The opportunity the CV is for. It must be in the person's pipeline.
 - `--document-id DOCUMENT_ID`: The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.
 - `--if-revision IF_REVISION` (required): The revision pursuits.cv_notes gave; 0 for the first notes.
 - `--score SCORE`: How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.

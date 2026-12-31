@@ -412,3 +412,38 @@ async def test_an_outage_rings_once_and_its_companies_leave_when_scans_get_throu
     assert [(r.source_type, r.source_id) for r in await _coverage_rows(db_session)] == [
         ("binding", 21),
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_notice_goes_once_a_scan_tried_and_failed(db_session):
+    """It says no scan reached the page. After one did it would be untrue, and
+    a failed scan rings for nobody."""
+    await _company(db_session, "stalled", binding_id=21)
+    await _scan(db_session, 21, "stalled", "ok", timedelta(days=4))
+    await db_session.commit()
+    await generate_coverage_notifications(db_session, now=NOW)
+    await db_session.commit()
+    assert [row.title for row in await _coverage_rows(db_session)] == ["Waiting to scan Stalled"]
+    await _scan(db_session, 21, "stalled", "failed", timedelta(0), errors=["ReadError: "], scanned=0)
+    await db_session.commit()
+    assert await generate_coverage_notifications(db_session, now=NOW + timedelta(days=1)) == 0
+    await db_session.commit()
+    assert await _coverage_rows(db_session) == []
+
+
+@pytest.mark.asyncio
+async def test_an_outage_notice_goes_once_its_companies_were_tried(db_session):
+    bindings = range(31, 31 + OUTAGE_MIN)
+    for binding in bindings:
+        await _company(db_session, f"e-{binding}", binding_id=binding)
+        await _scan(db_session, binding, f"e-{binding}", "ok", timedelta(days=5))
+    await db_session.commit()
+    await generate_coverage_notifications(db_session, now=NOW)
+    await db_session.commit()
+    assert [row.source_type for row in await _coverage_rows(db_session)] == ["outage"]
+    for binding in bindings:
+        await _scan(db_session, binding, f"e-{binding}", "failed", timedelta(0), errors=["ReadError: "], scanned=0)
+    await db_session.commit()
+    await generate_coverage_notifications(db_session, now=NOW + timedelta(days=1))
+    await db_session.commit()
+    assert await _coverage_rows(db_session) == []

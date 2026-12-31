@@ -19,7 +19,9 @@ re-estimate that takes the wrong set shows it in the number.
 
 from __future__ import annotations
 
+import asyncio
 import shutil
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -327,6 +329,27 @@ async def test_job_detail_shows_the_applied_set_until_the_switch_lands(api_clien
     assert after["comp_median"] == 330_000 == (await _medians(db_session))["acme:0"]
     assert 330_000 in answered(after) and 300_000 not in answered(after)
     assert after["comp_package"] != before["comp_package"]
+
+
+@pytest.mark.asyncio
+async def test_the_engine_answers_while_the_pay_table_is_built(db_session, monkeypatch):
+    """No process has built the table since the update, and a save needs it."""
+    monkeypatch.setattr(get_settings(), "builtin_pay_enabled", True)
+    monkeypatch.setattr(reestimate_module, "cached_rows", lambda: time.sleep(0.5) or [])
+    answered = 0
+
+    async def answer():
+        nonlocal answered
+        while True:
+            await asyncio.sleep(0.01)
+            answered += 1
+
+    screens = asyncio.create_task(answer())
+    try:
+        await reference_inputs(db_session)
+    finally:
+        screens.cancel()
+    assert answered >= 5
 
 
 @pytest.mark.asyncio

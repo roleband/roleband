@@ -95,7 +95,6 @@ function ConnectorCell({
   answering: boolean;
 }) {
   const coverage = status?.coverage ?? null;
-  const needsAttention = !!coverage?.rings;
   // The coverage clock: when a scan last read the whole board.
   const scanned = on ? shortAge(hoursSince(status?.last_full_scan_at)) : null;
 
@@ -105,7 +104,10 @@ function ConnectorCell({
   let title = connectorText(company);
   let review = false;
 
-  if (needsAttention && coverage) {
+  // Coverage comes only for a company scanned on its own whose page is gone, or
+  // that no scan has read in full lately. The bell keeps quiet about most of the
+  // latter, so they are said here.
+  if (coverage) {
     dot = "is-warn";
     warn = true;
     const days = coverage.days_since_full_scan;

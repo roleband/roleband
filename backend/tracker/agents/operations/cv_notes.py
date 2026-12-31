@@ -12,17 +12,15 @@ receipts and rows outlive the notes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents import cv_notes, role_documents
-from tracker.agents.activity import Changed, Said
 from tracker.agents.cv_notes import (
     OpenQuestion,
     Point,
@@ -41,7 +39,8 @@ from tracker.agents.operations.descriptor import (
 )
 from tracker.agents.operations.documents import PURSUITS_DOCUMENTS
 from tracker.agents.operations.envelope import NextAction, OperationError
-from tracker.db.models import Job, Pursuit
+from tracker.agents.operations.pursuits import pursuit_not_found
+from tracker.db.models import Pursuit
 
 
 class CvNotesInput(Shape):
@@ -86,7 +85,7 @@ class CvNotesView(Shape):
 
 
 class SaveCvNotesInput(Shape):
-    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must have a pursuit.")
+    opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must be in the person's pipeline.")
     if_revision: int = Field(ge=0, description="The revision pursuits.cv_notes gave; 0 for the first notes.")
     document_id: int | None = Field(
         default=None, ge=1,
@@ -165,16 +164,10 @@ PURSUITS_SAVE_CV_NOTES = OperationDescriptor(
 OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_CV_NOTES, PURSUITS_SAVE_CV_NOTES)
 
 
-def _no_pursuit(opportunity_id: int) -> OperationError:
-    return OperationError(
-        "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
-    )
-
-
 async def notes(session: AsyncSession, opportunity_id: int) -> CvNotesView:
     pursuit_id = await session.scalar(select(Pursuit.id).where(Pursuit.job_id == opportunity_id))
     if pursuit_id is None:
-        raise _no_pursuit(opportunity_id)
+        raise pursuit_not_found(opportunity_id)
     kept = await cv_notes.notes_of(session, pursuit_id)
     if kept is None:
         return CvNotesView(opportunity_id=opportunity_id, revision=0)
@@ -203,7 +196,8 @@ async def save_notes(session: AsyncSession, params: SaveCvNotesInput, *, directo
         ) from None
     except role_documents.DocumentSent:
         raise OperationError(
-            "invalid_input", "That CV went with an application, so its notes stay as they are.",
+            "invalid_input",
+            "That CV went with an application, so it takes no more notes. Notes saved without document_id replace the ones it has.",
             details={"field": "document_id", "reason": "sent"},
         ) from None
     except cv_notes.NotInPipeline:
@@ -220,21 +214,3 @@ async def save_notes(session: AsyncSession, params: SaveCvNotesInput, *, directo
     return CvNotesSaved(
         opportunity_id=params.opportunity_id, revision=kept.revision, quotes="checked" if kept.quotes_checked else "not_checked",
     )
-
-
-@dataclass(frozen=True)
-class CvNotesActivity:
-    """What saved notes list on the Activity screen: the role they are for,
-    named only while the person shares postings, and none of their words."""
-
-    opportunity_id: int
-    postings: bool
-
-    async def before(self, session: AsyncSession) -> dict[str, str] | None:
-        job = await session.get(Job, self.opportunity_id)
-        return {"title": job.title, "company": job.company} if job is not None and self.postings else None
-
-    def entry(self, before: Any, result: BaseModel) -> Changed:
-        facts: dict[str, Any] = {**(before or {}), "opportunity_id": self.opportunity_id}
-        at = f" for {facts['title']} at {facts['company']}" if before else ""
-        return Changed(Said("pursuit.cv_noted", f"Saved notes on your CV{at}", facts))

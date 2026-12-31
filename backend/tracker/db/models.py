@@ -1491,6 +1491,12 @@ def shown_on_board():
     )
 
 
+def draft_to_send():
+    """A role's document that goes with its next application: not sent yet, and
+    not one an assistant made that waits for the person, which is never sent."""
+    return and_(PursuitDocument.submission_id.is_(None), PursuitDocument.awaiting_review.is_(False))
+
+
 #: The pursuit events that take a role out of the pipeline and bring it back.
 #: A removal moves the role to Considering and takes its star; a return puts
 #: the star back with the role at Considering; a restore, the removal's Undo,

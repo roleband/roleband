@@ -1575,7 +1575,12 @@ class _Figure(NamedTuple):
     end: int
 
 
-_RANGE_JOIN_RE = re.compile(r"\s*" + _JOINS + r"\s*(?:(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
+#: A sign may follow the first amount ("250.000 € - 300.000 €"), though not before "and":
+#: "200.000 € and 300.000 € OTE" states two figures. So does "200.000 € - OTE 300.000 €",
+#: whose capitals are no currency.
+_RANGE_JOIN_RE = re.compile(
+    r"\s*(?:[" + SIGNS + r"]\s*(?!and\b))?" + _JOINS
+    + r"\s*(?:(?!OTE\b)(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
 
 
 def _figures(words: str) -> list[_Figure]:

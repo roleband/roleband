@@ -85,12 +85,15 @@ class Point(_Part):
         return self
 
 
-class CvNotes(_Part):
-    open: list[OpenQuestion] = Field(default_factory=list, max_length=5)
-    told: list[Told] = Field(default_factory=list, max_length=60)
-    points: list[Point] = Field(default_factory=list, max_length=24)
-    score: Score | None = None
-    usual_score: Score | None = None
+class CvNotes(NamedTuple):
+    """One set of notes, of parts already checked. The operation's input states
+    how many of each there may be."""
+
+    open: list[OpenQuestion]
+    told: list[Told]
+    points: list[Point]
+    score: Score | None
+    usual_score: Score | None
 
 
 class Misquote(NamedTuple):
@@ -123,7 +126,8 @@ class _Letters(NamedTuple):
     """The letters and digits of a text, in one case: what a line break, a
     hyphenation, a joined letter or a quote mark never changes. A number also
     keeps the point or comma inside it and the minus before it, so 4.0 is not 40.
-    `gaps` holds where something between two kept characters was left out."""
+    `gaps` holds where something between two kept characters was left out, and
+    each side of a minus: before a number it may be a list's dash."""
 
     text: str
     gaps: frozenset[int]
@@ -142,6 +146,7 @@ def _letters(*parts: str) -> _Letters:
             elif char in "-\N{MINUS SIGN}" and after.isdigit() and not before.isalnum():
                 gaps.add(len(kept))
                 kept.append("-")
+                gaps.add(len(kept))
             else:
                 gaps.add(len(kept))
     return _Letters("".join(kept), frozenset(gaps))
@@ -149,7 +154,9 @@ def _letters(*parts: str) -> _Letters:
 
 def _find(source: _Letters, quote: str) -> int:
     """Where the quote starts in the source, -1 when it is not there. A number at
-    either end of the quote is the whole number there, never a part of one."""
+    either end of the quote is the whole number there, never a part of one, and
+    a quote may start after its minus. A word there may be a part of a longer
+    one: the text of a PDF can run two words together."""
     wanted = _letters(quote).text
     if not any(char.isalnum() for char in wanted):
         return -1
@@ -211,8 +218,6 @@ async def _file_of(session: AsyncSession, job_id: int, document_id: int) -> Purs
     """The CV of this role the notes may be about: one an assistant made, not
     sent yet. A file of the person's own is never read (docs/decisions/0076)."""
     row = await role_documents.document_on(session, job_id, document_id)
-    # As it is now: the session may hold it from before another one sent it.
-    await session.refresh(row)
     if row.kind != role_documents.CV or not (row.awaiting_review or row.chosen_at is not None):
         raise LookupError("document not found")
     if row.submission_id is not None:

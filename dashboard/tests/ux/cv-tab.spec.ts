@@ -5,20 +5,36 @@
 import { agentAccessFixture, applicationCardFixture, applicationDetailFixture, jobDetailFixture } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
 import { detail, installBoardRoutes } from "./boardHarness";
-import { expect, mockApi, mockGet, test, type Page } from "./fixtures";
+import { expect, mockApi, mockGet, test, type Locator, type Page } from "./fixtures";
 
 const ID = 101;
 const LINES = ["Led nine engineers through the move", "Owned the event pipeline"];
 
+const HELVETICA = ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+/** A Chinese font as reportlab writes one: not in the file, and read by a character map it only names. */
+const song = (map: string) => [
+  `<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /${map} /DescendantFonts [6 0 R] >>`,
+  "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /DW 1000 /FontDescriptor 7 0 R"
+    + " /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 0 >> >>",
+  "<< /Type /FontDescriptor /FontName /STSong-Light /Flags 6 /FontBBox [-25 -254 1000 880] /ItalicAngle 0"
+    + " /Ascent 752 /Descent -271 /CapHeight 737 /StemV 58 >>",
+];
+const CHINESE = ["带领九名工程师", "负责支付系统"];
+/** The two lines as each map reads them. The second is small enough for a build to write into the code. */
+const MAPS = {
+  "UniGB-UCS2-H": CHINESE.map((line) => Array.from(line, (char) => char.charCodeAt(0).toString(16).padStart(4, "0")).join("")),
+  "GB-EUC-H": ["b4f8c1ecbec5c3fbb9a4b3cccaa6", "b8bad4f0d6a7b8b6cfb5cdb3"],
+};
+
 /** A real one-page PDF with a line of text at each height. */
-function pdf(lines: string[]): Buffer {
-  const text = lines.map((line, index) => `BT /F1 14 Tf 72 ${700 - index * 200} Td (${line}) Tj ET`).join("\n");
+function pdf(lines: string[], fonts = HELVETICA): Buffer {
+  const text = lines.map((line, index) => `BT /F1 14 Tf 72 ${700 - index * 200} Td ${line} Tj ET`).join("\n");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
     `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...fonts,
   ];
   let file = "%PDF-1.4\n";
   const at = objects.map((object, index) => {
@@ -31,8 +47,22 @@ function pdf(lines: string[]): Buffer {
   return Buffer.from(`${file}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`, "latin1");
 }
 
-async function openCvTab(page: Page) {
-  const file = pdf(LINES);
+/** Whether anything is drawn on the white of the page: grey at this size. */
+const hasInk = (sheet: Locator) => sheet.locator("canvas").evaluate((el: HTMLCanvasElement) => {
+  const { data } = el.getContext("2d")!.getImageData(0, 0, el.width, el.height);
+  return data.some((value, index) => index % 4 === 0 && value < 200 && data[index + 3] === 255);
+});
+
+/** What the page's policy refuses while the test runs. */
+function refusals(page: Page): string[] {
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
+  });
+  return refused;
+}
+
+async function openCvTab(page: Page, lines = LINES, file = pdf(lines.map((line) => `(${line})`))) {
   const cv = { id: 6, kind: "cv" as const, filename: "Robin CV.pdf", media_type: "application/pdf", size_bytes: file.length, attached_at: new Date().toISOString() };
   const documents = { drafts: [] as typeof cv[], for_review: [cv], submissions: [] };
   await installBoardRoutes(page);
@@ -52,8 +82,8 @@ async function openCvTab(page: Page) {
       revision: 1, saved_at: new Date().toISOString(), document_id: 6, of_earlier_draft: false, quotes: "checked",
       open: [{ question: "Did you hire any of the nine?", why: "They ask for a team built from scratch." }],
       points: [
-        { asks: "4+ years managing engineers", standing: "thin", note: "No years.", lines: [{ text: LINES[0], place: "Northwind", page: 1 }] },
-        { asks: "Runs systems at scale", standing: "strong", note: "", lines: [{ text: LINES[1], place: "Contoso", page: 1 }] },
+        { asks: "4+ years managing engineers", standing: "thin", note: "No years.", lines: [{ text: lines[0], place: "Northwind", page: 1 }] },
+        { asks: "Runs systems at scale", standing: "strong", note: "", lines: [{ text: lines[1], place: "Contoso", page: 1 }] },
         ...Array.from({ length: 12 }, (_, index) => ({ asks: `Something else they ask, ${index}`, standing: "missing" as const, note: "Nothing on it.", lines: [] })),
       ],
       score: 60, usual_score: 45,
@@ -73,23 +103,17 @@ async function openCvTab(page: Page) {
 }
 
 test("a point pressed lights its own line on the CV's page, and the CV is taken from beside it", async ({ page }) => {
-  const refused: string[] = [];
-  page.on("console", (message) => {
-    if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
-  });
+  const refused = refusals(page);
   const { panel, chosen } = await openCvTab(page);
   await expect(panel.getByRole("tab", { name: msg("role-job-detail-tab-cv") })).toHaveAttribute("aria-selected", "true");
   const side = panel.getByRole("region", { name: msg("applications-cv-draft") });
   await expect(side.getByRole("img", { name: msg("applications-cv-score-said", { score: 60 }) })).toBeVisible();
 
-  // The page is the file's own, drawn: on the white, some of it is ink, grey at this size.
+  // The page is the file's own, drawn.
   const sheet = side.locator(".app-cv-sheet");
   const marks = sheet.locator("i");
   await expect(marks).toHaveCount(2);
-  await expect.poll(() => sheet.locator("canvas").evaluate((el: HTMLCanvasElement) => {
-    const { data } = el.getContext("2d")!.getImageData(0, 0, el.width, el.height);
-    return data.some((value, index) => index % 4 === 0 && value < 200 && data[index + 3] === 255);
-  })).toBe(true);
+  await expect.poll(() => hasInk(sheet)).toBe(true);
 
   // The first line stands at 700 of 792 points, the second 200 under it.
   const page1 = (await sheet.boundingBox())!;
@@ -111,6 +135,17 @@ test("a point pressed lights its own line on the CV's page, and the CV is taken 
   expect(chosen).toEqual(["PUT", "DELETE"]);
   expect(refused).toEqual([]);
 });
+
+for (const [map, written] of Object.entries(MAPS)) {
+  test(`a Chinese CV whose font only names its characters, by ${map}, is drawn, and its lines are marked`, async ({ page }) => {
+    const refused = refusals(page);
+    const { panel } = await openCvTab(page, CHINESE, pdf(written.map((line) => `<${line}>`), song(map)));
+    const sheet = panel.locator(".app-cv-sheet");
+    await expect(sheet.locator("i")).toHaveCount(2);
+    await expect.poll(() => hasInk(sheet)).toBe(true);
+    expect(refused).toEqual([]);
+  });
+}
 
 test("the score and the pages stay in view while the points scroll, and a group's name holds under the tabs", async ({ page }) => {
   const { panel } = await openCvTab(page);

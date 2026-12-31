@@ -509,7 +509,7 @@ _REFINED_JOB = re.compile(r"(?<![a-z0-9])principal architect(?![a-z0-9])")
 #: Jobs named by a word that is no role noun elsewhere ("Executive Producer", "Partner
 #: Engineering", "Lead Generation"). A design lead designs a screen or a chip.
 _JOB = re.compile(
-    r"(?<![a-z0-9])(?:account executive|(?:sales|account|business development) representative"
+    r"(?<![a-z0-9])(?:account executive|(?:sales|account|(?:sales|business) development) representative"
     r"|business partner|people partner|accountant|controller|auditor|(?<!design )lead)(?![a-z0-9])"
 )
 #: Role nouns' longer forms that name a team: "Platform Engineering", "Supply Chain
@@ -677,7 +677,7 @@ def _first_family(text: str) -> str | None:
 #: two words are also the halves of a chip line, and a "web" is also a roll of film, so
 #: those say software only right before "engineer".
 SOFTWARE_WORD = re.compile(
-    r"\b(?:software|sw|swe|sde|developer|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
+    r"\b(?:software|sw|swe|sde|developer|agents?|full[- ]?stack|frontend|backend|cloud|ai|ml|ios|android"
     r"|robotic process|(?:front[- ]end|back[- ]end|web) engineer)\b", re.I)
 #: "Engineer" and nothing but a level or a kind of work beside it, so the next part says
 #: of what ("Sr Engineer, Process", "Test Engineer, Propulsion Components"). A "systems"
@@ -867,15 +867,6 @@ _FINANCE_CONTROLLER = re.compile(
     r"controller\b(?!\s+(?:engineer|designer|developer|architect|design|verification|validation"
     r"|firmware|software|hardware|lead engineer))"
 )
-
-
-def family_named(text: str) -> str | None:
-    """The family `text`'s own words name, by the precedence every posting is
-    filed with: specialised families before software engineering's catch-all
-    `engineer`, and a management title keeps its specialisation. Without
-    `classify_role`'s chief-of-staff, segment and team rules, which read a
-    posting title, not a search."""
-    return _first_family(text)
 
 
 def classify_department(text: str) -> str | None:

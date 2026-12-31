@@ -59,8 +59,10 @@ def test_role_subject_and_physical_engineering_keep_their_family(title, departme
 
 #: Physical engineering named by its discipline, with no department to say so. Without
 #: a keyword of its own each falls to software's bare "engineer", or to the business
-#: word it carries. One title per keyword, so a dropped keyword fails.
+#: word it carries. A keyword holds beside a word that keeps the wider reading of
+#: disciplines away ("data", "manufacturing").
 PHYSICAL_ENGINEERING = (
+    "Data Center Thermal Engineer",
     "Principal Materials Engineer",
     "Thermal Engineer",
     "Structures Engineer",
@@ -144,6 +146,7 @@ PHYSICAL_ENGINEERING_IN_MORE_WORDS = (
     "Validation Engineer, Power Electronics",
     "Development Engineer II, Solid Rocket Motors",
     "Project Engineer - Electrical",
+    "Wire Harness Engineer",
     "Photonics Hardware Validation Engineer",
     "Senior Principal Photonics Test Engineer",
     "Hardware Design Engineer",
@@ -172,6 +175,7 @@ PHYSICAL_ENGINEERING_IN_MORE_WORDS_CONTROLS = {
     "Systems Engineer, Avionics": "infrastructure_sre",
     "Sr. System Development Engineer, AWS EC2 Manufacturing Infrastructure": "software_engineering",
     "Senior Satellite Software Engineer": "software_engineering",
+    "Agent Harness Engineer": "software_engineering",
     "Software Engineer, Satellite Platform": "software_engineering",
     "Senior AI Engineer, Battery Systems": "software_engineering",
     "Optical Network Engineer": "infrastructure_sre",
@@ -203,6 +207,7 @@ THE_JOB_COMES_FIRST = {
     "Recruiter, Product Management": "people_recruiting",
     "UX Designer, Data Science": "design_ux",
     "Account Executive, Data Science": "sales_business_development",
+    "Sales Development Representative, Cybersecurity": "sales_business_development",
     "Senior Product Designer, AI/ML Platform": "design_ux",
     "Customer Success Manager, Data Platform": "customer_success",
 }

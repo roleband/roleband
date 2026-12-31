@@ -20,6 +20,7 @@ import pytest
 from tracker.company_store import (
     ensure_catalog_connectors,
     get_active_targets,
+    settle_roster,
 )
 from tracker.db.models import TrackedCompany
 
@@ -51,6 +52,14 @@ async def test_a_pending_row_gains_the_connector_the_catalog_now_has(db_session)
     assert upgraded == ["spacex"]
     row = await db_session.get(TrackedCompany, "spacex")
     assert (row.adapter, row.board_token, row.status) == ("greenhouse", "spacex", "active")
+
+
+@pytest.mark.asyncio
+async def test_what_every_scan_starts_with_gives_it_the_connector_too(db_session):
+    db_session.add(_pending("spacex", "SpaceX", enabled=True))
+    await db_session.flush()
+    await settle_roster(db_session)
+    assert (await get_active_targets(db_session))["spacex"]["adapter"] == "greenhouse"
 
 
 @pytest.mark.asyncio

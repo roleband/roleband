@@ -41,7 +41,7 @@ import re
 from collections.abc import Callable, Iterable
 from difflib import SequenceMatcher
 
-from tracker.lineage.content_diff import Description, Passage, compare
+from tracker.lineage.content_diff import Description, Passage, own_passages
 from tracker.lineage.place_text import (
     GENERIC_PLACE_WORDS,
     differs_only_by_place,
@@ -124,12 +124,12 @@ def differs_by_explained_passages(
     """True when every passage only one side has is explained, and what is
     left differs by at most `MAX_OTHER_WORDS` words or only by place."""
     left_places, right_places = list(left_places), list(right_places)
-    diff = compare(left, right, snippet_limit=10_000)
-    if not diff.comparable:
+    if not left.passages or not right.passages:
         return False
+    left_only, right_only = own_passages(left, right)
     places = [*left_places, *right_places]
-    left_classes = [(p, passage_class(p, places, recurrence, min_recurrence)) for p in diff.left_only]
-    right_classes = [(p, passage_class(p, places, recurrence, min_recurrence)) for p in diff.right_only]
+    left_classes = [(p, passage_class(p, places, recurrence, min_recurrence)) for p in left_only]
+    right_classes = [(p, passage_class(p, places, recurrence, min_recurrence)) for p in right_only]
 
     def stated_pay(classes: list) -> bool:
         return any(c == "pay" and re.search(r"\d", p.text) for p, c in classes)

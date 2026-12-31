@@ -336,7 +336,7 @@ describe("CompaniesSection — the ledger", () => {
 
   it("reports what the scans did, not what the catalog claims", async () => {
     // Google's catalog entry says `live`. No scan has read its board in full
-    // for 5 days and the bell rings for it. Printing "Live" here is the most
+    // for 5 days, and the bell keeps quiet about it. Printing "Live" here is the most
     // expensive lie the screen can tell. Meta, scanned 3 hours ago, is Live
     // with its clock on hover.
     const threeHoursAgo = new Date(Date.now() - 3 * 3_600_000).toISOString();
@@ -346,7 +346,7 @@ describe("CompaniesSection — the ledger", () => {
         target({
           slug: "google", display: "Google", last_full_scan_at: new Date(Date.now() - 5.2 * 86_400_000).toISOString(),
           coverage: {
-            cause: "unreachable", held_open: 4, days_since_full_scan: 5.2, rings: true,
+            cause: "unreachable", held_open: 4, days_since_full_scan: 5.2, rings: false,
             title: "Couldn't scan Google · 5 days", body: "Its careers page isn't answering.",
             say: said("notif-coverage-scan-title", { company: "Google", days: 5 }, "notif-coverage-unreachable"),
           },
@@ -521,7 +521,7 @@ describe("CompaniesSection — the ledger", () => {
     expect(count.title).not.toMatch(/place/);
   });
 
-  it("shows a broken company in the bell's own words, and breaks every row the bell rings for", async () => {
+  it("shows a broken company in its Coverage words, whether or not the bell rings for it", async () => {
     vi.mocked(api.syncTargets).mockResolvedValue({
       freshness_max_hours: 26,
       companies: [
@@ -533,11 +533,11 @@ describe("CompaniesSection — the ledger", () => {
             say: said("notif-coverage-empty-title", { company: "Google", days: 2 }, "notif-coverage-empty-listing"),
           },
         }),
-        // Attempted 3 hours ago, read in part: the bell rings, so the row must not say Live.
+        // Attempted 3 hours ago, read in part: the bell is quiet, and the row must not say Live.
         target({
           slug: "meta", display: "Meta", age_hours: 3,
           coverage: {
-            cause: "partial", held_open: 0, days_since_full_scan: 4.3, rings: true,
+            cause: "partial", held_open: 0, days_since_full_scan: 4.3, rings: false,
             title: "Couldn't scan Meta · 4 days", body: "Scans read only part of its careers page.",
             say: said("notif-coverage-scan-title", { company: "Meta", days: 4 }, "notif-coverage-partial"),
           },
@@ -571,34 +571,25 @@ describe("CompaniesSection — the ledger", () => {
       .toHaveTextContent("Couldn't scan · 4d");
   });
 
-  it("keeps a company the bell is quiet about Live, with no coverage words", async () => {
+  it("says a company is Live only when no coverage comes with it", async () => {
     vi.mocked(api.syncTargets).mockResolvedValue({
       freshness_max_hours: 26,
       companies: [
+        target({ slug: "google", display: "Google" }),
         target({
-          slug: "google", display: "Google",
+          slug: "meta", display: "Meta", last_full_scan_at: new Date(Date.now() - 40 * 86_400_000).toISOString(),
           coverage: {
-            cause: "unreachable", held_open: 0, days_since_full_scan: 3.5, rings: true,
-            title: "Couldn't scan Google · 3 days", body: "Its careers page isn't answering.",
-            say: said("notif-coverage-scan-title", { company: "Google", days: 3 }, "notif-coverage-unreachable"),
-          },
-        }),
-        // Served words but no ring: the row decides nothing itself.
-        target({
-          slug: "meta", display: "Meta",
-          coverage: {
-            cause: "partial", held_open: 0, days_since_full_scan: 3.1, rings: false,
-            title: "Couldn't scan Meta · 3 days", body: "Scans read only part of its careers page.",
-            say: said("notif-coverage-scan-title", { company: "Meta", days: 3 }, "notif-coverage-partial"),
+            cause: "unreadable", held_open: 0, days_since_full_scan: 40, rings: false,
+            title: "Couldn't scan Meta · 40 days", body: "Scans can't read its careers page.",
+            say: said("notif-coverage-scan-title", { company: "Meta", days: 40 }, "notif-coverage-unreadable"),
           },
         }),
       ],
     });
     renderSection();
 
-    await waitFor(() => expect(row("FAANG", "Google")).toHaveAccessibleDescription(/^Couldn't scan/));
-    expect(row("FAANG", "Meta")).toHaveAccessibleDescription(/^Live/);
-    expect(screen.queryByTitle(/Couldn't scan Meta/)).not.toBeInTheDocument();
+    await waitFor(() => expect(row("FAANG", "Meta")).toHaveAccessibleDescription(/^Couldn't scan · 40d/));
+    expect(row("FAANG", "Google")).toHaveAccessibleDescription(/^Live/);
   });
 
   it("says only how many companies are followed, of every company listed", async () => {

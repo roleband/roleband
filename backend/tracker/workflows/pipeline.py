@@ -79,12 +79,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.comp_providers.static import StaticCompProvider
 from tracker.company_store import (
     ScanTarget,
-    ensure_builtins,
-    ensure_catalog_connectors,
     ensure_source_bindings,
-    follow_merged_companies,
     get_active_targets,
     record_route,
+    settle_roster,
     slugs_to_scan,
 )
 from tracker.config import Settings, get_settings
@@ -750,19 +748,15 @@ async def run_pipeline(
             scope = await load_scope_filter(session)
 
             # Every company (built-in + user-added) is a tracked_company row, so the
-            # targets are simply the active, enabled, adapter-backed rows. Seed the
-            # built-ins first so a fresh DB / newly-added config company is included,
-            # then their /company profiles (prices targeting needs profile rows).
-            await ensure_builtins(session)
-            # Then read the catalog back into any row still waiting for one: a
-            # company added before its connector existed keeps `adapter=None`
-            # and is dropped by `get_active_targets` with no error.
-            await ensure_catalog_connectors(session)
-            await follow_merged_companies(session)
+            # targets are simply the active, enabled, adapter-backed rows. The
+            # roster is settled first so a fresh DB / newly-added config company is
+            # included, then their /company profiles (prices targeting needs profile
+            # rows).
+            await settle_roster(session)
             # Read once the roster is settled: it leaves out the companies the
             # person does not follow.
             picks = await load_picks_collection_filter(session, scope)
-            # Must follow ensure_builtins (it can create the company row this
+            # Must follow settle_roster (it can create the company row this
             # binds) and precede collection: the persist loop's closure
             # resolution and per-source health both need the binding to exist.
             # Without it a newly-seeded company silently falls back

@@ -587,9 +587,12 @@ async def collect_source(
 
     if recovery_enabled and (recovery_plan.candidates or cfg["adapter"] == "workday"):
         now = recovery.utcnow()
+        recovered = False
         if recovered_first and preferred is not None:
+            recovered = True
             recovery_state = recovery_plan.status(now, selected=preferred.revision)
         elif getattr(adapter, "recovered_by_facets", False):
+            recovered = True
             recovery_state = recovery_plan.status(now, selected=recovery.NATIVE_FACETS)
             attempts.append({"method": recovery.NATIVE_FACETS, "result": "verified"})
         elif listing_complete or stats["empty_proven"]:
@@ -600,8 +603,11 @@ async def collect_source(
         ):
             candidate = recovery_plan.next_route(now)
             if preferred is None and candidate is not None:
+                if isinstance(deadline, SourceClock):
+                    # The silence was the primary's: the recipe has its own.
+                    deadline.progress()
                 try:
-                    if await try_candidate(candidate):
+                    if recovered := await try_candidate(candidate):
                         recovery_state = recovery_plan.status(now, selected=candidate.revision)
                 except Exception as exc:  # noqa: BLE001 - retain source isolation
                     logger.exception("keeping the recovered rows of %s failed", company)
@@ -610,15 +616,12 @@ async def collect_source(
             # A local interruption or a provider pause supplies no new route evidence.
             recovery_state = dict(recovery_plan.previous)
         recovery_state.pop("used", None)
-        if recovery_state.get("selected") and (
-            recovered_first or getattr(adapter, "recovered_by_facets", False)
-            or (attempts and attempts[-1]["result"] == "verified")
-        ):
+        if recovered:
             stats["listing_invalidated"] = True
             stats["board_missing"] = False
             listing_complete = False
             recovery_state["used"] = True
-            if attempts and attempts[-1].get("pacing_scope"):
+            if attempts[-1].get("pacing_scope"):
                 recovery_state["pacing_scope"] = attempts[-1]["pacing_scope"]
         stats["recovery"] = {
             **recovery_state, "board_token": cfg.get("board_token"), "attempts": attempts,

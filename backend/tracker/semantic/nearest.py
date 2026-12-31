@@ -44,6 +44,12 @@ class VectorTable:
         length = np.linalg.norm(vectors, axis=1, keepdims=True)
         self._unit[[self._row[job_id] for job_id in ids]] = vectors / np.where(length > 0, length, 1)
 
+    def _cosines(self, rows: list[int], through: int) -> np.ndarray:
+        # Apple's Accelerate raises these flags on finite unit vectors whose
+        # products are right, so they say nothing about the vectors.
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            return self._unit[rows] @ self._unit[:through].T
+
     def nearest(self, job_ids: Collection[int], k: int) -> tuple[list[int], list[int], list[float]]:
         """The `k` nearest open postings of each posting, in its own company and
         in the others: three lists that go together, a posting, one neighbour of
@@ -63,7 +69,7 @@ class VectorTable:
         rows = [self._row[job_id] for job_id in job_ids if job_id in self._row]
         for at in range(0, len(rows), _BLOCK):
             block = rows[at:at + _BLOCK]
-            for row, scores in zip(block, self._unit[block] @ self._unit[:self._offered].T, strict=True):
+            for row, scores in zip(block, self._cosines(block, self._offered), strict=True):
                 if row < self._offered:
                     scores[row] = -np.inf
                 first, last = self._slices.get(int(self._company[row]), (0, 0))
@@ -106,7 +112,7 @@ class VectorTable:
         close: list[tuple[int, np.ndarray]] = []
         for at in range(0, len(rows), _BLOCK):
             block = rows[at:at + _BLOCK]
-            for row, scores in zip(block, self._unit[block] @ self._unit.T, strict=True):
+            for row, scores in zip(block, self._cosines(block, len(self.ids)), strict=True):
                 to_beat = np.where(self._company == self._company[row], to_beat_within, to_beat_cross)
                 reached = scores > to_beat - tolerance
                 reached[row] = False

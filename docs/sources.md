@@ -35,7 +35,9 @@ a source failed.
 Each board is read paced per host (`scraper_min_delay_seconds` in
 `backend/tracker/config.py`), with retries that honour `Retry-After` in seconds
 or as an HTTP date. A wait beyond the inline retry limit ends the request and
-pauses that transport scope for the stated interval. Across runs the scheduler
+pauses that transport scope for the stated interval. A shorter one left by a
+request that gave up is waited out before the next request in that scope, so
+the companies behind it are still read. Across runs the scheduler
 keeps the pause on the shared service or the independent tenant host, capped
 at `sync_provider_blocked_cooldown_seconds`. A successful read does not shorten
 an outstanding requested pause. Missing boards and listing drift stay with the

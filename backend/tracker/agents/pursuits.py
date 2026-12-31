@@ -33,6 +33,7 @@ from tracker.db.models import (
     PursuitProposal,
     PursuitStep,
     PursuitSubmission,
+    draft_to_send,
     undone,
 )
 from tracker.notifications.pursuit_due import (
@@ -987,8 +988,7 @@ async def submit_drafts(
     drafts = (await session.scalars(
         select(PursuitDocument)
         .where(
-            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.submission_id.is_(None),
-            PursuitDocument.awaiting_review.is_(False),
+            PursuitDocument.pursuit_id == pursuit_id, draft_to_send(),
         )
         .order_by(PursuitDocument.kind)
     )).all()
@@ -1030,8 +1030,8 @@ async def return_drafts(session: AsyncSession, pursuit_id: int, submission_id: i
     held = await session.scalar(
         select(PursuitDocument.kind)
         .where(
-            PursuitDocument.pursuit_id == pursuit_id, PursuitDocument.submission_id.is_(None),
-            PursuitDocument.awaiting_review.is_(False), PursuitDocument.kind.in_({copy.kind for copy in copies}),
+            PursuitDocument.pursuit_id == pursuit_id, draft_to_send(),
+            PursuitDocument.kind.in_({copy.kind for copy in copies}),
         )
         .limit(1)
     )
@@ -1048,11 +1048,11 @@ async def return_drafts(session: AsyncSession, pursuit_id: int, submission_id: i
 
 
 async def tick_cv_step(
-    session: AsyncSession, job_id: int, *, actor: Literal["user", "agent"],
+    session: AsyncSession, job_id: int, *,
     documents: list[DocumentChange] | None = None, chosen: PursuitDocument | None = None,
-) -> Pursuit:
-    """Tick the role's open CV step done, when it has one: the role has its
-    CV. One pursuit write, so the revision, the soonest-step columns and
+) -> None:
+    """Tick the role's open CV step done, when it has one: the person's CV is
+    on the role. One pursuit write, so the revision, the soonest-step columns and
     History follow it as they follow any tick; `documents`, the change that
     ticks it, is told by the same event. `chosen`, the draft whose choice
     ticks it, takes the moment the step was done."""
@@ -1064,16 +1064,15 @@ async def tick_cv_step(
             chosen.chosen_at = step.done_at if step is not None else datetime.now(UTC)
         return step
 
-    written = await _write_pursuit(
-        session, job_id, {}, actor=actor, expected_revision=None, via=None, step_write=tick, documents=documents
+    await _write_pursuit(
+        session, job_id, {}, actor="user", expected_revision=None, via=None, step_write=tick, documents=documents
     )
-    return written.pursuit
 
 
 async def turn_cv_step(
     session: AsyncSession, job_id: int, kind: StepKind, *, actor: Literal["user", "agent"],
     documents: list[DocumentChange], via: str | None = None,
-) -> Pursuit:
+) -> None:
     """Make the role's open CV step the one `kind` says, as `documents`
     changes what there is to do: review a draft that landed, or make the CV
     once the draft is gone. History tells the documents alone: the step
@@ -1082,10 +1081,9 @@ async def turn_cv_step(
         step = plan.open_cv_step()
         return None if step is None else plan.turn(step, kind)
 
-    written = await _write_pursuit(
+    await _write_pursuit(
         session, job_id, {}, actor=actor, expected_revision=None, via=via, step_write=turn, documents=documents
     )
-    return written.pursuit
 
 
 async def cv_step_done_at(session: AsyncSession, job_id: int, moment: datetime) -> PursuitStep | None:
@@ -1103,7 +1101,7 @@ async def cv_step_done_at(session: AsyncSession, job_id: int, moment: datetime) 
 
 async def reopen_review_step(
     session: AsyncSession, job_id: int, *, chosen_at: datetime, documents: list[DocumentChange],
-) -> Pursuit:
+) -> None:
     """Open the CV step again that the choice made at `chosen_at` ticked,
     where it ticked one: the person put the draft back to review. A CV step
     that is open already is the one to review it."""
@@ -1115,10 +1113,9 @@ async def reopen_review_step(
             return None
         return plan.turn(plan.change(step, {"done": False}), REVIEW_CV)
 
-    written = await _write_pursuit(
+    await _write_pursuit(
         session, job_id, {}, actor="user", expected_revision=None, via=None, step_write=reopen, documents=documents
     )
-    return written.pursuit
 
 
 class DraftReplaced(LookupError):

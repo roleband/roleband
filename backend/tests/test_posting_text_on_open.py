@@ -43,7 +43,7 @@ def lever(monkeypatch):
     `lever.during` runs inside the request, while the source "answers": the
     moment a concurrent scan could commit, or a held transaction would show.
     """
-    state = type("Lever", (), {"status": 200, "body": POSTING, "requests": [], "during": None, "built": []})()
+    state = type("Lever", (), {"status": 200, "headers": {}, "body": POSTING, "requests": [], "during": None, "built": []})()
 
     async def handler(request):
         state.requests.append(request)
@@ -51,7 +51,7 @@ def lever(monkeypatch):
             await state.during()
         if state.status == 200:
             return httpx.Response(200, json=state.body)
-        return httpx.Response(state.status, json={"ok": False, "error": "Document not found"})
+        return httpx.Response(state.status, headers=state.headers, json={"ok": False, "error": "Document not found"})
 
     def build(*args, **kwargs):
         state.built.append(kwargs)
@@ -218,6 +218,21 @@ async def test_a_source_that_does_not_answer_is_a_failure_within_the_deadline(
     started = time.monotonic()
     assert await _open(api_client, job_id) == {"outcome": "failed", **NOTHING}
     assert time.monotonic() - started < 5
+
+
+@pytest.mark.asyncio
+async def test_a_long_pause_the_service_asks_for_holds_no_open(api_client, db_session, lever):
+    """A pause a scan would wait out: neither the open that was told of it nor
+    the next one on the host waits, and the next one sends nothing."""
+    lever.status, lever.headers = 429, {"Retry-After": "28"}
+    ids = [await _seed(db_session), await _seed(db_session, "another-posting", company=False)]
+
+    started = time.monotonic()
+    for job_id in ids:
+        assert (await _open(api_client, job_id))["outcome"] == "failed"
+
+    assert time.monotonic() - started < 10
+    assert len(lever.requests) == 1
 
 
 @pytest.mark.asyncio

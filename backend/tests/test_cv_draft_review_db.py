@@ -662,6 +662,16 @@ async def test_no_record_of_the_write_keeps_the_files_name(api_client, db_sessio
     assert row.subject == {"topic": "pursuit.cv_drafted", "title": "Staff PM", "company": "acme", "opportunity_id": role}
 
 
+async def test_the_activity_names_no_posting_the_person_does_not_share(api_client, db_session, role):
+    await _move(api_client, role, "researching")
+    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True, categories={"public_posting": "not_shared"}))
+    await db_session.commit()
+    await _drafted(api_client, role)
+    row = await db_session.scalar(select(AgentActivity).where(AgentActivity.operation == "pursuits.draft_cv"))
+    assert row.subject == {"topic": "pursuit.cv_drafted", "opportunity_id": role}
+    assert "Staff PM" not in row.summary
+
+
 @pytest.mark.parametrize(("name", "content", "reason"), [
     ("CV.pages", FIRST, "unsupported_type"), ("CV.pdf", b"", None), ("CV.pdf", b"x" * (10 * 1024 * 1024 + 1), "too_large"),
 ])
@@ -749,10 +759,10 @@ async def test_a_tick_that_waited_for_a_new_draft_does_not_choose_it(api_client,
     read = (await _drafted(api_client, role))["document_id"]
     step = await _step_id(api_client, role)
     async with AsyncSession(db_session.bind) as other:
-        newer, _ = await role_documents.draft_cv(
+        drafted = await role_documents.draft_cv(
             other, role, filename="CV for Acme.pdf", content=SECOND, now=datetime.now(UTC), via="codex", directory=folder,
         )
-        waits = newer.id
+        waits = drafted.document.id
         call = asyncio.create_task(api_client.patch(
             f"/api/jobs/{role}/pursuit/steps/{step}", json={"done": True, "choose_draft": read},
         ))

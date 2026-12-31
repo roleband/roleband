@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { ApiError } from "../../api";
+import { errorText } from "../../api/errorText";
 import { useToast } from "../../ui";
 import { applicationsChangeFailed, applicationsCvChanged, applicationsMoveUndo, applicationsUpnextUndoFailed } from "../../copy/gen/applications";
 
@@ -56,8 +57,8 @@ export function useQuickChange(reread: (jobId: number) => unknown) {
           action: {
             label: applicationsMoveUndo(),
             onClick: () => {
-              void undo().catch(() => {
-                toast({ key: "applications", tone: "error", text: applicationsUpnextUndoFailed({ title }) });
+              void undo().catch((error: unknown) => {
+                toast({ key: "applications", tone: "error", text: errorText(error, applicationsUpnextUndoFailed({ title })) });
                 return reread(jobId);
               });
             },

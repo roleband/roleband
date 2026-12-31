@@ -257,9 +257,9 @@ def _burst(followed: Iterable[tuple[str, bool, bool]]) -> bool:
 def missing_burst(items: Iterable[dict]) -> bool:
     """Whether so many of one provider's boards went missing together (`_burst`)
     that it is more likely the provider's answer than each company moving: then
-    none rings at once, and each waits to go stale like any unreachable page,
-    where the outage notice gathers them. `items` is every followed company's
-    item, not only the flagged ones: the share needs the whole roster."""
+    none rings as a page that moved, and each shows in Coverage like any
+    unreachable page. `items` is every followed company's item, not only the
+    flagged ones: the share needs the whole roster."""
     return _burst((i["provider"], i["automatic"], i["cause"] == CAUSE_BOARD_MISSING) for i in items)
 
 

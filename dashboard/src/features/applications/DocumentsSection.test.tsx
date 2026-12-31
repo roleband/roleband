@@ -855,6 +855,26 @@ describe("a CV the person's assistant made", () => {
     await userEvent.click(inside.getByRole("button", { name: msg("applications-cv-discard") }));
     expect(onDiscard).toHaveBeenCalledExactlyOnceWith(waitingDoc);
   });
+
+  it("offers no Undo for the person's own file that took the chosen one's place while the reader was open", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    const made = cvDoc({ id: 21, filename: "drafted.pdf" });
+    const own = cvDoc({ id: 30, filename: "my own.pdf" });
+    const landed = vi.fn(async () => true);
+    const tree = (documents: ApplicationDocuments) => (
+      <ToastProvider>
+        <CvReader jobId={101} role={ROLE} documents={documents} applied={false} now={NOW} onClose={vi.fn()}
+          onKeep={landed} onSend={landed} onTakeBack={landed} onDiscard={landed} onChoose={landed} onUnchoose={landed} />
+      </ToastProvider>
+    );
+    const { rerender } = render(tree({ drafts: [], for_review: [made], submissions: [] }));
+    await userEvent.click(screen.getByRole("button", { name: msg("applications-cv-use") }));
+    rerender(tree(drafted(made)));
+    expect(await screen.findByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeInTheDocument();
+    rerender(tree(drafted(own)));
+    expect(await screen.findByRole("dialog", { name: "my own.pdf" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: msg("applications-cv-mark-sent-undo") })).toBeNull();
+  });
 });
 
 describe("the keyboard, and files let go elsewhere", () => {

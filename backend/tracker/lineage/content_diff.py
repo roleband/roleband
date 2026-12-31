@@ -95,10 +95,6 @@ class Description:
     def keys(self) -> Counter[tuple[str, str]]:
         return Counter(p.key for p in self.passages)
 
-    @cached_property
-    def tokens(self) -> Counter[str]:
-        return Counter(token for p in self.passages for token in _TOKEN_RE.findall(p.key[1]))
-
 
 def compare_descriptions(
     left_sections: list[dict] | None,
@@ -113,6 +109,27 @@ def compare_descriptions(
     )
 
 
+def _tokens(passages: list[Passage]) -> Counter[str]:
+    return Counter(token for p in passages for token in _TOKEN_RE.findall(p.key[1]))
+
+
+def own_passages(left: Description, right: Description) -> tuple[list[Passage], list[Passage]]:
+    """The passages only one side has, in its own order. One that both have
+    counts as many times as the side with fewer of it."""
+
+    def own(description: Description, other: Description) -> list[Passage]:
+        shared = description.keys & other.keys
+        found: list[Passage] = []
+        for passage in description.passages:
+            if shared[passage.key] > 0:
+                shared[passage.key] -= 1
+            else:
+                found.append(passage)
+        return found
+
+    return own(left, right), own(right, left)
+
+
 def compare(
     left_description: Description, right_description: Description, *, snippet_limit: int = 12
 ) -> DescriptionDiff:
@@ -120,36 +137,16 @@ def compare(
     if not left or not right:
         return DescriptionDiff(False, False, 0, len(left), len(right), 1.0, 0.0, (), ())
 
-    shared_counts = left_description.keys & right_description.keys
-    shared = sum(shared_counts.values())
-
-    left_remaining = shared_counts.copy()
-    left_only: list[Passage] = []
-    for passage in left:
-        key = passage.key
-        if left_remaining[key] > 0:
-            left_remaining[key] -= 1
-        else:
-            left_only.append(passage)
-
-    right_remaining = shared_counts.copy()
-    right_only: list[Passage] = []
-    for passage in right:
-        key = passage.key
-        if right_remaining[key] > 0:
-            right_remaining[key] -= 1
-        else:
-            right_only.append(passage)
-
+    left_only, right_only = own_passages(left_description, right_description)
     unmatched = len(left_only) + len(right_only)
     total = len(left) + len(right)
-    left_tokens, right_tokens = left_description.tokens, right_description.tokens
+    left_tokens, right_tokens = _tokens(left), _tokens(right)
     token_union = sum((left_tokens | right_tokens).values())
     token_shared = sum((left_tokens & right_tokens).values())
     return DescriptionDiff(
         comparable=True,
         equivalent=unmatched == 0,
-        shared_count=shared,
+        shared_count=len(left) - len(left_only),
         left_only_count=len(left_only),
         right_only_count=len(right_only),
         difference_ratio=round(unmatched / total, 4) if total else 0.0,

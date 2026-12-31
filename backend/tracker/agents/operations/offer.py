@@ -54,6 +54,7 @@ from tracker.agents.operations.descriptor import (
     model_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
+from tracker.agents.operations.pursuits import pursuit_not_found
 from tracker.agents.operations.search import PAGE_BUDGET_BYTES
 from tracker.agents.receipts import RevisionConflict
 from tracker.db.models import Job, Pursuit, PursuitOffer
@@ -447,14 +448,8 @@ async def _application(session: AsyncSession, opportunity_id: int) -> tuple[Purs
         )
     ).first()
     if found is None:
-        raise _no_pursuit(opportunity_id)
+        raise pursuit_not_found(opportunity_id)
     return found[0], found[1]
-
-
-def _no_pursuit(opportunity_id: int) -> OperationError:
-    return OperationError(
-        "not_found", "There is no pursuit for this opportunity.", details={"opportunity_id": opportunity_id},
-    )
 
 
 async def workbench_of(session: AsyncSession, offer: PursuitOffer, job: Job, shared: Shared) -> OfferWorkbench:
@@ -494,7 +489,7 @@ async def offer_compare(session: AsyncSession, params: OfferCompareInput, shared
         offer = await read_application_offer(session, params.opportunity_id)
     except LookupError as gone:
         # The pursuit was removed between the two reads.
-        raise _no_pursuit(params.opportunity_id) from gone
+        raise pursuit_not_found(params.opportunity_id) from gone
     if offer is None:
         raise _no_offer(params.opportunity_id)
     return await workbench_of(session, offer, job, shared)
