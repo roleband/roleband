@@ -27,6 +27,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field, PrivateAttr
 
+from tracker.levels.vocabulary import a_rung_band
 from tracker.pay_numbers import (
     AMOUNT,
     CURRENCY_CODE,
@@ -46,6 +47,7 @@ from tracker.pay_numbers import (
     scaled,
 )
 from tracker.pay_period import PayPeriod, attached_words, decide_period, size_classes
+from tracker.schema import LevelBand
 from tracker.taxonomy.roles import sells
 
 # Collapse runs of whitespace when slicing a verbatim display snippet (case kept,
@@ -62,7 +64,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-12-30.1"
+PAY_PARSER_VERSION = "pay_parser/2026-12-31.1"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -866,6 +868,51 @@ def states_several_bands(pay_text: str) -> bool:
     return len({(reading.low, reading.high) for reading, match in _readings(pay_text) if not _one_bound(match)}) > 1
 
 
+#: A numbered place or pay area ("US Tier II", "Zone 3"), whose number is no level's.
+_NUMBERED_PLACE_RE = re.compile(r"\b(?:tier|zone|region|area|geo|group|location)s?\s+(?:\d+|[IVX]+|[A-Z])\b", re.I)
+#: The names a posting gives a level beside its range: a code ("I4", "Level 3",
+#: "Engineer II") or a rung's word.
+_LEVEL_CODE_RE = re.compile(
+    r"\b(?:(?:IC|[LIEMP])-?0?\d{1,2}|(?i:level|grade)\s*(?:\d{1,2}|[IVX]+)|I{1,3}|IV|VI{0,3})\b")
+
+
+def _level_names(words: str) -> tuple[LevelBand | None, frozenset[str]]:
+    """The level a title or a range's label names by a rung's word ("Director" and
+    "Senior Director" are one of ours), and the codes it holds."""
+    words = _NUMBERED_PLACE_RE.sub(" ", words)
+    return a_rung_band(words.lower()), frozenset(_LEVEL_CODE_RE.findall(words))
+
+
+def _level_labels(text: str, matches: Sequence[re.Match]) -> dict[tuple[int, int], str]:
+    """`_band_labels`, and for a range alone on its line the line over it: "I4", then
+    "$124,500 - $183,000 USD"."""
+    labels = _band_labels(text, matches)
+    over = 0
+    for start, end in sorted(labels):
+        if not re.search(r"\w", labels[start, end]) and (lines := text[over:start].split("\n")[:-1]):
+            labels[start, end] = next((line for line in reversed(lines) if line.strip()), "")
+        over = end
+    return labels
+
+
+def is_another_levels_range(pay_text: str | None, title: str, bounds: Sequence[Amount | None]) -> bool:
+    """Does the posting give a range for each of several levels, and the one at `bounds`
+    under no name the title has? "I4 $124,500 - $183,000", "I5 $148,200 - $218,000"
+    does not say which of them a "Staff Product Designer" is paid; "Staff Engineer:
+    $184,000 - $254,000" does. Ranges told apart by place are one level's."""
+    ranges = [(reading, match) for reading, match in _readings(pay_text or "") if not _one_bound(match)]
+    if len({(reading.low, reading.high) for reading, _ in ranges}) < 2:
+        return False
+    labels = _level_labels(pay_text or "", [match for _, match in ranges])
+    named = {(reading.low, reading.high, _level_names(labels[match.start(), match.end()])) for reading, match in ranges}
+    levels = {names for _, _, names in named if any(names)}
+    if len(levels) < 2:
+        return False
+    band, codes = _level_names(title)
+    own = [names for low, high, names in named if (low, high) == tuple(bounds)]
+    return not any(own_band is band if own_band else own_codes & codes for own_band, own_codes in own)
+
+
 def extract_grounded_band(
     pay_text: str,
     description_text: str,
@@ -1351,7 +1398,7 @@ def _basis_of(context: str, election_context: str, band: str | None = None) -> P
     whole of it where a label is the context."""
     if _called_base(context, band):  # "The amount below is total compensation" is of another
         context = _IS_TOTAL_RE.sub(" ", context)
-    if _fires_unconditionally(_BUNDLED_RE, context) or _on_target(context, band):
+    if _fires_unconditionally(_BUNDLED_RE, context) or _on_target(context, band) or _sums_band(context, band):
         return PayBasis.total
     if _EMPLOYEE_ELECTION_RE.search(election_context):
         return PayBasis.total
@@ -1502,6 +1549,8 @@ def _label_basis(label: str, own: list[Amount]) -> PayBasis | None:
     if _fires_unconditionally(_BUNDLED_RE, label):
         return PayBasis.total
     statements = _STATEMENT_RE.split(label)
+    if any(_sums_parts(one, own) for one in statements):
+        return PayBasis.total
     if any(_calls_base(one, own) for one in statements):
         return PayBasis.base
     # A label may name one point of its range: "OTE $310,000 $260K – $370K". A mix in a
@@ -1581,8 +1630,22 @@ def _bundles_own(statement: str, own: list[Amount]) -> bool:
     """Does `statement` give the amount `own`, and no other, as a sum: "Total
     compensation range: $250,000 - $300,000", "This range is the total compensation"?"""
     figures = _figures(statement)
+    if _sums_parts(statement, own):
+        return True
     return (bool(figures or _IS_TOTAL_RE.search(statement)) and all(_is_all(figure, own) for figure in figures)
             and _fires_unconditionally(_BUNDLED_RE, statement))
+
+
+def _sums_parts(words: str, own: list[Amount]) -> bool:
+    """Is the amount `own` given as a sum that names its base: "$100k - $500k including
+    base and variable compensation"?"""
+    return any(_is_all(figure, own) and _PARTS_BESIDE_RE.match(words, figure.end) for figure in _figures(words))
+
+
+def _sums_band(context: str, band: str | None) -> bool:
+    """`_sums_parts` for the band written `band`, outside a conditional sentence."""
+    own = [amount for figure in _figures(band or "") for amount in (figure.low, figure.high)]
+    return any(_sums_parts(one, own) for one in _SENTENCE_RE.split(context) if not _CONDITIONAL_RE.search(one))
 
 
 def _base_beside(statement: str, own: list[Amount]) -> bool:
@@ -1630,6 +1693,13 @@ _BASE_BESIDE_RE = re.compile(
     + r"\s*(?:\(\s*base(?:\s+(?:salary|pay))?\s*\)|base\b(?:\s+(?:salary|pay)\b)?+)"
     r"(?!\s*(?:,|/|&|and\b)\s*(?:(?:annual|performance|target|signing|sign-on|cash)\s+)*"
     r"(?:bonus|equity|stock|commission|variable|incentive|benefits))", re.I)
+#: The parts an amount is the sum of, listed right after it, its base among them.
+_PARTS_BESIDE_RE = re.compile(
+    r"[kK]?\+?\s*(?:" + CURRENCY_CODE + r"\b)?" + _PER_PERIOD
+    + r"(?:" + _H_SPACE + r"*(?:in\s+)?(?:(?:total|annual|cash|target)\s+)*(?:compensation|comp|pay|earnings|OTE)\b)?"
+    + _H_SPACE + r"*[,(]?" + _H_SPACE + r"*(?:including|(?:which|that|and)\s+includes)\s+(?:both\s+)?(?:(?:an?|the|your)\s+)?"
+    r"base\b(?:\s+(?:salary|pay)\b)?\s*(?:,|/|&|\+|and\b|plus\b)[^.;\n]{0,40}?"
+    r"\b(?:bonus(?:es)?|variable|commissions?|incentives?|equity|stock)\b", re.I)
 #: A range whose second end is on the next line: "$130k -".
 _ENDS_IN_A_JOIN_RE = re.compile(_JOINS + r"\s*$", re.I)
 
@@ -1827,6 +1897,8 @@ def _settled_basis(
 ) -> str | None:
     if basis != PayBasis.unclear.value:
         return basis
+    if span is not None and _sums_band(basis_context(text, span), text[span[0]:span[1]]):
+        return PayBasis.total.value
     if defines_band_by_role(text):
         return basis_for_role(basis, text, family, title)
     if _names_salary_at(text, span):

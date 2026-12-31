@@ -308,6 +308,37 @@ async def test_a_refresh_reads_what_the_board_called_a_stored_range(scratch_scop
     assert [r["base_min"] for r in merge_rows([row()], measured, rejected)] == ([200_000] if kept else [])
 
 
+PER_LEVEL = "Base pay ranges.\n\nI4\n$200,000 - $300,000 USD\n\nI5\n$250,000 - $350,000 USD"
+
+
+def test_a_range_given_for_one_of_several_levels_anchors_none(stored):
+    """The titles say Staff, the posting says I4 and I5: which is Staff, nobody says."""
+    jobs = [stored(title, pay_text=PER_LEVEL) for title in ("Staff Engineer", "Staff Engineer, Core")]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert measured == []
+    assert rejected == {band_key(row()): "its postings give a range per level"}
+    alone = [stored("Staff Engineer, Data"), stored("Staff Engineer, Search")]
+    measured, _, rejected = band_rows([*jobs, *alone], 2026)
+    assert ([r["anchors"] for r in measured], rejected) == ([2], {})
+
+
+def test_a_title_that_names_two_levels_anchors_no_range(stored):
+    jobs = [stored("Verification Engineer (Senior to Staff)", department="Software Engineering") for _ in range(2)]
+
+    assert band_rows(jobs, 2026) == ([], [], {})
+
+
+@pytest.mark.parametrize("anchor,kept", [
+    ("Software Engineer (Senior to Staff)", False), ("Senior/Staff Software Engineer", False), ("Staff Software Engineer", True),
+])
+def test_a_held_row_whose_title_names_two_levels_leaves_the_table(anchor, kept):
+    held = row(anchor=anchor)
+
+    assert refiled_rows([held], [], 2026) == ({} if kept else {band_key(held): "its title names two levels"})
+
+
 def test_one_posting_that_calls_it_on_target_does_not_take_out_a_range_others_call_base(stored):
     jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core")]
 

@@ -18,6 +18,7 @@ from tracker.pay_disclosure import (
     basis_of_field,
     defines_band_by_role,
     derive_pay_basis,
+    is_another_levels_range,
 )
 from tracker.pay_numbers import Amount
 from tracker.pay_period import effective_period
@@ -132,6 +133,10 @@ def build(postings: Iterable[Mapping], companies: frozenset[str] | set[str], as_
             continue
         if not said_base(row, stated):
             dropped["not said to be base pay"] += 1
+            continue
+        # A printed rung is read with its own range: the lowest of each.
+        if not row.get("raw_level") and is_another_levels_range(row.get("description_text"), row.get("title") or "", stated):
+            dropped["a range for another level"] += 1
             continue
         dates = [row.get(k) for k in ("first_posted_at", "posted_at", "first_seen")]
         years = [d.year for d in dates if isinstance(d, (datetime, date))]
