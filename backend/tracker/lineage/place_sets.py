@@ -47,7 +47,7 @@ posting stays open until the new page has been read in full.
 
 The rule compares title, text and places and knows nothing of time, so it also
 claims a role that closed and was listed again. Whoever asks it about a closed
-posting decides what the time between the two means (`lineage.detect`).
+posting decides what the time between the two means (`lineage.listing_time`).
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ from tracker.config import get_settings
 from tracker.lineage.content_diff import Description
 from tracker.lineage.decision_history import holds_history_sql
 from tracker.lineage.explained_text import differs_by_explained_passages, requirements_conflict
+from tracker.lineage.listing_time import gone_pairs
 from tracker.lineage.lock import LINEAGE_LOCK_KEY
 from tracker.lineage.normalize import normalize_title
 from tracker.lineage.place_text import differs_only_by_place
@@ -629,26 +630,48 @@ async def relisted_in_place(
     """Of the closed postings `still_listed_elsewhere` answered for, those the
     same role is listed again for at the same place, each with the open posting
     that does so: the latest there, listed after the closed one in the order a
-    set tells a place's first posting by (`_listed_order`). An employer that
-    takes a posting down and lists the role again has reposted it; it does not
-    list it in another place.
+    set tells a place's first posting by (`_listed_order`), and only once the
+    closed one was gone (`listing_time.gone_pairs`). An employer that takes a
+    posting down and lists the role again has reposted it; it does not list it
+    in another place. Order alone cannot say so: two postings listed at once
+    have one too, and the one that stays replaces nothing.
 
     A place is each posting's own when both boards name one, as the set rule
     compares them: an employer that prints every office on every posting names
     the same offices on two openings in different ones."""
-    if not elsewhere:
-        return {}
-    closed = await _read(session, "j.id = ANY(cast(:ids AS integer[]))", {"ids": sorted(elsewhere)})
+    later = {
+        posting.id: [p for p in beside if _listed_order(p) > _listed_order(posting)]
+        for posting, beside in await _at_its_place(session, elsewhere)
+    }
+    replaced = await gone_pairs(session, [(job_id, p.id) for job_id, ps in later.items() for p in ps])
     found: dict[int, int] = {}
-    for posting in closed:
-        again = [
-            p
-            for p in elsewhere[posting.id]
-            if _one_place(posting, p) and _listed_order(p) > _listed_order(posting)
-        ]
+    for job_id, ps in later.items():
+        again = [p for p in ps if (job_id, p.id) in replaced]
         if again:
-            found[posting.id] = max(again, key=_listed_order).id
+            found[job_id] = max(again, key=_listed_order).id
     return found
+
+
+async def listed_in_place(
+    session: AsyncSession, elsewhere: dict[int, list[Posting]]
+) -> dict[int, set[int]]:
+    """Of the open postings `still_listed_elsewhere` found for each closed one,
+    those at the closed one's own place, listed again there or beside it all
+    along. Postings with none are left out."""
+    return {
+        posting.id: {p.id for p in beside}
+        for posting, beside in await _at_its_place(session, elsewhere)
+        if beside
+    }
+
+
+async def _at_its_place(
+    session: AsyncSession, elsewhere: dict[int, list[Posting]]
+) -> list[tuple[Posting, list[Posting]]]:
+    if not elsewhere:
+        return []
+    closed = await _read(session, "j.id = ANY(cast(:ids AS integer[]))", {"ids": sorted(elsewhere)})
+    return [(posting, [p for p in elsewhere[posting.id] if _one_place(posting, p)]) for posting in closed]
 
 
 def _one_place(a: Posting, b: Posting) -> bool:

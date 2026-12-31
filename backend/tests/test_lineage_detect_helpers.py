@@ -16,9 +16,9 @@ from tracker.lineage.detect import (
     ScoredCandidate,
     _choose,
     _gap_days,
-    _is_concurrent,
     band_relation,
 )
+from tracker.lineage.listing_time import is_concurrent
 from tracker.lineage.score import Candidate, Verdict
 
 BASE = datetime(2026, 1, 1, tzinfo=UTC)
@@ -40,11 +40,11 @@ def test_band_relation_overlap_disjoint_period_currency():
 def test_is_concurrent_detects_overlapping_lifetimes():
     job_first = BASE + timedelta(days=100)
     # prior still open -> concurrent
-    assert _is_concurrent(job_first, None) is True
+    assert is_concurrent(job_first, None) is True
     # prior closed AFTER this posting appeared -> lifetimes overlapped -> concurrent
-    assert _is_concurrent(job_first, BASE + timedelta(days=101)) is True
+    assert is_concurrent(job_first, BASE + timedelta(days=101)) is True
     # prior closed BEFORE this posting appeared -> a true repost
-    assert _is_concurrent(job_first, BASE + timedelta(days=90)) is False
+    assert is_concurrent(job_first, BASE + timedelta(days=90)) is False
 
 
 def test_gap_days_uses_closed_at_for_repost_and_first_seen_for_duplicate():

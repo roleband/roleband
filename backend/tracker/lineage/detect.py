@@ -47,6 +47,12 @@ from tracker.db.models import (
 )
 from tracker.lineage.content_diff import signature_jaccard
 from tracker.lineage.decision_history import merge_history, without_history
+from tracker.lineage.listing_time import (
+    BOARDS_RETIRED_SQL,
+    MISSED_FIRST_SQL,
+    is_concurrent,
+    listing_ended,
+)
 from tracker.lineage.lock import LINEAGE_LOCK_KEY
 from tracker.lineage.normalize import (
     normalize_title,
@@ -130,66 +136,6 @@ class ScoredCandidate:
     verdict: Verdict
     prior_title: str
     prior_closed_at: datetime | None
-
-
-def _is_concurrent(job_first_seen, prior_closed_at) -> bool:
-    """The prior was still live when this posting appeared (lifetimes overlapped).
-
-    The candidate gate already guarantees prior.first_seen < job.first_seen, so the
-    prior was open at posting time iff it had not yet closed by then.
-    """
-    return prior_closed_at is None or prior_closed_at >= job_first_seen
-
-
-def _listing_ended(job_first_seen, prior_closed_at, prior_last_seen, gone_before: bool):
-    """When the prior stopped being listed, as far as the posting at
-    `job_first_seen` can tell: its `closed_at`, or, for a prior something shows
-    was gone before that posting appeared (`gone_before`), the last time it was
-    seen. A prior seen after the posting appeared overlaps it either way.
-
-    `closed_at` alone comes too late twice, and would make each pair two live
-    listings, a duplicate that waits for a person or a sibling that never
-    links, so the role would lose its history:
-
-    - a company that moves its careers page keeps the old board's postings open
-      until the new board has been read in full without them
-      (`company_store.record_board_move`), though nothing lists them
-      (`boards_retired`);
-    - a posting closes on the second complete read that misses it
-      (`repo.record_absence`), and an employer can list the role again between
-      the two (`_MISSED_FIRST_SQL`).
-    """
-    if gone_before and (prior_closed_at is None or prior_closed_at >= job_first_seen):
-        return prior_last_seen
-    return prior_closed_at
-
-
-#: The prior `n` is closed, and the first of the two misses that closed it came
-#: before the posting `j` appeared or in the very run that first listed `j`. A
-#: run reads a company once, so a miss inside that run is the same read naming
-#: one posting and not the other. The run counts only if it made that first
-#: sighting: `first_seen` is an earlier read's when the inventory held the
-#: posting before a scan stored it (`db.arrival`), and that read may have listed
-#: both.
-#:
-#: `last_seen` cannot say this: a discovery probe leaves an open posting it sees
-#: unstamped, and so does a scan for one outside the person's scope. A miss is
-#: counted only by a complete listing. A prior first missed by a later run may
-#: have been listed beside `j` until then, so it overlaps; so does one whose
-#: closing records no miss.
-_MISSED_FIRST_SQL = """(n.status = 'closed' AND coalesce((
-    SELECT (e.detail->>'first_missed_at')::timestamptz
-           <= greatest(j.first_seen, (SELECT r.finished_at
-                                        FROM job_lifecycle_events o
-                                        JOIN scrape_runs r ON r.id = o.run_id
-                                       WHERE o.job_id = j.id AND o.event_type = 'opened'
-                                         AND r.started_at <= j.first_seen
-                                       ORDER BY o.id
-                                       LIMIT 1))
-      FROM job_lifecycle_events e
-     WHERE e.job_id = n.id AND e.event_type = 'closed'
-     ORDER BY e.id DESC
-     LIMIT 1), false))"""
 
 
 def _may_precede_sql(prior: str, job: str) -> str:
@@ -332,17 +278,8 @@ async def fetch_candidates(
                 f"""
                 SELECT n.id AS nid, n.status, n.title, n.locations, n.location_groups,
                        n.first_seen, n.last_seen, n.closed_at,
-                       -- Every board that listed the prior retired before
-                       -- this posting appeared (`_listing_ended`). A prior with
-                       -- no record of its board is judged by `closed_at` alone.
-                       (EXISTS (SELECT 1 FROM job_source_identities i WHERE i.job_id = n.id)
-                        AND NOT EXISTS (
-                            SELECT 1 FROM job_source_identities i
-                              JOIN source_bindings b ON b.id = i.binding_id
-                             WHERE i.job_id = n.id
-                               AND (b.status <> 'retired' OR b.retired_at IS NULL
-                                    OR b.retired_at > j.first_seen))) AS boards_retired,
-                       {_MISSED_FIRST_SQL} AS missed_first,
+                       {BOARDS_RETIRED_SQL} AS boards_retired,
+                       {MISSED_FIRST_SQL} AS missed_first,
                        n.description_text,
                        {primary_place_sql("n")} AS primary_place,
                        {primary_place_sql("j")} AS job_primary_place,
@@ -399,8 +336,8 @@ async def fetch_candidates(
 
     scored: list[ScoredCandidate] = []
     for r in rows:
-        ended = _listing_ended(job.first_seen, r.closed_at, r.last_seen, r.boards_retired or r.missed_first)
-        concurrent = _is_concurrent(job.first_seen, ended)
+        ended = listing_ended(job.first_seen, r.closed_at, r.last_seen, r.boards_retired or r.missed_first)
+        concurrent = is_concurrent(job.first_seen, ended)
         cand = pair_candidate(
             job, r,
             job_id=job.id,
@@ -625,9 +562,9 @@ def lineage_input_key():
 
 #: A posting this one may follow closed since the detector last read the pair,
 #: last seen before this one appeared: what the pair is can now be told
-#: (`_MISSED_FIRST_SQL`). The closing is not part of `lineage_input_key`, which
-#: holds what this posting says, and marks it only where the two shared a place
-#: set. Read once for all postings, not once per posting: beside the other ways
+#: (`listing_time.MISSED_FIRST_SQL`). The closing is not part of
+#: `lineage_input_key`, which holds what this posting says, and marks it only
+#: where the two shared a place set. Read once for all postings, not once per posting: beside the other ways
 #: to be stale a correlated EXISTS would scan each posting's company.
 _PRIOR_CLOSED_SINCE_SQL = f"""jobs.id IN (
     SELECT j.id FROM jobs j JOIN jobs n ON {_may_precede_sql("n", "j")}

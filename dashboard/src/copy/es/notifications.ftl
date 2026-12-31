@@ -270,6 +270,7 @@ notif-saved-elsewhere = { $places ->
     [many] { $company } todavía publica en otros { $places } de lugares un puesto que guardaste
    *[other] { $company } todavía publica en otros { $places } lugares un puesto que guardaste
 }
+notif-saved-still-listed = { $company } todavía publica un puesto que guardaste
 notif-saved-elsewhere-body = { $more ->
     [yes] { $title }. La oferta que guardaste cerró; el puesto sigue publicado en { $places } y más.
    *[no] { $title }. La oferta que guardaste cerró; el puesto sigue publicado en { $places }.

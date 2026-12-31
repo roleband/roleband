@@ -29,6 +29,7 @@ from tracker.config import get_settings
 from tracker.db.models import Job, JobLineageLink, SourceBinding, TrackedCompany
 from tracker.db.repo import record_source_identity
 from tracker.lineage import detect
+from tracker.lineage.listing_time import gone_pairs
 
 pytestmark = pytest.mark.asyncio
 
@@ -104,6 +105,23 @@ async def test_a_role_listed_again_after_a_move_continues_its_history(db_session
     assert (link.relation, link.confidence) == ("repost", "auto")
     assert link.gap_days == 3, "gone since it was last listed, not since it first appeared"
     assert await _role(db_session, new) == "repost"
+
+
+@pytest.mark.parametrize(("appeared", "gone"), [(1, True), (-1, False)])
+async def test_a_posting_left_on_a_retired_board_was_gone_before_the_new_one(db_session, appeared, gone):
+    """What a closing's notification asks of the pair (`listing_time.gone_pairs`),
+    with the old posting closed days after the move and no miss on record. A
+    posting that appeared before the old board retired was listed beside it."""
+    old_board = await _company(db_session)
+    old = await _posting(db_session, "wk-1", old_board,
+                         first_seen=NOW - timedelta(days=40), last_seen=MOVED_AT - timedelta(days=2))
+    new_board = await _move(db_session)
+    new = await _posting(db_session, "as-1", new_board,
+                         first_seen=MOVED_AT + timedelta(days=appeared), last_seen=NOW)
+    old.status, old.closed_at = "closed", NOW
+    await db_session.flush()
+
+    assert await gone_pairs(db_session, [(old.id, new.id)]) == ({(old.id, new.id)} if gone else set())
 
 
 async def test_a_posting_the_live_board_still_lists_is_a_duplicate(db_session):

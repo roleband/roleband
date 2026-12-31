@@ -55,6 +55,11 @@ Notable changes to RoleBand, newest first. The format follows
   scan that refreshes it, without telling you each time. If part of your radar
   has not updated for days because something keeps failing, one notice in the app
   says so, and goes away once it works again.
+- **"Reposted" now means the role was listed again.** When a posting you saved
+  closed, a second posting that had been there beside it all along could be
+  announced as a repost. You are now told the role is still listed, and the
+  notification opens the posting in the place you saved before one in another
+  city.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place. On Windows, a company or levels page that opens in a new tab loads
   again, instead of saying "Couldn't reconnect". So does any page you open in a new

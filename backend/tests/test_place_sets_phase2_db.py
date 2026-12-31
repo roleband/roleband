@@ -505,14 +505,19 @@ def test_event_bucket_drops_a_later_members_opening_and_relisting_only(event, ro
 # --------------------------------------------------------------------------
 
 
-async def _close_saved(session, job: Job) -> ScrapeRun:
+async def _close_saved(session, job: Job, *, first_missed: float = 1) -> ScrapeRun:
+    """A scan confirms the closing of a saved posting, which a complete read
+    first missed `first_missed` days ago."""
+    missed_at = NOW - timedelta(days=first_missed)
     session.add(Favorite(job_id=job.id))
+    job.last_seen = missed_at - timedelta(hours=6)
     job.status = "closed"
     job.closed_at = NOW
     run = ScrapeRun(status="ok", started_at=NOW, finished_at=NOW, per_source={}, drift_alerts=[])
     session.add(run)
     await session.flush()
-    session.add(JobLifecycleEvent(job_id=job.id, run_id=run.id, event_type="closed", created_at=NOW))
+    session.add(JobLifecycleEvent(job_id=job.id, run_id=run.id, event_type="closed", created_at=NOW,
+                                  detail={"first_missed_at": missed_at.isoformat()}))
     await session.commit()
     # The pass runs before notifications and drops the closed member.
     await rebuild_place_sets(session)
@@ -562,7 +567,7 @@ async def test_a_saved_posting_listed_again_at_its_own_place_is_reposted(db_sess
     london = await _job(db_session, 1, "London", seen_days_ago=30)
     await _job(db_session, 2, "Bristol", seen_days_ago=20)
     again = await _job(db_session, 3, "London", seen_days_ago=2)
-    run = await _close_saved(db_session, london)
+    run = await _close_saved(db_session, london, first_missed=3)
 
     await generate_notifications(db_session, run, include_run=False)
 
@@ -592,7 +597,7 @@ async def test_an_older_advert_found_late_is_no_repost_of_the_saved_one(db_sessi
     saved = await _job(db_session, 1, "London", seen_days_ago=30)
     older = await _job(db_session, 2, "London", seen_days_ago=2)
     saved.first_posted_at, older.first_posted_at = NOW - timedelta(days=31), NOW - timedelta(days=90)
-    run = await _close_saved(db_session, saved)
+    run = await _close_saved(db_session, saved, first_missed=3)
 
     await generate_notifications(db_session, run, include_run=False)
 
@@ -612,9 +617,10 @@ async def test_one_scan_that_opens_and_closes_a_repost_tells_it_once(db_session)
     db_session.add_all([run, Favorite(job_id=saved.id)])
     await db_session.flush()
     db_session.add(JobLifecycleEvent(job_id=again.id, run_id=run.id, event_type="opened", created_at=NOW))
-    saved.status, saved.closed_at = "closed", NOW
+    saved.status, saved.closed_at, saved.last_seen = "closed", NOW, NOW - timedelta(days=2)
     await db_session.flush()
-    db_session.add(JobLifecycleEvent(job_id=saved.id, run_id=run.id, event_type="closed", created_at=NOW))
+    db_session.add(JobLifecycleEvent(job_id=saved.id, run_id=run.id, event_type="closed", created_at=NOW,
+                                     detail={"first_missed_at": (NOW - timedelta(days=1)).isoformat()}))
     await db_session.flush()
     await announce_run_events(db_session, run.id, after=0)
     lineage = JobLineage(company="aecom", root_job_id=saved.id, size=2, open_members=1,
@@ -648,7 +654,7 @@ async def test_the_office_a_board_names_tells_a_repost_from_another_place(db_ses
     for job, city in ((saved, "London"), (other, again_in)):
         job.locations, job.location_cities = offices, ["London, UK", "Bristol, UK"]
         job.source_facts = {"locations": [{"label": o, "is_primary": o.startswith(city)} for o in offices]}
-    run = await _close_saved(db_session, saved)
+    run = await _close_saved(db_session, saved, first_missed=3)
 
     await generate_notifications(db_session, run, include_run=False)
 

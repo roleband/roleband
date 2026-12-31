@@ -26,9 +26,15 @@ from tracker.db.models import (
     Notification,
     ScrapeRun,
 )
+from tracker.db.repo import close_provider_stated
 from tracker.lineage.detect import fetch_candidates
 from tracker.lineage.score import SAME_PLACE_SET_REASON
-from tracker.notifications.store import announce_run_events, generate_notifications
+from tracker.notifications.store import (
+    announce_run_events,
+    generate_notifications,
+    notify_sweep_events,
+)
+from tracker.schema import CheckEvidence, SettledClaim
 from tracker.workflows.post_passes import PostPassContext, _pass_lineage, _pass_place_sets
 
 pytestmark = pytest.mark.asyncio
@@ -345,6 +351,97 @@ async def test_a_closing_the_detector_would_not_link_is_told_as_closed(db_sessio
     await db_session.flush()
 
     assert await _told_at_the_closing(db_session, old) == [("closed", old)]
+
+
+async def test_the_closing_of_one_of_two_postings_listed_at_once_is_no_repost(db_session):
+    """One scan first lists two postings of the role at one place, moments
+    apart. The saved one closes; the other was there all along."""
+    saved = await _listed(db_session, 1, "London", since=FOUND)
+    twin = await _listed(db_session, 2, "London", since=FOUND - 0.0001)
+    run = await _scan(db_session, since=FOUND + AN_HOUR / 2)
+    db_session.add_all([JobLifecycleEvent(job_id=job.id, run_id=run.id, event_type="opened", created_at=job.first_seen)
+                        for job in (saved, twin)])
+    saved.last_seen = saved.first_seen
+    await _close(db_session, saved, first_missed=3)
+    ids = saved.id, twin.id
+
+    assert await _told_at_the_closing(db_session, ids[0]) == [("saved_update", ids[1])]
+    told = (await db_session.scalars(select(Notification))).one()
+    assert told.title.endswith(" still lists a role you saved"), "London is where they saved it, not another place"
+    assert told.body.endswith("; the role is still listed in London, UK.")
+    assert await _run(db_session) == [], "the notice and the link agree"
+
+
+async def test_a_posting_at_the_saved_one_s_place_is_opened_before_one_elsewhere(db_session):
+    """Bristol was listed first, and the person saved London, where the role
+    is still listed twice."""
+    bristol = await _listed(db_session, 4, "Bristol", since=70)
+    saved, beside = await _relisted(db_session, first_missed=3)
+    second = await _listed(db_session, 3, "London", since=3.5)
+    ids = [beside, second.id, bristol.id]
+
+    assert await _told_at_the_closing(db_session, saved) == [("saved_update", beside)]
+    told = (await db_session.scalars(select(Notification))).one()
+    assert told.title.endswith(" still lists a role you saved")
+    assert told.body.endswith("; the role is still listed in London, UK, Bristol, UK.")
+    assert [listed["job_id"] for listed in told.meta["listed_elsewhere"]] == ids
+
+
+@pytest.mark.parametrize(("first_gone", "links"), [
+    pytest.param(4.5, 1, id="gone before the new posting"),
+    pytest.param(3, 0, id="gone only after it"),
+])
+async def test_a_closing_on_the_provider_s_word_counts_from_its_first_gone_answer(db_session, first_gone, links):
+    """No listing speaks for the old posting, so its closing records no miss:
+    the provider's first gone answer says when it was gone."""
+    old = await _listed(db_session, 1, "London", since=60)
+    new = await _listed(db_session, 2, "London", since=FOUND)
+    old.last_seen = _ago(5)
+    embedding, new.embedding = new.embedding, None
+    db_session.add(Favorite(job_id=old.id))
+    await db_session.flush()
+    ids = old.id, new.id
+    closing = await close_provider_stated(db_session, old, SettledClaim(
+        job_id=old.id, evidence=CheckEvidence.API_GONE, provider="greenhouse", first_gone_at=_ago(first_gone),
+        last_gone_at=_ago(CLOSED), answers=2))
+
+    await notify_sweep_events(db_session, [closing.id])
+
+    told = [(n.category, n.job_id) for n in await db_session.scalars(select(Notification))]
+    assert told == [("repost" if links else "saved_update", ids[1])]
+    (await db_session.get(Job, ids[1])).embedding = embedding
+    assert len(await _run(db_session)) == links, "the notice and the link agree"
+
+
+@pytest.mark.parametrize(("first_missed", "category"), [
+    pytest.param(4.5, "repost", id="missed by an earlier scan"),
+    pytest.param(FOUND - AN_HOUR / 4, "repost", id="missed by the scan that found the new posting"),
+    pytest.param(3, "saved_update", id="missed only by a later scan"),
+])
+async def test_the_same_words_are_a_repost_only_once_the_old_posting_was_gone(db_session, first_missed, category):
+    """The new posting has no embedding yet, so the place-set rule answers
+    alone, and answers as the detector does once it can read the pair."""
+    old, new = await _relisted(db_session, first_missed=first_missed)
+    job = await db_session.get(Job, new)
+    embedding, job.embedding = job.embedding, None
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [(category, new)]
+
+    job.embedding = embedding
+    assert len(await _run(db_session)) == (category == "repost")
+
+
+async def test_a_repost_is_told_over_a_posting_that_stood_beside_the_closed_one(db_session):
+    """The employer's date on the one listed all along is the latest of the
+    three, so by order alone it would be the one opened."""
+    old, new = await _relisted(db_session, first_missed=4.5)
+    beside = await _listed(db_session, 3, "London", since=50)
+    beside.first_posted_at = _ago(1)
+    (await db_session.get(Job, new)).embedding = None
+    await db_session.flush()
+
+    assert await _told_at_the_closing(db_session, old) == [("repost", new)]
 
 
 async def _person_links(session, new: int, old: int) -> None:

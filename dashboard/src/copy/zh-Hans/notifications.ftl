@@ -235,6 +235,7 @@ notif-listed = { $company } 发布了你保存的一个职位
 notif-saved-elsewhere = { $places ->
    *[other] { $company } 仍在其他 { $places } 个地点发布你保存的一个职位
 }
+notif-saved-still-listed = { $company } 仍在发布你保存的一个职位
 notif-saved-elsewhere-body = { $more ->
     [yes] { $title }。你保存的招聘信息已关闭；该职位仍在 { $places } 等地发布。
    *[no] { $title }。你保存的招聘信息已关闭；该职位仍在 { $places } 发布。
