@@ -1,30 +1,49 @@
-"""Atlassian — its own careers listing endpoint.
+"""Atlassian: its own careers page, from the data the page ships.
 
-    GET https://www.atlassian.com/endpoint/careers/listings
+    GET https://www.atlassian.com/company/careers/all-jobs
+    GET https://www.atlassian.com/company/careers/details/{id}
 
-What `atlassian.com/company/careers/all-jobs` loads in the browser: ONE JSON
-array holding every open posting with its description sections and pay text.
-Atlassian's iCIMS sitemaps (regional hosts) list only part of the board, while
-this endpoint lists the whole board, first-party, so Atlassian is collected
-here.
+The page carries its composition (`extract.composition`). Its `careersGallery`
+component holds every open posting at once: id, title, category and places. The
+page pages and filters that list in the browser, so one response is the whole
+board; the HTML renders only some of it.
 
-`www.atlassian.com/robots.txt` has no rule matching `/endpoint/careers/listings`
-for `User-agent: *` (allowed by absence; the `atlassian-bot` group's
+Atlassian's iCIMS sitemaps (regional hosts) list only part of the board, so
+they are not read. The gallery's own apply address is an iCIMS page; the
+posting is linked at its page on `www.atlassian.com`, which carries the full
+text and whichever way to apply is in force.
+
+**An empty gallery is a failed read**, never an empty board: the page states no
+total, so nothing separates a board that lists nothing from a list that did not
+load.
+
+**Detail.** The posting page's `bodyContent` components are the posting's text,
+as rich text and with no name on any of them. Their order is fixed: the
+company, the role, the pay paragraph, the pay ranges, the qualifications. The
+middle two are absent from some postings, and each opens with Atlassian's own
+standing words, so `posting_fields` names every block by its place and those
+two by their words. `connectors/detail/atlassian.py` reads the named fields.
+
+`www.atlassian.com/robots.txt` has no rule matching either route for
+`User-agent: *` (allowed by absence; the `atlassian-bot` group's
 `/company/careers/detail/*` is not ours and not this route), so it is not
-walled. The response repeats some rows verbatim: a repeat is deduplicated,
-never counted as a lost record.
-
-One request is the whole board, so there is no paging to terminate and
-`hydrate()` is a no-op. The row is handed on as `detail_payload`:
-`connectors/detail/atlassian.py` builds the sections from its fields and reads a
-disclosed band from `payRanges` alone ("base pay range for new hires is: ...").
+walled.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime
+from urllib.parse import quote
 
+from tracker.connectors.extract.composition import (
+    components,
+    page_composition,
+    parameter,
+    rich_text,
+    rich_text_html,
+)
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
 from tracker.connectors.sdk import Capabilities, FetchRequest
 from tracker.platform.util import clean_location
@@ -39,10 +58,18 @@ from tracker.schema import (
     WorkplaceType,
 )
 
-LISTINGS_URL = "https://www.atlassian.com/endpoint/careers/listings"
+CAREERS_URL = "https://www.atlassian.com/company/careers/all-jobs"
+POSTING_URL = "https://www.atlassian.com/company/careers/details/{id}"
 _TENANTS = TenantMap({})
 #: Description sections in the order the careers page renders them.
 _SECTIONS = ("overview", "responsibilities", "qualifications", "compensation", "payRanges")
+#: How the pay-range block opens: "In The United States, we have three
+#: geographic pay zones. For this role, our current base pay ranges for new
+#: hires in each zone are:", "In Canada, for this role, our current base pay
+#: range for new hires is:".
+_PAY_RANGES = re.compile(r"\s*In\b.{0,200}?\bbase pay ranges?\b.{0,20}?\bnew hires\b", re.S)
+#: How the pay paragraph opens, under its own heading or none.
+_PAY_PROSE = re.compile(r"\s*(?:Compensation\s*)?At Atlassian, we strive to design equitable")
 _REMOTE = "remote"
 
 
@@ -81,54 +108,99 @@ def parse_location(raw: str) -> tuple[SourceLocation | None, bool]:
     return (SourceLocation(label=label, country=country, locality=city) if label else None), remote
 
 
+def gallery_rows(page: str) -> list | None:
+    """The rows of the page's job gallery, or None if it carries no gallery."""
+    for gallery in components(page_composition(page), "careersGallery"):
+        rows = parameter(gallery, "data")
+        if isinstance(rows, list):
+            return rows
+    return None
+
+
+def count_postings(page: str) -> int | None:
+    """Listed postings in the careers page (the probe's count)."""
+    rows = gallery_rows(page)
+    return len(rows) if rows is not None else None
+
+
+def posting_fields(page: str) -> dict[str, str]:
+    """A posting page's text by field, as HTML; empty where it carries none.
+
+    The pay paragraph also opens some postings' qualifications, whose block is
+    the last. So a block that opens with it is the pay paragraph only when
+    another block follows."""
+    blocks = [
+        body for block in components(page_composition(page), "bodyContent")
+        if rich_text(body := parameter(block, "body")).strip()
+    ]
+    fields: dict[str, list[object]] = {}
+    lead = ["overview", "responsibilities"]
+    for i, body in enumerate(blocks):
+        words = rich_text(body)
+        if "payRanges" not in fields and _PAY_RANGES.match(words):
+            name = "payRanges"
+        elif lead:
+            name = lead.pop(0)
+        elif "compensation" not in fields and i < len(blocks) - 1 and _PAY_PROSE.match(words):
+            name = "compensation"
+        else:
+            name = "qualifications"
+        fields.setdefault(name, []).append(body)
+    return {name: "".join(map(rich_text_html, bodies)) for name, bodies in fields.items()}
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
 class AtlassianAdapter(BaseAdapter):
     name = "atlassian"
-    posted_date = "none"  # the listing states no date
+    posted_date = "none"  # neither page states a date
+    detail = "per_posting"  # `hydrate` reads each kept posting's text
+    text_from_posting = True  # from its req_id alone
+    #: The page states no total; the one response is the listing.
+    declares_total = False
     board_probe = BoardProbe(
-        jobs_url=LISTINGS_URL,
+        jobs_url=CAREERS_URL,
         tenants=_TENANTS,
         # One company, one fixed route: the token names nothing, so the route
         # is built without it (the composite-token hook). The listing
         # states no tenant name, so identity is reported `unstated`.
-        tenant_url=lambda _token: LISTINGS_URL,
+        tenant_url=lambda _token: CAREERS_URL,
+        read_count=count_postings,
     )
     required_capabilities = Capabilities(stream=False, post=False, impersonate=False, render=False)
 
     async def fetch(self) -> AsyncIterator[RawJob]:
-        resp = await self.context.fetch(FetchRequest(url=LISTINGS_URL, source_key=self.company))
+        resp = await self.context.fetch(FetchRequest(url=CAREERS_URL, source_key=self.company))
         if resp.status != 200:
-            self.drift.invalidate_listing("non-200 listings payload", status=resp.status)
+            self.drift.invalidate_listing("careers page failed", status=resp.status)
             return
-        try:
-            rows = resp.json()
-        except ValueError:
-            self.drift.invalidate_listing("listings payload is not JSON")
-            return
-        if not isinstance(rows, list):
-            self.drift.invalidate_listing("listings payload is not an array")
+        rows = gallery_rows(resp.text())
+        if rows is None:
+            self.drift.invalidate_listing("careers page carries no job gallery")
             return
         self.drift.require(len(rows) > 0, "empty job list")
 
-        seen: dict[str, dict] = {}
-        for row in rows:
-            if not isinstance(row, dict):
-                self.drift.drop_record("listing entry is not an object")
+        seen: dict[str, Mapping] = {}
+        for entry in rows:
+            row = entry.get("fields") if isinstance(entry, Mapping) else None
+            if not isinstance(row, Mapping):
+                self.drift.drop_record("gallery entry is not a posting")
                 continue
-            req_id = str(row.get("id") or "").strip()
-            title = (row.get("title") or "").strip()
+            req_id, title = _text(row.get("id")), _text(row.get("title"))
             if not req_id or not title:
                 self.drift.drop_record("listing missing id/title", keys=list(row)[:8])
                 continue
             if req_id in seen:
-                # The endpoint repeats some rows verbatim. A
-                # repeat that DIFFERS is worth knowing about; neither is a loss.
+                # A repeat that DIFFERS is worth knowing about; neither is a loss.
                 if seen[req_id] != row:
                     self.drift.note("listing repeats an id with different content", req=req_id)
                 continue
             seen[req_id] = row
             yield self._job(req_id, title, row)
 
-    def _job(self, req_id: str, title: str, row: dict) -> RawJob:
+    def _job(self, req_id: str, title: str, row: Mapping) -> RawJob:
         places: list[SourceLocation] = []
         remote_entries = 0
         raw_locations = row.get("locations")
@@ -142,24 +214,15 @@ class AtlassianAdapter(BaseAdapter):
                     label=place.label, country=place.country, locality=place.locality,
                     is_primary=not places,
                 ))
-        body = "".join(str(row[key]) for key in _SECTIONS if isinstance(row.get(key), str) and row[key].strip())
-        portal = row.get("portalJobPost")
-        if not isinstance(portal, dict):
-            portal = {}
-        url = portal.get("portalUrl") or row.get("applyUrl") or ""
-        kind = row.get("type") if isinstance(row.get("type"), str) else None
+        kind = _text(row.get("type")) or None
         return RawJob(
             company=self.company,
             req_id=req_id,
             title=title,
-            url=url,
+            url=POSTING_URL.format(id=quote(req_id, safe="")),
             locations=[p.label for p in places],
-            department=(row.get("category") or "").strip() or None,
-            description_html=body or None,
-            description_complete=bool(row.get("responsibilities") or row.get("overview")),
-            # The row itself: `detail/atlassian.py` builds sections from its
-            # fields and reads the band from `payRanges` alone.
-            detail_payload=row,
+            department=_text(row.get("category")) or None,
+            description_complete=False,
             # The posting lists "Remote" as one of its locations: the employer
             # says it can be done remotely. Otherwise this payload says nothing
             # about onsite vs hybrid, so it stays unknown.
@@ -175,9 +238,27 @@ class AtlassianAdapter(BaseAdapter):
                     else EmploymentType.UNKNOWN
                 ),
                 locations=places,
-                # Pay arrives as prose inside the description; the detail
-                # parser reads the band from there, so nothing is asserted here.
+                # Pay arrives as prose on the posting page; the detail parser
+                # reads the band from there, so nothing is asserted here.
                 compensation=CompensationFacts(state=RetrievalState.NOT_REQUESTED),
                 observed_at=datetime.now(UTC),
             ),
         )
+
+    async def hydrate(self, job: RawJob) -> None:
+        # By id, never by `job.url`: a stored posting may hold an address on
+        # another host.
+        url = POSTING_URL.format(id=quote(job.req_id, safe=""))
+        resp = await self.context.fetch(FetchRequest(url=url, source_key=self.company))
+        if resp.status != 200:
+            self.drift.note("posting page failed", req=job.req_id, status=resp.status)
+            return
+        fields = posting_fields(resp.text())
+        if not fields:
+            self.drift.note("posting page carries no text", req=job.req_id)
+            return
+        job.description_html = "".join(fields[name] for name in _SECTIONS if name in fields)
+        job.description_complete = True
+        # `detail/atlassian.py` builds sections from the fields and reads the
+        # band from `payRanges` alone.
+        job.detail_payload = fields

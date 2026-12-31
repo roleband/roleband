@@ -204,7 +204,17 @@ NOT_PROVEN = [
 ]
 
 
+def _atlassian_page(rows: object) -> str:
+    gallery = {"type": "careersGallery", "parameters": {"data": {"value": rows}}}
+    composition = json.dumps({"type": "page", "slots": {"content": [gallery]}})
+    return f"<script>window._uniformPreloadedComposition={composition};</script>"
+
+
 NOT_PROVEN_PAGES = [
+    # Atlassian's page states no total, so an empty gallery may be a list that
+    # did not load: never the board's word that it lists nothing.
+    ("atlassian", "atlassian", _html(_atlassian_page([]))),
+    ("atlassian", "atlassian", _html(_atlassian_page(None))),
     # A stream without the list is a changed page, not an empty board.
     ("shopify", "shopify", _html(_shopify_page([]).replace("jobPostingsWithJobs", "somethingElse"))),
     # Rows the adapter could not read are not an empty board either.
@@ -230,6 +240,7 @@ NOT_PROVEN_PAGES = [
 
 
 @pytest.mark.parametrize(("family", "token", "answer"), NOT_PROVEN_PAGES, ids=[
+    "atlassian-empty-gallery", "atlassian-no-list",
     "shopify-no-list", "shopify-unreadable-rows", "shopify-unreadable-roles", "shopify-503", "smartrecruiters-missing-page",
     "smartrecruiters-not-a-board", "smartrecruiters-notice-503", "smartrecruiters-notice-unmarked",
     "successfactors-zero-total",

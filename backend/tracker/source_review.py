@@ -625,30 +625,29 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
     ),
     "atlassian": SourceReview(
         provider="atlassian",
-        access_class=AccessClass.UNDOCUMENTED_ENDPOINT,
+        access_class=AccessClass.HTML_EXTRACTION,
         review=ReviewResult.UNREVIEWED,
-        listing_surface="GET https://www.atlassian.com/endpoint/careers/listings",
-        # The listing carries every description inline; no second route.
-        detail_surface=None,
+        listing_surface="GET https://www.atlassian.com/company/careers/all-jobs (the page's composition JSON)",
+        detail_surface="GET https://www.atlassian.com/company/careers/details/{id} (composition JSON)",
         robots=RobotsEvidence(
             status=RobotsStatus.ALLOWED,
-            checked=date(2026, 9, 22),
+            checked=date(2026, 12, 31),
             robots_url="https://www.atlassian.com/robots.txt",
             sha256="c0a6d137d17b75f9f916b616a77e87fde588b0adb4338127b03b55ea77ba3841",
-            target="/endpoint/careers/listings",
+            target="/company/careers/all-jobs",
             winning_rule=None,
             note="Allowed by ABSENCE: the `User-agent: *` group disallows blog,"
-                 " dam, purchase and variants paths only. The `atlassian-bot`"
-                 " group's `Disallow: /company/careers/detail/*` names another"
-                 " agent and another route.",
+                 " dam, purchase, variants and localized paths only. The"
+                 " `atlassian-bot` group's `Disallow: /company/careers/detail/*`"
+                 " names another agent, and `/company/careers/details/{id}` is"
+                 " another route.",
         ),
         request_identity=_CHROME_UA,
         evidence=(
-            "the endpoint Atlassian's own careers page loads (observed in the"
-            " browser, 2026-09-21): 285 rows, 268 unique postings, descriptions"
-            " and pay text inline",
-            "chosen over the company's iCIMS hosts: their sitemaps"
-            " listed 82 (global) and 59 (APAC, overlapping) postings",
+            "the careers page's job gallery holds every posting it lists;"
+            " `/endpoint/careers/listings` answers an empty array",
+            "chosen over the company's iCIMS hosts: their sitemaps list only"
+            " part of the board",
         ),
     ),
     "accenture": SourceReview(

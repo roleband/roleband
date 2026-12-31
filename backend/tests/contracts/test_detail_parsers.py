@@ -16,6 +16,7 @@ import pytest
 
 from tracker.connectors import DETAIL_CONNECTORS, SOURCE_CONNECTORS
 from tracker.connectors.detail.base import PAY_RANGE_RE, sections_to_text
+from tracker.connectors.listing.atlassian import posting_fields
 from tracker.intelligence_runtime.disclosed_comp import pay_input_text
 from tracker.pay_disclosure import extract_grounded_band
 from tracker.schema import JobDescriptionSection
@@ -79,10 +80,8 @@ _LEVER_POSTING = {
     ),
 }
 
-_ATLASSIAN_ROW = next(
-    row for row in json.loads(
-        (Path(__file__).parents[1] / "fixtures/listings/atlassian/page1.json").read_text()
-    ) if row.get("payRanges")
+_ATLASSIAN_FIELDS = posting_fields(
+    (Path(__file__).parents[1] / "fixtures/listings/atlassian/posting_31398.html").read_text()
 )
 
 #: One real TikTok row plus the pay block its posting page states,
@@ -194,9 +193,9 @@ REALISTIC_DETAILS: dict[str, dict] = {
     "company:spotify": {"payload": _LEVER_POSTING},
     "source:ashby": {"payload": _ASHBY_POSTING},
     "source:lever": {"payload": _LEVER_POSTING},
-    # One real listing row: sections are its fields, pay its
+    # One real posting page: sections are its fields, pay its
     # `payRanges` block.
-    "source:atlassian": {"payload": _ATLASSIAN_ROW},
+    "source:atlassian": {"payload": _ATLASSIAN_FIELDS},
     "source:greenhouse": {"raw_html": _GREENHOUSE_HTML},
     "source:tiktok": {"payload": _TIKTOK_PAYLOAD},
     "source:workday": {"payload": _WORKDAY_DETAIL},

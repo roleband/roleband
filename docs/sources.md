@@ -98,7 +98,7 @@ is never retried with a stronger tier.
 | `amazon` | undocumented endpoint | GET `www.amazon.jobs` | allowed | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
 | `apple` | undocumented endpoint | POST `jobs.apple.com` | no robots file served | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
 | `ashby` | documented public API | GET `api.ashbyhq.com` | no robots file served | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
-| `atlassian` | undocumented endpoint | GET `www.atlassian.com` | allowed | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
+| `atlassian` | HTML extraction | GET `www.atlassian.com` | allowed | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
 | `avature` | HTML extraction | GET `{host}` | allowed (`allow: /*/careers`) | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |
 | `avature_tls` | HTML extraction | GET `{host}` | allowed (`allow: /*/careers`) | walled (bot wall) | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | browser TLS fingerprint |
 | `deel` | HTML extraction | GET `jobs.deel.com` | allowed (`allow: /`) | default | `Mozilla/5.0 ... Chrome/131.0 Safari/537.36 (default)` | default client |

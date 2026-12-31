@@ -140,9 +140,10 @@ PROVIDER_PACING: dict[str, ProviderPacing] = {
         min_delay_seconds=None,
         max_boards_in_flight=1,
         host_scope=HostScope.SHARED,
-        evidence="one company, one GET of the whole board (~1.9 MB JSON) on"
-                 " `www.atlassian.com`; robots declares no Crawl-delay, and one"
-                 " request per run needs no allowance beyond the 2.0s default.",
+        evidence="one company: one careers page (1.8 MB, the whole board) plus one"
+                 " posting page (1.6 MB, 340 KB compressed) per kept posting on"
+                 " `www.atlassian.com`; robots declares no Crawl-delay. 50 posting"
+                 " pages at the 2.0s default, 2026-12-31, all 200.",
     ),
     "accenture": ProviderPacing(
         provider="accenture",

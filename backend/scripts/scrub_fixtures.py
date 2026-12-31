@@ -17,6 +17,8 @@ which `--check` asserts):
     route the adapter reads, indices renumbered, shared values still shared,
     plus the posting links the page renders. Only the first stream line is
     kept, the one `extract.turbo_stream` reads.
+  - Atlassian (Uniform) pages: the page's composition with only the components
+    the adapter reads, each with the one parameter it reads.
 * **Scrub** (every fixture under `tests/fixtures/listings`): a Google Tag
   Manager container id becomes `GTM-0000000` and a CSRF token header value the
   zero UUID. In a turbo-stream table, a record carrying an `email` is a person:
@@ -58,6 +60,7 @@ from pathlib import Path
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
+from tracker.connectors.extract.composition import components, page_composition, parameter
 from tracker.connectors.extract.turbo_stream import decode_turbo_stream
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "listings"
@@ -397,6 +400,27 @@ def reduce_react_router(page: str, route: str, keys: tuple[str, ...], *, links: 
 
 
 # --------------------------------------------------------------------------- #
+# Uniform compositions
+# --------------------------------------------------------------------------- #
+
+
+def reduce_composition(page: str, kind: str, name: str) -> str:
+    """The page's components of type `kind`, in order, with only `name`."""
+    found = [
+        {"type": kind, "parameters": {name: {"value": parameter(component, name)}}}
+        for component in components(page_composition(page), kind)
+    ]
+    if not found:
+        raise ValueError(f"no {kind} component on the page")
+    composition = {"type": "page", "slots": {"content": found}}
+    data = json.dumps(composition, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+    return (
+        "<!DOCTYPE html>\n<html><body>\n<script>window._uniformPreloadedComposition="
+        + data + ";</script>\n</body></html>\n"
+    )
+
+
+# --------------------------------------------------------------------------- #
 # The register
 # --------------------------------------------------------------------------- #
 
@@ -412,7 +436,15 @@ def _json_html(transform: Html) -> Html:
     return apply
 
 
+def _atlassian_posting(page: str) -> str:
+    return reduce_composition(page, "bodyContent", "body")
+
+
 REDUCERS: dict[str, Html] = {
+    "atlassian/page1.json": _json_html(lambda page: reduce_composition(page, "careersGallery", "data")),
+    "atlassian/posting_25999.html": _atlassian_posting,
+    "atlassian/posting_26268.html": _atlassian_posting,
+    "atlassian/posting_31398.html": _atlassian_posting,
     "successfactors/detail_1431618233.html": reduce_sf_detail,
     "successfactors/page1.json": _json_html(reduce_sf_results),
     "shopify/page1.json": _json_html(
