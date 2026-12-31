@@ -52,7 +52,7 @@ export interface Diagnostics {
   /** Companies read and in the run; null when the row does not say. */
   companies: { read: number; total: number } | null;
   problems: ProblemRow[];
-  /** The error of a step after the scan (`meta.failure`), as raised. */
+  /** The error of a step after the scan (`meta.failure`), its first line. */
   failure: string | null;
 }
 
@@ -163,12 +163,15 @@ export function notifDetailText(n: Notification): string {
   const lines = [notifSummaryText(n)];
   if (!d) return lines.join("\n");
 
-  lines.push("");
-  lines.push(
-    notificationsNotifDiagnosticsRunStartedTook({ value: String(d.run_id ?? "?"), value2: String(d.run_status ?? "?"), value3: String(d.started_at ?? "?"), duration_seconds: String(fmtDuration(
-      d.duration_seconds,
-    )) }),
-  );
+  // A row about steps that keep failing is about no one run.
+  if (d.run_id !== null) {
+    lines.push("");
+    lines.push(
+      notificationsNotifDiagnosticsRunStartedTook({ value: String(d.run_id), value2: String(d.run_status ?? "?"), value3: String(d.started_at ?? "?"), duration_seconds: String(fmtDuration(
+        d.duration_seconds,
+      )) }),
+    );
+  }
   if (d.failure) lines.push(d.failure);
   if (d.companies) lines.push(notificationsNotifDiagnosticsCompaniesRead(d.companies));
   for (const p of d.problems) {

@@ -50,6 +50,10 @@ Notable changes to RoleBand, newest first. The format follows
   the filings, state a range that the filed figure lies outside, the range decides
   however many filings there are. A manager's filing no longer counts as entry-level
   pay.
+- **No more notifications about data being out of date.** RoleBand still queues the
+  scan that refreshes it, without telling you each time. If part of your radar
+  has not updated for days because something keeps failing, one notice in the app
+  says so, and goes away once it works again.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place. On Windows, a company or levels page that opens in a new tab loads
   again, instead of saying "Couldn't reconnect". So does any page you open in a new

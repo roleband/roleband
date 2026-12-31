@@ -65,6 +65,9 @@ describe("notification filter semantics", () => {
     expect(categoryLabel("top_pick")).toBe(msg("notifications-category-top-picks"));
     expect(categoryLabel("picks_stalled")).toBe(msg("notifications-category-picks-checks"));
     expect(splitCategories(["picks_stalled", "top_pick"])).toEqual({ sync: ["picks_stalled"], role: ["top_pick"] });
+    // A step that keeps failing after the scans is about the radar, not a role.
+    expect(categoryLabel("steps_failing")).toBe(msg("notifications-category-steps-failing"));
+    expect(splitCategories(["steps_failing", "closed"])).toEqual({ sync: ["steps_failing"], role: ["closed"] });
     // A stored category outside the taxonomy falls through to the de-slugger
     // rather than crashing, so every stored row still renders.
     expect(categoryLabel("high_comp_match")).toBe("high comp match");

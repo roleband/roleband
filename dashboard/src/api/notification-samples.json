@@ -441,6 +441,58 @@
   "title": "No top picks check has run yet"
  },
  {
+  "body": "The step that updates it has kept failing since 24 Sep. Scans still save the roles they find. The error is in the details.",
+  "case": "step-failing-for-days",
+  "say": {
+   "body": [
+    {
+     "k": "notif-steps-failing-since",
+     "p": {
+      "count": 1,
+      "day": {
+       "date": "2026-09-24"
+      }
+     }
+    },
+    {
+     "k": "notif-steps-failing-saved",
+     "p": {}
+    }
+   ],
+   "title": {
+    "k": "notif-steps-failing",
+    "p": {}
+   }
+  },
+  "title": "Part of your radar has stopped updating"
+ },
+ {
+  "body": "2 steps that update it have kept failing, the first since 22 Sep. Scans still save the roles they find. The error is in the details.",
+  "case": "steps-failing-for-days",
+  "say": {
+   "body": [
+    {
+     "k": "notif-steps-failing-since",
+     "p": {
+      "count": 2,
+      "day": {
+       "date": "2026-09-22"
+      }
+     }
+    },
+    {
+     "k": "notif-steps-failing-saved",
+     "p": {}
+    }
+   ],
+   "title": {
+    "k": "notif-steps-failing",
+    "p": {}
+   }
+  },
+  "title": "Part of your radar has stopped updating"
+ },
+ {
   "body": "No next step set: Head of Product (applied)",
   "case": "follow-up-due-today",
   "say": {

@@ -19,6 +19,7 @@ These tests hold the three claims apart, because they fail differently.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from tracker.connectors.recipes.outcome import SourceOutcome, run_status_for
@@ -182,6 +183,37 @@ def test_a_source_failure_beside_a_derivation_failure_names_the_source():
     assert "a step after" not in notif.title
     # ...and the derivation failure is still carried, just not as the headline.
     assert notif.meta["failure"].startswith("ModelNotReady")
+
+
+#: What a failed write says of itself: the statement and its values follow the first line.
+FAILED_WRITE = (
+    'IntegrityError: duplicate key value violates unique constraint "uq"\n'
+    "DETAIL:  Key (note)=(my salary floor) already exists.\n"
+    "[SQL: INSERT INTO t (note) VALUES ($1)]\n[parameters: ('my salary floor',)]"
+)
+WHAT_WENT_WRONG = FAILED_WRITE.partition("\n")[0]
+
+
+def test_a_failed_step_is_told_without_the_values_it_was_writing():
+    """The details are made to be copied into a report. Alone, and beside a
+    company at fault, whose row carries the failure too."""
+    mixed = {**CLEAN_SOURCE, "google": {"scanned": 0, "errors": ["HTTP 429"], "outcome": "failed"}}
+    for status, sources in (("ok", CLEAN_SOURCE), ("partial", mixed)):
+        run = _run(status, sources, notes=f"pipeline exception: {FAILED_WRITE}")
+        notif = classify_sync_result(run, failure=FAILED_WRITE)
+        assert notif.category == "sync_warning"
+        assert notif.meta["failure"] == WHAT_WENT_WRONG
+        assert "my salary floor" not in json.dumps([notif.title, notif.body, notif.meta])
+
+
+def test_a_scan_that_failed_before_any_company_is_told_without_the_values():
+    """No company is at fault, so the sentence itself quotes the run's note."""
+    run = _run("error", {}, notes=f"pipeline exception: {FAILED_WRITE}")
+    notif = classify_sync_result(run, failure=FAILED_WRITE)
+    assert notif.category == "sync_failed"
+    assert WHAT_WENT_WRONG in notif.body
+    assert "my salary floor" not in json.dumps([notif.title, notif.body, notif.meta])
+    assert "my salary floor" in run.notes, "the run's own record keeps the whole error"
 
 
 def test_a_clean_run_with_no_failure_stays_quiet():
