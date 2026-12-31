@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import exists, func, or_, select, update
 
 from tracker.company_store import (
     ScanTarget,
@@ -1139,12 +1139,15 @@ async def _has_peer(session, item: DueWork) -> bool:
     ))))
 
 
-async def _retry_at(session, schedule: SyncScheduleState, finished_at: datetime, settings: Settings) -> datetime:
-    """When a binding whose read failed is due again.
+async def _retry_at(
+    session, schedule: SyncScheduleState, outcome: SourceOutcome, finished_at: datetime, settings: Settings,
+) -> datetime:
+    """When a binding whose read did not take in its whole board is due again.
 
     The plan spaces the retries of the companies it reads (`left_to_read`). One
-    read on its own deadline waits twice as long after each failure in a row,
-    and no longer than its next regular time.
+    read on its own deadline waits twice as long after each such read in a row,
+    and no longer than its next regular time. A listing past our page ceiling is
+    past it again an hour later, so it waits for that time.
     """
     backoff = settings.sync_provider_backoff_seconds
     if settings.sync_schedule_plan_enabled and not _pinned(schedule, ScanMode.RECONCILE):
@@ -1153,19 +1156,24 @@ async def _retry_at(session, schedule: SyncScheduleState, finished_at: datetime,
         ScrapeSourceRun.binding_id == schedule.binding_id,
         ScrapeSourceRun.scan_mode == ScanMode.RECONCILE.value,
     )
-    failed = [outcome.value for outcome in PRESSURE_OUTCOMES]
-    answered = select(func.coalesce(func.max(ScrapeSourceRun.id), 0)).where(
-        *reads, ScrapeSourceRun.outcome.not_in([*failed, SourceOutcome.UNATTEMPTED.value]),
-    ).scalar_subquery()
-    tries = await session.scalar(select(func.count()).where(
-        *reads, ScrapeSourceRun.outcome.in_(failed), ScrapeSourceRun.id > answered,
-    ))
     regular = anchored_deadline(
         finished_at,
         cadence_seconds=schedule.reconcile_cadence_seconds,
         minute_of_day=schedule.reconcile_anchor_minute,
         timezone=schedule.schedule_timezone,
     )
+    if outcome is SourceOutcome.TRUNCATED:
+        return regular
+    took_in = [
+        ScrapeSourceRun.closure_eligible,
+        ScrapeSourceRun.outcome.in_([SourceOutcome.EMPTY.value, SourceOutcome.LOSSY.value]),
+    ]
+    if schedule.last_reconcile_at is not None:
+        took_in.append(ScrapeSourceRun.finished_at <= schedule.last_reconcile_at)
+    answered = select(func.coalesce(func.max(ScrapeSourceRun.id), 0)).where(*reads, or_(*took_in)).scalar_subquery()
+    tries = await session.scalar(select(func.count()).where(
+        *reads, ScrapeSourceRun.outcome != SourceOutcome.UNATTEMPTED.value, ScrapeSourceRun.id > answered,
+    ))
     # Past ten doublings the regular time is always the nearer one.
     return min(regular, finished_at + timedelta(seconds=backoff * 2 ** min(max(tries - 1, 0), 10)))
 
@@ -1269,7 +1277,7 @@ async def record_work_result(
     else:
         # Keep authoritative freshness unchanged; retry later, after
         # the provider transition below decides the pressure window.
-        schedule.next_reconcile_at = await _retry_at(session, schedule, finished_at, settings)
+        schedule.next_reconcile_at = await _retry_at(session, schedule, outcome, finished_at, settings)
     if item.mode is ScanMode.RECONCILE:
         schedule.manual_requested_at = None
         schedule.manual_previous_reconcile_at = None

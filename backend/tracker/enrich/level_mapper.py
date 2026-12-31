@@ -118,6 +118,15 @@ _RUNG_FALSE_FRIEND_RE = re.compile(
     re.IGNORECASE)
 
 
+def others_ranks(text: str) -> list[tuple[int, int]]:
+    """Where a text on an assistant or a chief of staff names a rank that is not
+    the role's: the person assisted, or the staff."""
+    return [
+        found.span() for found in _RUNG_FALSE_FRIEND_RE.finditer(text)
+        if re.search(r"\bassistants?\b|\bchief of staff\b", text[: found.end()], re.IGNORECASE)
+    ]
+
+
 def _not_rung_masked(text: str, company: str | None) -> str:
     """`text` with the company's own not-a-rung phrases removed (iCapital's
     "Vice President")."""

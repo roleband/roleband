@@ -1300,8 +1300,9 @@ full read (`schedule_plan.longest_full_read`); the retry's recorded read sets it
 as usual, so a process killed mid-retry
 leaves the company for the next full read instead of restarting the retry on
 every tick. A company with a scan time of its own is outside these retries: after a
-failed read it waits `sync_provider_backoff_seconds`, twice as long after each
-failure in a row, and never past its next regular time (`scheduler._retry_at`).
+read that did not take in its whole board it waits `sync_provider_backoff_seconds`,
+twice as long after each such read in a row, and never past its next regular time;
+after a page ceiling it waits for that time (`scheduler._retry_at`).
 A board gone from its address, a
 refusal, a page ceiling or a lossy read answers the same later and waits for the
 next full read. A tick of retries alone records no plan run, so it moves neither

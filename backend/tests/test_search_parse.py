@@ -24,6 +24,21 @@ def parse(query: str):
     return parse_query(query, companies=KNOWN)
 
 
+@pytest.mark.parametrize(("query", "bands"), [
+    ("executive assistant to a vp", []),
+    ("executive assistant to the vice president", []),
+    ("senior executive assistant to a vp", ["senior"]),
+    ("executive assistant to vps (senior)", ["senior"]),
+    ("chief of staff", []),
+    ("senior chief of staff", ["senior"]),
+    ("vp of sales", ["director_plus"]),
+    ("staff engineer close to the bay area, senior", ["staff", "senior"]),
+    ("jobs open to the senior level", ["senior"]),
+])
+def test_a_query_asks_for_the_role_s_own_level_never_the_rank_of_who_it_assists(query, bands):
+    assert sorted(parse(query).level_band) == sorted(bands)
+
+
 def test_full_structured_query_extracts_every_facet():
     p = parse("staff ml engineer at google remote over 500k")
     assert p.company == ["google"]
