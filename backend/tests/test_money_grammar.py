@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from tracker.intelligence.prefilter import has_pay_pattern
-from tracker.pay_disclosure import FieldWords, basis_of_field, extract_grounded_band
+from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field, extract_grounded_band
 
 
 def _read(text: str) -> tuple | None:
@@ -199,6 +199,25 @@ def test_a_salary_field_labelled_with_a_year_is_named_like_one_without(label):
 ])
 def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
     assert basis_of_field([FieldWords((None,), note, own)], own).value == "total"
+
+
+@pytest.mark.parametrize(("text", "basis"), [
+    # Each amount stands on its own line, so the name beside one is not the other's.
+    ("What you can expect\n$260k - $320k (uncapped) OTE\n\n$130k - $160k base\n\n"
+     "10% bonus on all closed deals + 10% accelerator once you hit quota", "base"),
+    ("$260k – $320k (uncapped) OTE\n$130k - 160k base", "base"),
+    ("$130,000 - $160,000 base\n$260,000 - $320,000 OTE", "base"),
+    # Nobody names the seller's own amount.
+    ("$260k - $320k OTE\n\n$130k - $160k", "unclear"),
+    # The controls: the name is this amount's, on its line, over it, or across a break in it.
+    ("$260k - $320k base\n$130k - $160k OTE", "total"),
+    ("OTE\n$130k - $160k\n$260k - $320k accelerated", "total"),
+    ("$130k -\n$160k OTE", "total"),
+    ("$130k - $160k base + commission\n$260k - $320k OTE", "unclear"),
+])
+def test_a_name_on_another_amounts_line_is_not_this_ones(text, basis):
+    own = (130_000, 160_000)
+    assert basis_of_field([FieldWords((None,), None, own)], own, text, unmarked=PayBasis.unclear).value == basis
 
 
 def test_a_bare_number_the_size_of_a_year_still_leaves_a_range_unread():

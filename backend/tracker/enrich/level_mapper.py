@@ -102,6 +102,8 @@ _TRAILING_NUM_RE = re.compile(
 # google's own profile rule `\bstaff\b -> L6`, so guarding one tier would just
 # move the wrong answer to the other.
 #
+# A flight director runs a mission's console, a seat an engineer holds.
+#
 # The reporting clause is the same rule applied to a different word: a role
 # reporting "to the VP of Applied Science" is not a VP, exactly as an org path is
 # not evidence about a level (`head_with_seniority` exists for that case, but it
@@ -112,19 +114,19 @@ _TRAILING_NUM_RE = re.compile(
 # after it, or at a bracket that holds a plain rank ("for Operations (Senior)"). Any
 # other bracket is still the other person's: "to the SVP (Senior Vice President)".
 _RUNG_FALSE_FRIEND_RE = re.compile(
-    rf"\bchief of staff\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
+    rf"\bchief of staff\b|\bflight directors?\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
     r"|(?:executive|administrative|personal) assistants?\s*\(?(?:to|for))\b"
     r"(?:(?!,|\s\((?:senior|sr\.?|staff|lead|principal|junior|jr\.?|[ivx]+|\d)\)|\s[-–—|]\s).)*",
     re.IGNORECASE)
 
 
 def others_ranks(text: str) -> list[tuple[int, int]]:
-    """Where a text on an assistant or a chief of staff names a rank that is not
-    the role's: the person assisted, or the staff."""
+    """Where a text on an assistant, a chief of staff or a flight director names a
+    rank that is not the role's: the person assisted, the staff, or the flight."""
     return [
         found.span() for found in _RUNG_FALSE_FRIEND_RE.finditer(text)
         if re.search(r"\bassistants?\b", text[: found.start()], re.IGNORECASE)
-        or re.match(r"chief of staff\b|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
+        or re.match(r"chief of staff\b|flight directors?\b|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
     ]
 
 

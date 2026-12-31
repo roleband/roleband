@@ -95,7 +95,9 @@ and only reports what the posting literally says.
   `basis_of_field` reads the amount's label and its tier's title, then the tier's
   note (a "50/50 split" is one), then the posting's text, and the first that speaks
   decides. A name belongs to the amount beside it: "$120K OTE - Base $80K" calls
-  $80K base. Names that contradict each other, tiers that disagree, a sum with no
+  $80K base. In the text it stays on its line where the next line gives another
+  amount: "$260k - $320k OTE" over "$130k - $160k base" states an on-target figure
+  and a base. Names that contradict each other, tiers that disagree, a sum with no
   parts named ("Total Cash") and a band that runs from base up to on-target pay are
   `unclear`, and the stored quote then says "Base pay or total compensation", so the
   convention for an unmarked range does not settle it. The dataset builds

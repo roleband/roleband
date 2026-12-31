@@ -1537,13 +1537,31 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
     statements = _statements_about(text, span)
     if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
+    if any(_figures(one) and _calls_base(one, own) for one in statements):
+        return PayBasis.base
     return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
+
+
+def _amounts_apart(statement: str) -> list[str]:
+    """`statement` cut where one line gives an amount and the next another: "$260k -
+    $320k OTE", then "$130k - $160k base". A line with no amount stays with its
+    neighbour, and a range broken over two lines stays whole."""
+    parts: list[str] = []
+    for line in statement.split("\n"):
+        if parts and _figures(parts[-1]) and _figures(line) and not _ENDS_IN_A_JOIN_RE.search(parts[-1]):
+            parts.append(line)
+        elif parts:
+            parts[-1] += "\n" + line
+        else:
+            parts.append(line)
+    return parts
 
 
 def _statements_about(text: str, span: tuple[int, int]) -> list[str]:
     """The unconditional statements around the amount at `span` that give a figure, or
     say what the amount is: "This range is OTE.", not "Our sellers beat OTE."."""
-    said = [one for one in _STATEMENT_RE.split(basis_context(text, span)) if not _CONDITIONAL_RE.search(one)]
+    said = [one for statement in _STATEMENT_RE.split(basis_context(text, span))
+            for one in _amounts_apart(statement) if not _CONDITIONAL_RE.search(one)]
     return [one for one in said
             if _figures(one) or _IS_TOTAL_RE.search(one)
             or (_ON_TARGET_RE.search(one) and _ABOUT_THE_AMOUNT_RE.search(one))]
@@ -1581,6 +1599,10 @@ class _Figure(NamedTuple):
 _RANGE_JOIN_RE = re.compile(
     r"\s*(?:[" + SIGNS + r"]\s*(?!and\b))?" + _JOINS
     + r"\s*(?:(?!OTE\b)(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
+
+
+#: A range whose second end is on the next line: "$130k -".
+_ENDS_IN_A_JOIN_RE = re.compile(_JOINS + r"\s*$", re.I)
 
 
 def _figures(words: str) -> list[_Figure]:
