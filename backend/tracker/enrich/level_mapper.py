@@ -56,6 +56,7 @@ from tracker.levels.vocabulary import (
     AMBIGUOUS_IC,
     AMBIGUOUS_MGMT,
     ENTRY_RE,
+    FLIGHT_DIRECTOR,
     INTERN_RE,
     MGMT_L6,
     NOT_STAFF,
@@ -102,7 +103,7 @@ _TRAILING_NUM_RE = re.compile(
 # google's own profile rule `\bstaff\b -> L6`, so guarding one tier would just
 # move the wrong answer to the other.
 #
-# A flight director runs a mission's console, a seat an engineer holds.
+# `FLIGHT_DIRECTOR` says why a flight director is one.
 #
 # The reporting clause is the same rule applied to a different word: a role
 # reporting "to the VP of Applied Science" is not a VP, exactly as an org path is
@@ -114,7 +115,7 @@ _TRAILING_NUM_RE = re.compile(
 # after it, or at a bracket that holds a plain rank ("for Operations (Senior)"). Any
 # other bracket is still the other person's: "to the SVP (Senior Vice President)".
 _RUNG_FALSE_FRIEND_RE = re.compile(
-    rf"\bchief of staff\b|\bflight directors?\b|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
+    rf"\bchief of staff\b|{FLIGHT_DIRECTOR}|\b(?:to the|path to|{ASSISTANT_TO_AN_EXECUTIVE}"
     r"|(?:executive|administrative|personal) assistants?\s*\(?(?:to|for))\b"
     r"(?:(?!,|\s\((?:senior|sr\.?|staff|lead|principal|junior|jr\.?|[ivx]+|\d)\)|\s[-–—|]\s).)*",
     re.IGNORECASE)
@@ -126,7 +127,7 @@ def others_ranks(text: str) -> list[tuple[int, int]]:
     return [
         found.span() for found in _RUNG_FALSE_FRIEND_RE.finditer(text)
         if re.search(r"\bassistants?\b", text[: found.start()], re.IGNORECASE)
-        or re.match(r"chief of staff\b|flight directors?\b|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
+        or re.match(rf"chief of staff\b|{FLIGHT_DIRECTOR}|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
     ]
 
 

@@ -1535,20 +1535,28 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
     if _LEADS_FROM_BASE_RE.search(text[max(0, span[0] - 100) : span[0]].rstrip(SIGNS + " ")):
         return PayBasis.base
     statements = _statements_about(text, span)
+    based = [one for one in statements if _base_beside(one, own)]
+    # Over or under a seller's pay at target, a mix on the base's line splits that pay:
+    # "$260k - $320k OTE", then "$130k - $160k base (50/50 split)".
+    if based and any(_ON_TARGET_RE.search(_affirmed(one)) and _figures(one) for one in statements if one not in based):
+        return PayBasis.base
     if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
-    if any(_figures(one) and _calls_base(one, own) for one in statements):
+    if any(_calls_base(one, own) for one in based):
         return PayBasis.base
     return PayBasis.unclear if any(_names_own(one, own, _reaches_top) for one in statements) else None
 
 
 def _amounts_apart(statement: str) -> list[str]:
-    """`statement` cut where one line gives an amount and the next another: "$260k -
-    $320k OTE", then "$130k - $160k base". A line with no amount stays with its
-    neighbour, and a range broken over two lines stays whole."""
+    """`statement` cut where a line under an amount opens with another: "$260k - $320k
+    OTE", then "$130k - $160k base". A line that opens with words may be about the
+    amount over it ("50/50 split, $65k variable"), and a range broken over two lines
+    stays whole."""
     parts: list[str] = []
     for line in statement.split("\n"):
-        if parts and _figures(parts[-1]) and _figures(line) and not _ENDS_IN_A_JOIN_RE.search(parts[-1]):
+        opens = next(iter(_figures(line)), None)
+        if (parts and opens and _ONLY_A_CURRENCY_RE.fullmatch(line[: opens.start])
+                and _figures(parts[-1]) and not _ENDS_IN_A_JOIN_RE.search(parts[-1])):
             parts.append(line)
         elif parts:
             parts[-1] += "\n" + line
@@ -1573,6 +1581,16 @@ def _bundles_own(statement: str, own: list[Amount]) -> bool:
     figures = _figures(statement)
     return (bool(figures or _IS_TOTAL_RE.search(statement)) and all(_is_all(figure, own) for figure in figures)
             and _fires_unconditionally(_BUNDLED_RE, statement))
+
+
+def _base_beside(statement: str, own: list[Amount]) -> bool:
+    """Does "base" stand right after the amount `own`, as its name: "$130k - $160k base",
+    not one part of a list, "(base, bonus and equity)"? Never beside a name for pay at
+    target or another figure."""
+    figures = _figures(statement)
+    return (len(figures) == 1 and _is_all(figures[0], own)
+            and _BASE_BESIDE_RE.match(statement, figures[0].end) is not None
+            and _ON_TARGET_RE.search(_affirmed(statement)) is None)
 
 
 def _calls_base(statement: str, own: list[Amount]) -> bool:
@@ -1601,6 +1619,15 @@ _RANGE_JOIN_RE = re.compile(
     + r"\s*(?:(?!OTE\b)(?-i:[A-Z]{1,3}))?\s*[" + SIGNS + r"]?\s*", re.I)
 
 
+#: What may stand before the amount a line opens with.
+_ONLY_A_CURRENCY_RE = re.compile(r"\s*(?:" + CURRENCY_CODE + r")?\s*")
+#: "base" as the name of the amount before it. A list after it ("base, bonus and
+#: equity") makes it one part of a sum.
+_BASE_BESIDE_RE = re.compile(
+    r"[kK]?\s*(?:" + CURRENCY_CODE + r"\b)?" + _PER_PERIOD
+    + r"\s*(?:\(\s*base(?:\s+(?:salary|pay))?\s*\)|base\b(?:\s+(?:salary|pay)\b)?)"
+    r"(?!\s*(?:,|/|&|and\b)\s*(?:(?:annual|performance)\s+)?"
+    r"(?:bonus|equity|stock|commission|variable|incentive|benefits))", re.I)
 #: A range whose second end is on the next line: "$130k -".
 _ENDS_IN_A_JOIN_RE = re.compile(_JOINS + r"\s*$", re.I)
 

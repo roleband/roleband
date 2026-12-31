@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from tracker.levels.vocabulary import DIRECTOR_PLUS, has_word
+from tracker.levels.vocabulary import DIRECTOR_PLUS, FLIGHT_DIRECTOR, has_word
 from tracker.schema import RoleTrack
 
 # Senior IC signals that must never be read as management, even next to "chief".
@@ -113,7 +113,7 @@ def classify_track(title: str, family: str | None) -> RoleTrack:
     if family == "engineering_management":
         return RoleTrack.MANAGEMENT
 
-    hay = f" {title.lower().strip()} "
+    hay = f" {re.sub(FLIGHT_DIRECTOR, ' ', title.lower()).strip()} "
     # Unambiguous management words win first (a "Director of Architecture" is a manager).
     # "vp " is matched with the space after it, which "VP, Platform" has only without its comma.
     if has_word(hay.replace(",", " "), _MGMT_STRONG):

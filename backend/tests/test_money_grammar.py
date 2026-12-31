@@ -207,13 +207,26 @@ def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
      "10% bonus on all closed deals + 10% accelerator once you hit quota", "base"),
     ("$260k – $320k (uncapped) OTE\n$130k - 160k base", "base"),
     ("$130,000 - $160,000 base\n$260,000 - $320,000 OTE", "base"),
+    ("$130k - $160k base + commission\n$260k - $320k OTE", "base"),
+    ("$130k - $160k base, 50/50 split\n$260k - $320k OTE", "base"),
+    ("$260k - $320k OTE (uncapped)\n\n$130k - $160k base (50/50 split)", "base"),
+    ("USD 260,000 - 320,000 OTE\nUSD 130,000 - 160,000 per year (base salary)", "base"),
     # Nobody names the seller's own amount.
     ("$260k - $320k OTE\n\n$130k - $160k", "unclear"),
     # The controls: the name is this amount's, on its line, over it, or across a break in it.
     ("$260k - $320k base\n$130k - $160k OTE", "total"),
     ("OTE\n$130k - $160k\n$260k - $320k accelerated", "total"),
     ("$130k -\n$160k OTE", "total"),
-    ("$130k - $160k base + commission\n$260k - $320k OTE", "unclear"),
+    ("$130k - $160k\n50/50 split, $65k - $80k variable", "total"),
+    ("$130k - $160k\n2026 OTE (base $65k - $80k)", "total"),
+    # "Base" as one part of a sum, or of another thing, names no amount.
+    ("$130k - $160k base + commission", "unclear"),
+    ("$130k - $160k (base, bonus and equity)", "unclear"),
+    ("$130k - $160k base, bonus, and equity", "unclear"),
+    ("Total package\n$130k - $160k including base, bonus, and equity", "unclear"),
+    ("$130k - $160k, depending on your home base", "unclear"),
+    # What is added to the amount leaves it the base.
+    ("$130k - $160k base salary + meaningful equity", "base"),
 ])
 def test_a_name_on_another_amounts_line_is_not_this_ones(text, basis):
     own = (130_000, 160_000)
