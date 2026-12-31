@@ -230,10 +230,35 @@ async def test_pay_written_inside_another_block_is_still_the_postings_pay(req_id
     job = await _read(req_id)
     comp = job.source_disclosed_comp
     assert (comp.base_min, comp.base_max, comp.currency, comp.pay_period) == (*band, "USD", "hour")
+    assert comp.pay_basis == "base", "the posting calls them base pay ranges"
     sections = {s.key: s.content for s in job.description_sections}
     assert "Zone C" in sections[PAY_SECTION_KEY] and "$0" not in sections[PAY_SECTION_KEY]
     assert "/hr" not in sections[home], "moved, not said twice"
     assert "bonuses, commissions, and equity" in sections[home], "only the statement moves"
+
+
+@pytest.mark.asyncio
+async def test_pay_is_called_base_only_where_the_posting_calls_it_base():
+    # A ranges block and no pay paragraph.
+    assert (await _read("25999")).source_disclosed_comp.pay_basis == "base"
+
+    bare = _page("bodyContent", "body", _doc("Who we are"), _doc("The role"), _doc("You", "Zone A: $53/hr - $59/hr"))
+    comp = (await _read("31398", bare)).source_disclosed_comp
+    assert (comp.base_min, comp.base_max) == (53, 59) and comp.pay_basis != "base"
+
+
+@pytest.mark.asyncio
+async def test_a_countrys_line_is_pay_only_under_atlassians_sentence():
+    sentence = "In Canada, for this role, our current base pay range for new hires is:"
+    you = _doc("You", sentence, "\n", "Canada: CA$94,500 - CA$123,375", "Benefits")
+    job = await _read("31398", _page("bodyContent", "body", _doc("Who we are"), _doc("The role"), you))
+    comp = job.source_disclosed_comp
+    assert (comp.base_min, comp.base_max, comp.currency, comp.pay_basis) == (94500, 123375, "CAD", "base")
+    assert "Benefits" in next(s.content for s in job.description_sections if s.key == "qualifications")
+
+    deals = _doc("You", "Deal size: $94,500 - $123,375")
+    job = await _read("31398", _page("bodyContent", "body", _doc("Who we are"), _doc("The role"), deals))
+    assert job.source_disclosed_comp is None
 
 
 @pytest.mark.asyncio

@@ -637,9 +637,9 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
             target="/company/careers/all-jobs",
             winning_rule=None,
             note="Allowed by ABSENCE: the `User-agent: *` group disallows blog,"
-                 " dam, purchase, variants and localized paths only. The"
-                 " `atlassian-bot` group's `Disallow: /company/careers/detail/*`"
-                 " names another agent, and `/company/careers/details/{id}` is"
+                 " dam, purchase and variants paths only. The `atlassian-bot`"
+                 " group's `Disallow: /company/careers/detail/*` names"
+                 " another agent, and `/company/careers/details/{id}` is"
                  " another route.",
         ),
         request_identity=_CHROME_UA,
