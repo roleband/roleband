@@ -12,6 +12,8 @@ Notable changes to RoleBand, newest first. The format follows
 - **NVIDIA's roles are read again.** Its Workday board refuses automated reading, so
   most scans failed. RoleBand now reads the careers site NVIDIA links to, which lists
   the same roles. Roles you saved stay as they are, and a role opens on that site.
+- **Shopify's roles are read again.** Its careers page was rebuilt, so every scan
+  failed. RoleBand now reads the new page, with each role's full text and date.
 
 ## [0.5.4]
 
