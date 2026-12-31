@@ -249,8 +249,10 @@ def test_an_unlabelled_amount_is_what_the_posting_s_text_calls_it(text, basis):
     "Base salary 200.000 € and 300.000 € OTE",
     "We pay 200.000 € and OTE 300.000 €",
     "Fixed 200.000 € and 300.000 € on-target earnings.",
+    "Base salary 200.000 € - OTE 300.000 €",
+    "Base salary $200,000 - OTE $300,000",
 ])
-def test_two_figures_joined_by_and_are_no_range(text):
+def test_base_pay_and_pay_at_target_are_no_range(text):
     assert _band(_payload(_tier(low=300_000, high=300_000), text=text)).pay_basis == "total"
 
 

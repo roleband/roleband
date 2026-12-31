@@ -48,13 +48,13 @@ def board(monkeypatch):
     `board.during` runs inside the request, while the source "answers": the
     moment a concurrent scan could commit, or a held transaction would show.
     """
-    state = type("Board", (), {"status": 200, "requests": [], "during": None, "built": []})()
+    state = type("Board", (), {"status": 200, "headers": {}, "requests": [], "during": None, "built": []})()
 
     async def handler(request):
         state.requests.append(request)
         if state.during is not None:
             await state.during()
-        return httpx.Response(state.status, json=FIGMA if state.status == 200 else {})
+        return httpx.Response(state.status, headers=state.headers, json=FIGMA if state.status == 200 else {})
 
     def build(*args, **kwargs):
         state.built.append(kwargs)
@@ -267,6 +267,23 @@ async def test_a_refusing_host_stops_being_asked(api_client, db_session, board):
 
     assert outcomes == ["failed", "failed", "failed"]
     assert len(board.requests) == 4  # two opens, one retry each, then none
+
+
+@pytest.mark.asyncio
+async def test_a_long_pause_the_service_asks_for_holds_no_open(api_client, db_session, board):
+    """A pause a scan would wait out: neither the open that was told of it nor
+    the next one on the host waits, and the next one sends nothing."""
+    board.status, board.headers = 429, {"Retry-After": "28"}
+    await _company(db_session)
+    ids = [await _seed(db_session, f"p{n}", company=False, source_facts=_facts(posting_id=f"63{n}"))
+           for n in range(2)]
+
+    started = time.monotonic()
+    outcomes = [(await _open(api_client, job_id))["outcome"] for job_id in ids]
+
+    assert outcomes == ["failed", "failed"]
+    assert time.monotonic() - started < 10
+    assert len(board.requests) == 1
 
 
 @pytest.mark.asyncio

@@ -64,6 +64,12 @@ def test_a_vice_president_elsewhere_is_still_an_executive(company, title):
     ("Personal Assistants to Directors", LevelBand.MID),
     ("Administrative Assistant for Operations (Senior)", LevelBand.SENIOR),
     ("Recruiter (Path to Head of Talent)", LevelBand.MID),
+    # A bracket after the assisted person is about them, unless it is a plain rank.
+    ("Executive Assistant to the CTO (Chief Technology Officer)", LevelBand.MID),
+    ("Executive Assistant to the SVP (Senior Vice President)", LevelBand.MID),
+    ("Executive Assistant to the CFO (Head of Finance)", LevelBand.MID),
+    ("Chief of Staff to the CTO (VP Engineering)", LevelBand.MID),
+    ("Administrative Assistant to the Vice President (Principal Gifts)", LevelBand.MID),
     # The controls: a rung that is the role's own.
     ("Assistant Vice President, Operations", LevelBand.DIRECTOR_PLUS),
     ("VP of Product", LevelBand.DIRECTOR_PLUS),

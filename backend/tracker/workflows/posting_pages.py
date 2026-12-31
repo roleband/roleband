@@ -95,6 +95,9 @@ _FAILED = RetrievalState.RETRIEVAL_FAILED
 #: requests on a 503 while a person waits. A read that still fails is retried after the cool-down, not on
 #: the next open, so a person never pays for a source's bad minute twice.
 ON_OPEN_RETRIES = 1
+#: The longest such a read waits for a retry or for a pause the service asked for.
+#: One that needs longer fails at once.
+ON_OPEN_WAIT_SECONDS = 20.0
 
 #: A breaker is run-scoped by design (`platform/breaker.py`): a circuit that
 #: opened as blocked never probes again for the rest of its run. The API
@@ -393,6 +396,7 @@ async def _read_page(
     limiter_pool: RateLimiterPool,
     breaker_pool: BreakerPool,
     max_retries: int | None,
+    deadline: float | None = None,
 ) -> PostingPage | None:
     """One paced, breaker-guarded read. Never raises: an exception of ours
     (a transport error after retries, an open circuit, an unreadable body) is
@@ -408,6 +412,7 @@ async def _read_page(
             # The adapter re-checks the policy on entry: it must see the
             # consent the gate saw.
             consent=target.consent,
+            deadline=deadline,
         )
         adapter.max_retries = max_retries
         async with adapter:
@@ -502,6 +507,7 @@ class OpenPageReads:
                 limiter_pool=self.limiter_pool,
                 breaker_pool=self.breaker_pool(),
                 max_retries=ON_OPEN_RETRIES,
+                deadline=time.monotonic() + ON_OPEN_WAIT_SECONDS,
             )
             if page is None:
                 return "not_available", facts
