@@ -17,6 +17,7 @@ import pytest_asyncio
 from sqlalchemy import select, update
 
 from scripts.seed_synthetic import seed
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
@@ -49,10 +50,12 @@ class Credential:
 
 @pytest_asyncio.fixture
 async def workspace(db_session, scratch_scope):
-    await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True))
-    await ensure_workspace_id(db_session)
-    await db_session.commit()
+    async def build() -> None:
+        await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True))
+        await ensure_workspace_id(db_session)
+
+    await built_once(db_session, "credentials", build)
     return db_session
 
 

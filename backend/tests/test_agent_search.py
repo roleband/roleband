@@ -25,6 +25,7 @@ import tracker.agents.operations.search as search_ops
 import tracker.api.routers.jobs as jobs_router
 import tracker.search.best_match as best_match
 from scripts.seed_synthetic import seed, task_req_id
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations import cursor, vocabulary
 from tracker.agents.operations.envelope import OperationError
@@ -55,10 +56,13 @@ async def workspace(db_session, scratch_scope, monkeypatch):
     embedding model: both rank text lexically, so their orders compare."""
     monkeypatch.setattr(search_ops, "embed_query", _no_query_vector)
     monkeypatch.setattr(jobs_router, "embed_query", _no_query_vector)
-    await seed(db_session, 40, seed_value=1, derived=False, agent_tasks=True)
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
-    await ensure_workspace_id(db_session)
-    await db_session.commit()
+
+    async def build() -> None:
+        await seed(db_session, 40, seed_value=1, derived=False, agent_tasks=True)
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
+        await ensure_workspace_id(db_session)
+
+    await built_once(db_session, "search", build)
     return db_session
 
 

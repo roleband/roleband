@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, update
 
 from scripts.seed_synthetic import seed
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations import cursor, insights
 from tracker.agents.operations.catalog import CATALOG
@@ -68,47 +69,50 @@ _SKILLS = (("python", "language"), ("kubernetes", "platform"), ("sql", "language
 async def workspace(db_session, scratch_scope):
     """The seeded workspace with agent reads on, and the records Insights reads."""
     session = db_session
-    await seed(session, 12, seed_value=1, derived=False, agent_tasks=True)
-    # Whole listing reads three weeks ago: the scope's history starts there.
-    started = datetime.now(UTC) - timedelta(days=21)
-    await session.execute(
-        update(ScrapeSourceRun).values(
-            list_complete=True, started_at=started, finished_at=started + timedelta(minutes=1)
+
+    async def build() -> None:
+        await seed(session, 12, seed_value=1, derived=False, agent_tasks=True)
+        # Whole listing reads three weeks ago: the scope's history starts there.
+        started = datetime.now(UTC) - timedelta(days=21)
+        await session.execute(
+            update(ScrapeSourceRun).values(
+                list_complete=True, started_at=started, finished_at=started + timedelta(minutes=1)
+            )
         )
-    )
-    # Ranges stated on most open roles, as the disclosure pass records them.
-    await session.execute(
-        update(Job).where(Job.status == "open", Job.id % 4 != 0).values(
-            disclosed_base_min=100_000 + (Job.id % 7) * 10_000, disclosed_base_max=150_000 + (Job.id % 7) * 10_000,
-            disclosed_pay_basis="base", disclosed_currency="USD", disclosed_pay_period="year", structured_at=started,
+        # Ranges stated on most open roles, as the disclosure pass records them.
+        await session.execute(
+            update(Job).where(Job.status == "open", Job.id % 4 != 0).values(
+                disclosed_base_min=100_000 + (Job.id % 7) * 10_000, disclosed_base_max=150_000 + (Job.id % 7) * 10_000,
+                disclosed_pay_basis="base", disclosed_currency="USD", disclosed_pay_period="year", structured_at=started,
+            )
         )
-    )
-    await session.execute(update(Job).where(Job.status == "open", Job.id % 4 == 0).values(structured_at=started))
-    # Skills the open roles name, each on a different share of them.
-    jobs = list((await session.scalars(select(Job.id).where(Job.status == "open").order_by(Job.id))).all())
-    for position, (slug, category) in enumerate(_SKILLS):
-        concept = SkillConcept(
-            slug=slug, display=slug.title(), facet="skill", category=category, description=slug,
-            status="active", taxonomy_version="t",
-        )
-        session.add(concept)
-        await session.flush()
-        for job_id in jobs[position::position + 1]:
-            session.add(JobSkill(
-                job_id=job_id, concept_id=concept.id, importance_score=80, importance_band="core",
-                confidence="high", modality="required", content_hash="h", extractor_version="e",
-                taxonomy_version="t",
-            ))
-    # Two days of the daily records: yesterday's, moved back a day, then today's.
-    await compute_comp_metrics(session)
-    await compute_disclosure_metrics(session)
-    for table in (CompSnapshot, DisclosureSnapshot):
-        await session.execute(update(table).values(metric_date=table.metric_date - timedelta(days=1)))
-    await compute_comp_metrics(session)
-    await compute_disclosure_metrics(session)
-    await set_agent_access(session, AgentAccessConfig(enabled=True, allow_writes=False))
-    await ensure_workspace_id(session)
-    await session.commit()
+        await session.execute(update(Job).where(Job.status == "open", Job.id % 4 == 0).values(structured_at=started))
+        # Skills the open roles name, each on a different share of them.
+        jobs = list((await session.scalars(select(Job.id).where(Job.status == "open").order_by(Job.id))).all())
+        for position, (slug, category) in enumerate(_SKILLS):
+            concept = SkillConcept(
+                slug=slug, display=slug.title(), facet="skill", category=category, description=slug,
+                status="active", taxonomy_version="t",
+            )
+            session.add(concept)
+            await session.flush()
+            for job_id in jobs[position::position + 1]:
+                session.add(JobSkill(
+                    job_id=job_id, concept_id=concept.id, importance_score=80, importance_band="core",
+                    confidence="high", modality="required", content_hash="h", extractor_version="e",
+                    taxonomy_version="t",
+                ))
+        # Two days of the daily records: yesterday's, moved back a day, then today's.
+        await compute_comp_metrics(session)
+        await compute_disclosure_metrics(session)
+        for table in (CompSnapshot, DisclosureSnapshot):
+            await session.execute(update(table).values(metric_date=table.metric_date - timedelta(days=1)))
+        await compute_comp_metrics(session)
+        await compute_disclosure_metrics(session)
+        await set_agent_access(session, AgentAccessConfig(enabled=True, allow_writes=False))
+        await ensure_workspace_id(session)
+
+    await built_once(session, "insights", build)
     return session
 
 

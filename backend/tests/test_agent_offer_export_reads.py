@@ -23,6 +23,7 @@ from sqlalchemy import select, update
 
 import tracker.api.routers.agent as agent_router
 from scripts.seed_synthetic import seed, task_req_id
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations import export
 from tracker.agents.operations.export import OUTSIDE, SECRET, Redactor, canonical
@@ -54,22 +55,25 @@ VALUATION_COMPANIES = [f"private-co-{index:02d}" for index in range(40)]
 async def workspace(db_session, api_client, scratch_scope):
     """The seeded workspace with agent reads on, an offer, forty valuations,
     an interview, and more roles starred than one board page holds."""
-    await seed(db_session, 12, seed_value=1, derived=False, agent_tasks=True)
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
-    await ensure_workspace_id(db_session)
-    interviewing = await _job_id(db_session, "INTERVIEW")
-    await add_interview(db_session, interviewing, InterviewWrite(
-        label="System design with the platform team", scheduled_at=datetime.now(UTC) + timedelta(days=2),
-        format="video",
-    ), actor="user")
-    for job_id in (await db_session.scalars(select(Job.id).order_by(Job.id).limit(14))).all():
-        await ensure_favorite(db_session, job_id)
-    await db_session.commit()
-    assert (await api_client.put("/api/profile/offer", json=OFFER)).status_code == 200
-    for index, company in enumerate(VALUATION_COMPANIES):
-        body = {"unit": "per_share" if index % 2 else "company", "grant_at": 40 + index, "test_at": 60 + index,
-                "share_count": None if index % 2 else 1_000_000_000 + index}
-        assert (await api_client.put(f"/api/profile/offer/valuations/{company}", json=body)).status_code == 200
+    async def build() -> None:
+        await seed(db_session, 12, seed_value=1, derived=False, agent_tasks=True)
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
+        await ensure_workspace_id(db_session)
+        interviewing = await _job_id(db_session, "INTERVIEW")
+        await add_interview(db_session, interviewing, InterviewWrite(
+            label="System design with the platform team", scheduled_at=datetime.now(UTC) + timedelta(days=2),
+            format="video",
+        ), actor="user")
+        for job_id in (await db_session.scalars(select(Job.id).order_by(Job.id).limit(14))).all():
+            await ensure_favorite(db_session, job_id)
+        await db_session.commit()
+        assert (await api_client.put("/api/profile/offer", json=OFFER)).status_code == 200
+        for index, company in enumerate(VALUATION_COMPANIES):
+            body = {"unit": "per_share" if index % 2 else "company", "grant_at": 40 + index, "test_at": 60 + index,
+                    "share_count": None if index % 2 else 1_000_000_000 + index}
+            assert (await api_client.put(f"/api/profile/offer/valuations/{company}", json=body)).status_code == 200
+
+    await built_once(db_session, "offer", build)
     return db_session
 
 
