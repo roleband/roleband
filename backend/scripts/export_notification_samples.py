@@ -32,11 +32,12 @@ from tracker.connectors.recipes.outcome import (
     classify_source_outcome,
     run_status_for,
 )
-from tracker.notifications import coverage
+from tracker.notifications import coverage, failing_steps
 from tracker.notifications import say as S
 from tracker.notifications.coverage import classify_coverage, classify_coverage_outage
 from tracker.notifications.digest import DigestMatch, classify_daily_digest
 from tracker.notifications.events import ClassifiedNotif, _said, classify_event
+from tracker.notifications.failing_steps import FailingStep, classify_failing_steps
 from tracker.notifications.offer_expiry import classify_offer_expiry
 from tracker.notifications.pursuit_due import classify_pursuit_due, classify_pursuit_quiet
 from tracker.notifications.run_result import classify_sync_result, classify_sync_started
@@ -183,6 +184,13 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
     yield "picks-stopped-one-waiting", classify_picks_stalled(Stall("stopped_early", 1, date(2026, 9, 27)))
     yield "picks-never-ran", classify_picks_stalled(Stall("never_ran", 40, None))
 
+    failing = [
+        FailingStep(name, START - timedelta(days=days), days, "RuntimeError: no such column")
+        for name, days in (("place_sets", 3), ("similarity", 5))
+    ]
+    yield "step-failing-for-days", classify_failing_steps(failing[:1])
+    yield "steps-failing-for-days", classify_failing_steps(failing)
+
     yield "follow-up-due-today", classify_pursuit_due("stripe", "Head of Product", "applied", None, 0, names=NAMES)
     yield "follow-up-overdue", classify_pursuit_due(
         "openai", "Research Manager", "interviewing", "Send the take-home", 4, names=NAMES
@@ -326,13 +334,13 @@ def cases() -> Iterator[tuple[str, ClassifiedNotif | None]]:
 
 @contextmanager
 def _reader_in_utc() -> Iterator[None]:
-    """The day a coverage notice prints is the reader's; the samples pin UTC."""
-    zone = coverage._local_zone
-    coverage._local_zone = lambda: UTC
+    """The day a coverage or a failing-step notice prints is the reader's; the samples pin UTC."""
+    zones = coverage._local_zone, failing_steps.local_zone
+    coverage._local_zone = failing_steps.local_zone = lambda: UTC
     try:
         yield
     finally:
-        coverage._local_zone = zone
+        coverage._local_zone, failing_steps.local_zone = zones
 
 
 def samples() -> list[dict]:

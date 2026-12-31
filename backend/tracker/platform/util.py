@@ -116,6 +116,21 @@ def describe_exception(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {detail}" if detail else f"{type(exc).__name__} (no detail)"
 
 
+#: The longest error a notification carries.
+HEADLINE_LENGTH = 300
+#: The value asyncpg quotes when it refuses one, after the argument's number.
+_ARGUMENT_VALUE = re.compile(r"(query argument \$\d+): .*")
+
+
+def error_headline(error: str) -> str:
+    """The text of `describe_exception` without the data the error was raised
+    over, for a notification, whose details are made to be copied into a report.
+    A database error's first line says what went wrong; the lines after it hold
+    the statement and its values, which can be the person's own."""
+    first = error.partition("\n")[0].strip()
+    return _ARGUMENT_VALUE.sub(r"\1", first)[:HEADLINE_LENGTH]
+
+
 def local_day_start_utc(
     now: datetime | None = None,
     local_tz=None,

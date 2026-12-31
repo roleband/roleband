@@ -263,6 +263,10 @@ app started has no folder and shows nothing; at most 20 alerts wait, and the app
 drops one older than an hour and shows at most three from one look. Both sides
 read `launcher/windows/contracts/engine-alerts.json`, on both systems.
 
+Two conditions make no alert. Data that is out of date reaches only `alerts.log`,
+since the next scan refreshes it. A step that keeps failing after the scans reaches
+only the [feed](copy.md#notifications-are-said-twice).
+
 `launcher/windows/Tools/assemble.py` builds a bundle from one clean commit: it
 refuses local changes, builds the dashboard itself and records the revision, so
 every bundled byte traces to that commit. It refuses a bundle whose engine lacks a skill
@@ -2342,7 +2346,9 @@ each HTTP process; browser keys last for the engine at the origin they were issu
 browser hostname except an installed release's, which every engine shares. The native client connects directly to loopback,
 verifies signed responses and obtains a single-use browser handoff. The browser
 holds a separate key in tab storage and signs through
-`dashboard/src/api/localAuthentication.ts`.
+`dashboard/src/api/localAuthentication.ts`. A tab the dashboard opens on one of its own
+screens, a click with Ctrl, Cmd or Shift held or the middle button included, starts with
+a copy of that key; a typed or bookmarked address does not.
 Exact Host and Origin checks include the endpoint port. The protocol, replay
 bounds and browser-origin isolation are owned by
 [the local HTTP decision](decisions/0003-windows-local-http.md).

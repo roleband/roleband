@@ -107,7 +107,7 @@ def stale_derivations(status: dict) -> list[str]:
     """Names of derived tables whose producing pass is stale.
 
     A derived table can rot while the scrape itself is healthy — a pass that
-    never ran, or is failing. The watchdog notifies on this; the next scrape
+    never ran, or is failing. The watchdog logs this; the next scrape
     rebuilds it, so no separate remediation is triggered here.
     """
     names = status.get("derivations_stale") or []

@@ -32,6 +32,11 @@ describe("notifIconMeta", () => {
       label: msg("shell-notif-picks-stalled"),
     });
 
+    expect(notifIconMeta("steps_failing")).toEqual({
+      icon: "circleDashed",
+      label: msg("shell-notif-steps-failing"),
+    });
+
     // Every mapped category resolves to a non-empty icon name and a distinct one
     // per category (the whole point: no two kinds share a glyph).
     const icons = Object.values(NOTIF_ICON).map((m) => m.icon);

@@ -1,5 +1,5 @@
 import { createHash, createHmac, webcrypto } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const keyHex = "a7".repeat(32);
 const keyId = "b4".repeat(16);
@@ -657,5 +657,100 @@ ${digest("{}")}`) } }));
     await localFetch("/api/read");
     expect(window.sessionStorage.getItem(storage)).toBeNull();
     expect(network).toHaveBeenCalledExactlyOnceWith("/api/read");
+  });
+
+  describe("a new tab the person asks for", () => {
+    const company = '<a href="/company/openai"><span>OpenAI</span></a>';
+
+    /** The page, signed in unless told otherwise, with `html` in it. `refused` is a popup blocker. */
+    async function page(html: string, { signedIn = true, refused = false } = {}) {
+      vi.stubGlobal("fetch", engine([]));
+      const { localFetch, openNewTabsSignedIn } = await import("./localAuthentication");
+      if (signedIn) {
+        enterThroughHandoff();
+        await settle(localFetch("/api/jobs"));
+      }
+      const tab = { opener: window as Window | null };
+      const open = vi.spyOn(window, "open").mockReturnValue(refused ? null : tab as Window);
+      document.body.innerHTML = html;
+      onTestFinished(openNewTabsSignedIn());
+      onTestFinished(() => { open.mockRestore(); document.body.innerHTML = ""; });
+      return { open, tab };
+    }
+
+    /** Clicks the innermost element. True when the browser is left to follow the link itself. */
+    function browserFollows(type: "click" | "auxclick", init: MouseEventInit): boolean {
+      const target = [...document.body.querySelectorAll("*")].pop()!;
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      let left = false;
+      // Read last, then cancelled: jsdom cannot navigate.
+      const last = (seen: Event) => { left = !seen.defaultPrevented; seen.preventDefault(); };
+      window.addEventListener(type, last, { once: true });
+      target.dispatchEvent(event);
+      window.removeEventListener(type, last);
+      return left;
+    }
+
+    it("is opened by the page, once for each click, and keeps no hold on this one", async () => {
+      const { open, tab } = await page(company);
+      expect(browserFollows("click", { ctrlKey: true })).toBe(false);
+      expect(tab.opener).toBeNull();
+      expect(browserFollows("auxclick", { button: 1 })).toBe(false);
+      expect(browserFollows("click", { shiftKey: true })).toBe(false);
+      expect(browserFollows("click", { metaKey: true })).toBe(false);
+      expect(open.mock.calls).toEqual(Array(4).fill([`${window.location.origin}/company/openai`, "_blank"]));
+    });
+
+    it("is left to the browser on a page that holds no key", async () => {
+      const { open } = await page(company, { signedIn: false });
+      expect(browserFollows("click", { ctrlKey: true })).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it("is left to the browser when it refuses the page a tab", async () => {
+      const { open } = await page(company, { refused: true });
+      expect(browserFollows("click", { ctrlKey: true })).toBe(true);
+      expect(open).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["a plain click", company, "click", {}],
+      ["the right button", company, "auxclick", { button: 2 }],
+      ["an employer's page", '<a href="https://example.test/jobs">Apply</a>', "click", { ctrlKey: true }],
+      ["a file to save", '<a href="/cv.pdf" download>CV</a>', "click", { ctrlKey: true }],
+      ["a file held in memory", `<a href="blob:${window.location.origin}/0f">CV</a>`, "click", { ctrlKey: true }],
+      ["something that is no link", "<button>Save</button>", "click", { ctrlKey: true }],
+    ] as const)("is not made of %s", async (_name, html, type, init) => {
+      const { open } = await page(html);
+      expect(browserFollows(type, init)).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it("is not made of a link in an editor, which opens its own", async () => {
+      const { open } = await page(company);
+      // jsdom does not say what is editable.
+      Object.defineProperty(document.body.querySelector("a")!, "isContentEditable", { value: true });
+      expect(browserFollows("click", { ctrlKey: true })).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["cancels and stops, as the one ending a drag does", (event: Event) => { event.preventDefault(); event.stopPropagation(); }],
+      ["only cancels", (event: Event) => event.preventDefault()],
+    ])("is not opened by a click that a handler on its way down %s", async (_name, handler) => {
+      const { open } = await page(`<div>${company}</div>`);
+      document.body.firstElementChild!.addEventListener("click", handler, { capture: true, once: true });
+      browserFollows("click", { ctrlKey: true });
+      expect(open).not.toHaveBeenCalled();
+      browserFollows("click", { ctrlKey: true });
+      expect(open).toHaveBeenCalledOnce();
+    });
+
+    it("is opened from a link that keeps its clicks from the row around it", async () => {
+      const { open } = await page(`<div>${company}</div>`);
+      document.body.firstElementChild!.addEventListener("click", (event) => event.stopPropagation());
+      browserFollows("click", { ctrlKey: true });
+      expect(open).toHaveBeenCalledOnce();
+    });
   });
 });

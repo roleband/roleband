@@ -381,6 +381,20 @@ Routine provider incidents appear in scan history and Coverage. The notification
 feed can still tell a person about an individual careers page confirmed gone,
 or a failure of the scan itself. [Provider recovery](decisions/0072-provider-recovery-stays-in-collection.md).
 
+**A step that keeps failing** after the scans (similar roles, levels, places) is
+one `steps_failing` row, in the feed and never on the desktop, once it has failed
+on three separate days with no success between
+(`backend/tracker/notifications/failing_steps.py`). A day without a scan does not
+count. Each scan rewrites the row, and deletes it once no step has failed for that
+long: a step that began to fail since does not keep it. Its details hold each
+step's error. A step whose failure fails its scan is told by that scan instead.
+
+**An error is quoted by its headline.** A database error carries its statement and
+the values it was writing, which can be the person's own, and a notification's
+details are made to be copied into a report. So the row of a failed step and the
+row of a scan that failed pass the error through `error_headline`
+(`backend/tracker/platform/util.py`). The run's own record keeps the whole error.
+
 **The daily digest** is one row per local day that has a new role
 (`backend/tracker/notifications/digest.py`). A scan writes it when it finishes,
 for today and for every day with a role saved since the last scan that finished,

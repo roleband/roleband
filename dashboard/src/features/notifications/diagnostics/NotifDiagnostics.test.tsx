@@ -190,6 +190,26 @@ describe("copy text", () => {
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
+  it("steps that keep failing are each named with their error, and no run is claimed", () => {
+    const step = (name: string, error: string) => ({ source: name, name, reason: null, errors: [error], drift: [] });
+    const failing: Notification = {
+      ...warningNotif,
+      category: "steps_failing",
+      run_id: null,
+      source_type: "steps",
+      meta: { diagnostics: { problems: [step("place_sets", "KeyError: 'place'"), step("similarity", "RuntimeError: no index")] } },
+    };
+    expect(notifDetailText(failing)).toBe(
+      `${notifSummaryText(failing)}\n\nplace_sets\n  KeyError: 'place'\n\nsimilarity\n  RuntimeError: no index`,
+    );
+
+    rtlRender(<NotifDiagnostics diag={parseDiagnostics(failing.meta)!} />);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]).getByText("similarity")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("RuntimeError: no index")).toBeInTheDocument();
+  });
+
   it("detail text degrades to the summary when there are no diagnostics", () => {
     expect(notifDetailText(plainNotif)).toBe(notifSummaryText(plainNotif));
   });

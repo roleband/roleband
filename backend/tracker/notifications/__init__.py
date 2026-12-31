@@ -2,8 +2,8 @@
 
 `events` classifies a tracked role's lifecycle, `run_result` a scan's start and
 end, and the digest, pursuit, coverage and Top picks classifiers sit beside
-their generators (`digest`, `pursuit_due`, `coverage`, `top_picks`). `render`
-formats, `store` persists/queries, `channels` names the delivery seam, and
+their generators (`digest`, `pursuit_due`, `coverage`, `failing_steps`,
+`top_picks`). `render` formats, `store` persists/queries, `channels` names the delivery seam, and
 `desktop` posts a banner once its row commits. This module re-exports the
 public surface, so callers import from `tracker.notifications`.
 """

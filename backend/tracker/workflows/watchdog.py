@@ -7,7 +7,8 @@ is stale.
 
 Backup failures are alert-only here: an immediate retry can repeat the backup
 script's empty-database refusal. A state file suppresses repeated desktop alerts
-while a condition persists.
+while a condition persists. Data that is out of date is logged and never a
+desktop alert (`LOG_ONLY`).
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ STATE_FILE = DATA_DIR / "watchdog_state.json"
 ALERTS_LOG = DATA_DIR / "alerts.log"
 BACKUPS_DIR = DATA_DIR / "backups"
 
-# Human-readable text for each alert key (used for banner + alerts.log).
+# Human-readable text for each alert key (alerts.log, and the banner unless LOG_ONLY).
 ALERT_KEYS = {
     "db_down": "banner-db-down",
     "api_down": "banner-api-down",
@@ -52,6 +53,12 @@ ALERT_KEYS = {
     "derivations_stale": "banner-derivations-stale",
     "backup_stale": "banner-backup-stale",
 }
+
+#: Conditions the next scan clears by itself. They come and go with ordinary use
+#: (a computer that slept, a scan cut short) and leave the person nothing to do,
+#: so they reach alerts.log and never the desktop. A step that keeps failing is
+#: told in the feed instead (`notifications/failing_steps.py`).
+LOG_ONLY = frozenset({"stale_data", "derivations_stale"})
 
 
 def newest_backup_at(backups_dir) -> datetime | None:
@@ -153,7 +160,7 @@ def _append_alert(message: str) -> None:
 
 
 def dispatch_alerts(prev: dict, firing: dict) -> list[str]:
-    """Log newly firing conditions and notify where the user needs to act.
+    """Log newly firing conditions, and notify for those not in `LOG_ONLY`.
 
     Pure w.r.t. inputs except for the notify/log side effects, and returns the
     dispatched keys so the behavior is unit-testable.
@@ -162,8 +169,7 @@ def dispatch_alerts(prev: dict, firing: dict) -> list[str]:
     for key, is_firing in firing.items():
         if is_firing and not prev.get(key):
             message = banner(ALERT_KEYS[key]) if key in ALERT_KEYS else key
-            if key != "stale_data":
-                # The same pass already asks the scheduler for recovery.
+            if key not in LOG_ONLY:
                 notify(TITLE, message)
             _append_alert(message)
             dispatched.append(key)
@@ -386,7 +392,7 @@ async def run_once(
                 logger.info("data stale; asking for a scan")
                 await catch_up()
             # A derived table can go stale while the scrape itself is healthy:
-            # a pass that never ran or is failing. Notify; authoritative
+            # a pass that never ran or is failing. Record it; authoritative
             # reconciliation owns the rebuild.
             stale = stale_derivations(payload)
             if stale:

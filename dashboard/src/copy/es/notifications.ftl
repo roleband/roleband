@@ -241,6 +241,7 @@ notifications-category-changed = Cambiados
 notifications-category-closed = Cerrados
 notifications-category-top-picks = Destacados
 notifications-category-picks-checks = Revisiones de Destacados
+notifications-category-steps-failing = Sin actualizar
 
 ## features/notifications/sync-progress/SyncProgressPanel.tsx
 notifications-sync-progress-panel-of = de { $companiesTotal }
@@ -400,6 +401,13 @@ notif-gone-quiet-body = { $title } ({ $stage }): es hora de hacer seguimiento o 
 notif-coverage-waiting-title = Esperando para escanear { $company }
 notif-coverage-waiting-outage = Esperando para escanear { $count } empresas
 notif-top-pick = Nuevo destacado en { $company }
+notif-steps-failing = Una parte de tu radar ha dejado de actualizarse
+notif-steps-failing-since = { $count ->
+    [one] El paso que la actualiza falla desde el { $day }.
+    [many] { $count } de pasos que la actualizan fallan, el primero desde el { $day }.
+   *[other] { $count } pasos que la actualizan fallan, el primero desde el { $day }.
+}
+notif-steps-failing-saved = Los escaneos siguen guardando los puestos que encuentran. El error está en los detalles.
 notif-picks-late = Las revisiones de Destacados van con retraso
 notif-picks-last-check = La última revisión terminó el { $day }.
 notif-picks-never-ran = Todavía no se ha hecho ninguna revisión de Destacados

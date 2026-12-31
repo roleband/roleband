@@ -374,6 +374,8 @@ notifications-category-closed = Closed
 notifications-category-top-picks = Top picks
 # kind=label note="The filter for notifications that the Top picks checks fell behind"
 notifications-category-picks-checks = Top picks checks
+# kind=label note="The filter for notifications that a step after the scans has kept failing for days"
+notifications-category-steps-failing = Stopped updating
 
 ## features/notifications/diagnostics/NotifDiagnostics.tsx
 
@@ -667,6 +669,15 @@ notif-unfinished-oc = Scan lost its internet connection at { $offline } and only
 notif-unfinished-uoc = Scan ran out of time before { $unreached }, lost its internet connection at { $offline } and only partly covered { $cut } more
 # kind=notification note="The person's assistant picked a role at $company; the role's title follows as the body"
 notif-top-pick = New top pick at { $company }
+# kind=notification note="A step after the scans has kept failing for days, so what it works out about roles (similar roles, levels, places) is out of date"
+notif-steps-failing = Part of your radar has stopped updating
+# kind=notification note="After that title: $count is how many steps fail, $day the day the first of them began to"
+notif-steps-failing-since = { $count ->
+    [one] The step that updates it has kept failing since { $day }.
+   *[other] { $count } steps that update it have kept failing, the first since { $day }.
+}
+# kind=notification
+notif-steps-failing-saved = Scans still save the roles they find. The error is in the details.
 # kind=notification note="The checks for top picks have not finished in a day and a half while roles wait"
 notif-picks-late = Top picks checks are late
 # kind=notification note="After the late title: $day is the day a check last finished"

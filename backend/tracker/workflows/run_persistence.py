@@ -48,12 +48,14 @@ from tracker.db.repo import (
     upsert_job,
 )
 from tracker.notifications import generate_notifications
+from tracker.notifications.failing_steps import reconcile_failing_steps
 from tracker.platform.util import describe_exception
 from tracker.plugins import reestimate
 from tracker.scope.catalog_store import persist_company_catalog
 from tracker.taxonomy.role_catalog import catalog_collection_error
 from tracker.usage_stats.recorder import record_exception
 from tracker.workflows.collection_types import ScanMode, SourceCollection
+from tracker.workflows.post_passes import failing_steps
 
 logger = logging.getLogger(__name__)
 
@@ -513,6 +515,9 @@ async def record_run_finished(
         run,
         include_run=scan_emits_run_notifications(scan_mode),
     )
+    # Here, not in `generate_notifications`: the run's passes have recorded how
+    # they went, and which of them count is this layer's to say.
+    await reconcile_failing_steps(session, await failing_steps(session, get_settings()))
 
 
 async def record_run_failure(

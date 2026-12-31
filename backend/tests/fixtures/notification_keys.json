@@ -271,6 +271,12 @@
   "more",
   "names"
  ],
+ "notif-steps-failing": [],
+ "notif-steps-failing-saved": [],
+ "notif-steps-failing-since": [
+  "count",
+  "day"
+ ],
  "notif-stopped-after": [
   "companies"
  ],

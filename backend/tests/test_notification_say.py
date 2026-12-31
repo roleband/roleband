@@ -14,10 +14,18 @@ import re
 from pathlib import Path
 
 from scripts import export_notification_samples as export
-from tracker.notifications import coverage, digest, events, pursuit_due, run_result, say
+from tracker.notifications import (
+    coverage,
+    digest,
+    events,
+    failing_steps,
+    pursuit_due,
+    run_result,
+    say,
+)
 
 REGISTRY = Path(__file__).parent / "fixtures" / "notification_keys.json"
-SOURCES = tuple(Path(module.__file__) for module in (events, run_result, digest, pursuit_due, coverage, say))
+SOURCES = tuple(Path(module.__file__) for module in (events, run_result, digest, pursuit_due, coverage, failing_steps, say))
 
 
 def _registry() -> dict[str, list[str]]:

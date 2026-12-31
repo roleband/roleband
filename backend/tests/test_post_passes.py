@@ -68,6 +68,7 @@ class FakeSession:
         self.calls.append("execute")
         if self.poisoned:
             raise _PoisonError("session is in a pending-rollback state")
+        return SimpleNamespace(one_or_none=lambda: None)  # no row stored yet
 
     async def fail_flush(self):
         """Simulate a flush that overflows a column: poison, then raise."""

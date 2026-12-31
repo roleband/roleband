@@ -16,6 +16,7 @@ import {
   shellNotifScanStopped,
   shellNotifScanUnfinished,
   shellNotifScanning,
+  shellNotifStepsFailing,
   shellNotifTopPick,
 } from "../../copy/gen/shell";
 import type { Notification } from "../../api/shell";
@@ -52,6 +53,8 @@ export const NOTIF_ICON: Record<string, { icon: IconName; label: string }> = {
   sync_failed: { icon: "errorOctagon", get label() { return shellNotifScanFailed(); } },
   // A company you follow that RoleBand can't scan cleanly right now.
   coverage: { icon: "eyeOff", get label() { return shellNotifCoverage(); } },
+  // A step after the scans that has kept failing, so part of the radar is old.
+  steps_failing: { icon: "circleDashed", get label() { return shellNotifStepsFailing(); } },
   // Top picks: a role the person's assistant picked, with the rail item's
   // mark, and the checks that read new roles falling behind.
   top_pick: { icon: "crosshair", get label() { return shellNotifTopPick(); } },

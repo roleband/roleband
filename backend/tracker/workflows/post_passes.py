@@ -63,6 +63,8 @@ from tracker.lineage.detect import detect_lineage, rebuild_lineage_projection
 from tracker.lineage.place_set_refresh import refresh_place_sets
 from tracker.lineage.place_sets import PlaceSetReads
 from tracker.lineage.twins import detect_twins
+from tracker.notifications.failing_steps import FailingStep
+from tracker.platform.local_zone import local_zone
 from tracker.platform.util import describe_exception
 from tracker.plugins import reestimate as reestimate_module
 from tracker.plugins.reestimate import reestimate
@@ -880,6 +882,30 @@ POST_PASSES: tuple[PostPass, ...] = (
 )
 
 
+#: The keys in a failed pass's `derivation_state.detail` for the failures in a row
+#: that its newest run ends: when the first was, and on how many separate days.
+FAILING_SINCE = "failing_since"
+FAILED_DAYS = "failed_days"
+
+
+async def _failures_in_a_row(session: AsyncSession, name: str) -> dict[str, Any]:
+    """The two keys for a failure happening now. A day counts once however many
+    scans it had, and a day without one does not count. A failure recorded without
+    the keys starts the count here."""
+    now, zone = datetime.now(UTC), local_zone()
+    newest = (await session.execute(
+        select(DerivationState.last_run_at, DerivationState.detail).where(
+            DerivationState.name == name, DerivationState.last_status == "error"
+        )
+    )).one_or_none()
+    if newest is not None:
+        ran, detail = newest
+        if ran is not None and isinstance(detail, dict) and FAILING_SINCE in detail and FAILED_DAYS in detail:
+            new_day = ran.astimezone(zone).date() != now.astimezone(zone).date()
+            return {FAILING_SINCE: detail[FAILING_SINCE], FAILED_DAYS: detail[FAILED_DAYS] + new_day}
+    return {FAILING_SINCE: now.isoformat(), FAILED_DAYS: 1}
+
+
 async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, detail: dict) -> None:
     """Upsert the per-pass derivation-state row (freshness/health projection).
 
@@ -890,22 +916,29 @@ async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, deta
     Best-effort: this is observability, not the pass's own work, so a failure to
     record must never break the run. On error we roll back and log; the pass
     result already stands, committed before this call.
+
+    A failure's detail also keeps the failures in a row it ends
+    (`_failures_in_a_row`): a pass that has never succeeded has no `last_ok_at` to
+    count from. One run at a time records a pass, so the row read is the row
+    written over.
     """
     now = func.now()
-    values = {
-        "name": name,
-        "last_run_at": now,
-        "last_status": "ok" if ok else "error",
-        "detail": detail,
-    }
-    if ok:
-        values["last_ok_at"] = now
-    stmt = pg_insert(DerivationState).values(**values)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[DerivationState.name],
-        set_={k: v for k, v in values.items() if k != "name"},
-    )
     try:
+        if not ok:
+            detail = {**detail, **await _failures_in_a_row(session, name)}
+        values = {
+            "name": name,
+            "last_run_at": now,
+            "last_status": "ok" if ok else "error",
+            "detail": detail,
+        }
+        if ok:
+            values["last_ok_at"] = now
+        stmt = pg_insert(DerivationState).values(**values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[DerivationState.name],
+            set_={k: v for k, v in values.items() if k != "name"},
+        )
         await session.execute(stmt)
         await session.commit()
     except Exception as exc:  # noqa: BLE001 - state recording must not fail a run
@@ -913,6 +946,27 @@ async def _record_derivation(session: AsyncSession, name: str, *, ok: bool, deta
         logger.warning(
             "derivation-state record for %s failed: %s", name, describe_exception(exc), exc_info=True
         )
+
+
+async def failing_steps(session: AsyncSession, settings: Settings) -> list[FailingStep]:
+    """The enabled passes whose newest run failed without failing the scan, for
+    the feed (`notifications/failing_steps.py`). A fatal pass is left out: its
+    scan says it failed. So is a scheduled one: no scan runs it, so a failure of
+    its last run could stand for good."""
+    quiet = {p.name for p in POST_PASSES if not p.fatal and not p.scheduled and p.enabled(settings)}
+    rows = await session.execute(
+        select(DerivationState.name, DerivationState.detail).where(
+            DerivationState.last_status == "error", DerivationState.name.in_(quiet)
+        )
+    )
+    return [
+        FailingStep(
+            name, datetime.fromisoformat(detail[FAILING_SINCE]), detail[FAILED_DAYS], str(detail.get("error") or "")
+        )
+        for name, detail in rows
+        # A failure recorded without its start is dated by the next one.
+        if isinstance(detail, dict) and FAILING_SINCE in detail and FAILED_DAYS in detail
+    ]
 
 
 async def run_post_passes(ctx: PostPassContext) -> None:

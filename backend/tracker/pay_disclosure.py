@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, PrivateAttr
 from tracker.pay_numbers import (
     AMOUNT,
     CURRENCY_CODE,
+    GROUPED_WITHOUT_COMMA,
     NUM_RE,
     SIGN,
     SIGN_CURRENCIES,
@@ -38,6 +39,7 @@ from tracker.pay_numbers import (
     SIGNS,
     TRAILING_SIGN,
     TRAILING_SIGN_CURRENCIES,
+    USD_PER_UNIT,
     Amount,
     explicit_amount,
     number_readings,
@@ -60,7 +62,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-12-29.1"
+PAY_PARSER_VERSION = "pay_parser/2026-12-30.1"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -473,9 +475,45 @@ _ONE_SIDED_PAD = 40
 #: role or 1m for the lead role"). "401k" is the retirement plan, not an
 #: amount, and it sits beside a salary in every other posting.
 _OTHER_AMOUNT_RE = re.compile(
-    SIGN + r"\s*\d|\d{1,3},\d{3}|\d{4,}|\d\s?" + TRAILING_SIGN
+    SIGN + r"\s*\d|\d{1,3},\d{3}|" + GROUPED_WITHOUT_COMMA + r"|\d{4,}|\d\s?" + TRAILING_SIGN
     + r"|(?<!\d)(?!401\s*\(?[kK])\d{1,3}(?:\.\d+)?\s*+[kKmM](?![A-Za-z])"
 )
+#: A dash or a word between the two ends of a range, less "and": "$330,000 and
+#: 2026 OTE" joins nothing.
+_RANGE_DASH = r"\s*(?:[-–—]|to\b|bis\b|à)\s*"
+#: A year of the calendar ("the 2026 OTE range"), not an amount: four digits with
+#: no currency beside them and no period or "gross" after them, on either end of a
+#: range ("OTE is 2030 - 2040 EUR" is money).
+_YEAR_RE = re.compile(
+    r"(?<!\d)(?<!\d[.,])" + "".join(rf"(?<!{code})(?<!{code}\s)" for code in sorted(USD_PER_UNIT))
+    + r"20[0-4]\d(?!\d|[.,]\d)"
+    r"(?!(?:" + _RANGE_DASH + r"\d[\d.,]*)?(?:\s*(?:" + TRAILING_SIGN + r"|" + CURRENCY_CODE + r")"
+    r"|\s*(?:/\s*|per\s+|an?\s+)" + _PERIOD_WORD + r"|\s*(?:monthly|hourly|annually|gross|net)\b))"
+    # Joined to a number of its size that is no year: "OTE 2000 - 2500".
+    r"(?!" + _RANGE_DASH + r"(?!20[0-4]\d(?!\d))\d,?\d{3}(?!\d))",
+    re.IGNORECASE,
+)
+#: The first end of a range, before a number that would read as a year: money by
+#: its currency ("EUR 2000 - 2040"), or a number that is no year ("1500 - 2000").
+_FIRST_END_RE = re.compile(
+    r"(?:(?:" + CURRENCY_CODE + r"|" + SIGN + r")\s*|(?<![\d.,])(?!20[0-4]\d(?!\d)))\d,?\d{3}"
+    r"(?:\s*(?:" + TRAILING_SIGN + r"|" + CURRENCY_CODE + r"))?" + _RANGE_DASH + r"$",
+    re.IGNORECASE,
+)
+_FIRST_END_REACH = 24
+
+
+def _amounts_in(words: str) -> list[re.Match[str]]:
+    """The amounts `words` state, for a reader that asks which figure a name is
+    beside. Not for one that asks whether a lone figure stands alone: there a
+    number that may be a year may as well be the range's other end."""
+    return [
+        m for m in _OTHER_AMOUNT_RE.finditer(words)
+        if _YEAR_RE.match(words, m.start()) is None
+        or _FIRST_END_RE.search(words[max(0, m.start() - _FIRST_END_REACH) : m.start()])
+    ]
+
+
 #: Words that open a bound AFTER the amount: "$120,000 minimum", "$120,000 or
 #: more", "$120,000 and above". "plus" is not one of them, because "$200,000,
 #: plus a discretionary bonus" states a base and what is added to it.
@@ -670,7 +708,7 @@ def _read_candidate(match: re.Match, pay_text: str) -> _Reading | None:
         symbol_currency = SIGN_PREFIX_CURRENCIES[prefix] if prefix else _label_currency(pay_text, match) or "USD"
     currency = next(iter(codes), None) or symbol_currency
     sizes = size_classes(low, high, currency)
-    words = attached_words(pay_text, match.start(), match.end())
+    words = attached_words(pay_text, match.start(), match.end(), may_be_yearly=PayPeriod.year in sizes)
     period = decide_period(sizes, words)
     if period is None:
         return None
@@ -1235,7 +1273,7 @@ def _names_band(sentence: str, band: str) -> bool:
     text = _NOT_ON_TARGET_RE.sub(lambda m: " " * len(m.group()), sentence)
     own = _band_in(text, band)
     others = [
-        (m.start(), m.end()) for m in _OTHER_AMOUNT_RE.finditer(text)
+        (m.start(), m.end()) for m in _amounts_in(text)
         if own is None or not (m.start() < own[1] and m.end() > own[0])
     ]
 
@@ -1543,7 +1581,7 @@ _RANGE_JOIN_RE = re.compile(r"\s*" + _JOINS + r"\s*(?:(?-i:[A-Z]{1,3}))?\s*[" + 
 def _figures(words: str) -> list[_Figure]:
     """The amounts of money `words` state, a range as one figure."""
     read: dict[tuple[int, int], Amount] = {}
-    money = [m.span() for m in _OTHER_AMOUNT_RE.finditer(words)]
+    money = [m.span() for m in _amounts_in(words)]
     for value, start, end in _number_positions(words, whole_parts=False):
         if any(start < b and end > a for a, b in money) or _SHARED_K_AHEAD_RE.match(words, end):
             read[start, end] = max(value, read.get((start, end), value))

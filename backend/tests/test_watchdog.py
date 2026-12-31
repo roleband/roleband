@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from tracker import osnotify
 from tracker.health import freshness, stale_derivations
 from tracker.workflows import watchdog
 
@@ -32,7 +34,7 @@ def test_derivations_stale_alert_has_a_message():
     assert watchdog.banner("banner-derivations-stale")
 
 
-# Health banners reach the desktop when something breaks, read by someone who
+# Health messages reach the desktop or alerts.log, read by someone who
 # never needs to know how RoleBand is built (docs/copy.md, rule 6).
 _INTERNAL_PARTS = re.compile(
     r"\b(api|scheduler|derived|derivations?|statistics|stale|health check|pass|unreachable)\b",
@@ -52,18 +54,49 @@ def test_recovery_banners_name_the_app(key):
     assert "RoleBand" in watchdog.banner(watchdog.ALERT_KEYS[key])
 
 
-def test_derivations_stale_notifies_only_when_newly_firing(monkeypatch):
-    notified: list[str] = []
-    monkeypatch.setattr(watchdog, "notify", lambda title, msg: notified.append(msg))
-    monkeypatch.setattr(watchdog, "_append_alert", lambda *a, **k: None)
+@pytest.fixture
+def desktop(monkeypatch, tmp_path):
+    """The folder the RoleBand app shows alerts from, and the alerts log."""
+    folder, log = tmp_path / "alerts", tmp_path / "alerts.log"
+    monkeypatch.setenv(osnotify.ALERTS_ENV, str(folder))
+    monkeypatch.setattr(watchdog, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(watchdog, "ALERTS_LOG", log)
 
-    # Newly stale this tick -> one notification.
-    assert watchdog.dispatch_alerts({}, {"derivations_stale": True}) == ["derivations_stale"]
-    assert notified == [watchdog.banner("banner-derivations-stale")]
-    # Still stale next tick -> suppressed (edge-triggered).
-    notified.clear()
-    assert watchdog.dispatch_alerts({"derivations_stale": True}, {"derivations_stale": True}) == []
-    assert notified == []
+    def shown() -> list[str]:
+        return [json.loads(alert.read_text(encoding="utf-8"))["message"] for alert in sorted(folder.glob("*.json"))]
+
+    def logged() -> list[str]:
+        lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        return [line.split(" ", 1)[1] for line in lines]
+
+    return SimpleNamespace(shown=shown, logged=logged)
+
+
+@pytest.mark.parametrize("key", ["stale_data", "derivations_stale"])
+def test_data_out_of_date_is_logged_once_and_never_shown(desktop, key):
+    # The next scan refreshes it, so the person has nothing to do.
+    message = watchdog.banner(watchdog.ALERT_KEYS[key])
+
+    assert watchdog.dispatch_alerts({}, {key: True}) == [key]
+    assert watchdog.dispatch_alerts({key: True}, {key: True}) == [], "still out of date: not logged again"
+
+    assert desktop.shown() == []
+    assert desktop.logged() == [message]
+
+
+def test_data_out_of_date_does_not_hide_a_failure_found_in_the_same_pass(desktop):
+    firing = {"stale_data": True, "derivations_stale": True, "backup_stale": True}
+
+    watchdog.dispatch_alerts({}, firing)
+
+    assert desktop.shown() == [watchdog.banner("banner-backup-stale")]
+    assert len(desktop.logged()) == 3
+
+
+@pytest.mark.parametrize("key", ["db_down", "api_down", "stuck_runs", "backup_stale"])
+def test_every_other_condition_reaches_the_desktop(desktop, key):
+    watchdog.dispatch_alerts({}, {key: True})
+    assert desktop.shown() == [watchdog.banner(watchdog.ALERT_KEYS[key])]
 
 
 def _dump(dir_path, name: str, *, age_hours: float):
@@ -90,15 +123,6 @@ def test_only_newly_firing_conditions_notify(monkeypatch):
     assert len(notified) == 1
     assert notified == [watchdog.banner("banner-db-down")]
     assert logged == notified  # same message reaches the alerts log
-
-
-def test_stale_data_is_logged_without_a_desktop_notification(monkeypatch):
-    notified, logged = [], []
-    monkeypatch.setattr(watchdog, "notify", lambda _title, message: notified.append(message))
-    monkeypatch.setattr(watchdog, "_append_alert", logged.append)
-
-    assert watchdog.dispatch_alerts({}, {"stale_data": True}) == ["stale_data"]
-    assert len(logged) == 1 and not notified
 
 
 def test_persisting_condition_does_not_renotify(monkeypatch):

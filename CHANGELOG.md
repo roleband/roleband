@@ -23,6 +23,11 @@ Notable changes to RoleBand, newest first. The format follows
   plus commission in the job board's salary field. RoleBand now reads the
   employer's label there and shows such a range as total pay. A posting
   corrects itself the next time its company is scanned.
+- **Stated pay is read right in more spellings.** A 401(k) written straight after an
+  hourly rate no longer hides the rate, and a yearly salary "with monthly pay" stays
+  yearly. Amounts written "60 000" or "60.000" are told apart from an on-target
+  figure beside them, as "60,000" already was, and so is a range called "the 2026
+  OTE range".
 - **Scans no longer stall on similar jobs.** With a long list of jobs, a scan could
   spend hours updating which ones are similar, and started again if it was cut
   off. The update now takes minutes, saves as it goes and shows its progress in
@@ -45,6 +50,10 @@ Notable changes to RoleBand, newest first. The format follows
   the filings, state a range that the filed figure lies outside, the range decides
   however many filings there are. A manager's filing no longer counts as entry-level
   pay.
+- **No more notifications about data being out of date.** RoleBand still queues the
+  scan that refreshes it, without telling you each time. If part of your radar
+  has not updated for days because something keeps failing, one notice in the app
+  says so, and goes away once it works again.
 - **"Reposted" now means the role was listed again.** When a posting you saved
   closed, a second posting that had been there beside it all along could be
   announced as a repost. You are now told the role is still listed, and the
@@ -52,7 +61,8 @@ Notable changes to RoleBand, newest first. The format follows
   city.
 - **Smaller things.** In Safari, saving a role from far down its posting keeps
   your place. On Windows, a company or levels page that opens in a new tab loads
-  again, instead of saying "Couldn't reconnect".
+  again, instead of saying "Couldn't reconnect". So does any page you open in a new
+  tab yourself, with Ctrl or Shift held or with the middle mouse button.
 
 ## [0.5.3]
 

@@ -41,13 +41,28 @@ def per_year(rate: Amount, periods: int) -> int:
 #: ("66 000 €"), or an apostrophe ("CHF 120'000").
 _GROUP_MARK = "[ \xa0\u202f'\u2019]"
 
+#: A US retirement plan, named by its section of the tax code: "$18 - $24 401(k)
+#: match" states 24 and a plan, never 24,401.
+_PLAN = r"(?:401\s*\(?[kK]|40[13]\s*\([aAbB]|457\s*\([bB])\)?(?![A-Za-z])"
+
+#: Groups of exactly three digits after a space or an apostrophe ("66 000").
+_MARKED_THOUSANDS = (
+    r"(?<!\d)(?<!\d[.,])\d{1,3}(?:" + _GROUP_MARK + r"(?!" + _PLAN + r")\d{3}(?!\d|,\d{3}))+"
+)
+
+#: An amount whose thousands are parted by anything but a comma: "66 000",
+#: "120'000", "104.800". Not a share ("0.125% equity", "1 100% remote role").
+GROUPED_WITHOUT_COMMA = (
+    r"(?:" + _MARKED_THOUSANDS + r"|(?<![\d.,])(?!0)\d{1,3}(?:\.\d{3})+(?!\.?\d))(?!\s*%)"
+)
+
 #: One written number. Either groups of exactly three digits after a space or an
 #: apostrophe, or digits and comma groups, then dot groups of exactly three
 #: digits (European thousands, "104.800", "1.250.000"); then at most one decimal
 #: part. A looser `(?:\.\d+)*` would read a date ("01.10.2024") as ONE number
 #: that has no value, which `explicit_amount` cannot read.
 AMOUNT = (
-    r"(?:(?<!\d)(?<!\d[.,])\d{1,3}(?:" + _GROUP_MARK + r"\d{3}(?!\d|,\d{3}))+(?:[.,]\d{2}(?!\d))?"
+    r"(?:" + _MARKED_THOUSANDS + r"(?:[.,]\d{2}(?!\d))?"
     r"|\d[\d,]*(?:\.\d{3}(?!\d))*(?:\.\d+)?)"
 )
 

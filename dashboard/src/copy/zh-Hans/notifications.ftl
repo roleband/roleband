@@ -212,6 +212,7 @@ notifications-category-changed = 已变更
 notifications-category-closed = 已关闭
 notifications-category-top-picks = 首选
 notifications-category-picks-checks = 首选检查
+notifications-category-steps-failing = 停止更新
 
 ## features/notifications/sync-progress/SyncProgressPanel.tsx
 notifications-sync-progress-panel-of = 共 { $companiesTotal }
@@ -339,6 +340,11 @@ notif-gone-quiet-body = { $title }（{ $stage }）：该跟进了，或设置下
 notif-coverage-waiting-title = 等待扫描 { $company }
 notif-coverage-waiting-outage = 等待扫描 { $count } 家公司
 notif-top-pick = { $company } 有新的首选
+notif-steps-failing = 雷达的一部分已停止更新
+notif-steps-failing-since = { $count ->
+   *[other] 有 { $count } 个更新步骤一直失败，最早始于 { $day }。
+}
+notif-steps-failing-saved = 扫描仍会保存找到的职位。错误信息见详情。
 notif-picks-late = 首选检查延误了
 notif-picks-last-check = 上一次检查于 { $day } 完成。
 notif-picks-never-ran = 首选检查还没有运行过
