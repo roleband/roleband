@@ -21,9 +21,9 @@ def own_copies(monkeypatch):
 
 
 async def _contents(session) -> dict[str, list[str]]:
-    """Every row of every table as text, in the order a bare read returns them, and the sequences."""
+    """Every row of every table as text, sorted, and the sequences. A table has no order of its own."""
     found = {
-        table: list((await session.scalars(text(f'SELECT t::text FROM public."{table}" t'))).all())
+        table: sorted((await session.scalars(text(f'SELECT t::text FROM public."{table}" t'))).all())
         for table in Base.metadata.tables
     }
     found["sequences"] = sorted(str(row) for row in await session.execute(text(
@@ -55,6 +55,10 @@ def workspace(db_session):
 @pytest.mark.asyncio
 async def test_a_later_test_gets_every_row_and_sequence_the_first_one_built(db_session, workspace):
     build, built = workspace
+    # Another test's rows leave space behind, which the rows put back fill in their own order.
+    await seed(db_session, 12, seed_value=2, derived=False, agent_tasks=True)
+    await db_session.commit()
+    await _next_test(db_session)
     ids = await built_once(db_session, "demo", build)
     first = await _contents(db_session)
     assert len(first["jobs"]) == len(ids) > 8 and first["pursuits"]

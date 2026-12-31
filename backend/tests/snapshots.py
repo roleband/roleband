@@ -54,7 +54,8 @@ async def built_once[T](session: AsyncSession, name: str, build: Callable[[], Aw
     The session's database must be empty, as `db_session` gives it. `name` is the
     workspace's own in the whole suite. `build` may write through other sessions, as an
     API call does. What it does outside the database is not repeated, so a patch or a
-    file belongs in the fixture around it."""
+    file belongs in the fixture around it. A read without ORDER BY may return the rows in
+    another order each time."""
     now = datetime.now(UTC)
     held = _snapshots.get(name)
     if held is not None and _still_current(held.built_at, now):
