@@ -48,6 +48,7 @@ from tracker.enrich.level_mapper import (
     full_read_can_state,
     is_level_guess,
     level_date,
+    names_two_levels,
     read_level,
     title_states_band,
 )
@@ -56,6 +57,7 @@ from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
 from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
 from tracker.levels.titles import PROFILES, match_title
+from tracker.pay_disclosure import is_another_levels_range
 from tracker.pay_numbers import exact
 from tracker.pay_store.posted_pay import said_base, states_salary_tiers
 from tracker.schema import LEVEL_BAND_ORDER, LevelBasis, RawJob, SourceDisclosedComp, parse_band
@@ -413,10 +415,11 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
     with four of every five on one band.
 
     A range stored as base pay whose own words call it something else (`said_base`)
-    anchors nothing: on-target earnings are no band's base.
+    anchors nothing: on-target earnings are no band's base. Nor does one the posting
+    gives for another of its levels (`is_another_levels_range`).
 
-    Returns (rows, report lines, the ranges whose anchors disagree or that no posting
-    calls base pay: key -> why). A
+    Returns (rows, report lines, the ranges whose anchors disagree, that no posting
+    calls base pay or that every anchor gives per level: key -> why). A
     refusal is a result, not an absence: `merge_rows` has to tell a range this
     corpus cannot see from one it is contradicting.
     """
@@ -425,6 +428,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
     titles: dict[tuple, Counter] = defaultdict(Counter)
     not_base: set[tuple] = set()
     called_base: set[tuple] = set()
+    per_level: set[tuple] = set()
     for r in jobs:
         if ruled & set(lineage(r.company)):
             continue
@@ -454,6 +458,10 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
         reading = read_level(raw, family)
         if title_states_band(r.title, reading, raw.raw_level, r.company):
             key = (r.company, family, *pay)
+            if not raw.raw_level and is_another_levels_range(
+                    r.description_text, r.title, (exact(r.stated_min), exact(r.stated_max))):
+                per_level.add(key)
+                continue
             groups[key][reading.band.value] += 1
             # The anchor as the test re-reads it: the title, and the printed rung
             # in brackets when that is what stated the band.
@@ -461,6 +469,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
             titles[key][(reading.band.value, f"{r.title.strip()}{printed}")] += 1
     rows, report = [], []
     rejected = {(*key, year): "no posting calls the range base pay" for key in not_base - called_base}
+    rejected |= {(*key, year): "its postings give a range per level" for key in per_level - groups.keys()}
     for key, bands in sorted(groups.items()):
         total = sum(bands.values())
         band, n = bands.most_common(1)[0]
@@ -484,7 +493,8 @@ def band_key(row: dict) -> tuple[str, str, int, int, int]:
 
 
 def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str]:
-    """The held rows whose anchor title is now another family's: key -> what it reads.
+    """The held rows whose anchor title is now another family's, or names two levels:
+    key -> what it reads.
 
     A row keeps the family its postings had when it was measured. Where the anchor
     names another family's job, the title alone settles it, for a row of any year.
@@ -516,6 +526,8 @@ def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str
         anchor = row["anchor"]
         if named := titled_elsewhere(company, anchor, family):
             refiled[key] = f"its title reads {named}"
+        elif not anchor.endswith("]") and names_two_levels(anchor, company):  # a printed rung states one
+            refiled[key] = "its title names two levels"
         elif classify_family(_raw(company, anchor)) is None:
             read = families.get((company, low, high, measured, anchor))
             if read and family not in read:
@@ -538,8 +550,8 @@ def merge_rows(
     Silence is not the same as disagreement, which is why `rejected` is here. A
     range whose anchors now disagree is not carried: this corpus says the range
     names no one band, and the dissenting postings are never guessed into
-    agreement. Nor is a row whose anchor is now another family's title
-    (`refiled_rows`). A range with too little evidence to decide either way keeps
+    agreement. Nor is a range its postings give per level, or a row whose anchor names
+    two levels or is now another family's title (`refiled_rows`). A range with too little evidence to decide either way keeps
     what was measured when there was enough.
     """
     measured = list(measured)

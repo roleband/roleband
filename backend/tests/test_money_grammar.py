@@ -11,7 +11,13 @@ from __future__ import annotations
 import pytest
 
 from tracker.intelligence.prefilter import has_pay_pattern
-from tracker.pay_disclosure import FieldWords, PayBasis, basis_of_field, extract_grounded_band
+from tracker.pay_disclosure import (
+    FieldWords,
+    PayBasis,
+    basis_of_field,
+    extract_grounded_band,
+    settle_band,
+)
 
 
 def _read(text: str) -> tuple | None:
@@ -229,7 +235,9 @@ def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
     # The same amount called both is no stated base.
     ("$130k - $160k base\n$130k - $160k OTE", "total"),
     ("$130k - $160k base\n$130k - $160k OTE\n$260k - $320k OTE at 200%", "total"),
-    ("Total package\n$130k - $160k including base, bonus, and equity", "unclear"),
+    ("Total package\n$130k - $160k including base, bonus, and equity", "total"),
+    ("Base: $90k - $110k\n$130k - $160k including base and commission", "total"),
+    ("$130k - $160k base\n$260k - $320k including base and commission", "base"),
     ("$130k - $160k, depending on your home base", "unclear"),
     # What is added to the amount leaves it the base.
     ("$130k - $160k base salary + meaningful equity", "base"),
@@ -237,6 +245,41 @@ def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
 def test_a_name_on_another_amounts_line_is_not_this_ones(text, basis):
     own = (130_000, 160_000)
     assert basis_of_field([FieldWords((None,), None, own)], own, text, unmarked=PayBasis.unclear).value == basis
+
+
+@pytest.mark.parametrize(("text", "basis"), [
+    ("Compensation for all engineers ranges from $100k - $500k including base and variable compensation targets.", "total"),
+    ("Total Cash Compensation: $175,000 - $250,000 annually, including a base salary and annual performance bonus.", "total"),
+    ("Compensation Range: $80,000-130,000/year (including base and bonus)", "total"),
+    ("$300k-$400k total compensation including base salary, bonus, equity", "total"),
+    ("The range is $160,000 to $225,000, which includes base salary and commission.", "total"),
+    # The parts are the package's, or another amount's.
+    ("Salary range: $200,000 - $275,000 USD. Our package includes base salary, equity and a bonus.", "unclear"),
+    ("Salary ranges between USD 120,000 - 150,000 /year\nTotal compensation includes base salary, bonuses and equity.", "unclear"),
+    ("Salary ranges between USD 120,000 - 150,000 /year Total compensation includes base salary, bonuses and equity.", "unclear"),
+    ("Base salary range: $100,000 - $120,000. OTE: $200,000 - $240,000 including base and commission.", "base"),
+    ("Pay range: $100,000 - $120,000. For sales roles: $200,000 - $240,000 including base and commission.", "unclear"),
+    ("The pay is $150,000 - $190,000, including benefits.", "unclear"),
+    # A part left out, or only possible, is not in the sum.
+    ("The range is $150,000 - $190,000, which includes base salary, excluding bonus and equity.", "unclear"),
+    ("The range is $150,000 - $190,000, which includes base salary, not including bonus or equity.", "unclear"),
+    ("The range is $150,000 - $190,000, which includes base pay and does not include bonus.", "base"),
+    ("Base salary: $150,000 - $190,000, including base salary, and you may be eligible for a bonus.", "base"),
+    ("For sales roles, the range is $150,000 - $190,000 including base and commission.", "unclear"),
+])
+def test_an_amount_whose_parts_are_listed_beside_it_is_their_sum(text, basis):
+    band = extract_grounded_band(text, text)
+    assert band.disclosed
+    assert band.pay_basis.value == basis
+
+
+def test_a_sum_is_never_settled_as_base_by_convention():
+    """A connector's band arrives with no basis, in a country whose bare ranges are base pay."""
+    text = "Salary range: $100,000 - $500,000 including base and variable compensation."
+    settled = settle_band("unclear", text, "software_engineering", "Engineer", (100_000, 500_000), country="US")
+    assert settled.pay_basis == "total"
+    alone = text.replace(" including base and variable compensation", "")
+    assert settle_band("unclear", alone, "software_engineering", "Engineer", (100_000, 500_000), country="US").pay_basis == "base"
 
 
 def test_a_bare_number_the_size_of_a_year_still_leaves_a_range_unread():

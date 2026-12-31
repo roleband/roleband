@@ -90,6 +90,9 @@ and only reports what the posting literally says.
   and "not eligible for OTE" names nothing. A year is no figure: "This is the
   2026 OTE range" names the band. Four digits with a currency, a period or "gross"
   beside them, or joined to an amount as a range, are an amount.
+- **A sum of parts** listed right after an amount makes it total: "$100k - $500k
+  including base and variable compensation". The parts of the package, or of another
+  amount, say nothing about it.
 - **A salary field** (Ashby) is base pay unless the employer's words around it
   say more, because sellers' on-target earnings are entered there too:
   `basis_of_field` reads the amount's label and its tier's title, then the tier's
@@ -106,7 +109,11 @@ and only reports what the posting literally says.
   (`posted_pay.said_base`), without the quote our reader wrote. They take an amount in
   a salary field that nobody names for base only where the role does not sell
   ([0005](decisions/0005-unmarked-range-is-base-pay.md)); a range read from text alone
-  stays base unless its text calls it more.
+  stays base unless its text calls it more. Nor do they take a range the posting
+  gives for another of its levels (`is_another_levels_range`): "I4 $124,500 -
+  $183,000" beside "I5 $148,200 - $218,000" does not say what a "Staff Product
+  Designer" is paid, while "Staff Engineer: $184,000 - $254,000" does. A posting whose
+  rung is printed keeps its range, since the lowest of each is read.
 - **One amount**: a figure the posting states once ("The base salary for this
   role is $150,000 per year", "Base Salary: $200,000", "$75,000 Annual
   Salary") bounds the band at that figure both ends, and every reader shows
@@ -208,7 +215,9 @@ one kind of evidence, never mixed:
    keeps the stated ranges of directory companies as well as named ones
    (`company_discovery.posted_pay_companies`,
    [0061](decisions/0061-our-posted-pay-covers-the-directory.md)); a directory
-   title prices a level only where it states one the generic ladder reads.
+   title prices a level only where it states one the generic ladder reads. A title that
+   names two levels ("Senior to Staff", "Project Manager/Senior Project Manager",
+   "(Senior) Consultant") states neither (`level_mapper.names_two_levels`).
    Filed or posted, an engineer of a plant, site, supplier or physical discipline that
    `classify_family` can only call software or infrastructure ("Process
    Engineer") prices nothing

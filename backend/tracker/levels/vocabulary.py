@@ -137,6 +137,15 @@ AMBIGUOUS_IC = ("member of technical staff", "mts", "amts", "smts", "lmts", "pmt
 # Clear senior (non-ambiguous) IC signal.
 SENIOR = ("senior", "sr.", "sr ")
 
+#: One rung's word, as a title that joins two ("Senior to Staff") or a range's label
+#: ("Mid-level: $120,000 - $150,000") writes it. "Mid-Market", "Middle Office" and "Senior
+#: Living" name none, and an Associate General Counsel holds no first rung.
+A_RUNG = (
+    r"\b(?:entry|early[- ]career|junior|jr|associate(?!\s+general\s+counsel)|intermediate|sr|staff|principal|director"
+    r"|mid(?:dle)?(?![- ]?(?:market|atlantic|south|west|east|size|office|school))"
+    r"|senior(?!\s+(?:living|care|housing)))\b"
+)
+
 # The words above that are role words, not rung words. They band a
 # title with no other signal, but they never outrank "associate": "Retail Lead
 # Associate" is not a staff rung and "Associate Solution
@@ -193,3 +202,12 @@ def rung_word_band(text: str) -> LevelBand | None:
     if has_word(text, SENIOR):
         return LevelBand.SENIOR
     return None
+
+
+def a_rung_band(words: str) -> LevelBand | None:
+    """The level the rung words (`A_RUNG`) in a lowered phrase name together: what
+    `rung_word_band` reads, and the first rungs, which it leaves to its callers."""
+    band = rung_word_band(f" {words} ")
+    if band is not None or not (rung := re.search(A_RUNG, words)):
+        return band
+    return LevelBand.MID if rung.group().startswith(("mid", "inter")) else LevelBand.ENTRY
