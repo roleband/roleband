@@ -66,6 +66,7 @@ from tracker.lineage.twins import detect_twins
 from tracker.notifications.failing_steps import FailingStep
 from tracker.platform.local_zone import local_zone
 from tracker.platform.util import describe_exception
+from tracker.platform.workday_cooldown import WorkdayRateLimited
 from tracker.plugins import reestimate as reestimate_module
 from tracker.plugins.reestimate import reestimate
 from tracker.profiles.prices import PRICES_PASS, run_refresh
@@ -264,6 +265,10 @@ async def backfill_missing_descriptions(
             )
             async with adapter:
                 text = await read_text(adapter, raw, cfg["adapter"])
+        except WorkdayRateLimited as exc:
+            if exc.attempted:
+                logger.info("description backfill deferred: %s", exc)
+            continue
         except Exception as exc:  # noqa: BLE001 - a backlog drain is best effort
             logger.warning(
                 "description backfill failed for job %s: %s",

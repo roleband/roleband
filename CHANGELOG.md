@@ -6,6 +6,9 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **Workday scans wait when a careers site limits requests.** RoleBand pauses
+  scans and posting reads to that site. Other sites continue updating, and
+  jobs already on your Board stay available.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.
