@@ -1,6 +1,6 @@
 """Atlassian detail parser: the posting is already decomposed.
 
-The listing adapter names each block of a posting's page
+The listing adapter names the parts of a posting's page
 (`listing.atlassian.posting_fields`):
 
     overview          -> "Working at Atlassian" prose

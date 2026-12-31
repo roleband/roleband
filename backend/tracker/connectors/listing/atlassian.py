@@ -18,11 +18,13 @@ total, so nothing separates a board that lists nothing from a list that did not
 load.
 
 **Detail.** The posting page's `bodyContent` components are the posting's text,
-as rich text and with no name on any of them. Their order is fixed: the
-company, the role, the pay paragraph, the pay ranges, the qualifications. The
-middle two are absent from some postings, and each opens with Atlassian's own
-standing words, so `posting_fields` names every block by its place and those
-two by their words. `connectors/detail/atlassian.py` reads the named fields.
+as rich text and with no name on any of them. The first two are the company and
+the role. The pay paragraph and the pay ranges follow where a posting has them,
+each opening with Atlassian's own standing words, which is how `posting_fields`
+tells them from the qualifications and whatever else is left. A posting may
+state its ranges inside another block, with a ranges block of "$0 - $0" or none
+at all; the statement is then moved out of that block, so the pay is read.
+`connectors/detail/atlassian.py` reads the named fields.
 
 `www.atlassian.com/robots.txt` has no rule matching either route for
 `User-agent: *` (allowed by absence; the `atlassian-bot` group's
@@ -68,6 +70,12 @@ _SECTIONS = ("overview", "responsibilities", "qualifications", "compensation", "
 #: hires in each zone are:", "In Canada, for this role, our current base pay
 #: range for new hires is:".
 _PAY_RANGES = re.compile(r"\s*In\b.{0,200}?\bbase pay ranges?\b.{0,20}?\bnew hires\b", re.S)
+#: One line of a pay statement: "Zone A: $54/hr - $61/hr", "Canada: CA$94,500 -
+#: CA$123,375". A pay zone's line is one wherever it stands; any other label's
+#: only under the sentence above.
+_RANGE = r"\s*:\D{0,8}\d[\d,.]*\D{0,8}?[-–—]\D{0,8}\d"
+_ZONE_LINE = re.compile(r"\s*Zone [A-Z]" + _RANGE)
+_PAY_LINE = re.compile(r"[^:.\d]{1,40}?" + _RANGE)
 #: How the pay paragraph opens, under its own heading or none.
 _PAY_PROSE = re.compile(r"\s*(?:Compensation\s*)?At Atlassian, we strive to design equitable")
 _REMOTE = "remote"
@@ -123,6 +131,33 @@ def count_postings(page: str) -> int | None:
     return len(rows) if rows is not None else None
 
 
+def _states_amount(words: str) -> bool:
+    """Whether a pay statement holds a figure: "$0 - $0" is a blank form."""
+    return re.search(r"[1-9]", words) is not None
+
+
+def _split_pay(body: Mapping) -> tuple[dict, dict] | None:
+    """`body` without the pay statement written inside it, and that statement;
+    None where it holds none."""
+    content = body.get("content")
+    pay: list[object] = []
+    rest: list[object] = []
+    under_sentence = False
+    for node in content if isinstance(content, list) else []:
+        words = rich_text(node)
+        if _PAY_RANGES.match(words):
+            under_sentence = True
+            pay.append(node)
+        elif _ZONE_LINE.match(words) or (under_sentence and _PAY_LINE.match(words)):
+            pay.append(node)
+        else:
+            under_sentence = under_sentence and not words.strip()
+            rest.append(node)
+    if not _states_amount("".join(map(rich_text, pay))):
+        return None
+    return {**body, "content": rest}, {**body, "content": pay}
+
+
 def posting_fields(page: str) -> dict[str, str]:
     """A posting page's text by field, as HTML; empty where it carries none.
 
@@ -131,9 +166,9 @@ def posting_fields(page: str) -> dict[str, str]:
     another block follows."""
     blocks = [
         body for block in components(page_composition(page), "bodyContent")
-        if rich_text(body := parameter(block, "body")).strip()
+        if isinstance(body := parameter(block, "body"), Mapping) and rich_text(body).strip()
     ]
-    fields: dict[str, list[object]] = {}
+    fields: dict[str, list[Mapping]] = {}
     lead = ["overview", "responsibilities"]
     for i, body in enumerate(blocks):
         words = rich_text(body)
@@ -146,7 +181,16 @@ def posting_fields(page: str) -> dict[str, str]:
         else:
             name = "qualifications"
         fields.setdefault(name, []).append(body)
-    return {name: "".join(map(rich_text_html, bodies)) for name, bodies in fields.items()}
+    if not _states_amount("".join(map(rich_text, fields.get("payRanges", [])))):
+        for name, bodies in fields.items():
+            found = next(((k, split) for k, body in enumerate(bodies) if (split := _split_pay(body))), None)
+            if found is not None:
+                k, (rest, pay) = found
+                fields[name] = [*bodies[:k], rest, *bodies[k + 1:]]
+                fields["payRanges"] = [pay]
+                break
+    html = {name: "".join(map(rich_text_html, bodies)) for name, bodies in fields.items()}
+    return {name: text for name, text in html.items() if text}
 
 
 def _text(value: object) -> str:
@@ -229,7 +273,7 @@ class AtlassianAdapter(BaseAdapter):
             workplace_type=WorkplaceType.REMOTE if remote_entries else WorkplaceType.UNKNOWN,
             source_facts=SourceJobFacts(
                 provider=self.name,
-                access_surface=AccessSurface.UNDOCUMENTED_ENDPOINT,
+                access_surface=AccessSurface.HTML,
                 tenant_identity="atlassian",
                 posting_id=req_id,
                 employment_type_raw=kind,

@@ -13,8 +13,8 @@ The contracts, each on what a seeker would get wrong if it broke:
 * **Each block of a posting is what it says.** The blocks carry no names, so
   the reader names them, and the pay paragraph that opens some qualifications
   never takes their place.
-* **Pay comes only from the pay block.** A band is read from `payRanges` alone;
-  the `compensation` paragraph is prose, even if it contains a number.
+* **Pay comes only from Atlassian's pay statement**, wherever the posting
+  writes it: a figure in any other prose is never a band.
 * **The token checker can read it.** The probe targets the one fixed route,
   counts its postings and reports identity `unstated` (the listing names no
   tenant).
@@ -49,7 +49,7 @@ from tracker.connectors.listing.atlassian import (
 )
 from tracker.intelligence_runtime.disclosed_comp import pay_input_text
 from tracker.platform.ratelimit import RateLimiter
-from tracker.schema import EmploymentType, RawJob, WorkplaceType
+from tracker.schema import AccessSurface, EmploymentType, RawJob, WorkplaceType
 
 PAGE = load_fixture("atlassian", "page1.json")["html"]
 ROWS = gallery_rows(PAGE)
@@ -67,6 +67,10 @@ def _page(kind: str, name: str, *values: object) -> str:
 
 def _gallery(*rows: object) -> str:
     return _page("careersGallery", "data", list(rows))
+
+
+def _nested(kind: str, *components: dict) -> dict:
+    return {"type": kind, "parameters": {}, "slots": {"component": list(components)}}
 
 
 def _doc(*paragraphs: str) -> dict:
@@ -138,6 +142,7 @@ async def test_the_gallery_is_the_whole_listing():
     offices = jobs["26268"]
     assert offices.locations == ["San Francisco, United States", "Seattle, United States"]
     assert offices.workplace_type is WorkplaceType.UNKNOWN, "no remote entry: not asserted either way"
+    assert london.source_facts.access_surface is AccessSurface.HTML
     assert jobs["27306"].source_facts.employment_type_normalized is EmploymentType.FULL_TIME
     # Atlassian states no place for these: listed, and never placed by a guess.
     placeless = {j.req_id: j.workplace_type for j in jobs.values() if not j.locations}
@@ -215,16 +220,52 @@ async def test_a_posting_page_gives_the_text_and_the_band():
 
 
 @pytest.mark.asyncio
-async def test_no_band_is_read_from_a_zero_range_or_from_the_pay_paragraph():
-    # Its pay block prints "$0 - $0" for every zone.
-    intern = await _read("26268")
-    assert intern.source_disclosed_comp is None
-    assert "$54/hr" in next(s.content for s in intern.description_sections if s.key == "compensation")
+@pytest.mark.parametrize(("req_id", "band", "home"), [
+    # Its ranges block prints "$0 - $0"; the pay paragraph states the ranges.
+    ("26268", (54, 61), "compensation"),
+    # It has no ranges block; the qualifications state them, as a list.
+    ("26843", (43, 51), "qualifications"),
+])
+async def test_pay_written_inside_another_block_is_still_the_postings_pay(req_id, band, home):
+    job = await _read(req_id)
+    comp = job.source_disclosed_comp
+    assert (comp.base_min, comp.base_max, comp.currency, comp.pay_period) == (*band, "USD", "hour")
+    sections = {s.key: s.content for s in job.description_sections}
+    assert "Zone C" in sections[PAY_SECTION_KEY] and "$0" not in sections[PAY_SECTION_KEY]
+    assert "/hr" not in sections[home], "moved, not said twice"
+    assert "bonuses, commissions, and equity" in sections[home], "only the statement moves"
 
-    prose = "At Atlassian, we strive to design equitable pay. Base pay between $100,000 - $150,000 is typical."
-    job = await _read("31398", _page("bodyContent", "body", _doc("Who we are"), _doc("The role"), _doc(prose), _doc("You")))
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prose", [
+    "At Atlassian, we strive to design equitable pay. Base pay between $100,000 - $150,000 is typical.",
+    "Typical deals: $150,000 - $400,000 a year.",
+    "Zone A: $0 - $0",
+])
+async def test_no_band_is_read_from_other_prose_or_a_blank_form(prose):
+    page = _page("bodyContent", "body", _doc("Who we are"), _doc("The role"), _doc(prose), _doc("You"))
+    job = await _read("31398", page)
     assert job.source_disclosed_comp is None
-    assert prose in next(s.content for s in job.description_sections if s.key == "compensation")
+    assert any(prose in s.content for s in job.description_sections)
+    assert all(s.key != PAY_SECTION_KEY for s in job.description_sections), "the words stay where they were"
+
+
+def test_components_are_found_at_any_depth_and_in_page_order():
+    def block(text):
+        return {"type": "bodyContent", "parameters": {"body": {"value": _doc(text)}}}
+
+    gallery = {"type": "careersGallery", "parameters": {"data": {"value": [ROWS[0]]}}}
+    page = _nested(
+        "page",
+        _nested("blockContainer", {"type": "heading", "parameters": {}}, _nested("columnLayout", block("Who we are"))),
+        _nested("columnLayout", _nested("blockContainer", gallery), block("The role")),
+        block("You"),
+    )
+    html = f"<script>window._uniformPreloadedComposition={json.dumps(page)};</script>"
+    assert gallery_rows(html) == [ROWS[0]]
+    assert posting_fields(html) == {
+        "overview": "<p>Who we are</p>", "responsibilities": "<p>The role</p>", "qualifications": "<p>You</p>",
+    }
 
 
 def test_requirements_that_stand_before_the_pay_ranges_are_not_the_compensation():

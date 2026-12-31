@@ -444,6 +444,7 @@ REDUCERS: dict[str, Html] = {
     "atlassian/page1.json": _json_html(lambda page: reduce_composition(page, "careersGallery", "data")),
     "atlassian/posting_25999.html": _atlassian_posting,
     "atlassian/posting_26268.html": _atlassian_posting,
+    "atlassian/posting_26843.html": _atlassian_posting,
     "atlassian/posting_31398.html": _atlassian_posting,
     "successfactors/detail_1431618233.html": reduce_sf_detail,
     "successfactors/page1.json": _json_html(reduce_sf_results),
