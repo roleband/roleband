@@ -75,6 +75,10 @@ DIRECTOR_PLUS = (
     "director",
 )
 
+#: A flight director runs a mission's console, a seat an engineer holds, and directs no
+#: one's career: the phrase names neither a rung nor people leadership.
+FLIGHT_DIRECTOR = r"\bflight directors?\b"
+
 # "Chief" is a C-suite word and a senior-IC word, and the difference is the rest
 # of the phrase, so it is matched as a phrase, never as a prefix. A `"chief "`
 # prefix in the list above would band "Data Center Chief Engineer" (a

@@ -214,6 +214,17 @@ def test_band_rows_rejects_nothing_when_its_anchors_agree(stored):
 ON_TARGET = "On-target earnings: $200,000 - $300,000 per year."
 
 
+def test_flight_directors_anchor_no_range(stored):
+    """They run a mission's console: the range they share with engineers is no director's."""
+    jobs = [stored("Flight Director, Mission Operations", department="Security Engineering") for _ in range(2)]
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert (measured, rejected) == ([], {})
+    jobs = [stored("Director, Mission Operations", department="Security Engineering") for _ in range(2)]
+    assert [r["band"] for r in band_rows(jobs, 2026)[0]] == ["director_plus"]
+
+
 def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
     """Dropping the postings alone would read as silence and carry the old row on."""
     jobs = [stored("Staff Engineer", pay_text=ON_TARGET), stored("Staff Engineer, Core", pay_text=ON_TARGET)]
@@ -222,6 +233,23 @@ def test_a_range_its_postings_call_on_target_pay_leaves_the_table(stored):
 
     assert measured == []
     assert merge_rows([row(), row(base_min=150_000)], measured, rejected) == [row(base_min=150_000)]
+
+
+def test_a_sellers_base_stated_under_the_on_target_figure_keeps_its_row(stored):
+    """The posting states both amounts, each on its own line, and calls this one base."""
+    words = "What you can expect\n$400k - $600k (uncapped) OTE\n\n$200k - $300k base\n\nCompensation\n"
+    quote = "$200K - $300K USD per year"
+    jobs = [stored(title, pay_text=words + quote) for title in ("Sales Director, Mortgage", "Sales Director, Auto")]
+    for job in jobs:
+        job.disclosed_source, job.disclosed_snippet = "connector", quote
+        job.source_facts = {"provider": "ashby", "compensation": {"tiers": [{"components": [
+            {"type": "salary", "min": 200_000, "max": 300_000, "source_text": "$200K – $300K"},
+            {"type": "commission", "min": 200_000, "max": 300_000, "source_text": "$200K – $300K Commission"}]}]}}
+
+    measured, _, rejected = band_rows(jobs, 2026)
+
+    assert [(r["family"], r["band"], r["anchors"]) for r in measured] == [("sales_business_development", "director_plus", 2)]
+    assert rejected == {}
 
 
 def test_a_range_already_corrected_to_total_pay_leaves_the_table(stored):
