@@ -6,6 +6,11 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.4]
+
+A CV made for one role, with your assistant, and shown against what the posting
+asks for. Titles and pay are read more closely.
+
 - **A CV for one role.** Tailor your CV, at the end of a posting, offers a request
   to open in Claude Code or Codex, or to copy. Taking it there starts the CV: a
   role you have not saved, or still in Considering, moves to Researching. Your
@@ -81,6 +86,9 @@ Notable changes to RoleBand, newest first. The format follows
   first notes you write on a saved role stay when you switch tabs. The Pipeline's
   day words follow midnight while it stays open. The browser tab shows the light
   in colour.
+- **After the update.** The first scan takes up to ten minutes longer: once, it
+  files every stored posting again, re-estimates pay for every role and looks for
+  roles listed in several places. A few roles can join your list or leave it.
 
 ## [0.5.3]
 
