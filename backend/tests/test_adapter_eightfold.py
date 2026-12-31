@@ -300,19 +300,67 @@ async def test_a_requisition_keyed_posting_is_read_and_checked_by_its_position_i
     assert (comp.base_min, comp.base_max, comp.currency, comp.pay_basis) == (232500, 442000, "USD", "base")
 
 
+def _on_the_old_board(req_id: str) -> RawJob:
+    return RawJob(company="nvidia", req_id=req_id, title="t", locations=[], description_complete=False,
+                  url=f"https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US/t_{req_id}")
+
+
 @pytest.mark.asyncio
-async def test_a_posting_stored_under_the_old_boards_address_asks_for_no_guessed_position():
+async def test_a_posting_stored_under_the_old_boards_address_is_found_by_its_requisition():
+    """A scan rewrites only the postings it keeps. One outside the scope, stored
+    without text, would else be asked for on every run and never filled, holding
+    its place in the queue of postings that wait for text."""
     adapter = build_adapter("nvidia", "eightfold")
-    stored = RawJob(company="nvidia", req_id="JR2031207", title="t", locations=[], description_complete=False,
-                    url="https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Remote/t_JR2031207")
+    asked: list[tuple[str, str]] = []
 
-    def refuse(request: httpx.Request) -> httpx.Response:
-        raise AssertionError(f"asked for {request.url}")
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        asked.append((request.url.path, params.get("query") or params.get("position_id")))
+        return httpx.Response(200, json=_load(
+            "nvidia_page1.json" if request.url.path.endswith("/search") else "nvidia_detail_JR2008501.json"))
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as client:
+    stored = _on_the_old_board("JR2008501")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         adapter._client = client
         await adapter.hydrate(stored)
+    listed = next(p for p in _load("nvidia_page1.json")["data"]["positions"] if p["atsJobId"] == "JR2008501")
+    assert asked == [("/api/pcsx/search", "JR2008501"), ("/api/pcsx/position_details", str(listed["id"]))]
+    assert stored.description_complete and stored.description_html
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [
+    httpx.Response(200, json=_load("nvidia_page1.json")),  # rows, none of them this one
+    httpx.Response(200, json={"data": {"count": 0, "positions": []}}),
+    httpx.Response(200, json={"data": None}),
+    httpx.Response(503),
+], ids=["other-requisitions", "none", "no-data", "503"])
+async def test_a_requisition_the_board_does_not_name_is_never_read_as_another(answer):
+    adapter = build_adapter("nvidia", "eightfold")
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        return answer
+
+    stored = _on_the_old_board("JR200850")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter._client = client
+        await adapter.hydrate(stored)
+    assert asked == ["/api/pcsx/search"], "no detail is asked for"
     assert not stored.description_complete and stored.description_html is None
+    assert adapter.drift.alerts, "said, not silent"
+
+
+@pytest.mark.asyncio
+async def test_the_creation_date_is_kept_under_its_own_name():
+    """NVIDIA moves the posted date of all its postings at once. The date a
+    requisition was made stays, and is no claim about when it was published."""
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, _, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_load("nvidia_page1.json")))
+    first, facts = jobs[0], jobs[0].source_facts
+    assert facts.source_created_at.date().isoformat() == "2025-11-10"
+    assert first.posted_at.date().isoformat() == "2026-11-25" == facts.first_published_at.date().isoformat()
 
 
 @pytest.mark.asyncio
@@ -346,6 +394,7 @@ def test_a_range_per_level_is_read_with_the_posting_not_left_as_no_pay():
         structure_job_detail(job, build_adapter("nvidia", "eightfold").drift, payload=detail, source="eightfold")
         return job
 
+    assert read("nvidia").raw_level == "Level 5/Level 6", "the site writes the range with an en dash"
     comp = read("nvidia").source_disclosed_comp
     assert (comp.base_min, comp.base_max, comp.currency, comp.pay_basis) == (232500, 442000, "USD", "base")
     assert read("paypal").source_disclosed_comp is None

@@ -87,6 +87,14 @@ _WORKPLACE_MAP = {
 }
 
 
+def _requisition(pos: dict) -> object:
+    """The employer's own label for a position, as either API spells it."""
+    return (
+        pos.get("ats_job_id") or pos.get("atsJobId")
+        or pos.get("display_job_id") or pos.get("displayJobId")
+    )
+
+
 def is_position(resp: object, posting_id: str) -> bool:
     """Is this detail answer the position we asked about?
 
@@ -279,10 +287,7 @@ class EightfoldAdapter(BaseAdapter):
         )
 
     def _to_rawjob(self, pos: dict, tenant: EightfoldTenant) -> RawJob | None:
-        requisition = (
-            pos.get("ats_job_id") or pos.get("atsJobId")
-            or pos.get("display_job_id") or pos.get("displayJobId")
-        )
+        requisition = _requisition(pos)
         # A tenant keyed by requisition has no other key: a row without one is
         # a lost record, never a posting under an id of the wrong kind.
         req_id = str((requisition if tenant.keyed_by_requisition else pos.get("id") or requisition) or "")
@@ -350,13 +355,14 @@ class EightfoldAdapter(BaseAdapter):
             # compares like with like.
             tenant_identity=_TENANTS.resolve(self.company, self.board_token),
             posting_id=str(pos["id"]),
-            requisition_label=text_of(
-                pos.get("ats_job_id") or pos.get("atsJobId")
-                or pos.get("display_job_id") or pos.get("displayJobId")
-            ),
+            requisition_label=text_of(_requisition(pos)),
             first_published_at=parse_datetime(
                 pos.get("t_create") or pos.get("postedTs") or pos.get("creationTs")
             ),
+            # When the requisition was made, which PCSX states beside the date
+            # it is posted under now. An employer can move that one on every
+            # posting at once; this one stays. It is no publication date.
+            source_created_at=parse_datetime(pos.get("creationTs")),
             locations=[SourceLocation(label=name, is_primary=i == 0)
                        for i, name in enumerate(locations)],
             # Pay, where the tenant states it, is inside the description HTML
@@ -408,7 +414,8 @@ class EightfoldAdapter(BaseAdapter):
     @staticmethod
     def _position_id(job: RawJob, tenant: EightfoldTenant) -> str | None:
         """The id the detail route takes, from the listing's facts or from the
-        address of a stored posting, which carries none."""
+        address of a stored posting, which carries none. None where that address
+        is on the board the company used before."""
         if not tenant.keyed_by_requisition:
             return job.req_id
         if job.source_facts is not None and job.source_facts.posting_id:
@@ -416,13 +423,30 @@ class EightfoldAdapter(BaseAdapter):
         found = _POSITION_IN_URL.search(job.url)
         return found.group(1) if found else None
 
+    async def _find_position(self, requisition: str, tenant: EightfoldTenant) -> str | None:
+        """The position the board lists under `requisition`, found by its own
+        search. The search matches words, so only a row naming exactly this
+        requisition is an answer."""
+        resp = await self.get(
+            tenant.list_url, params={"domain": tenant.domain, "query": requisition, "start": 0}
+        )
+        if resp.status_code != 200:
+            return None
+        body = resp.json()
+        data = body.get("data") if tenant.pcsx and isinstance(body, dict) else body
+        positions = data.get("positions") if isinstance(data, dict) else None
+        for pos in positions if isinstance(positions, list) else []:
+            if isinstance(pos, dict) and pos.get("id") and str(_requisition(pos)) == requisition:
+                return str(pos["id"])
+        return None
+
     async def hydrate(self, job: RawJob) -> None:
         tenant = self.tenant
-        position_id = self._position_id(job, tenant)
+        # A scan rewrites the address of the postings it keeps only, so one
+        # outside the person's scope holds its old one for as long as it is up.
+        position_id = self._position_id(job, tenant) or await self._find_position(job.req_id, tenant)
         if position_id is None:
-            # An address from the board the company used before: the next
-            # listing gives the posting its address here.
-            self.drift.note("posting address names no position", req=job.req_id)
+            self.drift.note("no position under this requisition", req=job.req_id)
             return
         if tenant.pcsx:
             resp = await self.get(

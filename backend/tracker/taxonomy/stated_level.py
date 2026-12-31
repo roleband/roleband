@@ -40,7 +40,7 @@ _MICROSOFT_RUNG_RE = re.compile(
 # Anchored on the pay clause, never on a bare "Level 5" — that phrase appears in
 # prose ("Level 3 support") and a level we invent is worse than none.
 _NVIDIA_LEVEL_RE = re.compile(
-    r"[\d,]+\s*USD\s*-\s*[\d,]+\s*USD\s+for\s+Level\s*(\d+)",
+    r"[\d,]+\s*USD\s*[-–—]\s*[\d,]+\s*USD\s+for\s+Level\s*(\d+)",
     re.IGNORECASE,
 )
 
