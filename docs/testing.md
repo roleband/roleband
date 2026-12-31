@@ -501,7 +501,10 @@ throwaway embedded cluster and checks the extensions, the pinned locale, the
 Postgres features the code uses, and that every migration applies with
 `alembic check` clean. It also starts clusters with a memory preset, without
 one, and through the app's own start; `backend/tests/test_database_presets.py`
-pins each memory size's preset and the line it shares with the model. `./setup.sh` installs the prebuilt `pg_trgm` they
+pins each memory size's preset and the line it shares with the model. On
+Windows a cluster the test process creates skips `initdb`'s flush to disk, because
+clusters created at once wait for each other's; the app's own clusters are always
+flushed, and so are those of a process a test starts. `./setup.sh` installs the prebuilt `pg_trgm` they
 need; in a virtualenv made without it, run
 `.venv/bin/python -m scripts.install_pg_contrib` once. The populated-upgrade
 rehearsal is opt-in locally and always runs in CI:

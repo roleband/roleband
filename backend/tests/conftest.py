@@ -599,6 +599,28 @@ def sharing_allowed(monkeypatch, tmp_path):
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _new_windows_clusters_skip_the_first_flush():
+    """A cluster this process creates is not flushed to disk by `initdb`. Windows
+    makes the flushes of clusters created at once wait for each other, and a
+    throwaway cluster has no power cut to survive. Everything else is production's:
+    each cluster is still built from scratch, and its server flushes as the app's
+    does. A process a test starts creates its clusters as the app would."""
+    if os.name != "nt":
+        yield
+        return
+    from tracker.platform import windows_db
+
+    real = windows_db._run
+
+    def run(bin_dir, tool, *args):
+        real(bin_dir, tool, *args, *(["--no-sync"] if tool == "initdb" else []))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(windows_db, "_run", run)
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _embedded_servers_stop_with_the_session(tmp_path_factory):
     """Stop any throwaway embedded server a test left running.
 

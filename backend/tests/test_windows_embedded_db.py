@@ -224,6 +224,30 @@ def test_a_first_setup_whose_initdb_failed_is_kept_aside_and_the_next_start_begi
         destroy(server.pgdata)
 
 
+_SHOW_INITDB = """
+import subprocess
+from pathlib import Path
+from tracker.platform import windows_db
+
+def show(argv, **_options):
+    print(" ".join(argv[1:]))
+    return subprocess.CompletedProcess(argv, 0)
+
+subprocess.run = show
+windows_db._run(Path("bin"), "initdb", "-D", "db")
+"""
+
+
+def test_only_a_test_run_creates_a_cluster_without_flushing_it(monkeypatch, capsys):
+    """The app's cluster has to survive a power cut right after it is made; the suite's does not."""
+    monkeypatch.setattr(subprocess, "run", subprocess.run)  # put back what the script replaces
+    exec(_SHOW_INITDB, {})  # noqa: S102 - this process, where the suite's fixture is in force
+    assert capsys.readouterr().out.split() == ["-D", "db", "--no-sync"]
+    app = subprocess.Popen([sys.executable, "-c", _SHOW_INITDB], cwd=Path(__file__).resolve().parents[1],
+                           stdout=subprocess.PIPE, text=True)
+    assert app.communicate(timeout=60)[0].split() == ["-D", "db"]
+
+
 class Interrupted(BaseException):
     """The person quits while setup runs."""
 
