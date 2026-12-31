@@ -67,7 +67,7 @@ BLUEPRINT: dict[str, CompanyBlueprint] = {
     "openai": CompanyBlueprint("openai", "OpenAI", "ashby", False, brand_color="#10a37f", curated=True),
     "anthropic": CompanyBlueprint("anthropic", "Anthropic", "greenhouse", False, brand_color="#c9662b", curated=True),
     "amazon": CompanyBlueprint("amazon", "Amazon", "amazon", True, ticker="AMZN", brand_color="#FF9900", curated=True),
-    "nvidia": CompanyBlueprint("nvidia", "Nvidia", "workday", True, ticker="NVDA", brand_color="#76b900", curated=False),
+    "nvidia": CompanyBlueprint("nvidia", "Nvidia", "eightfold", True, ticker="NVDA", brand_color="#76b900", curated=True),
     "microsoft": CompanyBlueprint("microsoft", "Microsoft", "microsoft", True, ticker="MSFT", brand_color="#0067b8", curated=True),
     "spotify": CompanyBlueprint("spotify", "Spotify", "lever", True, ticker="SPOT", brand_color="#1DB954", curated=False),
 }

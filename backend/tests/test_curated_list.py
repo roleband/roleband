@@ -21,18 +21,18 @@ from tracker.config import COMPANIES
 from tracker.db.models import TrackedCompany
 
 
-def test_the_built_in_half_of_the_list_and_why_three_are_off_it():
+def test_the_built_in_half_of_the_list_and_why_two_are_off_it():
     """A built-in is on the list only when the membership rule puts it there.
 
-    Google (robots) and NVIDIA are walled: followed only when a user says so. Spotify is neither walled
+    Google is walled (robots): followed only when a user says so. Spotify is neither walled
     nor broken: it is simply not in its sectors' top three.
     """
     assert {slug for slug in COMPANIES if is_curated(slug)} == set(COMPANIES) - {
-        "google", "nvidia", "spotify",
+        "google", "spotify",
     }
     # Catalog rows carry the same flag.
     curated_catalog = [slug for slug in CATALOG if slug not in COMPANIES and is_curated(slug)]
-    assert len(curated_catalog) == 29
+    assert len(curated_catalog) == 27
 
 
 def test_a_catalog_row_is_curated_only_by_its_own_key(monkeypatch):
@@ -208,14 +208,14 @@ def test_the_curated_list_is_the_owners_rule_applied_to_todays_catalog():
             expected.update(eligible[:3])
 
     assert {slug for slug in COMPANY_DISCOVERY if is_curated(slug)} == expected
-    assert len(expected) == 35, "35 companies, Microsoft counted once for two sectors"
+    assert len(expected) == 34, "Microsoft and NVIDIA are each counted once for two sectors"
 
 
 def test_the_rule_excludes_what_the_user_must_be_asked_about():
     """The three exclusions, each for its own reason and each load-bearing."""
-    # Walled by robots and by choice: both are followed only when the user
-    # says so.
-    assert not is_curated("google") and not is_curated("nvidia")
+    # Walled by robots, and left to the user's direction: each is followed only
+    # when the user says so.
+    assert not is_curated("google") and not is_curated("salesforce")
     # Parked: the list promises companies RoleBand can scan.
     assert not is_curated("tesla")
     # Planned: no connector, so following it would seed a row that never scans.

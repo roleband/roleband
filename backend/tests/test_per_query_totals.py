@@ -86,7 +86,7 @@ def _workday(terms: dict[str, tuple[int, list[str]]]) -> WorkdayAdapter:
         ] if body["offset"] == 0 else []
         return httpx.Response(200, json={"total": total, "jobPostings": rows})
 
-    adapter = WorkdayAdapter("nvidia", location_groups=["silicon_valley"])
+    adapter = WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite", location_groups=["silicon_valley"])
     adapter.location_queries = {"silicon_valley": list(terms)}
     adapter.collection_consent = SOURCE_REVIEWS["workday"].wall_fingerprint
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))

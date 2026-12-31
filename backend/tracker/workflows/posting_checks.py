@@ -186,6 +186,8 @@ class DuePosting:
     #: Whether a listing read reaches this company at all. False is the case
     #: no closure path can ever close, however long it waits.
     on_roster: bool
+    #: The employer's own label for the job, where the listing recorded one.
+    requisition: str | None = None
 
 
 def _board_of(target: _Target) -> str | None:
@@ -254,6 +256,7 @@ async def due_postings(
                 TrackedCompany.enabled,
                 TrackedCompany.status,
                 PostingCheck.next_due_at,
+                Job.source_facts["requisition_label"].astext,
             )
             .join(TrackedCompany, TrackedCompany.slug == Job.company)
             .outerjoin(PostingCheck, PostingCheck.job_id == Job.id)
@@ -316,8 +319,9 @@ async def due_postings(
             tenant=tenant,
             status=status,
             on_roster=bool(enabled) and company_status == "active",
+            requisition=requisition,
         )
-        for job_id, company, posting_id, provider, tenant, status, enabled, company_status, _ in (
+        for job_id, company, posting_id, provider, tenant, status, enabled, company_status, _, requisition in (
             rows
         )
     ]
@@ -955,7 +959,10 @@ async def sweep_postings(
             continue
         replies = await _ask(
             target,
-            [CheckRequest(job_id=item.job_id, posting_id=item.posting_id) for item in asking],
+            [
+                CheckRequest(job_id=item.job_id, posting_id=item.posting_id, requisition=item.requisition)
+                for item in asking
+            ],
             limiter_pool=limiter_pool,
             breaker_pool=breaker_pool,
         )

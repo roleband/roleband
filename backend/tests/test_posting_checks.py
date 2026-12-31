@@ -767,6 +767,37 @@ async def test_a_posting_recorded_against_another_board_waits_for_a_listing_read
 
 
 @pytest.mark.asyncio
+async def test_a_tracked_job_put_up_again_under_another_position_is_not_gone(db_session, monkeypatch):
+    """The stored position answers 404 while NVIDIA lists the same requisition
+    under a new one: the job is up, and nothing may start closing it."""
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params.get("query") or request.url.params["position_id"])
+        if request.url.path.endswith("/search"):
+            row = {"id": 22, "atsJobId": "JR1", "name": "t"}
+            return httpx.Response(200, json={"data": {"count": 1, "positions": [row]}})
+        return httpx.Response(404, json={})
+
+    monkeypatch.setattr(
+        "tracker.connectors.listing.base.make_tier_client",
+        lambda *a, **k: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0)
+    db_session.add(_company("nvidia", adapter="eightfold", board_token=None))
+    job = _job("nvidia", "JR1", "11", provider="eightfold")
+    job.source_facts = {
+        **job.source_facts, "tenant_identity": "jobs.nvidia.com|nvidia.com|pcsx", "requisition_label": "JR1",
+    }
+    await _tracked(db_session, job)
+
+    counts = await sweep_postings(db_session, limit=10, now=datetime.now(UTC))
+    assert asked == ["11", "JR1"]
+    assert (counts["listed"], counts["gone"]) == (1, 0)
+    assert (await db_session.get(PostingCheck, job.id)).gone_streak == 0
+
+
+@pytest.mark.asyncio
 async def test_a_posting_known_only_by_its_underlying_job_id_is_not_asked(db_session):
     db_session.add(_company("figma"))
     facts = SourceJobFacts(

@@ -574,9 +574,10 @@ SOURCE_REVIEWS: dict[str, SourceReview] = {
         ),
         request_identity=_CHROME_UA,
         evidence=(
-            "multi-tenant: netflix (v2), paypal and qualcomm (PCSX)",
+            "multi-tenant: netflix (v2), paypal, qualcomm and nvidia (PCSX)",
             "robots evidence above is Netflix's host ONLY. paypal.eightfold.ai and"
-            " careers.qualcomm.com were read 2026-09-21 and serve the same template"
+            " careers.qualcomm.com were read 2026-09-21, jobs.nvidia.com 2026-12-31,"
+            " and serve the same template"
             " (`Disallow: /` with `Allow: /api/apply` and `Allow: /api/pcsx`), but"
             " per-host evidence is NOT recorded: the register holds one robots"
             " record per provider. Their files are not re-read by"

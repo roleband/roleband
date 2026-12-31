@@ -1272,7 +1272,7 @@ async def test_a_workday_blank_is_filled_only_by_a_run_that_scanned_its_company(
                         lambda *_a, **_kw: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
 
     async def targets(_session):
-        return {"nvidia": {"adapter": "workday", "board_token": None}}
+        return {"nvidia": {"adapter": "workday", "board_token": "nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite"}}
 
     monkeypatch.setattr(post_passes, "build_adapter", build)
     monkeypatch.setattr(post_passes, "get_active_targets", targets)

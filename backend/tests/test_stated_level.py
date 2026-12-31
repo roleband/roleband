@@ -79,6 +79,8 @@ def test_nvidia_level_is_recorded_but_never_banded():
     # different bands and titles them senior / senior-staff / lead. Recording the
     # fact is right; banding from it would be a guess wearing an employer's voice.
     assert stated_level("nvidia", NV_SENTENCE) == "Level 5/Level 6"
+    for dash in "–—":
+        assert stated_level("nvidia", NV_SENTENCE.replace(" - ", f" {dash} ")) == "Level 5/Level 6"
     assert band_for_stated_rung("nvidia", "Level 5") is None
     # ...so the title mapper still decides.
     band, _ = map_level(_job("nvidia", "Principal Hardware Engineer", "Level 5/Level 6"))
