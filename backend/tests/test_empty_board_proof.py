@@ -90,6 +90,12 @@ def _shopify_page(rows: list, key: str = "jobPostingsWithJobs") -> str:
     return f"<script>window.__reactRouterContext.streamController.enqueue({stream});</script>"
 
 
+def _shopify_browser(roles: list, status: str) -> str:
+    """Shopify's careers page with the role browser's list and what the page states."""
+    data = json.dumps({"h": {"h1": {"exportName": "RoleBrowser", "props": {"roles": roles}}}})
+    return f'<p role="status">{status}</p><script type="application/json" id="rmx-data">{data}</script>'
+
+
 def _sr_index(pages: int, groups: str = "") -> str:
     return (
         '<html><head><meta property="og:title" content="Careers at Acme"></head>'
@@ -139,6 +145,8 @@ PROVEN_PAGES = [
     ("shopify", "shopify", _shopify_page([{"jobPosting": {"id": "d1", "title": "Draft", "isListed": False}}])),
     # The summary shape's list, decoded and empty.
     ("shopify", "shopify", _shopify_page([], key="roles")),
+    # Its role browser starts from an empty list, and the page says so.
+    ("shopify", "shopify", _shopify_browser([], "0 roles")),
     # A published SmartRecruiters board declaring no group page; an unknown
     # token is not a board index at all (`board_is_published`).
     ("smartrecruiters", "acme", _sr_index(0)),
@@ -149,7 +157,7 @@ PROVEN_PAGES = [
 
 
 @pytest.mark.parametrize(("family", "token", "page"), PROVEN_PAGES, ids=[
-    "shopify", "shopify-unlisted-only", "shopify-roles", "smartrecruiters-board", "smartrecruiters-no-openings-notice",
+    "shopify", "shopify-unlisted-only", "shopify-roles", "shopify-browser", "smartrecruiters-board", "smartrecruiters-no-openings-notice",
 ])
 async def test_a_page_that_says_it_lists_nothing_is_proven_empty(family, token, page):
     adapter = _adapter(token, family, token, _html(page))
@@ -220,6 +228,10 @@ NOT_PROVEN_PAGES = [
     # Rows the adapter could not read are not an empty board either.
     ("shopify", "shopify", _html(_shopify_page([{"notAPosting": True}]))),
     ("shopify", "shopify", _html(_shopify_page([{"notARole": True}], key="roles"))),
+    # An empty role browser on a page that counts roles, or counts nothing.
+    ("shopify", "shopify", _html(_shopify_browser([], "121 roles"))),
+    ("shopify", "shopify", _html(_shopify_browser([], ""))),
+    ("shopify", "shopify", _html(_shopify_browser([{"notARole": True}], "1 role"))),
     ("shopify", "shopify", _html("<html>Service unavailable</html>", status=503)),
     # Declares a group page and serves none: postings we never saw.
     ("smartrecruiters", "acme", _html(_sr_index(1))),
@@ -241,7 +253,9 @@ NOT_PROVEN_PAGES = [
 
 @pytest.mark.parametrize(("family", "token", "answer"), NOT_PROVEN_PAGES, ids=[
     "atlassian-empty-gallery", "atlassian-no-list",
-    "shopify-no-list", "shopify-unreadable-rows", "shopify-unreadable-roles", "shopify-503", "smartrecruiters-missing-page",
+    "shopify-no-list", "shopify-unreadable-rows", "shopify-unreadable-roles",
+    "shopify-browser-empty", "shopify-browser-uncounted", "shopify-browser-unreadable", "shopify-503",
+    "smartrecruiters-missing-page",
     "smartrecruiters-not-a-board", "smartrecruiters-notice-503", "smartrecruiters-notice-unmarked",
     "successfactors-zero-total",
 ])

@@ -1,31 +1,36 @@
-"""Shopify: its own careers page, from the data the page streams.
+"""Shopify: its own careers page, from the data the page carries.
 
     GET https://www.shopify.com/careers
     GET https://www.shopify.com/careers/{slug}_{posting id}
 
 Shopify hires through Ashby but publishes no Ashby job board (the `shopify`
-board answers 404); its careers page is a React Router page whose loader data
-(`extract.turbo_stream`) holds every listed posting. The page's HTML renders
-only some of them, so the HTML is not the listing; the stream is.
+board answers 404); its careers page carries every listed posting as data. The
+page's HTML renders only some of them, so the HTML is not the listing; the data
+is.
 
-The stream carries the list in one of two shapes, and the adapter reads
-whichever the page sends:
+The page carries the list in one of three shapes, and the adapter reads
+whichever it is served:
 
-* `roles`: one summary per opening (id, title, link, discipline, and places
-  written "Remote - Ireland"). The posting page supplies the date, the
-  employment type and the description.
-* `jobPostingsWithJobs` with the tenant's location table: Ashby's internal
-  record per row, the posting (title, team, location ids, workplace,
+* The `RoleBrowser` island (`extract.islands`): `roles`, one summary per opening
+  (id, title, link, discipline, and places written "Remote - Ireland").
+* A React Router stream (`extract.turbo_stream`) of the same `roles`.
+* A stream of `jobPostingsWithJobs` with the tenant's location table: Ashby's
+  internal record per row, the posting (title, team, location ids, workplace,
   employment type, published date) and its job, which also carries the hiring
   team's names and emails.
+
+A summary leaves the date, the employment type and the description to the
+posting page.
 
 **Only named fields are read.** Names and emails are never read, kept or
 logged; the adapter builds its `RawJob` from an allowlist and hands no raw row
 onward.
 
-**Complete means the page decoded.** The page states no total and pages
-nothing: one response is the listing, as Atlassian's is. A page whose stream
-does not decode, or holds neither list, invalidates the listing.
+**Complete means the page decoded.** One response is the listing. A page that
+holds none of the shapes invalidates it. The page with the island also states
+how many roles it lists ("121 roles"): a list shorter than that count is
+incomplete, and an empty one is an empty board only where the page says 0. The
+streamed page states no total.
 
 **Places.** A summary's place is the text after its "Remote - " (or "Hybrid - ",
 "Onsite - ") prefix, and the prefix is the workplace. An Ashby record names a
@@ -35,8 +40,8 @@ Region, Country"; otherwise its name ("Ireland", "Americas"). A posting that
 names only "Americas" (remote) counts as the Americas' regions and countries.
 
 **Detail.** The posting page streams the posting's Ashby record with
-`descriptionHtml`, `publishedDate` and `employmentType`. No pay is published
-(`compensation.shouldDisplayCompensation` false throughout).
+`descriptionHtml`, `publishedDate` and `employmentType`, or states the same as
+schema.org `JobPosting` microdata. No pay is published.
 
 Robots (`www.shopify.com/robots.txt`) allows `/careers` and the posting pages;
 it disallows `/careers/search?*`, `/careers/portal/*`, any `page=` or
@@ -50,6 +55,10 @@ from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+from selectolax.lexbor import LexborNode as Node
+
+from tracker.connectors.extract.islands import island_props
 from tracker.connectors.extract.payload import text_of
 from tracker.connectors.extract.turbo_stream import loader_data
 from tracker.connectors.listing.base import BaseAdapter, BoardProbe, TenantMap
@@ -78,6 +87,7 @@ _EMPLOYMENT = {"fulltime": EmploymentType.FULL_TIME, "parttime": EmploymentType.
                "contract": EmploymentType.CONTRACT, "intern": EmploymentType.INTERN,
                "temporary": EmploymentType.TEMPORARY}
 _ROLE_PATH = "/careers/"
+_ROLE_COUNT = re.compile(r"\s*([\d,]+) roles?\s*")
 
 
 def _string(value: object) -> str | None:
@@ -130,9 +140,54 @@ def _posting_list(data: Mapping | None) -> list | None:
     return None
 
 
+def browsed_roles(page: str) -> list | None:
+    """The whole role list the page's role browser starts from, or None."""
+    lists = (props.get("roles") for props in island_props(page, "RoleBrowser"))
+    return next((roles for roles in lists if isinstance(roles, list)), None)
+
+
+def stated_count(page: str) -> int | None:
+    """How many roles the page says it lists ("121 roles")."""
+    for status in HTMLParser(page).css('[role="status"]'):
+        if found := _ROLE_COUNT.fullmatch(status.text()):
+            return int(found.group(1).replace(",", ""))
+    return None
+
+
+def _inner_html(node: Node) -> str | None:
+    """What `node` holds, without the bare wrappers around it."""
+    children = [child for child in node.iter(include_text=True) if child.tag != "-text" or child.text().strip()]
+    if len(children) == 1 and children[0].tag == "div":
+        return _inner_html(children[0])
+    return "".join(child.html or "" for child in children) or None
+
+
+def marked_posting(page: str) -> dict[str, str | None] | None:
+    """A posting page's microdata under the names its streamed record uses."""
+    article = HTMLParser(page).css_first('[itemtype$="schema.org/JobPosting"]')
+    if article is None:
+        return None
+
+    def stated(prop: str) -> str | None:
+        node = article.css_first(f'[itemprop="{prop}"]')
+        return node.attributes.get("content") if node is not None else None
+
+    description = article.css_first('[itemprop="description"]')
+    _, workplace = role_place(stated("address") or "")
+    return {
+        "descriptionHtml": _inner_html(description) if description is not None else None,
+        "publishedDate": stated("datePosted"),
+        "employmentType": stated("employmentType"),
+        "workplaceType": workplace.value,
+        "jobId": article.attributes.get("data-job"),
+    }
+
+
 def count_postings(page: str) -> int | None:
-    """Listed postings in a careers page's stream (the probe's count)."""
-    rows = _posting_list(loader_data(page, _LIST_ROUTE))
+    """Listed postings in a careers page (the probe's count)."""
+    rows = browsed_roles(page)
+    if rows is None:
+        rows = _posting_list(loader_data(page, _LIST_ROUTE))
     return len(rows) if rows is not None else None
 
 
@@ -141,7 +196,8 @@ class ShopifyAdapter(BaseAdapter):
     posted_date = "published"  # the posting's published day
     detail = "per_posting"  # `hydrate` reads each kept posting's text
     text_from_posting = True  # from its url or req_id alone
-    #: The page states no total; the one response is the listing.
+    #: The streamed page states no total, so a missing one is no drift; where the
+    #: page states one, `fetch` holds the list to it.
     declares_total = False
     board_probe = BoardProbe(
         jobs_url=CAREERS_URL,
@@ -156,7 +212,18 @@ class ShopifyAdapter(BaseAdapter):
         if resp.status != 200:
             self.drift.invalidate_listing("careers page failed", status=resp.status)
             return
-        data = loader_data(resp.text(), _LIST_ROUTE)
+        page = resp.text()
+        browsed = browsed_roles(page)
+        if browsed is not None:
+            stated = stated_count(page)
+            if not browsed and stated != 0:
+                self.drift.invalidate_listing("empty role list on a page that does not state 0 roles", stated=stated)
+                return
+            for found in self._roles(browsed):
+                yield found
+            self.close_listing(declared=stated, unique=len(browsed), field="role count")
+            return
+        data = loader_data(page, _LIST_ROUTE)
         roles = data.get("roles") if data else None
         rows = data.get("jobPostingsWithJobs") if data else None
         if isinstance(roles, list):
@@ -164,7 +231,7 @@ class ShopifyAdapter(BaseAdapter):
                 yield found
             return
         if not isinstance(rows, list):
-            self.drift.invalidate_listing("careers page streamed no posting list")
+            self.drift.invalidate_listing("careers page carries no posting list")
             return
         table = data.get("atsLocations") if data else None
         locations = {
@@ -208,7 +275,7 @@ class ShopifyAdapter(BaseAdapter):
         if not roles:
             # The decoded list is present and holds nothing: the board's own
             # statement that it lists nothing.
-            self.drift.board_empty("role list streamed empty", unlisted=0)
+            self.drift.board_empty("role list present and empty", unlisted=0)
             return
         self.drift.require(bool(seen), "empty job list")
 
@@ -303,13 +370,14 @@ class ShopifyAdapter(BaseAdapter):
         if resp.status != 200:
             self.drift.note("posting page failed", req=job.req_id, status=resp.status)
             return
-        data = loader_data(resp.text(), _POSTING_ROUTE)
+        page = resp.text()
+        data = loader_data(page, _POSTING_ROUTE)
         posting = data.get("jobPosting") if data else None
         if not isinstance(posting, Mapping):
-            posting = {}
+            posting = marked_posting(page) or {}
         body = _string(posting.get("descriptionHtml"))
         if body is None:
-            self.drift.note("posting page streamed no description", req=job.req_id)
+            self.drift.note("posting page carries no description", req=job.req_id)
             return
         job.description_html = body
         job.description_complete = True

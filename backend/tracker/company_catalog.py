@@ -358,12 +358,12 @@ CATALOG: dict[str, dict] = {
     # are careers.ey.com. Not curated: consulting's three slots go to BCG,
     # Bain and Accenture.
     "ey": {"display": "EY", "adapter": "successfactors", "board_token": "careers.ey.com|ey"},
-    # Shopify's own careers page: the React Router loader data holds every
+    # Shopify's own careers page: the data it carries holds every
     # listed posting; its Ashby board answers 404. One response is the
-    # listing, with no stated total. `location` values are PLACES, many of them
+    # listing. `location` values are PLACES, many of them
     # the region "Americas" (remote), which places as a region; the page names
-    # no tenant (identity `unstated`); URLs are www.shopify.com. The rows carry
-    # hiring-team names and emails, never read.
+    # no tenant (identity `unstated`); URLs are www.shopify.com. Rows that
+    # carry hiring-team names and emails are never read for them.
     "shopify": {"display": "Shopify", "adapter": "shopify", "board_token": "shopify"},
     # TikTok's own careers search API, read against its `data.count`.
     # `location` values are PLACES ("San Jose, California, United States of

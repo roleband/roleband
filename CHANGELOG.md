@@ -9,6 +9,8 @@ Notable changes to RoleBand, newest first. The format follows
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.
+- **Shopify's roles are read again.** Its careers page was rebuilt, so every scan
+  failed. RoleBand now reads the new page, with each role's full text and date.
 
 ## [0.5.4]
 
