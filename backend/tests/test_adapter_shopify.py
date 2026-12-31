@@ -434,7 +434,7 @@ async def test_an_unreadable_role_is_counted_as_lost_once():
     '<script type="application/json" id="rmx-data">' + "[" * 200_000 + "</script>",
     BROWSER.replace("RoleBrowser", "FeaturedRoles"),
     BROWSER.replace('{"h":', '{"h":['),
-    BROWSER.replace('"roles":[', '"roles":"none","were":['),
+    BROWSER.replace('"roles":[', '"roles":5,"were":['),
 ])
 async def test_a_page_without_a_readable_role_browser_invalidates(page):
     assert page != BROWSER
