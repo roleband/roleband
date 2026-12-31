@@ -649,15 +649,42 @@ _MATCH_ORDER: tuple[RoleGroup, ...] = (
 )
 
 
+#: Where a keyword can start in a padded title, by its first two characters: at the start
+#: of a word, or at any character that is no part of one (a space, a Chinese character).
+_HEAD = re.compile(r"(?=((?<![a-z0-9])[a-z0-9].|[^a-z0-9].))", re.DOTALL)
+
+
+@functools.cache
+def _keywords_by_head() -> dict[str, tuple[tuple[str, str], ...]]:
+    """Every (family, keyword) by the two characters the keyword starts with. A title is
+    asked only for the keywords that could start in it: there are hundreds, and reading a
+    title asks about each of its parts."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for group in _MATCH_ORDER:
+        for keyword in group.keywords:
+            found.setdefault(_fold(keyword)[:2], []).append((group.slug, keyword))
+    return {head: tuple(keywords) for head, keywords in found.items()}
+
+
+def _families_with_a_keyword(hay: str) -> set[str]:
+    """The families with a keyword in the padded title `hay`."""
+    by_head = _keywords_by_head()
+    return {
+        slug for head in set(_HEAD.findall(hay)) for slug, keyword in by_head.get(head, ())
+        if _title_keyword(hay, keyword, slug)
+    }
+
+
 def _first_family(text: str) -> str | None:
     """The first group whose keyword the text carries, as module order says."""
     hay = _hay(text)
+    carried = _families_with_a_keyword(hay)
     for group in _MATCH_ORDER:
         # Ahead of infrastructure, whose "systems engineer" and "reliability engineer"
         # name a kind of work and not what is worked on.
         if group.slug == "infrastructure_sre" and _engineers_hardware(text):
             return "hardware_engineering"
-        named = any(_title_keyword(hay, kw, group.slug) for kw in group.keywords)
+        named = group.slug in carried
         if not named and group.slug == "product_management":
             other = _PRODUCT_AND_ANOTHER_FUNCTION.search(hay)
             if other is not None:

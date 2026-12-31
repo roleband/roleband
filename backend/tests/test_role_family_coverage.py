@@ -23,6 +23,7 @@ import pytest
 
 from tracker.enrich.classify import classify_family
 from tracker.schema import RawJob
+from tracker.taxonomy.roles import ROLE_GROUPS, _families_with_a_keyword, _hay, _title_keyword
 
 
 def _family(title: str) -> str | None:
@@ -55,6 +56,16 @@ def _family(title: str) -> str | None:
 def test_role_subject_and_physical_engineering_keep_their_family(title, department, family):
     assert classify_family(RawJob(company="anduril", req_id="t", title=title, url="",
                                   department=department)) == family
+
+
+@pytest.mark.parametrize("frame", ["{}", "Senior {}", "Lead,{}", "Lead ({})", "R&D/{}", "a {} b", "负责{}", "x{}", "7{}"])
+def test_a_title_is_asked_for_every_keyword_it_carries(frame):
+    """The reader asks a title only for the keywords that could start in it. It must name the
+    families that asking for every keyword names, wherever the keyword stands."""
+    for title in (frame.format(keyword) for group in ROLE_GROUPS for keyword in group.keywords):
+        hay = _hay(title)
+        every = {g.slug for g in ROLE_GROUPS if any(_title_keyword(hay, kw, g.slug) for kw in g.keywords)}
+        assert _families_with_a_keyword(hay) == every, title
 
 
 #: Physical engineering named by its discipline, with no department to say so. Without
