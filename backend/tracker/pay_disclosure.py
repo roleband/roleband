@@ -1378,10 +1378,16 @@ _STATEMENT_RE = re.compile(
 )
 
 
-#: The plural, as a posting with a range per zone, place or level writes it.
-_BASE_RANGES_RE = re.compile(r"(?<!\bnot\s)\bbase\s+(?:salary|pay|compensation)\s+(?:ranges|bands)\b", re.I)
+#: The plural, as a posting with a range per zone, place or level writes it. Not where
+#: it is denied: "These are not our base pay ranges", "Rather than base salary ranges".
+_BASE_RANGES_RE = re.compile(
+    r"(?P<denied>(?:\bnot|n['’]t|\brather\s+than|\binstead\s+of|\bunlike)\s+(?:(?:our|the|your|any)\s+)?)?"
+    r"\bbase\s+(?:salary|pay|compensation)\s+(?:ranges|bands)\b", re.I)
 #: A sentence's end, not the stop in "U.S. employees".
 _LEAD_END_RE = re.compile(r"[!?;](?:\s|$)|\.(?:$|\s++(?![a-z]))")
+#: The rest of a line that goes on to the lines under it: "for this role are:", "are", or
+#: nothing after a heading. A policy line often has no full stop to end it.
+_LEADS_ON_RE = re.compile(r"(?:.*(?::|\bare))?\s*", re.I)
 
 
 def _names_base(words: str, band: str | None) -> bool:
@@ -1393,18 +1399,30 @@ def _names_base(words: str, band: str | None) -> bool:
     band among or after them: "Our base pay ranges are:", then a line per zone."""
     if _BASEWORD_RE.search(words):
         return True
-    for name in _BASE_RANGES_RE.finditer(words):
-        if band is None:
-            return True
-        after = words[name.end():]
-        first = next(iter(_figures(after)), None)
-        if first is None or band not in after:
-            continue
-        # "Base salary ranges: $150,000 - $190,000. Total cash: $300,000 - $380,000" names
-        # the first band only.
-        if not _LEAD_END_RE.search(after[: first.start]) and not _NOT_JUST_BASE_RE.search(after[: after.index(band)]):
-            return True
-    return False
+    names = [name for name in _BASE_RANGES_RE.finditer(words) if name["denied"] is None]
+    if band is None:
+        return bool(names)
+    return any(_leads_to(words[name.end():], band) for name in names)
+
+
+def _leads_to(after: str, band: str) -> bool:
+    """Does the sentence that opens `after` go on to give amounts, `band` one of them?"""
+    if band not in after:
+        return False
+    # Only an amount of the band's own kind can be the first of them: "companies that
+    # raised $200M" states no range.
+    ranged = any(figure.low != figure.high for figure in _figures(band))
+    first = next((one for one in _figures(after) if (one.low != one.high) == ranged), None)
+    if first is None:
+        return False
+    lead = after[: first.start]
+    line, broken, _ = lead.partition("\n")
+    if _LEAD_END_RE.search(lead) or (broken and not _LEADS_ON_RE.fullmatch(line)):
+        return False
+    # "Base salary ranges: $150,000 - $190,000. Total cash: $300,000 - $380,000" names the
+    # first band only.
+    between = after[: after.index(band)]
+    return not _NOT_JUST_BASE_RE.search(between) and not _SUM_RE.search(between)
 
 
 def _called_base(context: str, band: str | None) -> bool:
