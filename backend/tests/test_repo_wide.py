@@ -129,7 +129,7 @@ def test_a_tree_listing_counts_however_its_string_is_written(tmp_path, spelling)
     assert not repo_wide.lists_the_tree(tmp_path / "test_b.py")
 
 
-@pytest.mark.parametrize("spelling", ['"docs/guide.md"', '"do" "cs/guide.m" "d"', r'"\x64ocs/guide\x2emd"'])
+@pytest.mark.parametrize("spelling", ['"docs/testing.md"', '"do" "cs/testing.m" "d"', r'"\x64ocs/testing\x2emd"'])
 def test_a_documentation_path_counts_however_its_string_is_written(spelling):
     assert repo_wide.names_docs(f"PATH = {spelling}\n")
 
