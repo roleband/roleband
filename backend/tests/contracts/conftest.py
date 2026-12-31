@@ -332,13 +332,12 @@ def _smartrecruiters_api(mode: str) -> BaseAdapter:
 
 
 def _atlassian(mode: str) -> BaseAdapter:
-    # One GET returns the whole board, so every mode ends on the
-    # first request. Real rows, including one verbatim repeat,
-    # which the adapter must deduplicate without an alert.
-    page1 = load_fixture("atlassian", "page1.json")
+    # One GET returns the whole board, so every mode ends on the first request:
+    # Atlassian's careers page, reduced to its job gallery.
+    page = load_fixture("atlassian", "page1.json")["html"]
 
     def route(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=page1)
+        return httpx.Response(200, text=page)
 
     return _wire_httpx(build_adapter("atlassian", "atlassian"), route, _json_broken, mode)
 

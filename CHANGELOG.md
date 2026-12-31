@@ -6,6 +6,10 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
+  failed. RoleBand now reads its careers page, with each role's full text and pay. A
+  role opens on Atlassian's own page.
+
 ## [0.5.4]
 
 A CV made for one role, with your assistant, and shown against what the posting

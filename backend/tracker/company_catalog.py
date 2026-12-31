@@ -377,10 +377,10 @@ CATALOG: dict[str, dict] = {
     # tenant (identity `unstated`); apply URLs are the tenant's CX site on
     # oraclecloud.com, which Fortinet's own careers page links.
     "fortinet": {"display": "Fortinet", "adapter": "oracle", "board_token": "edel.fa.us2.oraclecloud.com|CX_2001"},
-    # Atlassian's own careers endpoint, not its iCIMS hosts. One response holds
+    # Atlassian's own careers page, not its iCIMS hosts. One response holds
     # the page's whole list. `location` values are PLACES ("San Francisco,
     # United States", "UK" for remote-in-country); the listing names no tenant
-    # (identity `unstated`); apply URLs are Atlassian's iCIMS portal pages. The
+    # (identity `unstated`); posting URLs are Atlassian's own job pages. The
     # token names nothing: the route is fixed.
     "atlassian": {"display": "Atlassian", "adapter": "atlassian", "board_token": "atlassian"},
     # SmartRecruiters. The board route unless the tenant publishes no board on
