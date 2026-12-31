@@ -33,7 +33,10 @@ MAX_SECONDS = 10.0
 
 #: What a Word file says between two runs of words. It cuts a line into runs
 #: anywhere, inside a word or a number too, so the end of a run says nothing.
-_BETWEEN_RUNS = {**dict.fromkeys(("p", "tab", "ptab", "br", "cr", "sym"), " "), "noBreakHyphen": "-"}
+_BETWEEN_RUNS = {
+    **dict.fromkeys(("p", "tab", "ptab", "br", "cr", "sym", "drawing", "pict", "object", "footnoteReference", "endnoteReference"), " "),
+    "noBreakHyphen": "-",
+}
 
 
 class DocumentText(NamedTuple):

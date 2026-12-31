@@ -296,6 +296,11 @@ def _run(words: str) -> str:
     (_run("Since 2019") + "<w:r><w:br/></w:r>" + _run("3 engineers"), "3 engineers", True),
     (_run("Since 2019") + "<w:r><w:cr/></w:r>" + _run("3 engineers"), "3 engineers", True),
     (_run("Since 2019") + '<w:r><w:sym w:font="Symbol" w:char="F0B7"/></w:r>' + _run("3 engineers"), "3 engineers", True),
+    *(
+        (_run("555 0100") + f"<w:r><w:{shown}/></w:r>" + _run("12 Main Street"), quote, True)
+        for shown in ("drawing", "pict", "object", "footnoteReference", "endnoteReference")
+        for quote in ("555 0100", "12 Main Street")
+    ),
     (_run("Since 2019") + "</w:p><w:p>" + _run("3 engineers"), "3 engineers", True),
     (_run("Since 2019") + f"<w:r><w:txbxContent><w:p>{_run('3 engineers')}</w:p></w:txbxContent></w:r>" + _run("7 teams"), "3 engineers", True),
     (_run("Since 2019") + f"<w:r><w:txbxContent><w:p>{_run('3 engineers in 4')}</w:p></w:txbxContent></w:r>" + _run("7 teams"), "7 teams", True),

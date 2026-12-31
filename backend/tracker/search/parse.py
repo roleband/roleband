@@ -27,6 +27,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
+from tracker.enrich.level_mapper import others_ranks
 from tracker.schema import LevelBand, WorkplaceType
 from tracker.taxonomy.countries import BY_SLUG
 from tracker.taxonomy.locations import LOCATION_GROUPS
@@ -324,9 +325,11 @@ def parse_query(raw: str, *, companies: Mapping[str, Iterable[str]]) -> ParsedQu
         families.append(group.slug)
 
     # --- level bands ------------------------------------------------------- #
+    # "Executive assistant to a VP" asks for no VP, as its postings state none.
     bands: list[str] = []
+    ranked = _blanked(low, others_ranks(low))
     for token, band in LEVEL_SYNONYMS:
-        found = _find_all(low, token)
+        found = _find_all(ranked, token)
         if found:
             spans.extend(found)
             if band.value not in bands:

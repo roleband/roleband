@@ -127,15 +127,18 @@ class _Letters(NamedTuple):
     hyphenation, a joined letter or a quote mark never changes. A number also
     keeps the point or comma inside it and the minus before it, so 4.0 is not 40.
     `gaps` holds where something between two kept characters was left out, and
-    each side of a minus: before a number it may be a list's dash."""
+    each side of a minus: before a number it may be a list's dash. `signs` holds
+    where what was left out between two digits is a sign, so 3-5 is not 35."""
 
     text: str
     gaps: frozenset[int]
+    signs: frozenset[int]
 
 
 def _letters(*parts: str) -> _Letters:
     kept: list[str] = []
     gaps: set[int] = set()
+    signs: set[int] = set()
     for part in parts:
         folded = unicodedata.normalize("NFKC", part).casefold()
         gaps.add(len(kept))
@@ -149,15 +152,19 @@ def _letters(*parts: str) -> _Letters:
                 gaps.add(len(kept))
             else:
                 gaps.add(len(kept))
-    return _Letters("".join(kept), frozenset(gaps))
+                if unicodedata.category(char)[0] in "PS":
+                    signs.add(len(kept))
+    between = (at for at in signs if 0 < at < len(kept) and kept[at - 1].isdigit() and kept[at].isdigit())
+    return _Letters("".join(kept), frozenset(gaps), frozenset(between))
 
 
 def _find(source: _Letters, quote: str) -> int:
     """Where the quote starts in the source, -1 when it is not there. A number at
     either end of the quote is the whole number there, never a part of one, and
-    a quote may start after its minus. A word there may be a part of a longer
+    a quote may start after its minus. Two numbers with a sign between them are
+    never one number on the other side. A word there may be a part of a longer
     one: the text of a PDF can run two words together."""
-    wanted = _letters(quote).text
+    wanted, gaps, signs = _letters(quote)
     if not any(char.isalnum() for char in wanted):
         return -1
     at = source.text.find(wanted)
@@ -166,7 +173,10 @@ def _find(source: _Letters, quote: str) -> int:
         cut = (wanted[0].isdigit() and at > 0 and at not in source.gaps and not source.text[at - 1].isalpha()) or (
             wanted[-1].isdigit() and end < len(source.text) and end not in source.gaps and not source.text[end].isalpha()
         )
-        if not cut:
+        joined = any(at + inside not in source.gaps for inside in signs) or any(
+            at < sign < end and sign - at not in gaps for sign in source.signs
+        )
+        if not cut and not joined:
             return at
         at = source.text.find(wanted, at + 1)
     return -1

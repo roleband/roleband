@@ -10,8 +10,9 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 /** The character maps a Chinese, Japanese or Korean font may name in place of
  *  holding its own: without them its words draw as nothing. Each is a file among
  *  the built ones, fetched when a CV needs it. The page's policy lets it fetch
- *  no `data:` address, so none is inlined. */
-const maps = import.meta.glob<string>("../../../node_modules/pdfjs-dist/cmaps/*.bcmap", { query: "?url&no-inline", import: "default", eager: true });
+ *  no `data:` address, so none is inlined. Their licence is built beside them,
+ *  since it asks to go with every copy. */
+const maps = import.meta.glob<string>("../../../node_modules/pdfjs-dist/cmaps/{*.bcmap,LICENSE}", { query: "?url&no-inline", import: "default", eager: true });
 const mapUrl = new Map(Object.entries(maps).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url]));
 
 /** Gives PDF.js the maps by name, where it would look for them in one folder. */
