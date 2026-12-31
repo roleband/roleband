@@ -64,7 +64,7 @@ MAX_COMP = 100_000_000  # sanity ceiling (whole currency units / year)
 #: number per run. A band a connector read from a structured field
 #: is never re-read (`jobs.disclosed_source`). Independent of the experimental
 #: prompt's `intelligence.prompts.PROMPT_VERSION`, which does not extract.
-PAY_PARSER_VERSION = "pay_parser/2026-12-31.1"
+PAY_PARSER_VERSION = "pay_parser/2026-12-31.2"
 
 
 #: The periods a list row writes a posted base range with. An unclear period
@@ -1378,10 +1378,39 @@ _STATEMENT_RE = re.compile(
 )
 
 
+#: The plural, as a posting with a range per zone, place or level writes it.
+_BASE_RANGES_RE = re.compile(r"(?<!\bnot\s)\bbase\s+(?:salary|pay|compensation)\s+(?:ranges|bands)\b", re.I)
+#: A sentence's end, not the stop in "U.S. employees".
+_LEAD_END_RE = re.compile(r"[!?;](?:\s|$)|\.(?:$|\s++(?![a-z]))")
+
+
+def _names_base(words: str, band: str | None) -> bool:
+    """Do `words` name base pay: for the band written `band` in them, or for the whole
+    of them where a label is the words?
+
+    The plural also stands in sentences about pay policy ("We review our base salary
+    ranges yearly"), so it names only amounts its own sentence goes on to give, the
+    band among or after them: "Our base pay ranges are:", then a line per zone."""
+    if _BASEWORD_RE.search(words):
+        return True
+    for name in _BASE_RANGES_RE.finditer(words):
+        if band is None:
+            return True
+        after = words[name.end():]
+        first = next(iter(_figures(after)), None)
+        if first is None or band not in after:
+            continue
+        # "Base salary ranges: $150,000 - $190,000. Total cash: $300,000 - $380,000" names
+        # the first band only.
+        if not _LEAD_END_RE.search(after[: first.start]) and not _NOT_JUST_BASE_RE.search(after[: after.index(band)]):
+            return True
+    return False
+
+
 def _called_base(context: str, band: str | None) -> bool:
     """Does a statement that gives the band written `band` call it base pay?"""
     return band is not None and any(
-        _BASEWORD_RE.search(one) and _band_in(one, band) for one in _STATEMENT_RE.split(context))
+        _names_base(one, band) and _band_in(one, band) for one in _STATEMENT_RE.split(context))
 
 
 def _on_target(context: str, band: str | None) -> bool:
@@ -1419,7 +1448,7 @@ def _basis_of(context: str, election_context: str, band: str | None = None) -> P
         return PayBasis.unclear
     if _ADDITIVE_RE.search(context):
         return PayBasis.base
-    if _BASEWORD_RE.search(context):
+    if _names_base(context, band):
         return PayBasis.base
     return PayBasis.unclear
 

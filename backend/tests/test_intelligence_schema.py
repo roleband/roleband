@@ -17,6 +17,7 @@ from tracker.pay_disclosure import (
     derive_bonus_pct,
     derive_pay_basis,
     locate_pay_span,
+    settle_band,
 )
 from tracker.pay_period import PayPeriod
 from tracker.platform.util import normalize_text
@@ -335,6 +336,49 @@ def test_bare_range_with_no_basis_language_is_unclear():
 def test_explicit_base_salary_wording_is_base():
     desc = "The annual base salary range for this role is $180,000—$240,000 USD."
     assert derive_pay_basis(desc, [180000, 240000]) is PayBasis.base
+
+
+@pytest.mark.parametrize(("text", "bounds"), [
+    ("For this role, our current base pay ranges for new hires in each zone are:\n\n"
+     "Zone A: $180,000 - $235,000\n\nZone B: $162,000 - $211,500", [180000, 235000]),
+    # The band read may be a later one: the posting's own zone, not the first.
+    ("For this role, our current base pay ranges for new hires in each zone are:\n\n"
+     "Zone A: $180,000 - $235,000\n\nZone B: $162,000 - $211,500", [162000, 211500]),
+    ("Our target new hire base salary ranges for this role are the following:\n\n"
+     "U.S. employees (any location):\n$200,700—$250,900 USD", [200700, 250900]),
+    ("Our base salary bands are\nLondon: £70,000 - £90,000", [70000, 90000]),
+    ("Base salary ranges: $150,000 - $190,000. OTE ranges: $300,000 - $380,000.", [150000, 190000]),
+    ("Base salary ranges: $150,000 - $190,000. OTE is shared on request.", [150000, 190000]),
+])
+def test_base_ranges_in_the_plural_name_the_amounts_they_lead_to(text, bounds):
+    assert derive_pay_basis(text, bounds) is PayBasis.base
+
+
+@pytest.mark.parametrize(("text", "basis"), [
+    # A sentence about pay policy, after the amounts or before them.
+    ("Total cash compensation: $300,000 - $380,000. Base salary bands are reviewed yearly.", PayBasis.unclear),
+    ("We share base salary ranges for every role. Total cash compensation: $300,000 - $380,000.", PayBasis.unclear),
+    ("Base salary ranges vary by location\nTotal cash compensation: $300,000 - $380,000", PayBasis.unclear),
+    # The plural names the other amounts.
+    ("Total cash compensation: $300,000 - $380,000. Base salary ranges: $150,000 - $190,000.", PayBasis.unclear),
+    ("Base salary ranges: $150,000 - $190,000. Total cash compensation: $300,000 - $380,000.", PayBasis.unclear),
+    ("OTE ranges: $300,000 - $380,000. Base salary ranges: $150,000 - $190,000.", PayBasis.total),
+    # Denied.
+    ("The amounts below are not base pay ranges: $300,000 - $380,000.", PayBasis.unclear),
+    ("These are not base salary bands but total compensation: $300,000 - $380,000.", PayBasis.unclear),
+    ("Base salary ranges, inclusive of bonus and equity: $300,000 - $380,000.", PayBasis.total),
+])
+def test_base_ranges_in_the_plural_do_not_name_other_amounts(text, basis):
+    assert derive_pay_basis(text, [300000, 380000]) is basis
+
+
+def test_a_sellers_base_ranges_in_the_plural_are_base():
+    """No convention settles a selling role's range, so only its words can."""
+    text = "US only national base pay ranges\n$187,000—$234,000 USD"
+    bounds = [187000, 234000]
+    settled = settle_band(
+        derive_pay_basis(text, bounds).value, text, "sales_business_development", "Account Executive", bounds, country="US")
+    assert settled.pay_basis == PayBasis.base.value
 
 
 def test_base_pay_colon_wording_is_base():
