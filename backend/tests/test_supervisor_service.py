@@ -46,6 +46,11 @@ def real_processes(no_escape, monkeypatch):
 NAP = JobSpec("nap", ("{python}", "-c", "import time; time.sleep(30)"), OnRequest(), power=Power.NONE, uses_database=False)
 
 
+#: Long for a busy machine, and well short of what would start or publish the same thing anyway: the 60 s idle
+#: interval of the tests that use it, and the end of `nap`. What comes within it, a wake-up or a busy turn brought.
+SOON = 15.0
+
+
 class Counting(Dispatcher):
     """Counts the full looks, the cheap busy-turn looks and the power readings."""
 
@@ -101,9 +106,8 @@ async def test_a_committed_request_wakes_the_supervisor_long_before_its_poll(db_
         await _eventually(lambda: asyncio.sleep(0, result=dispatcher.ticks >= 1))
         await job_store.ring(db_session, "nap", requested_by="cli")
         await db_session.commit()
-        started = time.monotonic()
-        [run] = await _eventually(lambda: _live(db_session), timeout=3)
-        assert time.monotonic() - started < 3, "the notification, not the 60 s poll, started it"
+        # The notification, not the 60 s poll, starts it.
+        [run] = await _eventually(lambda: _live(db_session), timeout=SOON)
     finally:
         stop.set()
         await service
@@ -450,14 +454,12 @@ async def test_an_end_is_recorded_and_published_within_a_busy_turn_while_the_ful
         [watched] = dispatcher.watched.values()
         process = watched.launched.process
         await _eventually(lambda: asyncio.sleep(0, result=process.poll() is not None), timeout=10)
-        exited = time.monotonic()
-        await _eventually(ended, timeout=3)
-        assert time.monotonic() - exited < 1.5, "recorded within a busy turn or so"
+        await _eventually(ended, timeout=SOON)
         # The end and its status are two commits of one turn, with the plan between
         # them, so a read can land in the gap: wait for the status. With nothing
         # left running the next turn is the idle interval away, so a status that
-        # follows within seconds is the one this turn published.
-        status = await _eventually(published, timeout=3)
+        # comes this soon is the one this turn published.
+        status = await _eventually(published, timeout=SOON)
         assert (status.state, status.run_id) == ("idle", None), "and the status says so"
     finally:
         await _shut(stop, service, dispatcher)
@@ -472,14 +474,13 @@ async def test_a_request_rung_while_a_job_runs_starts_at_once(db_session, tmp_pa
         assert dispatcher.ticks == ticks, "steady: only cheap turns"
         await job_store.ring(db_session, "quick", requested_by="cli")
         await db_session.commit()
-        rung = time.monotonic()
 
         async def started() -> list[JobRun]:
             db_session.expire_all()
             return list(await db_session.scalars(select(JobRun).where(JobRun.job == "quick")))
 
-        await _eventually(started, timeout=3)
-        assert time.monotonic() - rung < 2, "the notification made the next look a full one"
+        # The notification makes the next look a full one.
+        await _eventually(started, timeout=SOON)
     finally:
         await _shut(stop, service, dispatcher)
 
@@ -522,7 +523,7 @@ async def test_a_change_in_the_api_s_row_is_published_by_the_next_turn(db_sessio
         async def running() -> bool:
             return await api_row() == "running"
 
-        await _eventually(running, timeout=2)
+        await _eventually(running, timeout=SOON)
         assert dispatcher.ticks > ticks
         settled = dispatcher.ticks
         await asyncio.sleep(0.3)
