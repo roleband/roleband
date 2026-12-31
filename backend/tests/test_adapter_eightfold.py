@@ -352,6 +352,57 @@ async def test_a_requisition_the_board_does_not_name_is_never_read_as_another(an
     assert adapter.drift.alerts, "said, not silent"
 
 
+def _board(positions: dict[str, str], *, search: int = 200):
+    """NVIDIA's routes over `{position id: requisition}`: a detail for each, 404
+    for any other, and the search. `asked` records what was requested."""
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if request.url.path.endswith("/search"):
+            asked.append(f"search {params['query']}")
+            rows = [{"id": int(p), "atsJobId": r, "name": "t"} for p, r in positions.items()]
+            return httpx.Response(search, json=_nvidia_page(*rows))
+        asked.append(params["position_id"])
+        if params["position_id"] not in positions:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"data": {"id": int(params["position_id"]), "jobDescription": "<p>Text.</p>"}})
+
+    return asked, handler
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("positions", "search", "asked", "complete"), [
+    ({"22": "JR1"}, 200, ["11", "search JR1", "22"], True),
+    ({"22": "JR10"}, 200, ["11", "search JR1"], False),
+    ({"11": "JR1"}, 200, ["11"], True),
+], ids=["replaced", "gone", "still-there"])
+async def test_a_position_replaced_under_its_requisition_is_followed(positions, search, asked, complete):
+    adapter = build_adapter("nvidia", "eightfold")
+    requested, handler = _board(positions, search=search)
+    stored = RawJob(company="nvidia", req_id="JR1", title="t", locations=[], description_complete=False,
+                    url="https://jobs.nvidia.com/careers/job/11")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter._client = client
+        await adapter.hydrate(stored)
+    assert (requested, stored.description_complete) == (asked, complete)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("positions", "search", "liveness"), [
+    ({"22": "JR1"}, 200, PostingLiveness.LISTED),
+    ({"22": "JR10"}, 200, PostingLiveness.GONE),
+    ({"22": "JR1"}, 503, PostingLiveness.UNKNOWN),
+], ids=["another-position", "absent", "search-failed"])
+async def test_a_job_is_gone_only_when_no_position_carries_its_requisition(positions, search, liveness):
+    adapter = build_adapter("nvidia", "eightfold")
+    _, handler = _board(positions, search=search)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter._client = client
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id="11", requisition="JR1")])
+    assert answers[1].liveness is liveness
+
+
 @pytest.mark.asyncio
 async def test_the_creation_date_is_kept_under_its_own_name():
     """NVIDIA moves the posted date of all its postings at once. The date a
@@ -371,6 +422,7 @@ async def test_two_positions_of_one_requisition_are_one_posting_and_a_whole_boar
     jobs, requested, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=page))
     assert [j.req_id for j in jobs] == [first["atsJobId"]]
     assert len(requested) == 1 and adapter.drift.listing_complete, "nothing is missing, so nothing is read again"
+    assert [a["message"] for a in adapter.drift.alerts] == ["requisition listed under two positions"]
 
 
 @pytest.mark.asyncio

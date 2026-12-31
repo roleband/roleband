@@ -446,10 +446,13 @@ class CheckEvidence(str, Enum):
 class CheckRequest:
     """One posting to ask about: the provider's own id for it, and the row it
     answers for. `posting_id` is what the provider's route takes, which is the
-    `posting_id` the listing recorded in `source_facts`."""
+    `posting_id` the listing recorded in `source_facts`. `requisition` is the
+    employer's own label for the job, where the listing recorded one: a provider
+    can put a job up again under another id of its own."""
 
     job_id: int
     posting_id: str
+    requisition: str | None = None
 
 
 @dataclass(frozen=True)
