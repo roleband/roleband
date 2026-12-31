@@ -172,7 +172,7 @@ def posting_fields(page: str) -> dict[str, str]:
     lead = ["overview", "responsibilities"]
     for i, body in enumerate(blocks):
         words = rich_text(body)
-        if "payRanges" not in fields and _PAY_RANGES.match(words):
+        if _PAY_RANGES.match(words):
             name = "payRanges"
         elif lead:
             name = lead.pop(0)
@@ -181,14 +181,17 @@ def posting_fields(page: str) -> dict[str, str]:
         else:
             name = "qualifications"
         fields.setdefault(name, []).append(body)
-    if not _states_amount("".join(map(rich_text, fields.get("payRanges", [])))):
-        for name, bodies in fields.items():
-            found = next(((k, split) for k, body in enumerate(bodies) if (split := _split_pay(body))), None)
-            if found is not None:
-                k, (rest, pay) = found
-                fields[name] = [*bodies[:k], rest, *bodies[k + 1:]]
-                fields["payRanges"] = [pay]
-                break
+    # A blank form beside a real statement says nothing. Where every ranges
+    # block is blank, or there is none, the statements are inside the others.
+    stated = [body for body in fields.get("payRanges", []) if _states_amount(rich_text(body))]
+    if not stated:
+        for bodies in fields.values():
+            for k, body in enumerate(bodies):
+                if (split := _split_pay(body)) is not None:
+                    bodies[k], pay = split
+                    stated.append(pay)
+    if stated:
+        fields["payRanges"] = stated
     html = {name: "".join(map(rich_text_html, bodies)) for name, bodies in fields.items()}
     return {name: text for name, text in html.items() if text}
 

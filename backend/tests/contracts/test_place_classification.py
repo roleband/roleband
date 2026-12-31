@@ -32,6 +32,17 @@ ADAPTER_NAMES = sorted(ADAPTER_REGISTRY)
 #: Shape: adapter name -> {place label: why}.
 UNPLACEABLE: dict[str, dict[str, str]] = {}
 
+#: Fixture postings for which the board itself states no place, with the reason.
+#: Exact: a posting that joins them, or gains a place, fails the test below.
+#:
+#: Shape: adapter name -> {req_id: why}.
+PLACELESS: dict[str, dict[str, str]] = {
+    "atlassian": dict.fromkeys(
+        ["26757", "29748", "29749", "29848"],
+        "`locations` is null in the gallery and on the posting's own page",
+    ),
+}
+
 
 def _unplaceable(name: str, label: str) -> bool:
     return label in UNPLACEABLE.get(name, {})
@@ -54,7 +65,7 @@ async def test_every_place_a_board_states_lands_in_a_location_group(name):
 
     invisible = []
     for job in jobs:
-        if match_location_groups(job):
+        if match_location_groups(job) or job.req_id in PLACELESS.get(name, {}):
             continue
         for label in job.locations or ["(no location at all)"]:
             if not _unplaceable(name, label):
@@ -77,15 +88,16 @@ async def test_a_posting_states_a_place_at_all(name):
     if not jobs:
         pytest.skip(f"{name} fixtures yield no postings")
 
-    placeless = [job.req_id for job in jobs if not job.locations]
-    assert not placeless, (
+    placeless = sorted(job.req_id for job in jobs if not job.locations)
+    assert placeless == sorted(PLACELESS.get(name, {})), (
         f"{name}: {len(placeless)} fixture posting(s) state no place at all: {placeless[:5]}"
     )
 
 
-def test_the_unplaceable_list_names_only_live_adapters():
+@pytest.mark.parametrize("exempt", [UNPLACEABLE, PLACELESS], ids=["unplaceable", "placeless"])
+def test_the_exemptions_name_only_live_adapters(exempt):
     """An exemption that outlives its adapter stops being a decision."""
-    for name, places in UNPLACEABLE.items():
+    for name, places in exempt.items():
         assert name in ADAPTER_REGISTRY, f"{name} is not an adapter"
         assert places, f"{name}: an empty exemption entry claims nothing; remove it"
         for label, reason in places.items():

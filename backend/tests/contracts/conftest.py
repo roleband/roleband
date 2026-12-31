@@ -40,7 +40,6 @@ from pathlib import Path
 import httpx
 
 from tracker.connectors import build_adapter
-from tracker.connectors.listing.atlassian import gallery_rows
 from tracker.connectors.listing.base import BaseAdapter, RateLimiter
 from tracker.source_review import SOURCE_REVIEWS
 
@@ -334,14 +333,8 @@ def _smartrecruiters_api(mode: str) -> BaseAdapter:
 
 def _atlassian(mode: str) -> BaseAdapter:
     # One GET returns the whole board, so every mode ends on the first request:
-    # Atlassian's careers page, reduced to its job gallery. Atlassian states no
-    # place at all for a few postings (`locations` is null in the gallery and on
-    # the posting's page); the contract is about the places it does state, and
-    # `test_adapter_atlassian.py` names the ones it does not.
-    rows = [row for row in gallery_rows(load_fixture("atlassian", "page1.json")["html"]) if row["fields"]["locations"]]
-    gallery = {"type": "careersGallery", "parameters": {"data": {"value": rows}}}
-    composition = json.dumps({"type": "page", "slots": {"content": [gallery]}})
-    page = f"<script>window._uniformPreloadedComposition={composition};</script>"
+    # Atlassian's careers page, reduced to its job gallery.
+    page = load_fixture("atlassian", "page1.json")["html"]
 
     def route(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text=page)

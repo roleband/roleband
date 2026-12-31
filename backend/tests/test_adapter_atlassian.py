@@ -261,6 +261,19 @@ async def test_a_countrys_line_is_pay_only_under_atlassians_sentence():
     assert job.source_disclosed_comp is None
 
 
+@pytest.mark.parametrize("inside", [False, True], ids=["own-blocks", "inside-other-blocks"])
+def test_every_countrys_statement_is_kept_and_a_blank_form_is_not(inside):
+    us = ["In The United States, our current base pay ranges for new hires in each zone are:", "Zone A: $100,000 - $120,000"]
+    canada = ["In Canada, for this role, our current base pay range for new hires is:", "Canada: CA$94,500 - CA$123,375"]
+    blank = _doc(us[0], "Zone A: $0 - $0")
+    blocks = [_doc("Who we are"), _doc("The role", *us), blank, _doc("You", *canada)] if inside else [
+        _doc("Who we are"), _doc("The role"), _doc(*us), blank, _doc(*canada), _doc("You")]
+    fields = posting_fields(_page("bodyContent", "body", *blocks))
+    assert "$100,000" in fields["payRanges"] and "CA$94,500" in fields["payRanges"]
+    assert "$0" not in "".join(fields.values())
+    assert fields["responsibilities"] == "<p>The role</p>" and fields["qualifications"] == "<p>You</p>"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("prose", [
     "At Atlassian, we strive to design equitable pay. Base pay between $100,000 - $150,000 is typical.",
