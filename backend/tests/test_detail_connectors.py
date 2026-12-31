@@ -20,7 +20,6 @@ from tracker.connectors.detail.microsoft import MicrosoftDetailConnector
 from tracker.connectors.detail.netflix import NetflixDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
 from tracker.connectors.detail.tiktok import TikTokDetailConnector
-from tracker.connectors.detail.workday import WorkdayDetailConnector
 from tracker.connectors.listing.base import SchemaDriftDetector
 from tracker.connectors.listing.google import GoogleAdapter
 from tracker.db.models import Job, JobSkillEvidence
@@ -47,8 +46,8 @@ def test_every_builtin_company_has_an_independent_connector_entry():
     assert isinstance(DETAIL_CONNECTORS["openai"], OpenAIDetailConnector)
     assert isinstance(DETAIL_CONNECTORS["anthropic"], AnthropicDetailConnector)
     assert isinstance(DETAIL_CONNECTORS["microsoft"], MicrosoftDetailConnector)
-    # Nvidia is a Workday company; its detail entry is the shared Workday parser.
-    assert isinstance(DETAIL_CONNECTORS["nvidia"], WorkdayDetailConnector)
+    # Nvidia is an Eightfold company; its detail entry is the shared Eightfold parser.
+    assert DETAIL_CONNECTORS["nvidia"] is get_detail_connector("paypal", "eightfold")
 
 
 def test_connector_registry_supports_company_override_and_ats_fallback():

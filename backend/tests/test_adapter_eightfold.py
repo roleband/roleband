@@ -13,10 +13,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tracker.connectors import build_adapter
+from tracker.connectors import build_adapter, structure_job_detail
 from tracker.connectors.listing.eightfold import parse_tenant
 from tracker.connectors.recipes.outcome import classify_source_outcome
-from tracker.schema import WorkplaceType
+from tracker.schema import CheckRequest, PostingLiveness, RawJob, WorkplaceType
 from tracker.workflows.collection_types import empty_stats, judge_listing
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "listings" / "eightfold"
@@ -245,3 +245,88 @@ async def test_a_board_that_ends_after_one_page_of_many_is_still_a_broken_listin
     assert adapter.drift.records_dropped == 393
     assert not adapter.drift.listing_complete
     assert _outcome(adapter, len(jobs)) == "degraded"
+
+
+# --------------------------------------------------------------------------- #
+# NVIDIA: a tenant keyed by the employer's requisition id
+# --------------------------------------------------------------------------- #
+
+
+def _nvidia_page(*positions: dict) -> dict:
+    return {"status": 200, "data": {"count": len(positions), "positions": list(positions)}}
+
+
+@pytest.mark.asyncio
+async def test_nvidia_is_listed_from_its_own_site_under_its_requisition_ids():
+    """Its stored postings carry the ids of the Workday board behind the site:
+    under Eightfold's own ids every one would close and be listed again as new."""
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, requested, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_load("nvidia_page1.json")))
+
+    assert (requested[0].url.host, requested[0].url.path) == ("jobs.nvidia.com", "/api/pcsx/search")
+    assert [j.req_id for j in jobs] == ["JR2008001", "JR2008501", "JR2008771", "JR2009196"]
+    assert jobs[0].url == "https://jobs.nvidia.com/careers/job/893392197772"
+    assert jobs[0].source_facts.posting_id == "893392197772", "the only id the detail route takes"
+    assert adapter.drift.listing_complete and adapter.drift.alerts == []
+
+
+@pytest.mark.asyncio
+async def test_a_requisition_keyed_posting_is_read_and_checked_by_its_position_id():
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, _, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_load("nvidia_page1.json")))
+    listed = jobs[0]
+    stored = RawJob(company="nvidia", req_id=listed.req_id, title=listed.title, url=listed.url,
+                    locations=[], description_complete=False)
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["position_id"])
+        return httpx.Response(200, json=_load("nvidia_detail_JR2008001.json"))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter._client = client
+        for job in (listed, stored):
+            await adapter.hydrate(job)
+            assert job.description_complete
+        answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id=listed.source_facts.posting_id)])
+
+    assert asked == ["893392197772"] * 3
+    assert answers[1].liveness is PostingLiveness.LISTED
+    structure_job_detail(listed, adapter.drift, payload=listed.detail_payload, source="eightfold")
+    comp = listed.source_disclosed_comp
+    assert (comp.base_min, comp.base_max, comp.currency, comp.pay_basis) == (232500, 442000, "USD", "base")
+
+
+@pytest.mark.asyncio
+async def test_a_posting_stored_under_the_old_boards_address_asks_for_no_guessed_position():
+    adapter = build_adapter("nvidia", "eightfold")
+    stored = RawJob(company="nvidia", req_id="JR2031207", title="t", locations=[], description_complete=False,
+                    url="https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Remote/t_JR2031207")
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"asked for {request.url}")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as client:
+        adapter._client = client
+        await adapter.hydrate(stored)
+    assert not stored.description_complete and stored.description_html is None
+
+
+@pytest.mark.asyncio
+async def test_two_positions_of_one_requisition_are_one_posting_and_a_whole_board():
+    first, *_ = _load("nvidia_page1.json")["data"]["positions"]
+    page = _nvidia_page(first, {**first, "id": 893399999999, "locations": ["US, TX, Austin"]})
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, requested, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=page))
+    assert [j.req_id for j in jobs] == [first["atsJobId"]]
+    assert len(requested) == 1 and adapter.drift.listing_complete, "nothing is missing, so nothing is read again"
+
+
+@pytest.mark.asyncio
+async def test_a_position_without_a_requisition_is_a_lost_record_not_a_posting_under_another_id():
+    first, second, *_ = _load("nvidia_page1.json")["data"]["positions"]
+    bare = {k: v for k, v in second.items() if k not in ("atsJobId", "displayJobId")}
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, _, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_nvidia_page(first, bare)))
+    assert [j.req_id for j in jobs] == [first["atsJobId"]]
+    assert adapter.drift.records_dropped and not adapter.drift.listing_complete

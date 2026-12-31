@@ -202,7 +202,7 @@ CATALOG: dict[str, dict] = {
     # London, England, United Kingdom").
     "paypal": {"display": "PayPal", "adapter": "eightfold",
                "board_token": "paypal.eightfold.ai|paypal.com|pcsx"},
-    "qualcomm": {"curated": True, "display": "Qualcomm", "adapter": "eightfold",
+    "qualcomm": {"display": "Qualcomm", "adapter": "eightfold",
                  "board_token": "careers.qualcomm.com|qualcomm.com|pcsx"},
     # Micron: the family names no tenant (identity `unstated`); every URL is on
     # careers.micron.com; robots allows `/api/pcsx`. One full sweep fits the
@@ -401,7 +401,7 @@ CATALOG: dict[str, dict] = {
     # default: Lever runs separate tenant namespaces per region and a wrong
     # region 404s exactly like a wrong token, so the region has to be carried
     # from the moment we resolve it.
-    "palantir": {"curated": True, "display": "Palantir", "adapter": "lever", "board_token": "palantir", "board_region": "global"},
+    "palantir": {"display": "Palantir", "adapter": "lever", "board_token": "palantir", "board_region": "global"},
     "shield-ai": {"curated": True, "display": "Shield AI", "adapter": "lever", "board_token": "shieldai", "board_region": "global"},
     "zoox": {"display": "Zoox", "adapter": "lever", "board_token": "zoox", "board_region": "global"},
 }

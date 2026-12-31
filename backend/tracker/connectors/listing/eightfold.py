@@ -23,6 +23,7 @@ list omits descriptions; `hydrate()` fetches them per job for keepers.
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -49,8 +50,17 @@ from tracker.schema import (
 #: overrides it through `board_token` without a code change.
 EIGHTFOLD_TENANTS: dict[str, str] = {
     "netflix": "explore.jobs.netflix.net|netflix.com",
+    "nvidia": "jobs.nvidia.com|nvidia.com|pcsx",
 }
 _TENANTS = TenantMap(EIGHTFOLD_TENANTS)
+
+#: Tenants (by domain) whose postings are keyed by the employer's requisition
+#: id, not by Eightfold's position id. NVIDIA's site is a front for its Workday
+#: board and serves that board's ids ("JR2031207"), which its stored postings
+#: carry: under the position id each would close and be listed again as new,
+#: and a person's saved roles would stay on the closed ones.
+_KEYED_BY_REQUISITION = frozenset({"nvidia.com"})
+_POSITION_IN_URL = re.compile(r"/careers/job/(\d+)")
 
 _PAGE = 10  # server cap on both APIs
 # The hard ceiling the learned per-binding bound can grow into, so it sits well
@@ -100,6 +110,10 @@ class EightfoldTenant:
     host: str
     domain: str
     pcsx: bool
+
+    @property
+    def keyed_by_requisition(self) -> bool:
+        return self.domain in _KEYED_BY_REQUISITION
 
     @property
     def list_url(self) -> str:
@@ -198,7 +212,10 @@ class EightfoldAdapter(BaseAdapter):
                 stop()
             return positions
 
+        # Counted by position, as the board counts them, whatever the key: two
+        # positions of one requisition are one posting and no short listing.
         seen: set[str] = set()
+        keys: set[str] = set()
 
         async def sweep(query_key: str | None) -> AsyncIterator[RawJob]:
             async for pos in self.paged_listing(
@@ -209,8 +226,11 @@ class EightfoldAdapter(BaseAdapter):
                 query_key=query_key,
             ):
                 job = self._to_rawjob(pos, tenant)
-                if job is not None and job.req_id not in seen:
-                    seen.add(job.req_id)
+                if job is None:
+                    continue
+                seen.add(str(pos.get("id") or job.req_id))
+                if job.req_id not in keys:
+                    keys.add(job.req_id)
                     yield job
 
         async for job in sweep(None):
@@ -257,10 +277,13 @@ class EightfoldAdapter(BaseAdapter):
         )
 
     def _to_rawjob(self, pos: dict, tenant: EightfoldTenant) -> RawJob | None:
-        req_id = str(
-            pos.get("id") or pos.get("ats_job_id") or pos.get("atsJobId")
-            or pos.get("display_job_id") or pos.get("displayJobId") or ""
+        requisition = (
+            pos.get("ats_job_id") or pos.get("atsJobId")
+            or pos.get("display_job_id") or pos.get("displayJobId")
         )
+        # A tenant keyed by requisition has no other key: a row without one is
+        # a lost record, never a posting under an id of the wrong kind.
+        req_id = str((requisition if tenant.keyed_by_requisition else pos.get("id") or requisition) or "")
         title = pos.get("name") or pos.get("posting_name")
         if not req_id or not title:
             # One unusable row, not a broken listing — see `drop_record`.
@@ -380,15 +403,32 @@ class EightfoldAdapter(BaseAdapter):
 
         return await self.check_one_by_one(postings, ask)
 
+    @staticmethod
+    def _position_id(job: RawJob, tenant: EightfoldTenant) -> str | None:
+        """The id the detail route takes, from the listing's facts or from the
+        address of a stored posting, which carries none."""
+        if not tenant.keyed_by_requisition:
+            return job.req_id
+        if job.source_facts is not None and job.source_facts.posting_id:
+            return job.source_facts.posting_id
+        found = _POSITION_IN_URL.search(job.url)
+        return found.group(1) if found else None
+
     async def hydrate(self, job: RawJob) -> None:
         tenant = self.tenant
+        position_id = self._position_id(job, tenant)
+        if position_id is None:
+            # An address from the board the company used before: the next
+            # listing gives the posting its address here.
+            self.drift.note("posting address names no position", req=job.req_id)
+            return
         if tenant.pcsx:
             resp = await self.get(
                 f"https://{tenant.host}/api/pcsx/position_details",
-                params={"position_id": job.req_id, "domain": tenant.domain, "hl": "en"},
+                params={"position_id": position_id, "domain": tenant.domain, "hl": "en"},
             )
         else:
-            resp = await self.get(f"{tenant.list_url}/{job.req_id}", params={"domain": tenant.domain})
+            resp = await self.get(f"{tenant.list_url}/{position_id}", params={"domain": tenant.domain})
         if resp.status_code != 200:
             self.drift.note("non-200 job detail", status=resp.status_code, req=job.req_id)
             return

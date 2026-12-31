@@ -88,7 +88,7 @@ def _adapter(gets: list[str], monkeypatch, rows: list[dict] | None = None) -> Wo
 
     transport = httpx.MockTransport(handler)
     monkeypatch.setattr(base, "make_tier_client", lambda *a, **kw: httpx.AsyncClient(transport=transport))
-    adapter = WorkdayAdapter("nvidia")
+    adapter = WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")
     adapter._client = httpx.AsyncClient(transport=transport)
     adapter._limiter = RateLimiter(0.0)
     return adapter

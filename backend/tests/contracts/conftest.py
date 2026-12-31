@@ -248,7 +248,7 @@ def _workday(mode: str) -> BaseAdapter:
     # Walled, like the SmartRecruiters
     # API route: the harness consents so the contract exercises the
     # adapter rather than the gate.
-    adapter = build_adapter("nvidia", "workday")
+    adapter = build_adapter("nvidia", "workday", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")
     adapter.collection_consent = SOURCE_REVIEWS["workday"].wall_fingerprint
     return _wire_httpx(adapter, route, _json_broken, mode)
 

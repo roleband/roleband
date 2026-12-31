@@ -15,11 +15,11 @@ import pytest
 from sqlalchemy import select
 
 from tracker.agents.operations.search import SearchInput, search
-from tracker.company_store import ensure_builtins, record_consent
+from tracker.company_store import add_company, record_consent
 from tracker.config import get_settings
 from tracker.connectors.listing import build_adapter, workday
 from tracker.connectors.recipes.outcome import SourceOutcome, classify_source_outcome
-from tracker.db.models import Job, JobObservation, TrackedCompany
+from tracker.db.models import Job, JobObservation
 from tracker.platform.breaker import BreakerPool
 from tracker.platform.ratelimit import RateLimiter, RateLimiterPool
 from tracker.platform.transport_tally import tally_transport
@@ -101,7 +101,7 @@ def cxs(monkeypatch) -> CXS:
 
 
 def adapter_for(handler) -> workday.WorkdayAdapter:
-    adapter = workday.WorkdayAdapter("nvidia", location_groups=["silicon_valley"])
+    adapter = workday.WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite", location_groups=["silicon_valley"])
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter._limiter = RateLimiter(0)
     return adapter
@@ -505,17 +505,18 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     monkeypatch.setattr(get_settings(), "scraper_min_delay_seconds", 0.0)
     monkeypatch.setattr(post_passes, "POST_PASSES", ())
     await set_enabled_locations(db_session, ["silicon_valley"])
-    await ensure_builtins(db_session)
-    company = await db_session.get(TrackedCompany, "nvidia")
-    assert company is not None
+    company = await add_company(db_session, {
+        "slug": "chipmaker", "display": "Chipmaker", "adapter": "workday",
+        "board_token": "nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite",
+    })
     record_consent(company, "Follow this company on Workday.")
     company.enabled = True
     await db_session.commit()
 
     cxs.root = [1, 99]
-    await pipeline.run_pipeline(companies=["nvidia"])
+    await pipeline.run_pipeline(companies=["chipmaker"])
     cxs.root = [1]
-    await pipeline.run_pipeline(companies=["nvidia"])
+    await pipeline.run_pipeline(companies=["chipmaker"])
     held = (await db_session.scalars(select(Job).where(Job.req_id == "JR99"))).one()
     assert held.absent_scans == 1
     held.absent_since -= timedelta(hours=24)
@@ -524,9 +525,9 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     cxs.root = list(range(1, 10))
     cxs.details.clear()
     cxs.queries.clear()
-    result = await pipeline.run_pipeline(companies=["nvidia"])
+    result = await pipeline.run_pipeline(companies=["chipmaker"])
 
-    assert result["per_source"]["nvidia"]["outcome"] == "truncated"
+    assert result["per_source"]["chipmaker"]["outcome"] == "truncated"
     assert result["closed"] == 0
     await db_session.refresh(held)
     assert (held.status, held.absent_scans) == ("open", 1)
@@ -536,27 +537,27 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     assert cxs.details.count("JR8") == 1 and "JR1" not in cxs.details
 
     requests = len(cxs.queries), len(cxs.details)
-    answer = await search(db_session, SearchInput(company=["nvidia"]), workspace_id="workday-recovery")
+    answer = await search(db_session, SearchInput(company=["chipmaker"]), workspace_id="workday-recovery")
     assert {held.id, recovered.id} <= {row[0] for row in answer.page.rows}
     assert (len(cxs.queries), len(cxs.details)) == requests
 
     cxs.queries.clear()
-    capped = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
-    assert capped["per_source"]["nvidia"]["recovery"]["used"]
+    capped = await pipeline.run_pipeline(companies=["chipmaker"], hydrate=False)
+    assert capped["per_source"]["chipmaker"]["recovery"]["used"]
     assert _parent_offsets(cxs) == [0, 2, 4], "a capped search always reads its own window"
 
     cxs.queries.clear()
-    result = await pipeline.run_pipeline(companies=["nvidia"], max_list=1, hydrate=False)
+    result = await pipeline.run_pipeline(companies=["chipmaker"], max_list=1, hydrate=False)
 
-    assert result["per_source"]["nvidia"]["outcome"] == "capped"
-    assert result["per_source"]["nvidia"]["truncated"] is True
+    assert result["per_source"]["chipmaker"]["outcome"] == "capped"
+    assert result["per_source"]["chipmaker"]["truncated"] is True
     assert not any(query.facets for query in cxs.queries)
 
     cxs.root = [1]
-    result = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
+    result = await pipeline.run_pipeline(companies=["chipmaker"], hydrate=False)
     await db_session.refresh(held)
 
-    assert result["per_source"]["nvidia"]["outcome"] == "ok"
+    assert result["per_source"]["chipmaker"]["outcome"] == "ok"
     assert result["closed"] == 1 and held.status == "closed"
 
     ca, us = _COUNTRIES
@@ -564,7 +565,7 @@ async def test_pipeline_persists_facet_discoveries_without_advancing_absence(cxs
     cxs.responses[Search(_TERM, (), 2)] = [httpx.Response(200, json={"jobPostings": []})]
     for offsets in ([0, 2], [0]):
         cxs.queries.clear()
-        result = await pipeline.run_pipeline(companies=["nvidia"], hydrate=False)
-        assert result["per_source"]["nvidia"]["recovery"]["used"] and result["closed"] == 0
+        result = await pipeline.run_pipeline(companies=["chipmaker"], hydrate=False)
+        assert result["per_source"]["chipmaker"]["recovery"]["used"] and result["closed"] == 0
         assert _parent_offsets(cxs) == offsets, "the scan after a recovery goes straight to the facets"
         assert any(query.facets for query in cxs.queries)

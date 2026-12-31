@@ -251,10 +251,9 @@ def test_a_workday_board_url_resolves_to_the_adapters_host_site_token(url, host,
 def test_the_detected_workday_token_is_the_one_the_adapter_scrapes():
     """A recognition that names the wrong tenant is worse than none, so the
     token is checked against the live tenant the adapter is configured for."""
-    from tracker.connectors.listing.workday import WORKDAY_TENANTS
 
     detected = detect_ats("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite")
-    assert detected.board_token == WORKDAY_TENANTS["nvidia"]
+    assert detected.board_token == "nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite"
 
 
 def test_a_pasted_workday_board_is_added_active_and_stays_user_directed():

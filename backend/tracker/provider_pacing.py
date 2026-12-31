@@ -290,9 +290,9 @@ PROVIDER_PACING: dict[str, ProviderPacing] = {
         max_boards_in_flight=2,
         host_scope=HostScope.PER_TENANT,
         evidence="tenant-hosted (`explore.jobs.netflix.net`,"
-                 " `paypal.eightfold.ai`). The number is a shape rather than a"
-                 " measurement, kept low until a second tenant has been"
-                 " measured.",
+                 " `paypal.eightfold.ai`). NVIDIA, the largest board:"
+                 " 249 pages of 10 (2,488 postings) and 52 details in 601s at"
+                 " the 2.0s default on 2026-12-31, no 429.",
     ),
     "microsoft": ProviderPacing(
         provider="microsoft",
