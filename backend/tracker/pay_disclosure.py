@@ -1385,9 +1385,6 @@ _BASE_RANGES_RE = re.compile(
     r"\bbase\s+(?:salary|pay|compensation)\s+(?:ranges|bands)\b", re.I)
 #: A sentence's end, not the stop in "U.S. employees".
 _LEAD_END_RE = re.compile(r"[!?;](?:\s|$)|\.(?:$|\s++(?![a-z]))")
-#: The rest of a line that goes on to the lines under it: "for this role are:", "are", or
-#: nothing after a heading. A policy line often has no full stop to end it.
-_LEADS_ON_RE = re.compile(r"(?:.*(?::|\bare))?\s*", re.I)
 
 
 def _names_base(words: str, band: str | None) -> bool:
@@ -1416,8 +1413,13 @@ def _leads_to(after: str, band: str) -> bool:
     if first is None:
         return False
     lead = after[: first.start]
+    if _LEAD_END_RE.search(lead):
+        return False
+    # A line goes on to the lines under it with "for this role are:", "are", or nothing
+    # after a heading. A policy line often has no full stop to end it.
     line, broken, _ = lead.partition("\n")
-    if _LEAD_END_RE.search(lead) or (broken and not _LEADS_ON_RE.fullmatch(line)):
+    rest = line.rstrip().lower()
+    if broken and rest and not rest.endswith((":", " are")):
         return False
     # "Base salary ranges: $150,000 - $190,000. Total cash: $300,000 - $380,000" names the
     # first band only.
