@@ -20,6 +20,7 @@ from tracker.connectors.detail.greenhouse import GreenhouseDetailConnector
 from tracker.connectors.detail.lever import LeverDetailConnector
 from tracker.connectors.detail.microsoft import MicrosoftDetailConnector
 from tracker.connectors.detail.netflix import NetflixDetailConnector
+from tracker.connectors.detail.nvidia import NvidiaDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
 from tracker.connectors.detail.structure import label_sections
 from tracker.connectors.detail.tiktok import TikTokDetailConnector
@@ -36,7 +37,6 @@ _lever_connector = LeverDetailConnector()
 # Google's careers board also serves other companies (google-deepmind), so the
 # Google parser is the source's, not only the company's.
 _google_connector = GoogleDetailConnector()
-_eightfold_connector = EightfoldDetailConnector()
 DETAIL_CONNECTORS: dict[str, HtmlDetailConnector] = {
     "amazon": AmazonDetailConnector(),
     "apple": AppleDetailConnector(),
@@ -45,16 +45,15 @@ DETAIL_CONNECTORS: dict[str, HtmlDetailConnector] = {
     "openai": OpenAIDetailConnector(),
     "anthropic": AnthropicDetailConnector(),
     "microsoft": MicrosoftDetailConnector(),
-    # Nvidia is an Eightfold company; own the registry entry (convention: every
-    # built-in has one) while other Eightfold companies use SOURCE_CONNECTORS.
-    "nvidia": _eightfold_connector,
-    # Spotify is a Lever company; same convention as nvidia/eightfold.
+    "nvidia": NvidiaDetailConnector(),
+    # Spotify is a Lever company; own the registry entry (convention: every
+    # built-in has one) while other Lever companies use SOURCE_CONNECTORS.
     "spotify": _lever_connector,
 }
 SOURCE_CONNECTORS: dict[str, HtmlDetailConnector] = {
     "ashby": AshbyDetailConnector(),
     "atlassian": AtlassianDetailConnector(),
-    "eightfold": _eightfold_connector,
+    "eightfold": EightfoldDetailConnector(),
     "google": _google_connector,
     "greenhouse": GreenhouseDetailConnector(),
     "lever": _lever_connector,

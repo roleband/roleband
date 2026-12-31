@@ -81,6 +81,8 @@ _SWEEP_ORDERS: dict[bool, tuple[str, ...]] = {
 _WORKPLACE_MAP = {
     "onsite": WorkplaceType.ONSITE,
     "remote": WorkplaceType.REMOTE,
+    # Remote within the places listed ("US, CA, Remote"), beside an office or not.
+    "remote_local": WorkplaceType.REMOTE,
     "hybrid": WorkplaceType.HYBRID,
 }
 

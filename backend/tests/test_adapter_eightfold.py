@@ -267,6 +267,9 @@ async def test_nvidia_is_listed_from_its_own_site_under_its_requisition_ids():
     assert [j.req_id for j in jobs] == ["JR2008001", "JR2008501", "JR2008771", "JR2009196"]
     assert jobs[0].url == "https://jobs.nvidia.com/careers/job/893392197772"
     assert jobs[0].source_facts.posting_id == "893392197772", "the only id the detail route takes"
+    # An office and "US, CA, Remote": the site says `remote_local`.
+    assert jobs[1].workplace_type is WorkplaceType.REMOTE
+    assert jobs[0].workplace_type is WorkplaceType.ONSITE
     assert adapter.drift.listing_complete and adapter.drift.alerts == []
 
 
@@ -330,3 +333,19 @@ async def test_a_position_without_a_requisition_is_a_lost_record_not_a_posting_u
     jobs, _, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_nvidia_page(first, bare)))
     assert [j.req_id for j in jobs] == [first["atsJobId"]]
     assert adapter.drift.records_dropped and not adapter.drift.listing_complete
+
+
+def test_a_range_per_level_is_read_with_the_posting_not_left_as_no_pay():
+    """Left to the text pass, a stored band is cleared first: a raise reads as
+    pay withdrawn. A tenant that prints a range per place still leaves it."""
+    detail = _load("nvidia_detail_JR2008501.json")["data"]
+    assert "for Level 5; and" in detail["jobDescription"]
+
+    def read(company: str) -> RawJob:
+        job = RawJob(company=company, req_id="JR2008501", title="t", url="u", locations=[], description_complete=True)
+        structure_job_detail(job, build_adapter("nvidia", "eightfold").drift, payload=detail, source="eightfold")
+        return job
+
+    comp = read("nvidia").source_disclosed_comp
+    assert (comp.base_min, comp.base_max, comp.currency, comp.pay_basis) == (232500, 442000, "USD", "base")
+    assert read("paypal").source_disclosed_comp is None
