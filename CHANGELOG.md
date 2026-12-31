@@ -6,6 +6,11 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.4]
+
+A CV made for one role, with your assistant, and shown against what the posting
+asks for. Titles and pay are read more closely.
+
 - **A CV for one role.** Tailor your CV, at the end of a posting, offers a request
   to open in Claude Code or Codex, or to copy. Taking it there starts the CV: a
   role you have not saved, or still in Considering, moves to Researching. Your
@@ -32,6 +37,10 @@ Notable changes to RoleBand, newest first. The format follows
   spend hours updating which ones are similar, and started again if it was cut
   off. The update now takes minutes, saves as it goes and shows its progress in
   the log.
+- **Fewer roles missed when a careers page answers in part.** A scan now looks for
+  the rest another way, where it knows one. On a Mac, the app looks on GitHub at
+  most once a day for a signed list of such ways. It sends nothing about you, and
+  it does not look if you turned automatic update checks off.
 - **Scans finish sooner when little has changed.** Every scan compared all your
   postings again to find the ones that are the same role in several places. It now
   looks only at the companies where something changed.
@@ -81,6 +90,9 @@ Notable changes to RoleBand, newest first. The format follows
   first notes you write on a saved role stay when you switch tabs. The Pipeline's
   day words follow midnight while it stays open. The browser tab shows the light
   in colour.
+- **After the update.** The first scan takes up to ten minutes longer: once, it
+  files every stored posting again and re-estimates pay for every role. A few
+  roles can join your list or leave it.
 
 ## [0.5.3]
 

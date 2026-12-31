@@ -50881,7 +50881,7 @@
  },
  "info": {
   "title": "RoleBand Job Tracker API",
-  "version": "0.5.3"
+  "version": "0.5.4"
  },
  "openapi": "3.1.0",
  "paths": {
