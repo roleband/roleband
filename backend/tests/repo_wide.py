@@ -47,17 +47,43 @@ REACHES_PAST_BACKEND = re.compile(
 NAMES_DOCS = re.compile(r"\.md\b|^docs(?:/|$)")
 
 
-def _helpers(source: str, packages: tuple[str, ...]) -> set[Path]:
-    """The modules of `packages` a source imports, as files."""
-    found: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            found |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            found |= {node.module, *(f"{node.module}.{alias.name}" for alias in node.names)}
+def _without_docstring(node: ast.AST) -> Iterator[ast.AST]:
+    children = ast.iter_child_nodes(node)
+    if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+        first = node.body[0]
+        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+            return (child for child in children if child is not first)
+    return children
+
+
+@cache
+def _read(source: str) -> tuple[frozenset[str], frozenset[str]]:
+    """The names a source imports, and its string constants without its docstrings. Kept:
+    many test modules lead to the same helpers, and every mark asks about them. Parsed, not
+    searched: `"ls-" "files"` is one string that the text never spells."""
+    imports: set[str] = set()
+    strings: set[str] = set()
+    pending: list[ast.AST] = [ast.parse(source)]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, str):
+                strings.add(node.value)
+        elif isinstance(node, ast.Import):
+            imports |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.module and node.level == 0:
+                imports |= {node.module, *(f"{node.module}.{alias.name}" for alias in node.names)}
+        else:
+            pending.extend(_without_docstring(node))
+    return frozenset(imports), frozenset(strings)
+
+
+def _helpers(module: Path, packages: tuple[str, ...]) -> set[Path]:
+    """The modules of `packages` a module imports, as files."""
     files = {
         PACKAGES[package] / f"{rest.replace('.', '/')}.py"
-        for package, _, rest in (name.partition(".") for name in found)
+        for package, _, rest in (name.partition(".") for name in _read(module.read_text(encoding="utf-8"))[0])
         if package in packages and rest
     }
     # This module names paths to find the tests that read them, and reads none for them.
@@ -74,33 +100,17 @@ def _reaches(module: Path, says: Callable[[str], bool], packages: tuple[str, ...
         if current in seen:
             continue
         seen.add(current)
-        source = current.read_text(encoding="utf-8")
-        if says(source):
+        if says(current.read_text(encoding="utf-8")):
             return True
-        pending.extend(_helpers(source, packages))
+        pending.extend(_helpers(current, packages))
     return False
-
-
-def _strings(source: str) -> list[str]:
-    """The string constants of a source, without its docstrings."""
-    tree = ast.parse(source)
-    docstrings = {
-        id(node.body[0].value)
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant)
-    }
-    return [
-        node.value for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
-    ]
 
 
 @cache
 def lists_the_tree(module: Path) -> bool:
     """A module that runs `git ls-files`, itself or through what it imports, reads every tracked
     file. The `scripts` it tests count here: a tree scan names no path a tier could watch."""
-    return _reaches(module, lambda source: "ls-files" in _strings(source), ("tests", "scripts"))
+    return _reaches(module, lambda source: "ls-files" in _read(source)[1], ("tests", "scripts"))
 
 
 @cache
@@ -112,7 +122,7 @@ def names_docs(source: str) -> bool:
     """Whether code names documentation that can change alone; a path that runs the whole
     suite when it changes, such as `CHANGELOG.md`, cannot."""
     _, whole = _tiers()
-    return any(NAMES_DOCS.search(value) and not whole.fullmatch(value) for value in _strings(source))
+    return any(NAMES_DOCS.search(value) and not whole.fullmatch(value) for value in _read(source)[1])
 
 
 @cache

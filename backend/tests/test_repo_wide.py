@@ -64,6 +64,27 @@ def test_helpers_that_import_each_other_are_read_once(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "source",
+    [
+        "def f():\n    from tests.far import x\n",
+        "class A:\n    async def f(self):\n        import tests.far\n",
+        "try:\n    import a\nexcept ImportError:\n    from tests.far import x\n",
+        "try:\n    import a\nfinally:\n    from tests import far\n",
+        "if a:\n    pass\nelif b:\n    from tests.far import x\n",
+        "with a:\n    for b in c:\n        pass\n    else:\n        from tests.far import x\n",
+        "match a:\n    case 1:\n        from tests.far import x\n",
+    ],
+)
+def test_an_import_counts_wherever_it_stands(tmp_path, monkeypatch, source):
+    monkeypatch.setitem(repo_wide.PACKAGES, "tests", tmp_path)
+    (tmp_path / "far.py").write_text('ROOT = HERE / ".."\n')
+    (tmp_path / "test_a.py").write_text(source)
+    (tmp_path / "test_b.py").write_text(f"SOURCE = {source!r}\n")
+    assert repo_wide.reaches_past_backend(tmp_path / "test_a.py")
+    assert not repo_wide.reaches_past_backend(tmp_path / "test_b.py")
+
+
+@pytest.mark.parametrize(
     "name",
     [
         "test_gitleaks_config.py",
@@ -98,6 +119,19 @@ def test_collection_marks_the_repo_wide_tests(request):
 )
 def test_a_module_naming_documentation_reads_docs(source):
     assert repo_wide.names_docs(source)
+
+
+@pytest.mark.parametrize("spelling", ['"ls-files"', '"ls-" "files"', '("ls-"  # git\n "files")', r'"ls\x2dfiles"'])
+def test_a_tree_listing_counts_however_its_string_is_written(tmp_path, spelling):
+    (tmp_path / "test_a.py").write_text(f'"""Runs git ls-files."""\nRUN = ["git", {spelling}]\n')
+    (tmp_path / "test_b.py").write_text('"""Runs git ls-files."""\nRUN = ["git", "status"]\n')
+    assert repo_wide.lists_the_tree(tmp_path / "test_a.py")
+    assert not repo_wide.lists_the_tree(tmp_path / "test_b.py")
+
+
+@pytest.mark.parametrize("spelling", ['"docs/testing.md"', '"do" "cs/testing.m" "d"', r'"\x64ocs/testing\x2emd"'])
+def test_a_documentation_path_counts_however_its_string_is_written(spelling):
+    assert repo_wide.names_docs(f"PATH = {spelling}\n")
 
 
 def test_a_script_that_lists_the_tree_makes_its_test_read_docs(tmp_path, monkeypatch):
