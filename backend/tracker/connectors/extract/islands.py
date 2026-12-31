@@ -22,7 +22,7 @@ def island_props(page: str, component: str) -> Iterator[Mapping]:
     script = HTMLParser(page or "").css_first("script#rmx-data")
     try:
         data = json.loads(script.text()) if script is not None else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return
     islands = data.get("h") if isinstance(data, Mapping) else None
     for island in islands.values() if isinstance(islands, Mapping) else ():

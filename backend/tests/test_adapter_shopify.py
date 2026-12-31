@@ -373,6 +373,11 @@ async def test_a_role_list_of_unreadable_rows_is_a_failed_read():
 MARKED_ROLE = "66cff4f4-f588-49b9-be62-ad890597a447"
 
 
+def _browser(roles: list, status: str) -> str:
+    data = json.dumps({"h": {"h1": {"exportName": "RoleBrowser", "props": {"roles": roles}}}})
+    return f'<p role="status">{status}</p><script type="application/json" id="rmx-data">{data}</script>'
+
+
 async def _hydrated(adapter, job, posting: str):
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=posting)))
     try:
@@ -398,17 +403,35 @@ async def test_the_role_browser_holds_the_whole_listing():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("count", "complete"), [
     ("122 roles", False), ("1,121 roles", False),
-    # Fewer than listed loses nothing, and a page that counts nothing raises no doubt.
-    ("120 roles", True), ("Open positions", True),
+    # A page that no longer counts, or counts in other words, vouches for nothing.
+    ("Open positions", False), ("121 open roles", False), (", roles", False),
+    # Fewer than listed loses nothing, and any space may part the number.
+    ("120 roles", True), ("121&nbsp;roles", True),
 ])
-async def test_a_list_shorter_than_the_pages_own_count_closes_nothing(count, complete):
+async def test_only_a_list_as_long_as_the_pages_own_count_is_complete(count, complete):
     adapter = _adapter(page=BROWSER.replace("121 roles", count))
     assert len(await _jobs(adapter)) == 121
     assert adapter.drift.listing_complete is complete
 
 
 @pytest.mark.asyncio
+async def test_a_repeated_role_does_not_make_up_the_count():
+    a, b = ({"id": i, "title": i, "location": "Canada"} for i in "ab")
+    adapter = _adapter(page=_browser([a, b, b], "3 roles"))
+    assert [j.req_id for j in await _jobs(adapter)] == ["a", "b"]
+    assert adapter.drift.records_dropped == 1 and not adapter.drift.listing_complete
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_role_is_counted_as_lost_once():
+    adapter = _adapter(page=_browser([{"id": "a", "title": "a"}, "?"], "2 roles"))
+    assert len(await _jobs(adapter)) == 1
+    assert adapter.drift.records_dropped == 1 and not adapter.drift.listing_complete
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("page", [
+    '<script type="application/json" id="rmx-data">' + "[" * 200_000 + "</script>",
     BROWSER.replace("RoleBrowser", "FeaturedRoles"),
     BROWSER.replace('{"h":', '{"h":['),
     BROWSER.replace('"roles":[', '"roles":"none","were":['),
@@ -434,6 +457,21 @@ async def test_hydrate_reads_a_marked_up_posting_page():
     assert job.source_facts.source_job_id == "fdbe1f84-87b9-452d-89ba-7bf44c55fd8c"
 
 
+@pytest.mark.asyncio
+async def test_a_role_of_mixed_workplaces_is_not_called_remote_by_its_posting_page():
+    role = {"id": "a", "title": "a", "locations": ["Remote - Ireland", "Hybrid - London"]}
+    adapter = _adapter(page=_browser([role], "1 role"))
+    (job,) = await _jobs(adapter)
+    await _hydrated(adapter, job, MARKED.replace("Remote - Americas", "Remote - Ireland, Hybrid - London"))
+    assert job.description_complete and job.workplace_type is WorkplaceType.UNKNOWN
+
+
+def test_a_description_is_read_through_any_depth_of_wrappers():
+    page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description">'
+            + "<div>" * 1_500 + "<p>Join us.</p>")
+    assert marked_posting(page)["descriptionHtml"] == "<p>Join us.</p>"
+
+
 def test_a_description_of_several_blocks_loses_none():
     page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description">'
             "Join us. <div><p>One.</p></div> <div><p>Two.</p></div></div></article>")
@@ -446,6 +484,7 @@ def test_a_description_of_several_blocks_loses_none():
     "<html><body>Role closed</body></html>",
     MARKED.replace('itemprop="description"', 'itemprop="summary"'),
     '<article itemtype="https://schema.org/JobPosting"><div itemprop="description"><div> </div></div></article>',
+    '<article itemtype="https://schema.org/JobPosting"><div itemprop="description"><p></p><!-- c --></div></article>',
 ])
 async def test_a_posting_page_without_a_description_completes_nothing(page):
     adapter = _adapter(page=BROWSER)

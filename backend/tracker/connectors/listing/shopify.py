@@ -28,9 +28,9 @@ onward.
 
 **Complete means the page decoded.** One response is the listing. A page that
 holds none of the shapes invalidates it. The page with the island also states
-how many roles it lists ("121 roles"): a list shorter than that count is
-incomplete, and an empty one is an empty board only where the page says 0. The
-streamed page states no total.
+how many roles it lists ("121 roles"): a list with fewer distinct roles than
+that, or on a page without the count, is incomplete, and an empty one is an
+empty board only where the page says 0. The streamed page states no total.
 
 **Places.** A summary's place is the text after its "Remote - " (or "Hybrid - ",
 "Onsite - ") prefix, and the prefix is the workplace. An Ashby record names a
@@ -87,7 +87,7 @@ _EMPLOYMENT = {"fulltime": EmploymentType.FULL_TIME, "parttime": EmploymentType.
                "contract": EmploymentType.CONTRACT, "intern": EmploymentType.INTERN,
                "temporary": EmploymentType.TEMPORARY}
 _ROLE_PATH = "/careers/"
-_ROLE_COUNT = re.compile(r"\s*([\d,]+) roles?\s*")
+_ROLE_COUNT = re.compile(r"\s*(\d[\d,]*)\s+roles?\s*")
 
 
 def _string(value: object) -> str | None:
@@ -156,14 +156,21 @@ def stated_count(page: str) -> int | None:
 
 def _inner_html(node: Node) -> str | None:
     """What `node` holds, without the bare wrappers around it."""
-    children = [child for child in node.iter(include_text=True) if child.tag != "-text" or child.text().strip()]
-    if len(children) == 1 and children[0].tag == "div":
-        return _inner_html(children[0])
-    return "".join(child.html or "" for child in children) or None
+    if not node.text().strip():
+        return None
+    while True:
+        children = [child for child in node.iter(include_text=True) if child.tag != "-text" or child.text().strip()]
+        if len(children) != 1 or children[0].tag != "div":
+            return "".join(child.html or "" for child in children)
+        node = children[0]
 
 
 def marked_posting(page: str) -> dict[str, str | None] | None:
-    """A posting page's microdata under the names its streamed record uses."""
+    """A posting page's microdata under the names its streamed record uses.
+
+    It states no workplace of its own: its one address joins every place, so
+    the list, which names each with its workplace, is what says it.
+    """
     article = HTMLParser(page).css_first('[itemtype$="schema.org/JobPosting"]')
     if article is None:
         return None
@@ -173,12 +180,10 @@ def marked_posting(page: str) -> dict[str, str | None] | None:
         return node.attributes.get("content") if node is not None else None
 
     description = article.css_first('[itemprop="description"]')
-    _, workplace = role_place(stated("address") or "")
     return {
         "descriptionHtml": _inner_html(description) if description is not None else None,
         "publishedDate": stated("datePosted"),
         "employmentType": stated("employmentType"),
-        "workplaceType": workplace.value,
         "jobId": article.attributes.get("data-job"),
     }
 
@@ -196,8 +201,8 @@ class ShopifyAdapter(BaseAdapter):
     posted_date = "published"  # the posting's published day
     detail = "per_posting"  # `hydrate` reads each kept posting's text
     text_from_posting = True  # from its url or req_id alone
-    #: The streamed page states no total, so a missing one is no drift; where the
-    #: page states one, `fetch` holds the list to it.
+    #: The streamed page states no total, so a missing one is no drift there;
+    #: `fetch` asks it of the page that does.
     declares_total = False
     board_probe = BoardProbe(
         jobs_url=CAREERS_URL,
@@ -219,9 +224,14 @@ class ShopifyAdapter(BaseAdapter):
             if not browsed and stated != 0:
                 self.drift.invalidate_listing("empty role list on a page that does not state 0 roles", stated=stated)
                 return
+            distinct = 0
             for found in self._roles(browsed):
+                distinct += 1
                 yield found
-            self.close_listing(declared=stated, unique=len(browsed), field="role count")
+            if stated is None:
+                self.drift.invalidate_listing("careers page states no role count")
+            # An unreadable row is already counted as lost.
+            self.close_listing(declared=stated, unique=distinct + self.drift.records_dropped, field="role count")
             return
         data = loader_data(page, _LIST_ROUTE)
         roles = data.get("roles") if data else None
