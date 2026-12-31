@@ -1538,7 +1538,9 @@ def _text_basis(text: str, own: list[Amount]) -> PayBasis | None:
     based = [one for one in statements if _base_beside(one, own)]
     # Over or under a seller's pay at target, a mix on the base's line splits that pay:
     # "$260k - $320k OTE", then "$130k - $160k base (50/50 split)".
-    if based and any(_ON_TARGET_RE.search(_affirmed(one)) and _figures(one) for one in statements if one not in based):
+    others = [one for one in statements if one not in based]
+    if (based and not any(_names_own(one, own) or _bundles_own(one, own) for one in others)
+            and any(_ON_TARGET_RE.search(_affirmed(one)) and _figures(one) for one in others)):
         return PayBasis.base
     if any(_names_own(one, own) or _bundles_own(one, own) for one in statements):
         return PayBasis.total
@@ -1625,8 +1627,8 @@ _ONLY_A_CURRENCY_RE = re.compile(r"\s*(?:" + CURRENCY_CODE + r")?\s*")
 #: equity") makes it one part of a sum.
 _BASE_BESIDE_RE = re.compile(
     r"[kK]?\s*(?:" + CURRENCY_CODE + r"\b)?" + _PER_PERIOD
-    + r"\s*(?:\(\s*base(?:\s+(?:salary|pay))?\s*\)|base\b(?:\s+(?:salary|pay)\b)?)"
-    r"(?!\s*(?:,|/|&|and\b)\s*(?:(?:annual|performance)\s+)?"
+    + r"\s*(?:\(\s*base(?:\s+(?:salary|pay))?\s*\)|base\b(?:\s+(?:salary|pay)\b)?+)"
+    r"(?!\s*(?:,|/|&|and\b)\s*(?:(?:annual|performance|target|signing|sign-on|cash)\s+)*"
     r"(?:bonus|equity|stock|commission|variable|incentive|benefits))", re.I)
 #: A range whose second end is on the next line: "$130k -".
 _ENDS_IN_A_JOIN_RE = re.compile(_JOINS + r"\s*$", re.I)

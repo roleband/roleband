@@ -223,6 +223,12 @@ def test_a_range_that_reaches_the_size_of_a_year_keeps_both_its_ends(note, own):
     ("$130k - $160k base + commission", "unclear"),
     ("$130k - $160k (base, bonus and equity)", "unclear"),
     ("$130k - $160k base, bonus, and equity", "unclear"),
+    ("$130k - $160k base salary, bonus and equity", "unclear"),
+    ("$130k - $160k base pay and target bonus", "unclear"),
+    ("$130k - $160k base, signing bonus and equity", "unclear"),
+    # The same amount called both is no stated base.
+    ("$130k - $160k base\n$130k - $160k OTE", "total"),
+    ("$130k - $160k base\n$130k - $160k OTE\n$260k - $320k OTE at 200%", "total"),
     ("Total package\n$130k - $160k including base, bonus, and equity", "unclear"),
     ("$130k - $160k, depending on your home base", "unclear"),
     # What is added to the amount leaves it the base.
