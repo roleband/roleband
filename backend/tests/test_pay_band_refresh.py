@@ -324,6 +324,14 @@ def test_a_range_given_for_one_of_several_levels_anchors_none(stored):
     assert ([r["anchors"] for r in measured], rejected) == ([2], {})
 
 
+def test_a_printed_rung_anchors_the_range_the_posting_gives_it(stored):
+    """The reader takes the lowest printed rung and the lowest range: one level's."""
+    jobs = [stored(title, company="microsoft", raw_level="IC4/IC5", pay_text=PER_LEVEL.replace("I4", "IC4").replace("I5", "IC5"))
+            for title in ("Software Engineer", "Software Engineer, Core")]
+
+    assert [(r["band"], r["anchors"]) for r in band_rows(jobs, 2026)[0]] == [("senior", 2)]
+
+
 def test_a_title_that_names_two_levels_anchors_no_range(stored):
     jobs = [stored("Verification Engineer (Senior to Staff)", department="Software Engineering") for _ in range(2)]
 
@@ -332,6 +340,7 @@ def test_a_title_that_names_two_levels_anchors_no_range(stored):
 
 @pytest.mark.parametrize("anchor,kept", [
     ("Software Engineer (Senior to Staff)", False), ("Senior/Staff Software Engineer", False), ("Staff Software Engineer", True),
+    ("Software Engineer (Senior to Staff) [IC4]", True),  # the printed rung states it
 ])
 def test_a_held_row_whose_title_names_two_levels_leaves_the_table(anchor, kept):
     held = row(anchor=anchor)

@@ -868,27 +868,40 @@ def states_several_bands(pay_text: str) -> bool:
     return len({(reading.low, reading.high) for reading, match in _readings(pay_text) if not _one_bound(match)}) > 1
 
 
-#: A numbered place or pay area ("US Tier II", "Zone 3"), whose number is no level's.
-_NUMBERED_PLACE_RE = re.compile(r"\b(?:tier|zone|region|area|geo|group|location)s?\s+(?:\d+|[IVX]+|[A-Z])\b", re.I)
+#: A numbered place or pay area ("US Tier II", "Pay Band 3"), whose number is no level's.
+_NUMBERED_PLACE_RE = re.compile(r"\b(?:tier|zone|region|area|geo|group|location|band|metro|market)s?\s+(?:\d+|[IVX]+|[A-Z])\b", re.I)
 #: The names a posting gives a level beside its range: a code ("I4", "Level 3",
 #: "Engineer II") or a rung's word.
 _LEVEL_CODE_RE = re.compile(
-    r"\b(?:(?:IC|[LIEMP])-?0?\d{1,2}|(?i:level|grade)\s*(?:\d{1,2}|[IVX]+)|I{1,3}|IV|VI{0,3})\b")
+    r"\b(?:(?:IC|[LIEMP])-?0?(\d{1,2})|(?i:level|grade)\s*(?:0?(\d{1,2})|([IVX]+))|(I{1,3}|IV|VI{0,3}))\b")
+_ROMAN = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6", "VII": "7", "VIII": "8"}
+#: Words that name the amount before them: "$184,000 - $254,000 (Senior)", "... for Level 5".
+_LEVEL_AFTER_RE = re.compile(r"\s*(?:" + CURRENCY_CODE + r")?" + _PER_PERIOD + r"\s*(?:\(|[-–—]\s|for\b|at\b)", re.I)
 
 
 def _level_names(words: str) -> tuple[LevelBand | None, frozenset[str]]:
     """The level a title or a range's label names by a rung's word ("Director" and
-    "Senior Director" are one of ours), and the codes it holds."""
+    "Senior Director" are one of ours), and the numbers of the codes it holds: "L5" is
+    "Level 5"."""
     words = _NUMBERED_PLACE_RE.sub(" ", words)
-    return a_rung_band(words.lower()), frozenset(_LEVEL_CODE_RE.findall(words))
+    codes = (next(filter(None, found)) for found in _LEVEL_CODE_RE.findall(words))
+    return a_rung_band(words.lower()), frozenset(_ROMAN.get(code, code) for code in codes)
 
 
 def _level_labels(text: str, matches: Sequence[re.Match]) -> dict[tuple[int, int], str]:
     """`_band_labels`, and for a range alone on its line the line over it: "I4", then
-    "$124,500 - $183,000 USD"."""
+    "$124,500 - $183,000 USD". Where no words before the first range name a level and
+    those after the last do, each range's words follow it."""
     labels = _band_labels(text, matches)
+    spans = sorted(labels)
+    following = {
+        span: text[span[1] : after].split("\n")[0]
+        for span, after in zip(spans, [*(start for start, _ in spans[1:]), len(text)], strict=True)}
+    if (spans and not any(_level_names(labels[spans[0]])) and any(_level_names(following[spans[-1]]))
+            and all(_LEVEL_AFTER_RE.match(words) for words in following.values())):
+        return following
     over = 0
-    for start, end in sorted(labels):
+    for start, end in spans:
         if not re.search(r"\w", labels[start, end]) and (lines := text[over:start].split("\n")[:-1]):
             labels[start, end] = next((line for line in reversed(lines) if line.strip()), "")
         over = end
@@ -1698,7 +1711,9 @@ _PARTS_BESIDE_RE = re.compile(
     r"[kK]?\+?\s*(?:" + CURRENCY_CODE + r"\b)?" + _PER_PERIOD
     + r"(?:" + _H_SPACE + r"*(?:in\s+)?(?:(?:total|annual|cash|target)\s+)*(?:compensation|comp|pay|earnings|OTE)\b)?"
     + _H_SPACE + r"*[,(]?" + _H_SPACE + r"*(?:including|(?:which|that|and)\s+includes)\s+(?:both\s+)?(?:(?:an?|the|your)\s+)?"
-    r"base\b(?:\s+(?:salary|pay)\b)?\s*(?:,|/|&|\+|and\b|plus\b)[^.;\n]{0,40}?"
+    r"base\b(?:\s+(?:salary|pay)\b)?\s*(?:,|/|&|\+|and\b|plus\b)"
+    # A part denied or only possible is not in the sum.
+    r"(?:(?!\b(?:not|no|never|without|before|exclu\w+|eligib\w+|may|can)\b)[^.;\n]){0,40}?"
     r"\b(?:bonus(?:es)?|variable|commissions?|incentives?|equity|stock)\b", re.I)
 #: A range whose second end is on the next line: "$130k -".
 _ENDS_IN_A_JOIN_RE = re.compile(_JOINS + r"\s*$", re.I)

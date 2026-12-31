@@ -550,8 +550,8 @@ def merge_rows(
     Silence is not the same as disagreement, which is why `rejected` is here. A
     range whose anchors now disagree is not carried: this corpus says the range
     names no one band, and the dissenting postings are never guessed into
-    agreement. Nor is a row whose anchor is now another family's title
-    (`refiled_rows`). A range with too little evidence to decide either way keeps
+    agreement. Nor is a range its postings give per level, or a row whose anchor names
+    two levels or is now another family's title (`refiled_rows`). A range with too little evidence to decide either way keeps
     what was measured when there was enough.
     """
     measured = list(measured)

@@ -260,6 +260,11 @@ def test_a_name_on_another_amounts_line_is_not_this_ones(text, basis):
     ("Base salary range: $100,000 - $120,000. OTE: $200,000 - $240,000 including base and commission.", "base"),
     ("Pay range: $100,000 - $120,000. For sales roles: $200,000 - $240,000 including base and commission.", "unclear"),
     ("The pay is $150,000 - $190,000, including benefits.", "unclear"),
+    # A part left out, or only possible, is not in the sum.
+    ("The range is $150,000 - $190,000, which includes base salary, excluding bonus and equity.", "unclear"),
+    ("The range is $150,000 - $190,000, which includes base salary, not including bonus or equity.", "unclear"),
+    ("The range is $150,000 - $190,000, which includes base pay and does not include bonus.", "base"),
+    ("Base salary: $150,000 - $190,000, including base salary, and you may be eligible for a bonus.", "base"),
     ("For sales roles, the range is $150,000 - $190,000 including base and commission.", "unclear"),
 ])
 def test_an_amount_whose_parts_are_listed_beside_it_is_their_sum(text, basis):

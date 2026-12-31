@@ -435,10 +435,11 @@ _JOINS = r"\s*(?:/|\||&|\+|[-–—]|\b(?:(?:up\s+)?to|and|or)\b)\s*"
 _TWO_RUNGS_RE = re.compile(rf"(?P<one>{_RUNGS})(?={_JOINS}(?P<other>{_RUNGS}))")
 #: "Civil Project Manager/Senior Project Manager": the role once with a rung, once without.
 #: After a dash or a bar the role alone may open a team's name ("Senior Developer -
-#: Developer Acceleration"), so there only the second with a rung counts.
+#: Developer Acceleration"), so there only the second with a rung counts. Alone, the role
+#: ends its part of the title: "Data and Data Platform Engineer" repeats a word.
 _SAME_ROLE_RE = re.compile(
     rf"(?=\b(?P<role>[a-z][\w.]+(?:\s[\w.]+){{0,4}})(?:{_JOINS}(?P<other>{_RUNGS}\s+(?P=role))"
-    r"|\s*(?:/|&|\b(?:to|and|or)\b)\s*(?P<bare>(?P=role)))\b)")
+    r"|\s*(?:/|&|\b(?:to|and|or)\b)\s*(?P<bare>(?P=role))(?=\s*(?:$|[-–—,:|/()])|\s+(?:i{1,3}|iv|v|\d|for|in)\b))\b)")
 #: "(Senior) Consultant": the role with a rung or without.
 _OPTIONAL_RUNG_RE = re.compile(rf"\((?P<rung>{_RUNGS})\)\s+(?P<role>\w[^,|(/]*)")
 #: "Open to Senior Level", "(multiple levels)".

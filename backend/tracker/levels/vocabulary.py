@@ -139,9 +139,9 @@ SENIOR = ("senior", "sr.", "sr ")
 
 #: One rung's word, as a title that joins two ("Senior to Staff") or a range's label
 #: ("Mid-level: $120,000 - $150,000") writes it. "Mid-Market", "Middle Office" and "Senior
-#: Living" name none.
+#: Living" name none, and an Associate General Counsel holds no first rung.
 A_RUNG = (
-    r"\b(?:entry|early[- ]career|junior|jr|associate|intermediate|sr|staff|principal|director"
+    r"\b(?:entry|early[- ]career|junior|jr|associate(?!\s+general\s+counsel)|intermediate|sr|staff|principal|director"
     r"|mid(?:dle)?(?![- ]?(?:market|atlantic|south|west|east|size|office|school))"
     r"|senior(?!\s+(?:living|care|housing)))\b"
 )

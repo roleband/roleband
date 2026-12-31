@@ -207,12 +207,15 @@ row may name a range the company no longer posts, and one refresh measures one y
 and keeps the rows of another.
 
 A refresh drops what its evidence contradicts. Too little evidence to decide keeps
-what was measured when there was enough. Three things contradict a row:
+what was measured when there was enough. Four things contradict a row:
 
 - The current postings disagree about the range. It then names no band, and the
   dissenting postings are never guessed into agreement.
 - The current postings call the range on-target or total pay, and none calls it base.
-- Its `anchor` is now another family's title. Where the title names another family's
+- The current postings give a range for each of several levels ("I4 $124,500 - $183,000",
+  "I5 $148,200 - $218,000"), and none names this one as its title's.
+- Its `anchor` names two levels ("Senior to Staff", "Project Manager/Senior Project
+  Manager"), or is now another family's title. Where the title names another family's
   job, that settles it, for a row of any year. Where it names no family, the row goes
   only when every posting of the refreshed year that carries the title and states that
   exact range as base pay reads elsewhere. A plain software title contradicts nothing:
@@ -221,7 +224,8 @@ what was measured when there was enough. Three things contradict a row:
   that title, so the row stays.
 
 A build leaves out a range its postings call on-target or total pay, here and in
-`posted_pay`, and a salary field nobody names at a role that may be paid commission. A row
+`posted_pay`, a salary field nobody names at a role that may be paid commission, and a
+range the posting gives for another of its levels. A row
 kept from an earlier refresh was measured from postings that may since have closed, so its
 words cannot be read again.
 
