@@ -1,10 +1,10 @@
 """Classify a posting into a role track.
 
-Deterministic and title-first. Crucially this does NOT reuse the seniority keyword
-sets in ``level_mapper`` — those treat ``distinguished``/``fellow`` as a high band,
-but those are the *most senior individual contributors*, not managers. The track
-classifier keys off explicit people-leadership words, with a guard that keeps
-distinguished/fellow/architect on the technical side even when senior.
+Deterministic and title-first. A title leads people when it carries one of the level
+reader's director words (``levels.vocabulary.DIRECTOR_PLUS``), except
+``distinguished`` and ``fellow``: those are the *most senior individual
+contributors*, not managers. They and ``architect`` stay on the technical side even
+when senior.
 
 "Manager" is the one leadership word that usually is not. In a
 business function the words before it name the WORK: a Customer Success
@@ -115,7 +115,8 @@ def classify_track(title: str, family: str | None) -> RoleTrack:
 
     hay = f" {title.lower().strip()} "
     # Unambiguous management words win first (a "Director of Architecture" is a manager).
-    if has_word(hay, _MGMT_STRONG):
+    # "vp " is matched with the space after it, which "VP, Platform" has only without its comma.
+    if has_word(hay.replace(",", " "), _MGMT_STRONG):
         return RoleTrack.MANAGEMENT
     phrase = manager_phrase(title)
     if phrase is not None and _manager_leads(phrase, family):
