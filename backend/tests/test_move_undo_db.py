@@ -38,8 +38,7 @@ from tracker.notifications.tracked import tracked_job_ids
 from tracker.picks import verdicts
 from tracker.user_profile import offer as offers
 
-# `midday`: a reminder counts calendar days, and what is seen before a move is compared with what is seen after it.
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape", "folder", "midday")]
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape", "folder")]
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 DAY = timedelta(days=1)

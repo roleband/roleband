@@ -54,6 +54,16 @@ from tracker.semantic import embed
 pytestmark = pytest.mark.usefixtures("no_escape")
 
 
+@pytest.fixture
+def midday(monkeypatch) -> ZoneInfo:
+    """A zone where it is about noon now, so a test run at midnight still has a today."""
+    ahead = 12 - datetime.now(UTC).hour
+    # The names count the other way: Etc/GMT-3 is three hours ahead of UTC.
+    zone = ZoneInfo(f"Etc/GMT{-ahead:+d}" if ahead else "Etc/GMT")
+    monkeypatch.setenv("TZ", zone.key)
+    return zone
+
+
 # --------------------------------------------------------------------------- #
 # The whole workspace
 # --------------------------------------------------------------------------- #

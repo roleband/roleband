@@ -24,9 +24,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -288,17 +286,6 @@ async def api_client(db_session) -> AsyncIterator[AsyncClient]:
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous)
-
-
-@pytest.fixture
-def midday(monkeypatch) -> ZoneInfo:
-    """A zone where it is about noon now, so a test run at midnight still has a today,
-    and one that counts days does not see the count change under it."""
-    ahead = 12 - datetime.now(UTC).hour
-    # The names count the other way: Etc/GMT-3 is three hours ahead of UTC.
-    zone = ZoneInfo(f"Etc/GMT{-ahead:+d}" if ahead else "Etc/GMT")
-    monkeypatch.setenv("TZ", zone.key)
-    return zone
 
 
 class EscapeRefused(RuntimeError):
