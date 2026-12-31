@@ -673,7 +673,9 @@ async def test_a_failing_company_with_its_own_scan_time_is_asked_ever_less_often
         # One cut short, by our time or a sleeping computer, waits as a failed one does.
         for tries, outcome in enumerate((SourceOutcome.BOUNDED, SourceOutcome.SUSPENDED, SourceOutcome.DEGRADED), start=1):
             assert await read(later, outcome) == later + step * 2 ** tries, outcome
-        assert await read(later, SourceOutcome.TRUNCATED) == at + timedelta(days=2), "past our page ceiling, no retry helps"
+        for _ in range(3):
+            assert await read(later, SourceOutcome.TRUNCATED) == at + timedelta(days=2), "past our page ceiling, no retry helps"
+        assert await read(later, SourceOutcome.DEGRADED) == later + step, "a listing past the ceiling was no failure"
         # One the plan reads is spaced by the plan (`left_to_read`), which this deadline would hold back.
         schedule.reconcile_anchor_minute = None
         assert await read(later, SourceOutcome.DEGRADED) == later + step

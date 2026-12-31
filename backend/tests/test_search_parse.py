@@ -34,6 +34,8 @@ def parse(query: str):
     ("vp of sales", ["director_plus"]),
     ("staff engineer close to the bay area, senior", ["staff", "senior"]),
     ("jobs open to the senior level", ["senior"]),
+    ("apply to the senior assistant role", ["senior"]),
+    ("assistant to the vice president", []),
 ])
 def test_a_query_asks_for_the_role_s_own_level_never_the_rank_of_who_it_assists(query, bands):
     assert sorted(parse(query).level_band) == sorted(bands)

@@ -123,7 +123,8 @@ def others_ranks(text: str) -> list[tuple[int, int]]:
     the role's: the person assisted, or the staff."""
     return [
         found.span() for found in _RUNG_FALSE_FRIEND_RE.finditer(text)
-        if re.search(r"\bassistants?\b|\bchief of staff\b", text[: found.end()], re.IGNORECASE)
+        if re.search(r"\bassistants?\b", text[: found.start()], re.IGNORECASE)
+        or re.match(r"chief of staff\b|(?:\w+ )?assistants?\b", found.group(), re.IGNORECASE)
     ]
 
 

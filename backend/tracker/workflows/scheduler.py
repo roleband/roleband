@@ -1164,13 +1164,16 @@ async def _retry_at(
     )
     if outcome is SourceOutcome.TRUNCATED:
         return regular
-    took_in = [
+    # A read that took in all it could starts the count again, a listing past a ceiling or cap included.
+    ends_the_count = [
         ScrapeSourceRun.closure_eligible,
-        ScrapeSourceRun.outcome.in_([SourceOutcome.EMPTY.value, SourceOutcome.LOSSY.value]),
+        ScrapeSourceRun.outcome.in_([
+            outcome.value for outcome in (SourceOutcome.EMPTY, SourceOutcome.LOSSY, SourceOutcome.TRUNCATED, SourceOutcome.CAPPED)
+        ]),
     ]
     if schedule.last_reconcile_at is not None:
-        took_in.append(ScrapeSourceRun.finished_at <= schedule.last_reconcile_at)
-    answered = select(func.coalesce(func.max(ScrapeSourceRun.id), 0)).where(*reads, or_(*took_in)).scalar_subquery()
+        ends_the_count.append(ScrapeSourceRun.finished_at <= schedule.last_reconcile_at)
+    answered = select(func.coalesce(func.max(ScrapeSourceRun.id), 0)).where(*reads, or_(*ends_the_count)).scalar_subquery()
     tries = await session.scalar(select(func.count()).where(
         *reads, ScrapeSourceRun.outcome != SourceOutcome.UNATTEMPTED.value, ScrapeSourceRun.id > answered,
     ))
