@@ -38,6 +38,9 @@ and only reports what the posting literally says.
   annual salary range is displayed below may cross the benefits paragraph to
   one labelled pay range; multiple ranges, conditional definitions and inclusive
   compensation wording leave that reference unresolved.
+  "Base pay ranges" in the plural names the amounts its own sentence goes on to
+  give, a line per zone or place among them; in a sentence about pay policy ("We
+  review our base salary ranges yearly") it says nothing of the band.
 - **Period** (`year`, `month`, `hour`, `unclear`): size decides first, words
   second, and only words next to the amount count (`decide_period`). In US
   dollars a yearly amount sits in 10,000..5,000,000, monthly in 1,000..30,000,
