@@ -30,6 +30,7 @@ from tests.company_profiles_contract_seed import (
     seed_company_profiles,
 )
 from tests.factories import make_company
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.companies import (
     COMPANIES_FACTS_LIST,
@@ -70,21 +71,24 @@ def _moment(value: str | None) -> datetime | None:
 async def workspace(db_session, api_client, monkeypatch):
     """The synthetic workspace with the profiles on top and agent reads on."""
     pin_profile_clock(monkeypatch)
-    await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
-    await db_session.commit()
-    await seed_company_profiles(db_session)
-    # Each seeded profile is a company the person follows, so it is on the roster
-    # and hiding it is a switch on its register row.
-    tracked = set((await db_session.execute(
-        select(TrackedCompany.slug).where(TrackedCompany.slug.in_(FOLLOWED))
-    )).scalars())
-    db_session.add_all(make_company(slug, slug.title()) for slug in FOLLOWED if slug not in tracked)
-    await db_session.execute(
-        update(TrackedCompany).where(TrackedCompany.slug.in_(FOLLOWED)).values(enabled=True, status="active")
-    )
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
-    await ensure_workspace_id(db_session)
-    await db_session.commit()
+
+    async def build() -> None:
+        await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
+        await db_session.commit()
+        await seed_company_profiles(db_session)
+        # Each seeded profile is a company the person follows, so it is on the roster
+        # and hiding it is a switch on its register row.
+        tracked = set((await db_session.execute(
+            select(TrackedCompany.slug).where(TrackedCompany.slug.in_(FOLLOWED))
+        )).scalars())
+        db_session.add_all(make_company(slug, slug.title()) for slug in FOLLOWED if slug not in tracked)
+        await db_session.execute(
+            update(TrackedCompany).where(TrackedCompany.slug.in_(FOLLOWED)).values(enabled=True, status="active")
+        )
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
+        await ensure_workspace_id(db_session)
+
+    await built_once(db_session, "companies", build)
     return db_session
 
 

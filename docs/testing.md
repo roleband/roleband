@@ -462,6 +462,10 @@ the `db_session` fixture from `backend/tests/conftest.py`:
   database.
 - `api_client` drives the real FastAPI routes on the scratch database, a fresh
   session per request, so commit your seed rows.
+- A workspace many tests start from goes through `built_once`
+  (`backend/tests/snapshots.py`): the first test of a process builds it, and later
+  ones get a copy of its rows. The copy holds the database only, so keep a patch in
+  the fixture around it.
 
 Autouse guards fail a test that reaches the live database
 (`tracker.db.session.get_engine`; take the `scratch_scope` fixture instead,

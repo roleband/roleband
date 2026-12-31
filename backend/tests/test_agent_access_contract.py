@@ -21,6 +21,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from scripts.seed_synthetic import seed, task_req_id
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, get_agent_access, set_agent_access
 from tracker.agents.operations import policy
 from tracker.agents.operations.catalog import REGISTERED
@@ -45,10 +46,12 @@ WRITES = [d for d in REGISTERED if d.access == "write" and d.action_group is not
 
 @pytest_asyncio.fixture
 async def workspace(db_session, scratch_scope):
-    await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True, groups=STORED))
-    await ensure_workspace_id(db_session)
-    await db_session.commit()
+    async def build() -> None:
+        await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=True, groups=STORED))
+        await ensure_workspace_id(db_session)
+
+    await built_once(db_session, "access", build)
     return db_session
 
 

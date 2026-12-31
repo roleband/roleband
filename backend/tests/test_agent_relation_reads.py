@@ -20,8 +20,9 @@ from sqlalchemy import select, update
 
 from scripts.seed_synthetic import seed
 from tests.factories import make_company
-from tests.lineage_contract_seed import seed_lineage_contract
+from tests.lineage_contract_seed import SeededLineage, seed_lineage_contract
 from tests.place_set_rows import place_set_job, unit_vector
+from tests.snapshots import built_once
 from tracker.agents.config import AgentAccessConfig, set_agent_access
 from tracker.agents.operations.opportunities import GET_MANY_MAX_IDS, read_rest
 from tracker.agents.operations.outcomes import outcome
@@ -37,15 +38,18 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 @pytest_asyncio.fixture
 async def workspace(db_session, api_client):
     """The synthetic workspace with lineage stacks, twins and a place set, agent reads on."""
-    await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
-    await db_session.commit()
-    lineage = await seed_lineage_contract(db_session, local_model=False)
-    for n, city in enumerate(("London", "Bristol", "St Albans"), start=1):
-        await place_set_job(db_session, n, city)
-    await rebuild_place_sets(db_session)
-    await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
-    await ensure_workspace_id(db_session)
-    await db_session.commit()
+    async def build() -> SeededLineage:
+        await seed(db_session, 8, seed_value=1, derived=False, agent_tasks=True)
+        await db_session.commit()
+        lineage = await seed_lineage_contract(db_session, local_model=False)
+        for n, city in enumerate(("London", "Bristol", "St Albans"), start=1):
+            await place_set_job(db_session, n, city)
+        await rebuild_place_sets(db_session)
+        await set_agent_access(db_session, AgentAccessConfig(enabled=True, allow_writes=False))
+        await ensure_workspace_id(db_session)
+        return lineage
+
+    lineage = await built_once(db_session, "relations", build)
     return db_session, lineage
 
 
