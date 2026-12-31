@@ -472,6 +472,12 @@ def test_a_description_is_read_through_any_depth_of_wrappers():
     assert marked_posting(page)["descriptionHtml"] == "<p>Join us.</p>"
 
 
+def test_words_styled_apart_keep_the_space_between_them():
+    page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description"> '
+            "<div><strong>Join</strong> <em>us</em></div> </div></article>")
+    assert marked_posting(page)["descriptionHtml"] == "<strong>Join</strong> <em>us</em>"
+
+
 def test_a_description_of_several_blocks_loses_none():
     page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description">'
             "Join us. <div><p>One.</p></div> <div><p>Two.</p></div></div></article>")

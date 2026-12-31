@@ -159,10 +159,11 @@ def _inner_html(node: Node) -> str | None:
     if not node.text().strip():
         return None
     while True:
-        children = [child for child in node.iter(include_text=True) if child.tag != "-text" or child.text().strip()]
-        if len(children) != 1 or children[0].tag != "div":
-            return "".join(child.html or "" for child in children)
-        node = children[0]
+        children = list(node.iter(include_text=True))
+        filled = [child for child in children if child.tag != "-text" or child.text().strip()]
+        if len(filled) != 1 or filled[0].tag != "div":
+            return "".join(child.html or "" for child in children).strip()
+        node = filled[0]
 
 
 def marked_posting(page: str) -> dict[str, str | None] | None:
