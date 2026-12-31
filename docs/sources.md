@@ -49,10 +49,7 @@ and response bytes (`scrape_source_runs`), or NULL when its reads never reached
 the shared transports. [Provider recovery](decisions/0072-provider-recovery-stays-in-collection.md)
 describes the alternative methods and their authority.
 
-On Workday, the first HTTP 429 pauses the responding host across app processes.
-Scans, posting reads and description backfill consult the same pause, including
-manual work. [Workday cooldown](decisions/0081-workday-shares-a-cooldown-per-host.md)
-describes the fallback delay and how the host is tried again.
+See the [shared Workday cooldown](decisions/0081-workday-shares-a-cooldown-per-host.md).
 
 ## Walled and user-directed sources
 

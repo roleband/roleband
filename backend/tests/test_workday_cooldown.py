@@ -48,14 +48,17 @@ def shared_clock(tmp_path, monkeypatch):
 @pytest.mark.parametrize(("retry_after", "seconds"), [
     ("30", 30),
     (format_datetime(_NOW + timedelta(seconds=300), usegmt=True), 300),
+    ("315360000", 86_400),
+    (format_datetime(_NOW + timedelta(days=365), usegmt=True), 86_400),
     (None, 900),
     ("later", 900),
+    ("²", 900),
 ])
 async def test_first_workday_429_holds_the_actual_host_across_request_paths(
     shared_clock, monkeypatch, retry_after, seconds,
 ):
     requests = []
-    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    headers = [(b"Retry-After", retry_after.encode("latin-1"))] if retry_after is not None else []
 
     async def respond(_transport, request):
         requests.append((request.method, request.url.host))
@@ -204,7 +207,7 @@ async def test_description_backfill_429_defers_the_same_host_for_a_manual_scan(
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
     rows = []
-    for slug, host, req_ids in (("example", _HOST, ["JR1", "JR2"]), ("peer", _PEER, ["JR3"])):
+    for slug, host, req_ids in (("example", _HOST, ["JR1", "JR2"]), ("peer", _PEER, ["JR3", "JR4"])):
         db_session.add(TrackedCompany(
             slug=slug, display=slug.title(), adapter="workday", board_token=f"{host}|Careers",
             enabled=True, status="active", consent_fingerprint="directed:fixture", scan_on_schedule=True,
@@ -213,17 +216,21 @@ async def test_description_backfill_429_defers_the_same_host_for_a_manual_scan(
             rows.append(Job(
                 company=slug, req_id=req_id, dedupe_key=f"{slug}:{req_id}",
                 title="Staff Product Manager", url=f"https://{host}/Careers{_JOB_PATH.removesuffix('JR1')}{req_id}",
-                status="open", in_scope=True, first_seen=_NOW - timedelta(seconds=3 - len(rows)), last_seen=_NOW,
+                status="open", in_scope=True, first_seen=_NOW - timedelta(seconds=4 - len(rows)), last_seen=_NOW,
                 description_sections=[], level_band="staff", family="product_management",
                 locations=["London, United Kingdom"], location_groups=["london"],
             ))
     db_session.add_all(rows)
     await db_session.commit()
 
-    assert await backfill_missing_descriptions(db_session, limit=25) == [rows[2].id]
+    assert await backfill_missing_descriptions(db_session, limit=3) == [rows[2].id]
     assert sent == [("GET", _HOST), ("GET", _PEER)]
+
+    # The oldest owed descriptions are still at the cooling host.
+    assert await backfill_missing_descriptions(db_session, limit=1) == [rows[3].id]
+    assert sent == [("GET", _HOST), ("GET", _PEER), ("GET", _PEER)]
 
     result = await pipeline.run_pipeline(companies=["example"], hydrate=False)
     assert result["per_source"]["example"]["service_hold"]
     assert result["closed"] == 0
-    assert sent == [("GET", _HOST), ("GET", _PEER)]
+    assert sent == [("GET", _HOST), ("GET", _PEER), ("GET", _PEER)]

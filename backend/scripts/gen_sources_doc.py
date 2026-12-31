@@ -119,10 +119,7 @@ and response bytes (`scrape_source_runs`), or NULL when its reads never reached
 the shared transports. [Provider recovery](decisions/{RECOVERY_DECISION})
 describes the alternative methods and their authority.
 
-On Workday, the first HTTP 429 pauses the responding host across app processes.
-Scans, posting reads and description backfill consult the same pause, including
-manual work. [Workday cooldown](decisions/{WORKDAY_COOLDOWN_DECISION})
-describes the fallback delay and how the host is tried again.
+See the [shared Workday cooldown](decisions/{WORKDAY_COOLDOWN_DECISION}).
 
 ## Walled and user-directed sources
 

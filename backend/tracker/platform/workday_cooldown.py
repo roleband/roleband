@@ -39,6 +39,10 @@ class _Cooldown:
     streak: int = 0
     probe_until: float = 0.0
 
+    @property
+    def held_until(self) -> float:
+        return max(self.until, self.probe_until)
+
     @classmethod
     def load(cls, path: Path) -> _Cooldown:
         record = private_records.load(path) or {}
@@ -55,12 +59,11 @@ class _Cooldown:
 class WorkdayCooldown:
     def __init__(self, directory: Path, host: str) -> None:
         self.host = host
-        self._path = directory / f"{host}.cooldown.json"
+        self._path = directory / f"{host}.json"
         self._lock_path = self._path.with_suffix(".lock")
 
     def held_until(self) -> float:
-        state = _Cooldown.load(self._path)
-        return max(state.until, state.probe_until)
+        return _Cooldown.load(self._path).held_until
 
     def check(self, *, attempted: bool = False) -> None:
         remaining = self.held_until() - _now()
@@ -82,7 +85,7 @@ class WorkdayCooldown:
             return None
         with self._locked() as state:
             now = _now()
-            remaining = max(state.until, state.probe_until) - now
+            remaining = state.held_until - now
             if remaining > 0:
                 raise WorkdayRateLimited(self.host, remaining)
             if not state.streak:
@@ -92,13 +95,17 @@ class WorkdayCooldown:
             return probe
 
     def throttled(self, retry_after: str | None) -> WorkdayRateLimited:
+        # A checkout's pacing directory can inherit permissions that Windows
+        # rejects for private records. Keep these records in their own directory.
+        private_records.private_folder(self._path.parent)
         with self._locked() as state:
             now = _now()
             wait = retry_after_seconds(retry_after, datetime.fromtimestamp(now, UTC))
             streak = min(_MAX_STREAK, state.streak + (state.until <= now))
-            if wait is None or not math.isfinite(wait):
-                wait = min(_MAX_BACKOFF, _INITIAL_BACKOFF * 2 ** (streak - 1))
-            until = max(state.until, now + max(1.0, wait))
+            if wait is None:
+                wait = _INITIAL_BACKOFF * 2 ** (streak - 1)
+            delay = min(_MAX_BACKOFF, max(1.0, wait))
+            until = max(state.until, now + delay)
             private_records.save(self._path, asdict(_Cooldown(until, streak)))
         return WorkdayRateLimited(self.host, until - now, attempted=True)
 
@@ -109,8 +116,25 @@ class WorkdayCooldown:
                 private_records.save(self._path, asdict(_Cooldown()))
 
 
+def _cooldown_directory() -> Path | None:
+    if directory := shared_pacing_directory():
+        return directory / "workday-cooldowns"
+    return None
+
+
+def cooling_workday_hosts() -> tuple[str, ...]:
+    directory = _cooldown_directory()
+    if directory is None:
+        return ()
+    now = _now()
+    return tuple(sorted(
+        path.stem for path in directory.glob("*.json")
+        if _HOST.fullmatch(path.stem) and _Cooldown.load(path).held_until > now
+    ))
+
+
 def cooldown_for_host(host: str) -> WorkdayCooldown | None:
-    directory = shared_pacing_directory()
+    directory = _cooldown_directory()
     host = host.lower().rstrip(".")
     if directory is not None and _HOST.fullmatch(host):
         return WorkdayCooldown(directory, host)

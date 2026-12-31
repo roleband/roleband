@@ -152,7 +152,9 @@ def backoff_for_status(headers: httpx.Headers, attempt: int, retry: RetryPolicy)
     header = _retry_after(headers)
     seconds = retry_after_seconds(header, datetime.now(UTC))
     # A date already past comes from a clock behind ours: it names no wait.
-    return seconds if seconds or header.isdigit() else backoff_for_transport_error(attempt, retry)
+    if seconds is not None and (seconds or header.isdigit()):
+        return seconds
+    return backoff_for_transport_error(attempt, retry)
 
 
 class RetryDeadlineExceeded(Exception):
