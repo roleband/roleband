@@ -522,6 +522,18 @@
 
 .intel-access-grid tbody td { text-align: center; }
 
+/* What the row above covers that its name alone would not say: a line of its
+   own across the grid, since the name's column is a few words wide on a phone. */
+.intel-access-grid tbody .intel-access-note {
+  height: auto;
+  padding: 0 0 var(--app-space-3);
+  border-top: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  line-height: 1.45;
+  text-align: left;
+}
+
 .intel-access-grid thead .intel-access-pad { width: 136px; }
 
 .intel-access-cell {
@@ -1352,4 +1364,136 @@
 
 .intel-scope-counts {
   min-height: 1.5em;
+}
+
+/* ---- what the person told their assistant ------------------------------- */
+
+.intel-told-head { display: grid; gap: var(--app-space-2); }
+
+.intel-told-intro {
+  max-width: 760px;
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: var(--app-type-body);
+  line-height: 1.5;
+}
+
+.intel-told-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: the person's words with what is known about them on the left, what
+   can be done on the right, under the words where there is no room beside. */
+.intel-told-entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--app-space-2) var(--app-space-5);
+  padding: var(--app-space-3) 0;
+  border-top: 1px solid var(--app-border);
+}
+
+.intel-told-copy {
+  display: grid;
+  flex: 1 1 320px;
+  gap: var(--app-space-1);
+  justify-items: start;
+  min-width: 0;
+  max-width: 760px;
+}
+
+/* The words as they were said: their line breaks stay, and a long unspaced
+   run breaks where it must instead of widening the card. */
+.intel-told-words {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--app-type-name);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.intel-told-entry[data-forgotten] .intel-told-words { color: var(--app-text-muted); }
+
+.intel-told-facts,
+.intel-told-forgotten {
+  color: var(--app-text-muted);
+  font-size: var(--app-type-meta);
+  line-height: 1.5;
+}
+
+/* The facts run on as one line of text, each dot kept with the fact before it,
+   so a long role's name wraps without a dot starting a line. The first space
+   after the escape ends it; the second is the one shown. */
+.intel-told-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.intel-told-facts > li { display: inline; }
+
+.intel-told-facts > li + li::before { content: "\00A0\00B7  " / ""; }
+
+.intel-told-forgotten { margin: 0; }
+
+.intel-told-earlier {
+  display: grid;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0 0 0 var(--app-space-3);
+  border-left: 1px solid var(--app-border-strong);
+  color: var(--app-text-muted);
+  font-size: var(--app-type-body);
+  line-height: 1.5;
+  list-style: none;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.intel-told-earlier[hidden] { display: none; }
+
+.intel-told-acts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.intel-told-form.ledger-form {
+  flex: 1 1 100%;
+  max-width: 760px;
+  padding: 0;
+}
+
+.intel-told-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding-top: var(--app-space-3);
+  border-top: 1px solid var(--app-border);
+}
+
+.intel-told-delete-all { margin-left: auto; }
+
+.intel-told-question {
+  display: grid;
+  gap: var(--app-space-3);
+  font-size: var(--app-type-body);
+  line-height: 1.5;
+}
+
+.intel-told-question > p { margin: 0; }
+
+.intel-told-question > blockquote {
+  margin: 0;
+  padding-left: var(--app-space-3);
+  border-left: 2px solid var(--app-border-strong);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }

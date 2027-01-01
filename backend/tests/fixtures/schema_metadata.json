@@ -1,7 +1,7 @@
 {
  "_why": "The schema as the models declare it, frozen so a change to a column, index, constraint or default cannot land without showing up in a reviewer's diff. `alembic check` already answers 'do the models and the migrations agree?', but only against a live cluster and only in a CI log; this fixture answers 'did the models change at all?' with no database, in the pull request itself. The two claims are independent: a model edit WITH a matching migration keeps `check` green and still belongs in review, which is what this catches. Regenerate deliberately, in the same change as the migration: `.venv/bin/python -m scripts.freeze_schema_metadata`.",
  "embedding_dim": 768,
- "table_count": 94,
+ "table_count": 95,
  "classes": {
   "AgentActivity": "agent_activity",
   "AgentCredential": "agent_credentials",
@@ -94,6 +94,7 @@
   "SourceBinding": "source_bindings",
   "SourceBindingTuning": "source_binding_tuning",
   "SyncScheduleState": "sync_schedule_state",
+  "ToldEntry": "told_entries",
   "TrackedCompany": "tracked_company",
   "UsageEvent": "usage_events",
   "WorkspaceIdentity": "workspace_identity"
@@ -2926,6 +2927,41 @@
    "python_onupdate": {
     "updated_at": "now()"
    },
+   "comment": null,
+   "column_comments": {}
+  },
+  "told_entries": {
+   "create": [
+    "CREATE TABLE told_entries (",
+    "    id SERIAL NOT NULL,",
+    "    words TEXT NOT NULL,",
+    "    topic TEXT NOT NULL,",
+    "    asked TEXT,",
+    "    job_id INTEGER,",
+    "    role_title TEXT,",
+    "    role_company TEXT,",
+    "    pinned BOOLEAN NOT NULL,",
+    "    told_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    told_at_exact BOOLEAN NOT NULL,",
+    "    made_by VARCHAR(16) NOT NULL,",
+    "    host VARCHAR(32),",
+    "    superseded_by INTEGER,",
+    "    superseded_at TIMESTAMP WITH TIME ZONE,",
+    "    hidden_at TIMESTAMP WITH TIME ZONE,",
+    "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_told_entry_made_by CHECK (made_by IN ('person', 'assistant')),",
+    "    CONSTRAINT ck_told_entry_superseded CHECK ((superseded_by IS NULL) = (superseded_at IS NULL)),",
+    "    CONSTRAINT ck_told_entry_not_itself CHECK (superseded_by <> id),",
+    "    FOREIGN KEY(job_id) REFERENCES jobs (id) ON DELETE SET NULL,",
+    "    FOREIGN KEY(superseded_by) REFERENCES told_entries (id) ON DELETE CASCADE",
+    ")"
+   ],
+   "indexes": [
+    "CREATE INDEX ix_told_entries_job_id ON told_entries (job_id)",
+    "CREATE INDEX ix_told_entries_superseded_by ON told_entries (superseded_by)"
+   ],
+   "python_defaults": {},
+   "python_onupdate": {},
    "comment": null,
    "column_comments": {}
   },

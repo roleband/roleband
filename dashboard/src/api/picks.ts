@@ -39,8 +39,10 @@ export const picksApi = {
   /** The most roles read in a day, from 1 to the state's `daily_limit_max`. */
   setPicksDailyLimit: (daily_limit: number) => putJSON<PicksState>("/api/picks/mode", { daily_limit }),
   /** Delete the CV, what was read from it, the brief and the reasons on past
-   *  picks; the mode goes back to never set up. */
-  removePicksSetup: () => deleteJSON<PicksSetupRemoved>("/api/picks/setup"),
+   *  picks; the mode goes back to never set up. What the person told their
+   *  assistant goes too only when `withTold` asks for it. */
+  removePicksSetup: (withTold: boolean) =>
+    deleteJSON<PicksSetupRemoved>(withTold ? "/api/picks/setup?with_told=true" : "/api/picks/setup"),
   picksScope: (signal?: AbortSignal) => getJSON<PicksScopeRead>("/api/picks/scope", signal),
   /** A dry run answers the counts and saves nothing. */
   changePicksScope: (change: PicksScopeInput) => patchJSON<PicksScopeResult>("/api/picks/scope", change),

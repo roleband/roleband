@@ -88,6 +88,8 @@ error-offer-held = Este puesto ya tiene una oferta. Quítala primero e inténtal
 
 error-offer-not-found = La pestaña Acciones ya no guarda ninguna oferta.
 
+error-told-not-found = Eso se corrigió o se eliminó en otro lugar.
+
 error-scheduling-unavailable-unnamed = El escaneo está en pausa o desactivado para esta empresa.
 
 error-try-again = Inténtalo de nuevo.

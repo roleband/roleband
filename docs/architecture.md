@@ -1752,8 +1752,10 @@ Activity rows of the writes that saved something about the person, the
 background, its documents, the brief and the scope (`receipts.forget` and
 `activity.forget`, the one place each is deleted, so neither `command_receipts`
 nor `agent_activity` is append only), since a receipt repeats the whole answer
-and a change's row lists the values it wrote; and returns the mode to never set
-up. Saved roles, hidden roles, postings, runs and verdict rows stay, as do
+and a change's row lists the values it wrote; drops what the person said in
+passing for Top picks during first setup (`first_setup.forget_remarks`); and returns the mode to never set
+up. What they told their assistants about themselves goes only with
+`with_told`. Saved roles, hidden roles, postings, runs and verdict rows stay, as do
 the Activity rows of every other operation. Files go before rows. A Remove
 that fails after deleting the files leaves no CV on disk, only rows naming
 files that are gone; one that fails while deleting them leaves the file it
@@ -2177,13 +2179,33 @@ the review step on the board chooses the draft its card named (`cv_to_review`,
 that step again takes back that choice alone
 ([0074](decisions/0074-an-assistants-cv-waits-for-the-person.md)). What the
 assistant noted while it made that CV is one `pursuit_cv_notes` row per pursuit
-(`tracker/agents/cv_notes.py`): the open questions, what the person told it, the
-points the posting asks with the CV's lines, and the scores. `pursuits.save_cv_notes`
+(`tracker/agents/cv_notes.py`): the open questions, the points the posting asks with
+the CV's lines, and the scores. `pursuits.save_cv_notes`
 replaces it whole against the revision read, and refuses quotes that are not in the
 posting's text or in the draft it names, whose words `tracker/agents/document_text.py`
 reads for that alone. `document_id` goes null when another draft takes the place of
 that one (`about_draft` stays), so its score is never read as the new draft's
-([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)). A role's one CV
+([0076](decisions/0076-an-assistant-leaves-notes-on-a-cv.md)).
+
+**What the person told their assistants.** `told_entries` (`tracker/agents/told.py`)
+keeps each thing the person said about themselves, once, for every role: their words,
+a topic, the question, the day and the role it came up on. `superseded_by` names the
+entry that corrected one, `hidden_at` is set when an assistant was told to forget it,
+and the entries nothing replaced lead. Words are compared without case, spaces or a
+final stop, so two apps never keep one answer twice, and every write holds one
+advisory lock from before its first read. `pursuits.cv_notes` hands over what was said
+for this role and its reposts (`told`) and for others (`told_before`, 8,000 bytes at
+most, `told_before_left_out` for the rest): pinned first, then closest to the posting
+by `tracker/agents/word_match.py`, then newest. The `told` lines of
+`pursuits.save_cv_notes` are added here and never taken away; the column of that name
+on `pursuit_cv_notes` keeps the lines from before and is read by nothing. `told.list`
+searches these entries with the person's notes on roles, comments, interview notes,
+dismissal reasons and active brief (`told_search.py`); `told.save` and `told.forget`
+change them and answer no word of them. Settings › AI reads and changes them through
+`/api/told`, where deleting an entry also takes the same line out of that old column
+([0088](decisions/0088-what-you-tell-an-assistant-is-kept-for-every-role.md)).
+
+**The CV step and what was sent.** A role's one CV
 step has the kind `tailor_cv`, or `review_cv` while such a draft waits; keeping
 or choosing a CV ticks it. Each application sent is a
 `pursuit_submissions` row: the person's own move that applies (from Saved,

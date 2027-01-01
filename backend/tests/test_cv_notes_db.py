@@ -145,7 +145,8 @@ async def test_a_save_replaces_the_whole_set(api_client, role):
     await _saved(api_client, role, open=[QUESTION], told=[TOLD])
     await _saved(api_client, role, 1, told=["Never ran Kubernetes"])
     read = await _read(api_client, role)
-    assert (read["revision"], read["open"], read["told"]) == (2, [], ["Never ran Kubernetes"])
+    assert (read["revision"], read["open"]) == (2, [])
+    assert read["told"] == [TOLD, "Never ran Kubernetes"], "what the person said is no part of the set"
 
 
 async def test_a_second_conversation_never_overwrites_notes_it_did_not_read(api_client, role):

@@ -48,6 +48,7 @@ class ErrorCode(StrEnum):
     DOCUMENT_NOT_FOUND = "document-not-found"
     SUBMISSION_NOT_FOUND = "submission-not-found"
     MOVE_NOT_FOUND = "move-not-found"
+    TOLD_NOT_FOUND = "told-not-found"
     PLUGIN_NOT_FOUND = "plugin-not-found"
     CREDENTIAL_NOT_FOUND = "credential-not-found"
     # The request itself is malformed: a client defect, said generically.

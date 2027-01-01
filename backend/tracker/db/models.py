@@ -1887,7 +1887,8 @@ class PursuitCvNotes(Base):
     the CV the points and the score are about. `about_draft` with none means
     that draft gave its place to another since; without it, the notes are from
     before there was a draft. `quotes_checked` is false when the CV's words
-    could not be read, so its quotes stand on the assistant's word."""
+    could not be read, so its quotes stand on the assistant's word. `told` holds
+    lines `told_entries` also holds; a save adds none to it."""
 
     __tablename__ = "pursuit_cv_notes"
 
@@ -1912,6 +1913,46 @@ class PursuitCvNotes(Base):
         CheckConstraint("score BETWEEN 0 AND 100 AND score % 5 = 0", name="ck_pursuit_cv_notes_score"),
         CheckConstraint("usual_score BETWEEN 0 AND 100 AND usual_score % 5 = 0", name="ck_pursuit_cv_notes_usual_score"),
         CheckConstraint("about_draft OR (document_id IS NULL AND score IS NULL)", name="ck_pursuit_cv_notes_about"),
+    )
+
+
+class ToldEntry(Base):
+    """One thing the person told an assistant about themselves, in their words,
+    for every role (`tracker.agents.told`).
+
+    The words never change. `superseded_by` is the entry that corrected this
+    one; without it the entry leads. `hidden_at` is set when an assistant was
+    told to forget a leading entry: no assistant sees it or what it replaced,
+    and the person may still bring it back or delete it. `role_title` and
+    `role_company` are those of the role it came up on, kept so the entry makes
+    sense once that role is gone. `told_at_exact` is false for a line carried
+    over from the notes on a CV, whose day is that of the notes. `host` is the
+    assistant that kept it, null when the person wrote it or it is not known."""
+
+    __tablename__ = "told_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    words: Mapped[str] = mapped_column(Text, nullable=False)
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    asked: Mapped[str | None] = mapped_column(Text, nullable=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    role_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    role_company: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    told_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    told_at_exact: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    made_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    host: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    superseded_by: Mapped[int | None] = mapped_column(
+        ForeignKey("told_entries.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("made_by IN ('person', 'assistant')", name="ck_told_entry_made_by"),
+        CheckConstraint("(superseded_by IS NULL) = (superseded_at IS NULL)", name="ck_told_entry_superseded"),
+        CheckConstraint("superseded_by <> id", name="ck_told_entry_not_itself"),
     )
 
 

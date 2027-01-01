@@ -140,6 +140,18 @@ activity-drafted-cv = Drafted a CV for a role
 activity-noted-cv-role = Saved notes on your CV for { $title } at { $company }
 # kind=status note="The same, by an app the person does not share postings with, so no role is named"
 activity-noted-cv = Saved notes on a CV for a role
+# kind=status note="The assistant kept things the person said about themselves, for every role; 'it' is the assistant named beside the line"
+activity-kept-told = { $count ->
+    [one] Kept { $count } thing you told it
+   *[other] Kept { $count } things you told it
+}
+# kind=status note="The same, when everything it was asked to keep was kept already"
+activity-kept-told-none = Kept nothing new of what you told it
+# kind=status note="The person asked an assistant to forget things they had told it: no assistant sees them from then on, and the person still does in Settings › AI"
+activity-forgot-told = { $count ->
+    [one] Forgot { $count } thing you told it
+   *[other] Forgot { $count } things you told it
+}
 # kind=status note="$stage is a stage of a role the person pursues, such as Interviewing"
 activity-moved-role = Moved { $title } at { $company } to { $stage }
 # kind=status

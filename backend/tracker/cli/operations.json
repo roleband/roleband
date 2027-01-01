@@ -24889,7 +24889,8 @@
    "contract_version": "1.0",
    "data_classes": [
     "private_pursuit",
-    "candidate"
+    "candidate",
+    "public_posting"
    ],
    "engine_effects": {
     "external_action": false,
@@ -24924,6 +24925,52 @@
    "operation": "pursuits.cv_notes",
    "output_schema": {
     "$defs": {
+     "CameUpOn": {
+      "additionalProperties": false,
+      "description": "The role an entry came up on, or the one the text is about.",
+      "properties": {
+       "company": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Company",
+        "x-text": "identifier"
+       },
+       "opportunity_id": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Opportunity Id"
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Title",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "opportunity_id"
+      ],
+      "title": "CameUpOn",
+      "type": "object"
+     },
      "NotedLine": {
       "additionalProperties": false,
       "properties": {
@@ -25017,6 +25064,60 @@
       ],
       "title": "NotedQuestion",
       "type": "object"
+     },
+     "ToldBefore": {
+      "additionalProperties": false,
+      "properties": {
+       "pinned": {
+        "title": "Pinned",
+        "type": "boolean"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "role": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/CameUpOn"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "told_at": {
+        "format": "date-time",
+        "title": "Told At",
+        "type": "string"
+       },
+       "told_at_exact": {
+        "title": "Told At Exact",
+        "type": "boolean"
+       },
+       "topic": {
+        "title": "Topic",
+        "type": "string",
+        "x-text": "content"
+       },
+       "words": {
+        "title": "Words",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "ref",
+       "words",
+       "topic",
+       "told_at",
+       "told_at_exact",
+       "pinned",
+       "role"
+      ],
+      "title": "ToldBefore",
+      "type": "object"
      }
     },
     "additionalProperties": false,
@@ -25104,6 +25205,19 @@
       "type": "array",
       "x-text": "content"
      },
+     "told_before": {
+      "items": {
+       "$ref": "#/$defs/ToldBefore"
+      },
+      "title": "Told Before",
+      "type": "array"
+     },
+     "told_before_left_out": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Told Before Left Out",
+      "type": "integer"
+     },
      "usual_score": {
       "anyOf": [
        {
@@ -25128,7 +25242,7 @@
    "required_scopes": [
     "agent_access.enabled"
    ],
-   "summary": "Read the notes on the CV for a pursuit: the open questions, what the person told, how each thing the posting asks stands in the CV, and the score.",
+   "summary": "Read the notes on the CV for a pursuit: the open questions, how each thing the posting asks stands in the CV, and the score; and what the person told an assistant about themselves, for this role and for others.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -27958,7 +28072,7 @@
       "title": "Score"
      },
      "told": {
-      "description": "Each fact the person told you that their files do not hold, in their words.",
+      "description": "Each fact the person told you that their files do not hold, in their words. It is kept for every role, and leaving one out removes nothing. told.save keeps it with its topic, and corrects one.",
       "items": {
        "maxLength": 600,
        "minLength": 1,
@@ -33047,6 +33161,633 @@
    ]
   },
   {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "refs": [
+      "told:12"
+     ]
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "refs": {
+      "description": "The ref of each entry to forget, as told.list gave it.",
+      "items": {
+       "pattern": "^told:[1-9][0-9]{0,8}$",
+       "type": "string",
+       "x-text": "identifier"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Refs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "refs"
+    ],
+    "title": "ToldForgetInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "told.forget",
+   "output_schema": {
+    "$defs": {
+     "Elsewhere": {
+      "additionalProperties": false,
+      "description": "Another place that still says something like it. `told:15` can be forgotten too; the person changes the others.",
+      "properties": {
+       "opportunity_id": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Opportunity Id"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "source": {
+        "enum": [
+         "told",
+         "role_notes",
+         "comment",
+         "interview_notes",
+         "dismissal",
+         "brief",
+         "cv_notes"
+        ],
+        "title": "Source",
+        "type": "string",
+        "x-text": "code"
+       }
+      },
+      "required": [
+       "ref",
+       "source",
+       "opportunity_id"
+      ],
+      "title": "Elsewhere",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "refs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Refs",
+      "type": "array",
+      "x-text": "identifier"
+     },
+     "still_in": {
+      "items": {
+       "$ref": "#/$defs/Elsewhere"
+      },
+      "title": "Still In",
+      "type": "array"
+     }
+    },
+    "required": [
+     "refs",
+     "still_in"
+    ],
+    "title": "ToldForgotten",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Take entries away from every assistant, when the person asks you to forget them. They stay in the app, where only the person deletes them for good. `still_in` names other places that say something like it.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate",
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "words": [
+      "team size",
+      "people managed"
+     ]
+    },
+    {
+     "source": [
+      "told"
+     ]
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "cursor": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The next_cursor of the previous page, read with the same words.",
+      "title": "Cursor"
+     },
+     "limit": {
+      "default": 20,
+      "description": "Entries on one page.",
+      "maximum": 50,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only what came up on this opportunity.",
+      "title": "Opportunity Id"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only what is from this day or later.",
+      "title": "Since"
+     },
+     "source": {
+      "description": "Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default.",
+      "items": {
+       "enum": [
+        "told",
+        "role_notes",
+        "comment",
+        "interview_notes",
+        "dismissal",
+        "brief"
+       ],
+       "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Source",
+      "type": "array"
+     },
+     "words": {
+      "description": "What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first.",
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string",
+       "x-text": "content"
+      },
+      "maxItems": 5,
+      "title": "Words",
+      "type": "array"
+     }
+    },
+    "title": "ToldListInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "told.list",
+   "output_schema": {
+    "$defs": {
+     "CameUpOn": {
+      "additionalProperties": false,
+      "description": "The role an entry came up on, or the one the text is about.",
+      "properties": {
+       "company": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Company",
+        "x-text": "identifier"
+       },
+       "opportunity_id": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Opportunity Id"
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Title",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "opportunity_id"
+      ],
+      "title": "CameUpOn",
+      "type": "object"
+     },
+     "FoundWords": {
+      "additionalProperties": false,
+      "properties": {
+       "asked": {
+        "title": "Asked",
+        "type": "string",
+        "x-text": "content"
+       },
+       "at": {
+        "format": "date-time",
+        "title": "At",
+        "type": "string"
+       },
+       "at_exact": {
+        "title": "At Exact",
+        "type": "boolean"
+       },
+       "by": {
+        "enum": [
+         "person",
+         "assistant",
+         "either"
+        ],
+        "title": "By",
+        "type": "string",
+        "x-text": "code"
+       },
+       "cut": {
+        "title": "Cut",
+        "type": "boolean"
+       },
+       "earlier": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Earlier",
+        "type": "array",
+        "x-text": "content"
+       },
+       "pinned": {
+        "title": "Pinned",
+        "type": "boolean"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "role": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/CameUpOn"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "source": {
+        "enum": [
+         "told",
+         "role_notes",
+         "comment",
+         "interview_notes",
+         "dismissal",
+         "brief"
+        ],
+        "title": "Source",
+        "type": "string",
+        "x-text": "code"
+       },
+       "topic": {
+        "title": "Topic",
+        "type": "string",
+        "x-text": "content"
+       },
+       "words": {
+        "title": "Words",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "ref",
+       "source",
+       "by",
+       "words",
+       "cut",
+       "topic",
+       "asked",
+       "at",
+       "at_exact",
+       "pinned",
+       "role",
+       "earlier"
+      ],
+      "title": "FoundWords",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/$defs/FoundWords"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "items"
+    ],
+    "title": "ToldList",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Find what the person said about themselves, on any role: what they told an assistant, their notes, comments, interview notes and dismissals, and their brief. A corrected entry is answered in its newest words.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "write",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": true
+   },
+   "examples": [
+    {
+     "entries": [
+      {
+       "asked": "How big was the team you led?",
+       "opportunity_id": 4821,
+       "topic": "team size, people management",
+       "words": "I led twelve engineers at Harrowgate Systems."
+      }
+     ]
+    }
+   ],
+   "idempotency": "required_key",
+   "input_schema": {
+    "$defs": {
+     "SaidNow": {
+      "additionalProperties": false,
+      "properties": {
+       "asked": {
+        "default": "",
+        "description": "The question it answers.",
+        "maxLength": 400,
+        "title": "Asked",
+        "type": "string",
+        "x-text": "content"
+       },
+       "opportunity_id": {
+        "anyOf": [
+         {
+          "minimum": 1,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "The opportunity it came up on.",
+        "title": "Opportunity Id"
+       },
+       "pinned": {
+        "anyOf": [
+         {
+          "type": "boolean"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "True for what matters to nearly every role, which is then handed over first.",
+        "title": "Pinned"
+       },
+       "replaces": {
+        "description": "The ref of each earlier entry these words correct.",
+        "items": {
+         "pattern": "^told:[1-9][0-9]{0,8}$",
+         "type": "string",
+         "x-text": "identifier"
+        },
+        "maxItems": 20,
+        "title": "Replaces",
+        "type": "array"
+       },
+       "topic": {
+        "description": "A few words to find it by, in English and in their language.",
+        "maxLength": 120,
+        "minLength": 1,
+        "title": "Topic",
+        "type": "string",
+        "x-text": "content"
+       },
+       "words": {
+        "description": "What they said about themselves, in their words, so that it makes sense alone: name the employer or the project it is about.",
+        "maxLength": 600,
+        "minLength": 1,
+        "title": "Words",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "words",
+       "topic"
+      ],
+      "title": "SaidNow",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "description": "One entry for each thing they said.",
+      "items": {
+       "$ref": "#/$defs/SaidNow"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Entries",
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries"
+    ],
+    "title": "ToldSaveInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "told.save",
+   "output_schema": {
+    "$defs": {
+     "SavedEntry": {
+      "additionalProperties": false,
+      "properties": {
+       "outcome": {
+        "enum": [
+         "kept",
+         "already_kept",
+         "corrected_since"
+        ],
+        "title": "Outcome",
+        "type": "string",
+        "x-text": "code"
+       },
+       "ref": {
+        "title": "Ref",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "ref",
+       "outcome"
+      ],
+      "title": "SavedEntry",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/$defs/SavedEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries"
+    ],
+    "title": "ToldSaved",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled",
+    "agent_access.allow_writes"
+   ],
+   "summary": "Keep what the person just told you about themselves and their files do not hold, for every role and every assistant. Only what they said: never a guess, and nothing from a posting. To correct an entry, name it in `replaces`. The outcome `corrected_since` kept nothing: they had corrected these words.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
    "access": "read",
    "availability": {
     "reason": "offline",
@@ -33262,6 +34003,7 @@
   "sources": "One careers page, fetched.",
   "status": "Which workspace and engine answer.",
   "steps": "A pursuit's next steps.",
+  "told": "What the person said about themselves.",
   "vocabulary": "Values a search filter accepts."
  },
  "routes": {
@@ -33592,6 +34334,18 @@
   "steps.undo": {
    "method": "POST",
    "path": "/api/agent/v1/pursuits/{opportunity_id}/steps/{step_id}/undo"
+  },
+  "told.forget": {
+   "method": "POST",
+   "path": "/api/agent/v1/told/forget"
+  },
+  "told.list": {
+   "method": "GET",
+   "path": "/api/agent/v1/told"
+  },
+  "told.save": {
+   "method": "POST",
+   "path": "/api/agent/v1/told"
   },
   "vocabulary.list": {
    "method": "GET",

@@ -1,7 +1,7 @@
 import samples from "../../src/api/notification-samples.json" with { type: "json" };
 import {
   agentAccessFixture, applicationCardFixture, funnelFixture, jobListFixture, notificationsFixture, pluginAdoptingFixture, pluginDetailFixture, pluginFixture, pluginLapsedFixture,
-  pluginRunContinuingFixture, pluginRunErroredFixture, pluginRunStoppedFixture, pluginsFixture, statusFixture, usageStateFixture,
+  pluginRunContinuingFixture, pluginRunErroredFixture, pluginRunStoppedFixture, pluginsFixture, statusFixture, toldItemFixture, usageStateFixture,
 } from "../../src/test/fixtures";
 import { expect, mockGet, test, type Page } from "./fixtures";
 import { installBoardRoutes, installJobDetailRoutes, twoJobList } from "./boardHarness";
@@ -222,6 +222,32 @@ test("the Top picks load failure, card, Remove question and scope dialog say onl
   await scope.locator(".intel-scope-place .ui-btn").first().click();
   await expect(scope.locator(".intel-picks-field-note")).toHaveText(/⟦/);
   expect(await unbracketed(page, "[role='dialog']"), "where the checks look").toEqual([]);
+});
+
+// The person's words and a role's name are theirs and the employer's, marked as such.
+test("what the person told their assistant, a correction and its question say only the catalog's words", async ({ page }) => {
+  await bootPseudo(page);
+  await installSettingsRoutes(page);
+  await mockGet(page, "/api/told", (route) => route.fulfill({ json: { items: [
+    toldItemFixture({ pinned: true, earlier: [{ words: "I managed ten people.", told_at: "2026-12-01T12:00:00Z" }] }),
+    toldItemFixture({ id: 2, told_at_exact: false, hidden: true }),
+    ...[3, 4, 5, 6].map((id) => toldItemFixture({ id, made_by: "person", host: null })),
+  ] } }));
+  await page.goto("/settings/intelligence");
+  const card = page.locator("[data-testid='told-card']");
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText(/⟦/);
+  await card.locator(".intel-told-disclose").click();
+  expect(await unbracketed(page, "[data-testid='told-card']"), "what the person told their assistant").toEqual([]);
+
+  await card.locator(".intel-told-acts .ui-btn").first().click();
+  // Figures: the scan reads a field's text as it reads the screen's.
+  await card.getByRole("textbox").fill("1".repeat(601));
+  await expect(card.locator(".intel-picks-field-note")).toHaveText(/⟦/);
+  expect(await unbracketed(page, "[data-testid='told-card']"), "a correction that is too long").toEqual([]);
+
+  await card.locator(".intel-told-delete-all").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await unbracketed(page, "[role='dialog']"), "the question before everything is deleted").toEqual([]);
 });
 
 /* The states a populated fixture never shows: nothing to list, a surface laid

@@ -153,6 +153,8 @@ class PicksRemovedResponse(Built):
     documents: int
     #: Past verdicts whose reasons were cleared.
     verdicts: int
+    #: Things the person told their assistants; 0 unless they asked for those too.
+    told: int
 
 
 class PicksScopeKind(Built):

@@ -2,7 +2,7 @@
 name: roleband
 description: Read and update the person's job search in RoleBand (opportunities, pursuits, companies they follow, recipes, radar) through the `roleband` command. Use when the person asks about roles, companies, pay or applications they track in RoleBand, asks to follow or stop following a company, asks for roles their radar does not show, or asks to tailor, write or change their CV or resume for a role.
 ---
-<!-- roleband skill, version 13. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband skill, version 15. `roleband connect` installed this file and `roleband capabilities` keeps it current; once you edit it, neither changes it. -->
 
 # RoleBand
 
@@ -10,7 +10,7 @@ description: Read and update the person's job search in RoleBand (opportunities,
 
 1. Start with the `capabilities` command to see what this engine offers: `data.resources` gives what each resource is for and the ids of its operations, and `data.unavailable_by_reason` names, under each reason, the operations the person's settings turn off. An older engine answers `data.unavailable` instead, each id with its reason. Where neither is there, or the value is null, availability is unknown: do not take an operation to be available.
 2. Before calling an operation, run the `describe` command with an id from that list. It gives what the operation does, its input schema, its effects and the setting that controls it.
-3. Call an operation by its id as words: `opportunities.search` is `roleband opportunities search`. A field the operation's address names is an argument (`roleband opportunities get 4821`); a plain value or list field is a flag (`level_band` is `--level-band`; repeat a list flag for more values). A nested field, such as the `document` of `recipes validate`, has no flag: give it in one JSON object with `--input @FILE`, or `--input -` reading `echo '{...}' | roleband ...`. Arguments and flags add the fields that object leaves out; a field given both ways fails with exit 2. `--help` after the command lists the flags.
+3. Call an operation by its id as words: `opportunities.search` is `roleband opportunities search`. A field the operation's address names is an argument (`roleband opportunities get 4821`); a plain value or list field is a flag (`level_band` is `--level-band`; repeat a list flag for more values). A nested field, such as the `document` of `recipes validate`, has no flag: give it in one JSON object with `--input @FILE`, or `--input -` reading `echo '{...}' | roleband ...`. The person's own words can hold an apostrophe, which ends that form early: send those as section 7 of `cv.md` shows, or from a file. Arguments and flags add the fields that object leaves out; a field given both ways fails with exit 2. `--help` after the command lists the flags.
 4. A filter value that names nothing fails with exit 2, and `error.next_actions` names the lookup that lists the accepted values, such as `roleband vocabulary list --kind location`. When `meta.next_cursor` is set, pass it as `--cursor` for the next page.
 5. Any answer may end in more to read. Its `data.continue_with` (on a cut detail view, `data.excerpt.continue_with`) lists the calls that read the rest, each an operation and its arguments: make them as given, laid out as in step 3 (`description_from` is `--description-from`). `opportunities get ID` is the posting's facts and names its text that way, and `describe` names the output schema.
 
@@ -46,6 +46,10 @@ Never repeat a change under a new key after a failure, and never reach the engin
 ## A CV for a role
 
 When the person asks you to tailor, write or change their CV for a role, read `cv.md` in this folder first and follow it. The CV you make goes on the role as a draft they review; never choose, send or apply for them.
+
+## What the person said before
+
+What the person tells an assistant about themselves is kept for every role and every assistant: facts their files do not hold, why they decided something, how they like things written. Before you ask them about their work or their wishes, look for it: `roleband told list --words WORDS --words WORDS --json`, a few words for each thing, in one call. It also finds their notes on roles, comments, interview notes, dismissals and brief. `by` says whose words they are: only `person` is theirs. When they tell you something new that will matter again, or ask you to remember or forget something, follow section 7 of `cv.md`.
 
 ## Following companies
 

@@ -22,7 +22,9 @@ import {
   localModelProfileFixture,
   localModelTestResultFixture,
   localServerStatusFixture,
+  picksScopeFixture,
   picksStateFixture,
+  toldItemFixture,
 } from "../../test/fixtures";
 import { IntelligenceTab } from "./IntelligenceSection";
 
@@ -63,6 +65,9 @@ vi.mock("../../api", () => ({
     updateCloudLLMProfile: vi.fn(),
     deleteCloudLLMProfile: vi.fn(),
     picksState: vi.fn(),
+    picksScope: vi.fn(),
+    removePicksSetup: vi.fn(),
+    told: vi.fn(),
   },
 }));
 
@@ -132,6 +137,8 @@ function primeHappyPath() {
   });
   mocked.cloudLLMProfiles.mockResolvedValue({ profiles: [] });
   mocked.picksState.mockResolvedValue(picksStateFixture());
+  mocked.picksScope.mockResolvedValue(picksScopeFixture());
+  mocked.told.mockResolvedValue({ items: [] });
 }
 
 function mount() {
@@ -1450,6 +1457,23 @@ describe("assistants card", () => {
       await waitFor(() => expect(within(dialog).getByRole("radio", { name: offer("shared") })).toBeChecked());
     });
 
+    it("says that what the person wrote and told an assistant is part of it, beside the choice that shares it", async () => {
+      mocked.agentAccess.mockResolvedValue(access());
+      mount();
+      const dialog = await openCodex();
+      const choice = (row: string, column: string) => within(dialog).getByRole("radio", { name: cell(row, column) });
+
+      expect(choice(msg("ai-access-dialog-progress-and-notes"), msg("ai-access-dialog-shared")))
+        .toHaveAccessibleDescription(msg("ai-access-dialog-progress-and-notes-note"));
+      expect(choice(msg("ai-access-dialog-profile"), msg("ai-access-dialog-shared")))
+        .toHaveAccessibleDescription(msg("ai-access-dialog-profile-note"));
+      expect(choice(msg("ai-access-dialog-keeping-findings"), msg("ai-access-dialog-on")))
+        .toHaveAccessibleDescription(msg("ai-access-dialog-keeping-findings-note"));
+      // Shown, not only described; and a row its name covers says nothing more.
+      expect(within(dialog).getByText(msg("ai-access-dialog-progress-and-notes-note"))).toBeVisible();
+      expect(choice(msg("ai-access-dialog-postings"), msg("ai-access-dialog-shared"))).not.toHaveAccessibleDescription();
+    });
+
     it("says a failed save as the dialog strip and keeps the stored choice", async () => {
       mocked.agentAccess.mockResolvedValue(access());
       mocked.patchAppAccess.mockRejectedValue(new Error("boom"));
@@ -1527,6 +1551,47 @@ describe("assistants card", () => {
       expect(held.children[1]).toHaveTextContent(msg("ai-assistants-card-read-only"));
       expect(held.children[1]).not.toHaveTextContent(msg("ai-access-dialog-tracking-progress"));
     });
+  });
+});
+
+describe("what the person told their assistant", () => {
+  const toldCard = () => screen.findByRole("region", { name: msg("ai-told-card-title") });
+
+  it("is listed when Top picks was never set up, after Assistant apps", async () => {
+    mocked.told.mockResolvedValue({ items: [toldItemFixture()] });
+    mount();
+
+    const card = await toldCard();
+    expect(within(card).getByText("I managed 12 engineers in two teams at my last job.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: msg("shell-nav-top-picks") })).not.toBeInTheDocument();
+    const assistants = screen.getByRole("region", { name: msg("ai-assistants-card-assistant-apps-2") });
+    expect(assistants.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("leaves no card while nothing is kept", async () => {
+    mount();
+    await screen.findByRole("region", { name: "Extended capabilities" });
+    await waitFor(() => expect(mocked.told).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: msg("ai-told-card-title") })).not.toBeInTheDocument();
+  });
+
+  it("goes from the tab once Remove deleted it with the CV, and not before", async () => {
+    mocked.told.mockResolvedValue({ items: [toldItemFixture()] });
+    mocked.picksState.mockResolvedValue(picksStateFixture({ state: "on", health: "healthy" }));
+    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 1, documents: 1, verdicts: 2, told: 1 });
+    mount();
+    const card = await toldCard();
+    const picks = await screen.findByRole("region", { name: msg("shell-nav-top-picks") });
+    const remove = msg("ai-top-picks-card-remove");
+    await userEvent.click(within(picks).getByRole("button", { name: remove }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: msg("ai-top-picks-card-remove-told") }));
+    expect(card).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: remove }));
+
+    await waitFor(() => expect(card).not.toBeInTheDocument());
+    expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(true);
   });
 });
 

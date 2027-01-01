@@ -162,6 +162,32 @@ describe("dashboard API client", () => {
   });
 });
 
+describe("deleting what the person told their assistants", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset().mockResolvedValue(response({}));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The route of one entry without its id deletes them all.
+  it("names the one entry, everything, or nothing but the Top picks setup", async () => {
+    await api.deleteTold(7);
+    await api.deleteEverythingTold();
+    await api.removePicksSetup(false);
+    await api.removePicksSetup(true);
+
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)).toEqual([
+      "DELETE /api/told/7",
+      "DELETE /api/told",
+      "DELETE /api/picks/setup",
+      "DELETE /api/picks/setup?with_told=true",
+    ]);
+  });
+});
+
 describe("Insights scope in a request", () => {
   it("leaves an unscoped request the plain route and adds only what narrows", async () => {
     const { scoped } = await import("./api/statistics");

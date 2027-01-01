@@ -4,8 +4,12 @@
 one stopped; `pursuits.save_cv_notes` keeps a whole new set in their place. The
 person's CV tab shows them.
 
+What the person told an assistant is kept for every role (`tracker.agents.told`),
+so the read also hands over what they said on others: a new CV starts from it
+without a search. The lines a save carries under `told` go to the same place.
+
 They hold the person's own words and lines of their CV, so both need the pursuit
-and the background shared. A save answers none of those words, and neither do its
+and the background shared; the other roles are named only while postings are. A save answers none of those words, and neither do its
 Activity row and its refusals, which name a quote by where it stands in the notes:
 receipts and rows outlive the notes.
 """
@@ -40,7 +44,8 @@ from tracker.agents.operations.descriptor import (
 from tracker.agents.operations.documents import PURSUITS_DOCUMENTS
 from tracker.agents.operations.envelope import NextAction, OperationError
 from tracker.agents.operations.pursuits import pursuit_not_found
-from tracker.db.models import Pursuit
+from tracker.agents.operations.told import ToldBefore, handed_over
+from tracker.db.models import Job, Pursuit
 
 
 class CvNotesInput(Shape):
@@ -70,7 +75,7 @@ class CvNotesView(Shape):
     opportunity_id: int
     #: Pass it as `if_revision` to save over these notes; 0 when none were ever saved.
     revision: int = Field(ge=0)
-    #: Null when none were ever saved, and then every other field is empty.
+    #: Null when none were ever saved.
     saved_at: datetime | None = None
     #: The CV the points and the score are about; null before a draft, or when it is gone.
     document_id: int | None = None
@@ -78,7 +83,13 @@ class CvNotesView(Shape):
     of_earlier_draft: bool = False
     quotes: Quotes = Field(default="not_checked", json_schema_extra=CODE)
     open: list[NotedQuestion] = Field(default_factory=list)
+    #: What the person said about themselves for this role, in the order they said it.
     told: list[str] = Field(default_factory=list, json_schema_extra=CONTENT)
+    #: What they said for other roles: what matters to nearly every role, then
+    #: what is closest to this posting, then the newest.
+    told_before: list[ToldBefore] = Field(default_factory=list)
+    #: How many more there are. told.list finds them.
+    told_before_left_out: int = Field(default=0, ge=0)
     points: list[NotedPoint] = Field(default_factory=list)
     score: int | None = None
     usual_score: int | None = None
@@ -96,7 +107,10 @@ class SaveCvNotesInput(Shape):
     )
     told: list[Told] = Field(
         default_factory=list, max_length=60,
-        description="Each fact the person told you that their files do not hold, in their words.",
+        description=(
+            "Each fact the person told you that their files do not hold, in their words. It is kept for every role, and "
+            "leaving one out removes nothing. told.save keeps it with its topic, and corrects one."
+        ),
     )
     points: list[Point] = Field(
         default_factory=list, max_length=24,
@@ -123,8 +137,8 @@ class CvNotesSaved(Shape):
 PURSUITS_CV_NOTES = OperationDescriptor(
     id="pursuits.cv_notes",
     summary=(
-        "Read the notes on the CV for a pursuit: the open questions, what the person told, how each thing the "
-        "posting asks stands in the CV, and the score."
+        "Read the notes on the CV for a pursuit: the open questions, how each thing the posting asks stands in the CV, "
+        "and the score; and what the person told an assistant about themselves, for this role and for others."
     ),
     input=CvNotesInput,
     result=CvNotesView,
@@ -132,8 +146,8 @@ PURSUITS_CV_NOTES = OperationDescriptor(
     idempotency="read",
     engine_effects=EngineEffects(),
     tool_tiers=EVERY_TIER,
-    data_classes=("private_pursuit", "candidate"),
-    every_class_required=True,
+    data_classes=("private_pursuit", "candidate", "public_posting"),
+    required_classes=2,
     examples=({"opportunity_id": 4821},),
 )
 
@@ -164,24 +178,31 @@ PURSUITS_SAVE_CV_NOTES = OperationDescriptor(
 OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_CV_NOTES, PURSUITS_SAVE_CV_NOTES)
 
 
-async def notes(session: AsyncSession, opportunity_id: int) -> CvNotesView:
-    pursuit_id = await session.scalar(select(Pursuit.id).where(Pursuit.job_id == opportunity_id))
-    if pursuit_id is None:
+async def notes(session: AsyncSession, opportunity_id: int, *, postings: bool) -> CvNotesView:
+    found = (await session.execute(
+        select(Pursuit.id, Job).join(Job, Job.id == Pursuit.job_id).where(Pursuit.job_id == opportunity_id)
+    )).first()
+    if found is None:
         raise pursuit_not_found(opportunity_id)
+    pursuit_id, job = found
     kept = await cv_notes.notes_of(session, pursuit_id)
-    if kept is None:
-        return CvNotesView(opportunity_id=opportunity_id, revision=0)
-    return CvNotesView(opportunity_id=opportunity_id, **cv_notes.public_notes(kept))
+    here, before, left_out = await handed_over(session, job, postings=postings)
+    return CvNotesView(
+        opportunity_id=opportunity_id, told=here, told_before=before, told_before_left_out=left_out,
+        **(cv_notes.public_notes(kept) if kept is not None else {"revision": 0}),
+    )
 
 
-async def save_notes(session: AsyncSession, params: SaveCvNotesInput, *, directory: Path | None = None) -> CvNotesSaved:
+async def save_notes(
+    session: AsyncSession, params: SaveCvNotesInput, *, host: str, directory: Path | None = None,
+) -> CvNotesSaved:
     written = cv_notes.CvNotes(
         open=params.open, told=params.told, points=params.points, score=params.score, usual_score=params.usual_score,
     )
     try:
         kept = await cv_notes.save_notes(
             session, params.opportunity_id, written, document_id=params.document_id, expected_revision=params.if_revision,
-            now=datetime.now(UTC), directory=directory,
+            now=datetime.now(UTC), host=host, directory=directory,
         )
     except cv_notes.QuoteNotFound as refused:
         raise OperationError(

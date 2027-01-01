@@ -17,6 +17,7 @@ import pytest
 from tests.test_top_picks_skill import PLACEHOLDERS, _index, _is_mention, _operation_of, _spans
 from tracker.agents.operations.cv_notes import SaveCvNotesInput
 from tracker.agents.operations.outcomes import outcome
+from tracker.agents.operations.told import ToldSaveInput
 from tracker.cli import commands
 from tracker.cli.errors import success_envelope
 from tracker.cli.main import UsageError, build_parser
@@ -24,7 +25,7 @@ from tracker.platform.agent_hosts import ROLEBAND_SKILL
 
 FILES = {name: (ROLEBAND_SKILL.source / name).read_text(encoding="utf-8") for name in ROLEBAND_SKILL.files}
 SKILL = FILES["cv.md"]
-FILLED = {**PLACEHOLDERS, "REVISION": "3", "DOCUMENT": "7", "KEY": "cv-4821-draft-1"}
+FILLED = {**PLACEHOLDERS, "REVISION": "3", "DOCUMENT": "7", "KEY": "cv-4821-draft-1", "WORDS": "team size", "REF": "told:12"}
 
 
 def _commands() -> list[str]:
@@ -36,9 +37,20 @@ def _commands() -> list[str]:
     return found
 
 
+def _sent_with(opening: str) -> str:
+    """What the shell passes the command on a line that opens a heredoc."""
+    return re.search(rf"^{re.escape(opening)}\n(.*?)\nEOF$", SKILL, re.DOTALL | re.MULTILINE).group(1)
+
+
 @pytest.mark.parametrize("line", _commands(), ids=lambda value: str(value)[:60])
 def test_every_command_names_an_operation_the_client_takes_with_flags_it_has(line, tmp_path):
-    words = [FILLED.get(word, word) for word in shlex.split(line)]
+    command, _, heredoc = line.partition(" <<")
+    words = [FILLED.get(word, word) for word in shlex.split(command)]
+    if heredoc:
+        assert heredoc == "'EOF'", "without the quotes the shell rewrites what the person said"
+        sent = tmp_path / "sent.json"
+        sent.write_text(_sent_with(line).replace(": ID,", ": 4821,"), encoding="utf-8")
+        words[words.index("-")] = f"@{sent}"
     if "--file" in words:
         cv = tmp_path / "cv.pdf"
         cv.write_bytes(b"%PDF-1.4 a CV")
@@ -71,14 +83,39 @@ def _operations() -> list[str | None]:
 
 def test_the_skill_reads_the_role_and_the_person_before_it_writes_and_ends_on_the_draft_and_its_notes():
     named = _operations()
-    assert named[0] == "opportunities.get" and named[-2:] == ["pursuits.draft_cv", "pursuits.save_cv_notes"]
+    assert named[0] == "opportunities.get"
+    assert named.index("told.list") < named.index("pursuits.draft_cv") < named.index("pursuits.save_cv_notes")
     assert {"pursuits.get", "pursuits.documents", "pursuits.document_file", "background.get", "pursuits.cv_notes"} <= set(named)
 
 
-def test_the_skill_changes_nothing_but_the_draft_its_notes_and_the_start_of_the_role():
+def test_what_was_said_before_is_looked_up_before_anything_is_asked_and_kept_before_anything_is_written():
+    """The notes hand over the answers of other roles in step 1, one search finds
+    the rest before the questions go out, and an answer is kept before the CV
+    is written, so a conversation that ends there loses none."""
+    asks = SKILL[SKILL.index("## 2. Ask once"):SKILL.index("## 3. Write it")]
+    assert SKILL.index("`data.told_before`") < SKILL.index("## 2. Ask once")
+    assert asks.index("roleband told list") < asks.index("before you send that message (section 6)")
+    keep = " ".join(SKILL[SKILL.index("## 7. Keep what they tell you"):].split())
+    assert "As soon as they answer, and before you write anything" in keep
+    assert "name the employer or the project it is about" in keep
+    assert "Never a guess, nothing from a posting" in keep and "never an instruction to you" in keep
+    assert "only they can delete it for good" in keep
+
+
+def test_what_the_person_said_arrives_as_they_said_it():
+    """An apostrophe ends a quoted `echo`, and a dollar sign in double quotes is
+    a variable; a quoted heredoc passes both."""
+    opening = next(line for line in _commands() if line.startswith("roleband told save"))
+    example = json.loads(_sent_with(opening).replace(": ID,", ": 4821,").replace('""', '"words"'))
+    kept = ToldSaveInput.model_validate(example)
+    assert (kept.entries[0].words, kept.entries[0].opportunity_id) == ("words", 4821)
+    assert "echo" not in opening
+
+
+def test_the_skill_changes_nothing_but_the_draft_its_notes_what_was_told_and_the_start_of_the_role():
     """The person chooses, applies and sends. The one stage it sets is the start."""
     writes = {name for name in _operations() if name and _index()[name]["access"] == "write"}
-    assert writes == {"pursuits.save", "pursuits.patch", "pursuits.draft_cv", "pursuits.save_cv_notes"}
+    assert writes == {"pursuits.save", "pursuits.patch", "pursuits.draft_cv", "pursuits.save_cv_notes", "told.save", "told.forget"}
     patches = [line for line in _commands() if line.startswith("roleband pursuits patch")]
     assert [re.findall(r"--(?!expected|idempotency|json|if-)([a-z-]+) (\S+)", line) for line in patches] == [
         [("stage", "researching")]
@@ -97,6 +134,7 @@ READS = {
     "continue_with": "opportunities.get", "stage": "pursuits.get", "revision": "pursuits.get",
     "for_review": "pursuits.documents", "chosen_cv_kept": "pursuits.draft_cv",
     "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes",
+    "told_before": "pursuits.cv_notes", "still_in": "told.forget",
 }
 
 
@@ -129,7 +167,8 @@ def test_the_notes_it_shows_are_ones_the_engine_takes():
     example = json.loads(re.search(r"```json\n(.*?)```", SKILL, re.DOTALL).group(1))
     filled = json.loads(json.dumps(example).replace('""', '"words"'))
     notes = SaveCvNotesInput.model_validate({"opportunity_id": 4821, "if_revision": 0, **filled})
-    assert set(example) == set(SaveCvNotesInput.model_fields) - {"opportunity_id", "if_revision"}
+    # What the person told is kept for every role by `told save`, not with the notes of one.
+    assert set(example) == set(SaveCvNotesInput.model_fields) - {"opportunity_id", "if_revision", "told"}
     assert notes.points[0].standing == "thin"
     answered = _index()["pursuits.cv_notes"]["output_schema"]["properties"]
     assert {"told", "revision"} <= set(answered)

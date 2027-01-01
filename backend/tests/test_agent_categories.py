@@ -731,6 +731,16 @@ LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
         "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
     ("pursuits.cv_notes", "candidate"):
         "test_cv_notes_db::test_the_notes_need_the_pursuit_and_the_background_shared",
+    ("pursuits.cv_notes", "public_posting"):
+        "test_told_db::test_postings_not_shared_leave_the_role_out_of_what_was_said_on_it",
+    ("told.list", "candidate"):
+        "test_told_db::test_without_both_shared_no_assistant_reads_or_writes_it",
+    ("told.list", "public_posting"):
+        "test_told_db::test_postings_not_shared_leave_the_role_out_of_what_was_said_on_it",
+    ("told.save", "candidate"):
+        "test_told_db::test_without_both_shared_no_assistant_reads_or_writes_it",
+    ("told.forget", "candidate"):
+        "test_told_db::test_without_both_shared_no_assistant_reads_or_writes_it",
     ("pursuits.save_cv_notes", "candidate"):
         "test_cv_notes_db::test_the_notes_need_the_pursuit_and_the_background_shared",
     ("pursuits.draft_cv", "candidate"):

@@ -2174,7 +2174,7 @@ async def test_remove_deletes_the_cv_the_reading_and_the_brief_and_nothing_else(
     removed = await api_client.delete("/api/picks/setup")
 
     assert removed.status_code == 200 and removed.json() == {
-        "briefs": 2, "readings": 2, "documents": 1, "verdicts": 2,
+        "briefs": 2, "readings": 2, "documents": 1, "verdicts": 2, "told": 0,
     }
     assert list(tmp_path.iterdir()) == [], "the CV is gone from the disk"
     async with _fresh(db_session) as session:
@@ -2228,7 +2228,7 @@ async def test_remove_deletes_the_cv_the_reading_and_the_brief_and_nothing_else(
     _refused(*await _write(api_client, "POST", "/picks/runs", {}), "brief_required")
     # Removing again finds no CV, reading or brief, and fails nothing.
     assert (await api_client.delete("/api/picks/setup")).json() == {
-        "briefs": 0, "readings": 0, "documents": 0, "verdicts": 2,
+        "briefs": 0, "readings": 0, "documents": 0, "verdicts": 2, "told": 0,
     }
 
     # Setting up again is a new brief with a number no verdict was made under, and the roles are read afresh.

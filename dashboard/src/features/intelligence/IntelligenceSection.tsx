@@ -6,7 +6,8 @@ import { number as copyNumber } from "../../copy/format";
 //   1. Role ranking          (on this computer; the field + the model)
 //   2. Assistant apps        (cloud-connected; the data sheet + one gate)
 //   3. Top picks             (what an assistant judges; drawn once it is set up)
-//   4. Extended capabilities (your own model, the OS built-in model, services)
+//   4. What you told your assistant (drawn while anything is kept)
+//   5. Extended capabilities (your own model, the OS built-in model, services)
 //
 // Material: the shared register material (design/materials/register-material.css),
 // by a body marker so portals inherit it, the same mechanism as Companies.
@@ -30,6 +31,7 @@ import { CapabilitiesCard } from "./CapabilitiesCard";
 import { FitBandKey, FitField } from "./FitField";
 import { MatchingModel } from "./MatchingModel";
 import { OriginBadge } from "./OriginBadge";
+import { ToldCard } from "./ToldCard";
 import { TopPicksCard } from "./TopPicksCard";
 import "../../design/materials/register-material.css";
 import "./IntelligenceSection.css";
@@ -72,6 +74,11 @@ export function IntelligenceTab() {
 
   useBodyAttribute("data-material", "register");
 
+  // Read here, not in its card: Top picks' Remove offers to delete it too.
+  const told = useAsyncResource((signal) => api.told(signal), []);
+  const { mutate: setTold } = told;
+  const onToldRemoved = useCallback(() => setTold(() => ({ items: [] })), [setTold]);
+
   useEffect(() => {
     api
       .intelligence()
@@ -111,7 +118,8 @@ export function IntelligenceTab() {
         onTierMutationChange={onTierMutationChange}
       />
       <AssistantsCard />
-      <TopPicksCard />
+      <TopPicksCard hasTold={(told.data?.items.length ?? 0) > 0} onToldRemoved={onToldRemoved} />
+      <ToldCard told={told} />
       <CapabilitiesCard status={status} setStatus={setStatus} />
       {error && <CardMessage role="alert">{error}</CardMessage>}
     </div>

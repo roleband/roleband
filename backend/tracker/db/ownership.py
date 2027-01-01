@@ -596,8 +596,17 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
     "pursuit_cv_notes": TableOwnership(
         claim="user",
         lifecycle="authored",
-        writers=("tracker/agents/cv_notes.py",),
-        readers=("tracker/agents/cv_notes.py",),
+        # `told` takes a line the person deleted out of the notes that still hold it.
+        writers=("tracker/agents/cv_notes.py", "tracker/agents/told.py"),
+        readers=("tracker/agents/cv_notes.py", "tracker/agents/told.py", "tracker/agents/told_search.py"),
+    ),
+    # What the person told their assistants about themselves. The person deletes an
+    # entry and a correction marks the one it replaces, so never `append_only`.
+    "told_entries": TableOwnership(
+        claim="user",
+        lifecycle="authored",
+        writers=("tracker/agents/told.py",),
+        readers=("tracker/agents/told.py",),
     ),
     # Each time the person sent an application for a role.
     "pursuit_submissions": TableOwnership(

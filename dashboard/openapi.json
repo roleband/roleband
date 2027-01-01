@@ -4288,6 +4288,52 @@
     "title": "CallerState",
     "type": "object"
    },
+   "CameUpOn": {
+    "additionalProperties": false,
+    "description": "The role an entry came up on, or the one the text is about.",
+    "properties": {
+     "company": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company",
+      "x-text": "identifier"
+     },
+     "opportunity_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opportunity Id"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "opportunity_id"
+    ],
+    "title": "CameUpOn",
+    "type": "object"
+   },
    "CapabilitiesFull": {
     "additionalProperties": false,
     "properties": {
@@ -8399,6 +8445,19 @@
       "type": "array",
       "x-text": "content"
      },
+     "told_before": {
+      "items": {
+       "$ref": "#/components/schemas/ToldBefore"
+      },
+      "title": "Told Before",
+      "type": "array"
+     },
+     "told_before_left_out": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Told Before Left Out",
+      "type": "integer"
+     },
      "usual_score": {
       "anyOf": [
        {
@@ -10805,6 +10864,49 @@
      "enabled"
     ],
     "title": "EgressPayload",
+    "type": "object"
+   },
+   "Elsewhere": {
+    "additionalProperties": false,
+    "description": "Another place that still says something like it. `told:15` can be forgotten too; the person changes the others.",
+    "properties": {
+     "opportunity_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opportunity Id"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "source": {
+      "enum": [
+       "told",
+       "role_notes",
+       "comment",
+       "interview_notes",
+       "dismissal",
+       "brief",
+       "cv_notes"
+      ],
+      "title": "Source",
+      "type": "string",
+      "x-text": "code"
+     }
+    },
+    "required": [
+     "ref",
+     "source",
+     "opportunity_id"
+    ],
+    "title": "Elsewhere",
     "type": "object"
    },
    "EmployerStatedPay": {
@@ -16784,6 +16886,240 @@
     "title": "Envelope[StatusResult]",
     "type": "object"
    },
+   "Envelope_ToldForgotten_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ToldForgotten"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ToldForgotten]",
+    "type": "object"
+   },
+   "Envelope_ToldList_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ToldList"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ToldList]",
+    "type": "object"
+   },
+   "Envelope_ToldSaved_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ToldSaved"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[ToldSaved]",
+    "type": "object"
+   },
    "Envelope_VocabularyPage_": {
     "additionalProperties": false,
     "properties": {
@@ -16887,6 +17223,7 @@
      "document-not-found",
      "submission-not-found",
      "move-not-found",
+     "told-not-found",
      "plugin-not-found",
      "credential-not-found",
      "invalid-input",
@@ -18438,6 +18775,105 @@
      "open_roles"
     ],
     "title": "FoundCompany",
+    "type": "object"
+   },
+   "FoundWords": {
+    "additionalProperties": false,
+    "properties": {
+     "asked": {
+      "title": "Asked",
+      "type": "string",
+      "x-text": "content"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "at_exact": {
+      "title": "At Exact",
+      "type": "boolean"
+     },
+     "by": {
+      "enum": [
+       "person",
+       "assistant",
+       "either"
+      ],
+      "title": "By",
+      "type": "string",
+      "x-text": "code"
+     },
+     "cut": {
+      "title": "Cut",
+      "type": "boolean"
+     },
+     "earlier": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Earlier",
+      "type": "array",
+      "x-text": "content"
+     },
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CameUpOn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "source": {
+      "enum": [
+       "told",
+       "role_notes",
+       "comment",
+       "interview_notes",
+       "dismissal",
+       "brief"
+      ],
+      "title": "Source",
+      "type": "string",
+      "x-text": "code"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string",
+      "x-text": "content"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "ref",
+     "source",
+     "by",
+     "words",
+     "cut",
+     "topic",
+     "asked",
+     "at",
+     "at_exact",
+     "pinned",
+     "role",
+     "earlier"
+    ],
+    "title": "FoundWords",
     "type": "object"
    },
    "FunnelStage": {
@@ -33978,6 +34414,10 @@
       "title": "Readings",
       "type": "integer"
      },
+     "told": {
+      "title": "Told",
+      "type": "integer"
+     },
      "verdicts": {
       "title": "Verdicts",
       "type": "integer"
@@ -33987,7 +34427,8 @@
      "briefs",
      "readings",
      "documents",
-     "verdicts"
+     "verdicts",
+     "told"
     ],
     "title": "PicksRemovedResponse",
     "type": "object"
@@ -42582,6 +43023,32 @@
     "title": "SavedDraft",
     "type": "object"
    },
+   "SavedEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "outcome": {
+      "enum": [
+       "kept",
+       "already_kept",
+       "corrected_since"
+      ],
+      "title": "Outcome",
+      "type": "string",
+      "x-text": "code"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "ref",
+     "outcome"
+    ],
+    "title": "SavedEntry",
+    "type": "object"
+   },
    "SavedRevision": {
     "additionalProperties": false,
     "properties": {
@@ -48542,6 +49009,365 @@
      "to"
     ],
     "title": "TextChange",
+    "type": "object"
+   },
+   "ToldBefore": {
+    "additionalProperties": false,
+    "properties": {
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CameUpOn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "told_at": {
+      "format": "date-time",
+      "title": "Told At",
+      "type": "string"
+     },
+     "told_at_exact": {
+      "title": "Told At Exact",
+      "type": "boolean"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string",
+      "x-text": "content"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "ref",
+     "words",
+     "topic",
+     "told_at",
+     "told_at_exact",
+     "pinned",
+     "role"
+    ],
+    "title": "ToldBefore",
+    "type": "object"
+   },
+   "ToldChange": {
+    "additionalProperties": false,
+    "description": "`PATCH /api/told/{id}`: a field left out stays as it is.",
+    "properties": {
+     "hidden": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden"
+     },
+     "pinned": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pinned"
+     }
+    },
+    "title": "ToldChange",
+    "type": "object"
+   },
+   "ToldCorrection": {
+    "additionalProperties": false,
+    "description": "`PUT /api/told/{id}`: the entry in the person's new words.",
+    "properties": {
+     "words": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Words",
+      "type": "string",
+      "x-text": "record"
+     }
+    },
+    "required": [
+     "words"
+    ],
+    "title": "ToldCorrection",
+    "type": "object"
+   },
+   "ToldDeleted": {
+    "additionalProperties": false,
+    "properties": {
+     "deleted": {
+      "title": "Deleted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "deleted"
+    ],
+    "title": "ToldDeleted",
+    "type": "object"
+   },
+   "ToldEarlier": {
+    "additionalProperties": false,
+    "description": "What the person said before they corrected it.",
+    "properties": {
+     "told_at": {
+      "format": "date-time",
+      "title": "Told At",
+      "type": "string"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string",
+      "x-text": "record"
+     }
+    },
+    "required": [
+     "words",
+     "told_at"
+    ],
+    "title": "ToldEarlier",
+    "type": "object"
+   },
+   "ToldForgotten": {
+    "additionalProperties": false,
+    "properties": {
+     "refs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Refs",
+      "type": "array",
+      "x-text": "identifier"
+     },
+     "still_in": {
+      "items": {
+       "$ref": "#/components/schemas/Elsewhere"
+      },
+      "title": "Still In",
+      "type": "array"
+     }
+    },
+    "required": [
+     "refs",
+     "still_in"
+    ],
+    "title": "ToldForgotten",
+    "type": "object"
+   },
+   "ToldItem": {
+    "additionalProperties": false,
+    "properties": {
+     "earlier": {
+      "items": {
+       "$ref": "#/components/schemas/ToldEarlier"
+      },
+      "title": "Earlier",
+      "type": "array"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host",
+      "x-text": "code"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "made_by": {
+      "enum": [
+       "person",
+       "assistant"
+      ],
+      "title": "Made By",
+      "type": "string",
+      "x-text": "code"
+     },
+     "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ToldRole"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "told_at": {
+      "format": "date-time",
+      "title": "Told At",
+      "type": "string"
+     },
+     "told_at_exact": {
+      "title": "Told At Exact",
+      "type": "boolean"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string",
+      "x-text": "record"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string",
+      "x-text": "record"
+     }
+    },
+    "required": [
+     "id",
+     "words",
+     "topic",
+     "told_at",
+     "told_at_exact",
+     "pinned",
+     "hidden",
+     "made_by",
+     "host",
+     "role",
+     "earlier"
+    ],
+    "title": "ToldItem",
+    "type": "object"
+   },
+   "ToldList": {
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/FoundWords"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "minimum": 0.0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "items"
+    ],
+    "title": "ToldList",
+    "type": "object"
+   },
+   "ToldResponse": {
+    "additionalProperties": false,
+    "description": "`GET /api/told`: everything kept, the newest first, each in its newest words.",
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ToldItem"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "ToldResponse",
+    "type": "object"
+   },
+   "ToldRole": {
+    "additionalProperties": false,
+    "description": "The role an entry came up on, as it was named then.",
+    "properties": {
+     "company": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company",
+      "x-text": "record"
+     },
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "x-text": "record"
+     }
+    },
+    "required": [
+     "job_id",
+     "title",
+     "company"
+    ],
+    "title": "ToldRole",
+    "type": "object"
+   },
+   "ToldSaved": {
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/SavedEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries"
+    ],
+    "title": "ToldSaved",
     "type": "object"
    },
    "TopSkill": {
@@ -56644,7 +57470,7 @@
           "title": "Score"
          },
          "told": {
-          "description": "Each fact the person told you that their files do not hold, in their words.",
+          "description": "Each fact the person told you that their files do not hold, in their words. It is kept for every role, and leaving one out removes nothing. told.save keeps it with its topic, and corrects one.",
           "items": {
            "maxLength": 600,
            "minLength": 1,
@@ -58496,6 +59322,323 @@
      "agent"
     ],
     "x-operation": "status"
+   }
+  },
+  "/api/agent/v1/told": {
+   "get": {
+    "operationId": "told_list_api_agent_v1_told_get",
+    "parameters": [
+     {
+      "description": "What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first.",
+      "in": "query",
+      "name": "words",
+      "required": false,
+      "schema": {
+       "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string",
+        "x-text": "content"
+       },
+       "maxItems": 5,
+       "title": "Words",
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default.",
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "items": {
+        "enum": [
+         "told",
+         "role_notes",
+         "comment",
+         "interview_notes",
+         "dismissal",
+         "brief"
+        ],
+        "type": "string"
+       },
+       "maxItems": 6,
+       "title": "Source",
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only what came up on this opportunity.",
+      "in": "query",
+      "name": "opportunity_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Opportunity Id"
+      }
+     },
+     {
+      "description": "Only what is from this day or later.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Since"
+      }
+     },
+     {
+      "description": "Entries on one page.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The next_cursor of the previous page, read with the same words.",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 128,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ToldList_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Told List",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "told.list"
+   },
+   "post": {
+    "operationId": "told_save_api_agent_v1_told_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "entries": {
+          "description": "One entry for each thing they said.",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "asked": {
+             "default": "",
+             "description": "The question it answers.",
+             "maxLength": 400,
+             "title": "Asked",
+             "type": "string",
+             "x-text": "content"
+            },
+            "opportunity_id": {
+             "anyOf": [
+              {
+               "minimum": 1,
+               "type": "integer"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "The opportunity it came up on.",
+             "title": "Opportunity Id"
+            },
+            "pinned": {
+             "anyOf": [
+              {
+               "type": "boolean"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "True for what matters to nearly every role, which is then handed over first.",
+             "title": "Pinned"
+            },
+            "replaces": {
+             "description": "The ref of each earlier entry these words correct.",
+             "items": {
+              "pattern": "^told:[1-9][0-9]{0,8}$",
+              "type": "string",
+              "x-text": "identifier"
+             },
+             "maxItems": 20,
+             "title": "Replaces",
+             "type": "array"
+            },
+            "topic": {
+             "description": "A few words to find it by, in English and in their language.",
+             "maxLength": 120,
+             "minLength": 1,
+             "title": "Topic",
+             "type": "string",
+             "x-text": "content"
+            },
+            "words": {
+             "description": "What they said about themselves, in their words, so that it makes sense alone: name the employer or the project it is about.",
+             "maxLength": 600,
+             "minLength": 1,
+             "title": "Words",
+             "type": "string",
+             "x-text": "content"
+            }
+           },
+           "required": [
+            "words",
+            "topic"
+           ],
+           "title": "SaidNow",
+           "type": "object"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Entries",
+          "type": "array"
+         }
+        },
+        "required": [
+         "entries"
+        ],
+        "title": "ToldSaveInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ToldSaved_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Told Save",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "told.save"
+   }
+  },
+  "/api/agent/v1/told/forget": {
+   "post": {
+    "operationId": "told_forget_api_agent_v1_told_forget_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-RoleBand-Idempotency-Key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "refs": {
+          "description": "The ref of each entry to forget, as told.list gave it.",
+          "items": {
+           "pattern": "^told:[1-9][0-9]{0,8}$",
+           "type": "string",
+           "x-text": "identifier"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Refs",
+          "type": "array"
+         }
+        },
+        "required": [
+         "refs"
+        ],
+        "title": "ToldForgetInput",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_ToldForgotten_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Told Forget",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "told.forget"
    }
   },
   "/api/agent/v1/vocabulary": {
@@ -64521,8 +65664,20 @@
   },
   "/api/picks/setup": {
    "delete": {
-    "description": "Delete the stored CV, every reading of it and the brief, clear what past\nverdicts say, drop the scope top picks read, and with them everything that\nrepeats any of it: the receipts of those writes and their rows on the\nActivity screen. The mode returns to never set up. Saved roles, hidden\nroles and the Board stay.",
+    "description": "Delete the stored CV, every reading of it, the brief and what the person\nsaid for it during first setup, clear what past verdicts say, drop the scope\ntop picks read, and with them everything that repeats any of it: the\nreceipts of those writes and their rows on the Activity screen. The mode\nreturns to never set up. Saved roles, hidden roles and the Board stay, and\nso does what the person told their assistants, unless `with_told`.",
     "operationId": "remove_picks_setup_api_picks_setup_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "with_told",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "With Told",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -64533,6 +65688,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Remove Picks Setup",
@@ -67286,6 +68451,191 @@
      }
     },
     "summary": "Sync Targets"
+   }
+  },
+  "/api/told": {
+   "delete": {
+    "operationId": "delete_everything_told_api_told_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToldDeleted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Delete Everything Told",
+    "tags": [
+     "told"
+    ]
+   },
+   "get": {
+    "operationId": "told_everything_api_told_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToldResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Told Everything",
+    "tags": [
+     "told"
+    ]
+   }
+  },
+  "/api/told/{entry_id}": {
+   "delete": {
+    "description": "Delete an entry for good, with everything it replaced.",
+    "operationId": "delete_told_api_told__entry_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToldResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Told",
+    "tags": [
+     "told"
+    ]
+   },
+   "patch": {
+    "description": "Pin an entry, or give one an assistant forgot back to the assistants.",
+    "operationId": "change_told_api_told__entry_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ToldChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToldResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Told",
+    "tags": [
+     "told"
+    ]
+   },
+   "put": {
+    "description": "Correct an entry: the new words lead, and the old ones stay behind them.",
+    "operationId": "correct_told_api_told__entry_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ToldCorrection"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToldResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Correct Told",
+    "tags": [
+     "told"
+    ]
    }
   },
   "/api/twins/links": {

@@ -56,8 +56,9 @@ notice: a requirement the posting does not have, or a line their CV does not.
   real does not make its point right.
 - A number in fives is as fine as it goes: two readers of one CV differ by about
   that much.
-- `told` is for the next conversation. The dashboard does not show it, so the skill
-  has the assistant show it when asked and take out what the person says.
+- What the person told it is true for every role, so it is kept apart from the notes
+  of one and never replaced with them
+  ([0088](0088-what-you-tell-an-assistant-is-kept-for-every-role.md)).
 - `backend/tests/test_cv_notes_db.py` holds the rules, and `test_cv_instructions.py`
   that the skill's example is one the engine takes.
 

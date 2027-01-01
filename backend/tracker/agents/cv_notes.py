@@ -2,10 +2,14 @@
 
 A person leaves a CV half done and comes back days later, often in a new
 conversation that read none of the last one. The notes are what both read then:
-the questions only the person can settle, what they told the assistant that
-their files do not hold, how each thing the posting asks stands in the CV, and
-a score. One set per role, replaced whole by each save against the revision
-read, so two conversations never overwrite each other unseen.
+the questions only the person can settle, how each thing the posting asks
+stands in the CV, and a score. One set per role, replaced whole by each save
+against the revision read, so two conversations never overwrite each other
+unseen.
+
+What the person told the assistant is not part of the set: it is true for every
+role, so a save hands each line to `tracker.agents.told`, which no later save
+empties.
 
 The engine judges none of it. It checks what can be checked: every quote of the
 posting is in the posting, and every quote of the CV is in the file the notes
@@ -27,6 +31,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -36,7 +41,7 @@ from pydantic import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import role_documents
+from tracker.agents import role_documents, told
 from tracker.agents.document_text import DocumentText, read_text
 from tracker.agents.pursuits import lock_role_writes
 from tracker.agents.receipts import RevisionConflict
@@ -53,7 +58,8 @@ Score = Annotated[int, Field(ge=0, le=100, multiple_of=5)]
 
 #: One thing the person told their assistant.
 Told = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600), Field(json_schema_extra={"x-text": "content"}),
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600), AfterValidator(told.storable),
+    Field(json_schema_extra={"x-text": "content"}),
 ]
 
 
@@ -246,9 +252,10 @@ async def _in_pipeline(session: AsyncSession, job_id: int) -> int:
 
 async def save_notes(
     session: AsyncSession, job_id: int, notes: CvNotes, *, document_id: int | None, expected_revision: int,
-    now: datetime, directory: Path | None = None,
+    now: datetime, host: str | None = None, directory: Path | None = None,
 ) -> PursuitCvNotes:
-    """Keep these notes as the role's, in place of the last. `document_id` is
+    """Keep these notes as the role's, in place of the last, and what the
+    person told beside everything they told before. `document_id` is
     the CV on the role they are about, null before there is one; notes about no
     file quote none and score no draft (`NeedsFile`). `expected_revision` is the
     revision read, 0 for the first; other notes since are a `RevisionConflict`.
@@ -282,18 +289,21 @@ async def save_notes(
     if current != expected_revision:
         raise RevisionConflict(expected=expected_revision, current=current)
     if kept is None:
-        kept = PursuitCvNotes(pursuit_id=pursuit_id)
+        kept = PursuitCvNotes(pursuit_id=pursuit_id, told=[])
         session.add(kept)
     kept.revision = current + 1
     kept.about_draft = document_id is not None
     kept.document_id = document_id
     kept.open_questions = [question.model_dump() for question in notes.open]
-    kept.told = list(notes.told)
     kept.points = points
     kept.score, kept.usual_score = notes.score, notes.usual_score
     kept.quotes_checked = text is not None
     kept.saved_at = now
+    if notes.told:
+        # Before the row is written: a delete in the app takes this lock first and the row after it.
+        await told.lock(session)
     await session.flush()
+    await told.keep_lines(session, job_id, notes.told, now=now, host=host)
     return kept
 
 
@@ -314,7 +324,6 @@ def public_notes(row: PursuitCvNotes) -> dict[str, Any]:
         "of_earlier_draft": row.about_draft and row.document_id is None,
         "quotes": "checked" if row.quotes_checked else "not_checked",
         "open": row.open_questions,
-        "told": row.told,
         "points": row.points,
         "score": row.score,
         "usual_score": row.usual_score,

@@ -66,9 +66,18 @@ RoleBand is a single-user application that runs on your own computer.
   them to its own model provider under your sign-in, unless you keep the
   candidate profile from assistants. Removing Top picks
   (`DELETE /api/picks/setup`) deletes every file in that folder, every reading
-  and the brief, and clears what past picks say about you; a database backup
+  and the brief, and clears what past picks say about you, and what you told your
+  assistant too when you tick it; a database backup
   made before keeps its copy of the rows
   ([Top picks](docs/architecture.md#top-picks)).
+- What you tell an assistant about yourself is kept in the database, in your words,
+  and handed to every assistant you connect, so none asks twice. The same assistants
+  can search your notes on roles, comments, interview notes, dismissal reasons and
+  brief, which may name other people. Both need your pipeline and your background
+  shared. An assistant you ask to forget something hides it from all of them; you
+  delete it for good in Settings › AI. A database backup made before keeps its copy,
+  and the assistant app keeps its own history of the chat
+  ([decision 0088](docs/decisions/0088-what-you-tell-an-assistant-is-kept-for-every-role.md)).
 - A CV or cover letter you keep with a role in the pipeline, and each copy
   sent with an application, is stored as the file came, in the
   `role-documents` folder of RoleBand's data folder, created readable by your
@@ -79,8 +88,7 @@ RoleBand is a single-user application that runs on your own computer.
   ([decision 0074](docs/decisions/0074-an-assistants-cv-waits-for-the-person.md)).
   RoleBand reads the words of a CV an assistant put there to check what the
   assistant quotes from it, and keeps none of them; it never reads a file of your
-  own. The assistant's notes on that CV, with what you told it, are in the database
-  and so in its backups
+  own. The assistant's notes on that CV are in the database and so in its backups
   ([decision 0076](docs/decisions/0076-an-assistant-leaves-notes-on-a-cv.md)).
   An assistant can read these files, and which reading of your
   background each was made from. Both need your pipeline and your background

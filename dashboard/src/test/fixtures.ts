@@ -59,6 +59,7 @@ import {
   PluginsResponse,
   ReferenceView,
   TwinProposal,
+  ToldItem,
   TrackedCompany,
   TwinVerdictResult,
   SchedulePlan,
@@ -1525,6 +1526,26 @@ export function picksScopeFixture(overrides: Partial<PicksScopeView> = {}): Pick
       { slug: "uk", display: "United Kingdom", kind: "country" },
       { slug: "united_states", display: "United States", kind: "country" },
     ],
+  };
+}
+
+/** One thing the person told an assistant, as `GET /api/told` lists it: kept by
+ *  Claude Code on the day it was said, while they talked about a role whose
+ *  posting is there, and never corrected, pinned or forgotten. */
+export function toldItemFixture(overrides: Partial<ToldItem> = {}): ToldItem {
+  return {
+    id: 1,
+    words: "I managed 12 engineers in two teams at my last job.",
+    topic: "team size",
+    told_at: "2026-12-12T12:00:00Z",
+    told_at_exact: true,
+    pinned: false,
+    hidden: false,
+    made_by: "assistant",
+    host: "claude-code",
+    role: { job_id: 41, title: "Engineering Manager, Payments", company: "stripe" },
+    earlier: [],
+    ...overrides,
   };
 }
 

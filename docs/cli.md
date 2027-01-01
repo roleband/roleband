@@ -178,7 +178,7 @@ Each command that changes your data belongs to one kind of change, which Setting
 | Kind of change | Commands |
 |---|---|
 | Tracking progress | `offer notes patch`, `pursuits draft-cv`, `pursuits patch`, `pursuits propose`, `pursuits save`, `pursuits save-cv-notes`, `steps add`, `steps done`, `steps edit`, `steps undo` |
-| Keeping findings | — |
+| Keeping findings | `told forget`, `told save` |
 | Tuning the radar | `background add-document`, `background set`, `brief patch`, `duplicates decide`, `picks begin`, `picks decide`, `picks finish`, `picks next`, `picks scope patch`, `picks switch`, `radar draft patch`, `radar filters patch`, `radar start` |
 | Controlling collection | `companies follow`, `companies follow-set`, `companies unfollow`, `recipes draft save` |
 
@@ -1092,8 +1092,8 @@ Saved and pursued roles.
 
 #### `roleband pursuits cv-notes`
 
-Read the notes on the CV for a pursuit: the open questions, what the person told, how each thing the posting asks stands in the CV, and the score.
-Operation `pursuits.cv_notes`. Reads **Progress and notes**, **Profile**.
+Read the notes on the CV for a pursuit: the open questions, how each thing the posting asks stands in the CV, and the score; and what the person told an assistant about themselves, for this role and for others.
+Operation `pursuits.cv_notes`. Reads **Progress and notes**, **Profile**, **Postings**.
 
 ```
 roleband pursuits cv-notes OPPORTUNITY_ID [options]
@@ -1236,7 +1236,7 @@ roleband pursuits save-cv-notes OPPORTUNITY_ID --if-revision IF_REVISION [option
 - `--document-id DOCUMENT_ID`: The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.
 - `--if-revision IF_REVISION` (required): The revision pursuits.cv_notes gave; 0 for the first notes.
 - `--score SCORE`: How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.
-- `--told TOLD`: Each fact the person told you that their files do not hold, in their words. Repeat for more.
+- `--told TOLD`: Each fact the person told you that their files do not hold, in their words. It is kept for every role, and leaving one out removes nothing. told.save keeps it with its topic, and corrects one. Repeat for more.
 - `--usual-score USUAL_SCORE`: The same reader's score of the CV the person had before.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
@@ -1484,6 +1484,52 @@ roleband steps undo OPPORTUNITY_ID STEP_ID --if-revision IF_REVISION [options]
 - `OPPORTUNITY_ID`: The opportunity the pursuit is about.
 - `STEP_ID`: The step's id, from the pursuit's steps (pursuits.get).
 - `--if-revision IF_REVISION` (required): The pursuit's revision you read (pursuits.get). A pursuit that moved since is not changed.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
+### told
+
+What the person said about themselves.
+
+#### `roleband told forget`
+
+Take entries away from every assistant, when the person asks you to forget them. They stay in the app, where only the person deletes them for good. `still_in` names other places that say something like it.
+Operation `told.forget`. Changes your data under **Keeping findings**; reads **Progress and notes**, **Profile**.
+
+```
+roleband told forget --refs REFS [options]
+```
+
+- `--refs REFS` (required): The ref of each entry to forget, as told.list gave it. Repeat for more.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+- `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
+
+#### `roleband told list`
+
+Find what the person said about themselves, on any role: what they told an assistant, their notes, comments, interview notes and dismissals, and their brief. A corrected entry is answered in its newest words.
+Operation `told.list`. Reads **Progress and notes**, **Profile**, **Postings**.
+
+```
+roleband told list [options]
+```
+
+- `--cursor CURSOR`: The next_cursor of the previous page, read with the same words.
+- `--limit LIMIT`: Entries on one page. Default 20.
+- `--opportunity-id OPPORTUNITY_ID`: Only what came up on this opportunity.
+- `--since SINCE`: Only what is from this day or later.
+- `--source VALUE`: Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default. One of `told`, `role_notes`, `comment`, `interview_notes`, `dismissal`, `brief`.
+- `--words WORDS`: What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
+#### `roleband told save`
+
+Keep what the person just told you about themselves and their files do not hold, for every role and every assistant. Only what they said: never a guess, and nothing from a posting. To correct an entry, name it in `replaces`. The outcome `corrected_since` kept nothing: they had corrected these words.
+Operation `told.save`. Changes your data under **Keeping findings**; reads **Progress and notes**, **Profile**.
+
+```
+roleband told save [options]
+```
+
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 

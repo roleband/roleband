@@ -44,6 +44,7 @@ from tracker.agents.operations import (
     relations,
     search,
     steps,
+    told,
     vocabulary,
 )
 from tracker.agents.operations.catalog import CATALOG, resources
@@ -430,7 +431,9 @@ async def pursuit_cv_notes(
     session: SessionDep,
     op: Annotated[OperationContext, Depends(admitted(cv_notes.PURSUITS_CV_NOTES))],
 ) -> Envelope[Any]:
-    return op.ok(await cv_notes.notes(session, op.input_as(cv_notes.CvNotesInput).opportunity_id))
+    return op.ok(await cv_notes.notes(
+        session, op.input_as(cv_notes.CvNotesInput).opportunity_id, postings=op.shares("public_posting"),
+    ))
 
 
 @router.put(
@@ -443,7 +446,7 @@ async def pursuit_save_cv_notes(
 ) -> Envelope[Any]:
     params = op.input_as(cv_notes.SaveCvNotesInput)
     return await op.write(
-        lambda: cv_notes.save_notes(op.session, params),
+        lambda: cv_notes.save_notes(op.session, params, host=op.host),
         on_revision_conflict=[
             NextAction(operation=cv_notes.PURSUITS_CV_NOTES.id, arguments={"opportunity_id": params.opportunity_id})
         ],
@@ -451,6 +454,43 @@ async def pursuit_save_cv_notes(
             params.opportunity_id, op.shares("public_posting"), "pursuit.cv_noted", "Saved notes on your CV",
         ),
     )
+
+
+@router.get(
+    f"{PREFIX}/told",
+    response_model=Envelope[told.ToldList],
+    openapi_extra=operation_route(told.TOLD_LIST),
+)
+async def told_list(
+    op: Annotated[OperationContext, Depends(admitted(told.TOLD_LIST))],
+) -> Envelope[Any]:
+    return _paged(op, *await told.found(
+        op.session, op.input_as(told.ToldListInput), workspace_id=op.workspace_id, postings=op.shares("public_posting"),
+    ))
+
+
+@router.post(
+    f"{PREFIX}/told",
+    response_model=Envelope[told.ToldSaved],
+    openapi_extra=operation_route(told.TOLD_SAVE),
+)
+async def told_save(
+    op: Annotated[OperationContext, Depends(admitted(told.TOLD_SAVE))],
+) -> Envelope[Any]:
+    params = op.input_as(told.ToldSaveInput)
+    return await op.write(lambda: told.save(op.session, params, host=op.host), described=told.ToldActivity("told.kept"))
+
+
+@router.post(
+    f"{PREFIX}/told/forget",
+    response_model=Envelope[told.ToldForgotten],
+    openapi_extra=operation_route(told.TOLD_FORGET),
+)
+async def told_forget(
+    op: Annotated[OperationContext, Depends(admitted(told.TOLD_FORGET))],
+) -> Envelope[Any]:
+    params = op.input_as(told.ToldForgetInput)
+    return await op.write(lambda: told.forget(op.session, params), described=told.ToldActivity("told.forgotten"))
 
 
 @router.get(

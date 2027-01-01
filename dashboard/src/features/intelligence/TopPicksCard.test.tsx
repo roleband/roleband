@@ -46,18 +46,20 @@ function setUp(overrides: Partial<PicksState> = {}): PicksState {
 const claude = () => msg("picks-host", { host: "claude-code" });
 const twoHoursAgo = () => relative(-2 * 3600);
 
-function mount(reactStrictMode = false) {
+const onToldRemoved = vi.fn();
+
+function mount(reactStrictMode = false, hasTold = false) {
   return render(
     <ToastProvider>
-      <TopPicksCard />
+      <TopPicksCard hasTold={hasTold} onToldRemoved={onToldRemoved} />
     </ToastProvider>,
     { reactStrictMode },
   );
 }
 
 /** Mounts the card and waits for it to read its state. */
-async function card() {
-  mount();
+async function card({ hasTold = false } = {}) {
+  mount(false, hasTold);
   return screen.findByRole("region", { name: msg("shell-nav-top-picks") });
 }
 
@@ -148,7 +150,7 @@ describe("TopPicksCard: reading the settings", () => {
       .mockReturnValueOnce(stale)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(setUp());
-    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 2, documents: 1, verdicts: 18 });
+    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 2, documents: 1, verdicts: 18, told: 0 });
     const user = userEvent.setup();
     mount(true);
 
@@ -238,7 +240,7 @@ describe("TopPicksCard: the switch", () => {
     expect(await within(region).findByRole("alert")).toHaveTextContent(english);
     try {
       await activate("es");
-      rerender(<ToastProvider><TopPicksCard /></ToastProvider>);
+      rerender(<ToastProvider><TopPicksCard hasTold={false} onToldRemoved={onToldRemoved} /></ToastProvider>);
       const spanish = msg("ai-top-picks-card-pause-failed");
       expect(spanish).not.toBe(english);
       expect(within(region).getByRole("alert")).toHaveTextContent(spanish);
@@ -509,7 +511,7 @@ describe("TopPicksCard: Remove", () => {
   });
 
   it("removes on confirm only, then the card is gone and a toast says so", async () => {
-    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 2, documents: 1, verdicts: 18 });
+    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 2, documents: 1, verdicts: 18, told: 0 });
     const user = userEvent.setup();
     const region = await card();
 
@@ -532,6 +534,69 @@ describe("TopPicksCard: Remove", () => {
 
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(msg("ai-top-picks-card-remove-failed"));
     expect(screen.getByRole("region", { name: msg("shell-nav-top-picks") })).toBeInTheDocument();
+  });
+
+  describe("what the person told their assistant", () => {
+    const tick = () => within(dialog()).queryByRole("checkbox", { name: msg("ai-top-picks-card-remove-told") });
+    const removeIn = (region: HTMLElement) =>
+      within(region).getByRole("button", { name: msg("ai-top-picks-card-remove") });
+
+    beforeEach(() => {
+      mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 2, documents: 1, verdicts: 18, told: 3 });
+    });
+
+    it("is not offered while nothing is kept", async () => {
+      const user = userEvent.setup();
+      await user.click(removeIn(await card()));
+      expect(tick()).not.toBeInTheDocument();
+      await user.click(removeIn(dialog()));
+      expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it("stays unless its tick, off until the person sets it, is on", async () => {
+      const user = userEvent.setup();
+      await user.click(removeIn(await card({ hasTold: true })));
+      expect(tick()).not.toBeChecked();
+
+      await user.click(removeIn(dialog()));
+
+      expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(false);
+      expect(await screen.findByText(msg("ai-top-picks-card-removed"))).toBeInTheDocument();
+      expect(onToldRemoved).not.toHaveBeenCalled();
+    });
+
+    it("goes too once ticked, and the toast and the list say so", async () => {
+      const user = userEvent.setup();
+      await user.click(removeIn(await card({ hasTold: true })));
+      await user.click(tick()!);
+
+      await user.click(removeIn(dialog()));
+
+      expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(true);
+      expect(await screen.findByText(msg("ai-top-picks-card-removed-told"))).toBeInTheDocument();
+      expect(onToldRemoved).toHaveBeenCalledOnce();
+    });
+
+    it("keeps its list when Remove fails", async () => {
+      mocked.removePicksSetup.mockRejectedValue(new Error("refused"));
+      const user = userEvent.setup();
+      await user.click(removeIn(await card({ hasTold: true })));
+      await user.click(tick()!);
+      await user.click(removeIn(dialog()));
+      expect(await within(dialog()).findByRole("alert")).toHaveTextContent(msg("ai-top-picks-card-remove-failed"));
+      expect(tick()).toBeChecked();
+      expect(onToldRemoved).not.toHaveBeenCalled();
+    });
+
+    it("is asked afresh each time: a tick left by Cancel is off again", async () => {
+      const user = userEvent.setup();
+      const region = await card({ hasTold: true });
+      await user.click(removeIn(region));
+      await user.click(tick()!);
+      await user.click(within(dialog()).getByRole("button", { name: msg("ai-aim-line-cancel") }));
+      await user.click(removeIn(region));
+      expect(tick()).not.toBeChecked();
+    });
   });
 });
 

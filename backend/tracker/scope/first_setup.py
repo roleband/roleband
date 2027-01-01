@@ -163,6 +163,15 @@ async def write(session: AsyncSession, draft: Draft, now: datetime | None = None
     return stamped
 
 
+async def forget_remarks(session: AsyncSession) -> None:
+    """Drop what the person said in passing for Top picks. The answers stay:
+    they are how the Board is set."""
+    await lock(session)
+    draft = await read(session)
+    if draft.said:
+        await set_setting_dict(session, FIRST_SETUP_KEY, draft.model_copy(update={"said": []}).model_dump(mode="json"))
+
+
 async def board_configured(session: AsyncSession) -> bool:
     """The Board has saved filters: first setup is over, by hand or by chat."""
     return await scope_configured(session)
