@@ -61,13 +61,23 @@ _TITLE = _any(
     rf"(?<!non)[|,–-]\s*(remote|hybrid|on[- ]?site)\b{_OR_MODE}"
     r"(?!\s+(?!(?:in|from|within|or|and|only|eligible|based|us|usa|uk|eu|emea|canada)\b)[a-z])",
 )
+#: What a mode describes when it is no answer: a perk, other people, or a system.
+#: "Onsite client offices" is an answer: it names the place of work, not the clients.
+_NOT_THE_JOB = (
+    r"(?:(?<=site)(?= (?:customer|client)s?['’]?s? (?:sites?|offices?|premises|locations?|facilit(?:y|ies))\b)"
+    r"|(?![ -](?:gym|fitness|wellness|parking|caf[eé]|cafeteria|canteen|restaurant|kitchen|lunch(?:es)?|meals?|food"
+    r"|child ?care|day ?care|clinic|health ?care|amenit(?:y|ies)|perks?|facilities"
+    r"|teams?|colleagues?|co-?workers?|employees|users?|customers?|clients?"
+    r"|cloud|infrastructure|systems?|servers?|networks?|search|sensing|access|monitoring|desktops?|support)\b))"
+)
 _TAG = _any(r"#\s?LI[- ](remote|hybrid|on-?site)")
 #: "Work Location: Remote", "Workplace type | Hybrid": the label starts its line, and
-#: the first mode after it is its value ("Hybrid, 3 days on-site" is hybrid).
+#: the first mode after it is its value ("Hybrid, 3 days on-site" is hybrid). Not
+#: "Work environment: on-site gym", where the mode is the gym's.
 _LABEL = _any(
     r"(?:^|\n)\W{0,4}(?:(?:job |work(?:ing)? |position |office )?"
     r"(?:location|arrangement|model|type|environment|mode|workplace|pattern|setting)s?(?: type)?)"
-    rf"\s*[:\-–|]\s*[^\n]{{0,45}}?\b{_MODE}\b{_OR_MODE}"
+    rf"\s*[:\-–|]\s*[^\n]{{0,45}}?\b{_MODE}\b{_NOT_THE_JOB}{_OR_MODE}"
 )
 #: "This is a fully remote role", "The position is hybrid". Not "this role is a
 #: hybrid between sales and support" or "this is a remote sensing role", which are
