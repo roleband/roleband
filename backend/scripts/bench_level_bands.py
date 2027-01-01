@@ -41,6 +41,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from tracker.enrich.classify import classify_family
 from tracker.enrich.level_mapper import (
@@ -411,7 +412,19 @@ def _calls_it_base(r, family: str | None) -> bool:
     return said_base(words, (exact(r.stated_min), exact(r.stated_max)))
 
 
-def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple, str]]:
+#: Postings that must refuse a range before its older row ends: as many as make a row. One
+#: posting's own wording, or one misread, is no measurement of what the company pays.
+REFUSALS_TO_END = 2
+
+
+class Refusal(NamedTuple):
+    """Why a range names no one level in the measured year, and how many postings say so."""
+
+    why: str
+    postings: int
+
+
+def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple, Refusal]]:
     """Band-level pay rows for every company outside a rung table.
 
     Per (company, family, exact range, year), the anchors are postings whose
@@ -424,16 +437,16 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
     gives for another of its levels (`is_another_levels_range`).
 
     Returns (rows, report lines, the ranges whose anchors disagree, that no posting
-    calls base pay or that every anchor gives per level: key -> why). A
+    calls base pay or that every anchor gives per level: key -> `Refusal`). A
     refusal is a result, not an absence: `merge_rows` has to tell a range this
     corpus cannot see from one it is contradicting.
     """
     ruled = {g.company for g in PAY_GRADES}
     groups: dict[tuple, Counter] = defaultdict(Counter)
     titles: dict[tuple, Counter] = defaultdict(Counter)
-    not_base: set[tuple] = set()
+    not_base: Counter = Counter()
     called_base: set[tuple] = set()
-    per_level: set[tuple] = set()
+    per_level: Counter = Counter()
     for r in jobs:
         if ruled & set(lineage(r.company)):
             continue
@@ -449,7 +462,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
             if (corrected and r.disclosed_base_min and r.disclosed_base_max
                     and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year"
                     and (family := classify_family(raw)) is not None):
-                not_base.add((r.company, family, r.disclosed_base_min, r.disclosed_base_max))
+                not_base[(r.company, family, r.disclosed_base_min, r.disclosed_base_max)] += 1
             continue
         pay = (raw.source_disclosed_comp.base_min, raw.source_disclosed_comp.base_max)
         raw.source_disclosed_comp = None
@@ -457,7 +470,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
         if family is None:
             continue
         if not _calls_it_base(r, family):
-            not_base.add((r.company, family, *pay))
+            not_base[(r.company, family, *pay)] += 1
             continue
         called_base.add((r.company, family, *pay))
         reading = read_level(raw, family)
@@ -465,7 +478,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
             key = (r.company, family, *pay)
             if not raw.raw_level and is_another_levels_range(
                     r.description_text, r.title, (exact(r.stated_min), exact(r.stated_max))):
-                per_level.add(key)
+                per_level[key] += 1
                 continue
             groups[key][reading.band.value] += 1
             # The anchor as the test re-reads it: the title, and the printed rung
@@ -473,8 +486,10 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
             printed = f" [{raw.raw_level}]" if reading.basis is LevelBasis.STATED else ""
             titles[key][(reading.band.value, f"{r.title.strip()}{printed}")] += 1
     rows, report = [], []
-    rejected = {(*key, year): "no posting calls the range base pay" for key in not_base - called_base}
-    rejected |= {(*key, year): "its postings give a range per level" for key in per_level - groups.keys()}
+    rejected = {(*key, year): Refusal("no posting calls the range base pay", n)
+                for key, n in not_base.items() if key not in called_base}
+    rejected |= {(*key, year): Refusal("its postings give a range per level", n)
+                 for key, n in per_level.items() if key not in groups}
     for key, bands in sorted(groups.items()):
         total = sum(bands.values())
         band, n = bands.most_common(1)[0]
@@ -482,7 +497,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
             continue
         if n * 5 < total * 4:
             report.append(f"UNMAPPED {key}: anchors disagree {dict(bands)}")
-            rejected[(*key, year)] = f"its anchors disagree {dict(bands)}"
+            rejected[(*key, year)] = Refusal(f"its anchors disagree {dict(bands)}", total)
             continue
         company, family, low, high = key
         anchor = max(((t, c) for (b, t), c in titles[key].items() if b == band), key=lambda tc: tc[1])[0]
@@ -564,7 +579,7 @@ def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str
 
 
 def merge_rows(
-    held: Iterable[dict], measured: Iterable[dict], rejected: Iterable[tuple], refiled: Iterable[tuple] = (),
+    held: Iterable[dict], measured: Iterable[dict], rejected: Iterable[tuple], ending: Iterable[tuple] = (),
 ) -> list[dict]:
     """Everything just measured, plus every held row the corpus is silent on.
 
@@ -579,20 +594,21 @@ def merge_rows(
     range whose anchors now disagree is not carried: this corpus says the range
     names no one band, and the dissenting postings are never guessed into
     agreement. Nor is a range its postings give per level, or a row whose anchor names
-    two levels or is now another family's title (`refiled`, from `refiled_rows`). A range with too little evidence to decide either way keeps
+    two levels or is now another family's title (`refiled_rows`). A range with too little evidence to decide either way keeps
     what was measured when there was enough.
 
-    A rejection also ends the range's older row: it was true of its own year and keeps
-    placing it, and its `ended` stops it from answering for the year that refused the
-    range. An end holds until that year is measured, so a later refresh that is silent,
-    or that measures the older year again, keeps it. A refiled row says its title was
-    misread, not that the range names no level, so it ends nothing.
+    `ending` are the rejections `REFUSALS_TO_END` postings make: each also ends the
+    range's older row, which was true of its own year and keeps placing it, while its
+    `ended` stops it from answering for the year that refused the range. An end holds
+    until that year measures the range, so a later refresh that is silent, sees too little
+    to decide, or measures the older year again keeps it. A refiled row says its title
+    was misread, not that the range names no level, so it ends nothing.
     """
-    held, measured, rejected = list(held), list(measured), set(rejected)
-    decided = {band_key(row) for row in measured} | rejected | set(refiled)
+    held, measured = list(held), list(measured)
+    decided = {band_key(row) for row in measured} | set(rejected)
     carried = [row for row in held if band_key(row) not in decided]
     ends: dict[tuple, set[int]] = defaultdict(set)
-    for *pay, year in rejected:
+    for *pay, year in ending:
         ends[tuple(pay)].add(year)
     for row in held:
         if (ended := _ended(row)) is not None:
@@ -626,9 +642,9 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     for line in report:
         print(line)
     held = held_rows(target)
-    refiled = refiled_rows(held, jobs, year)
-    contradicted = refiled | rejected
-    rows = merge_rows(held, measured, rejected, refiled)
+    contradicted = refiled_rows(held, jobs, year) | {key: refusal.why for key, refusal in rejected.items()}
+    ending = {key: refusal.why for key, refusal in rejected.items() if refusal.postings >= REFUSALS_TO_END}
+    rows = merge_rows(held, measured, contradicted, ending)
     kept = {band_key(row) for row in rows}
     gone = [row for row in held if band_key(row) not in kept]
     for row in gone:
@@ -636,7 +652,7 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     ended_before = {band_key(row): _ended(row) for row in held}
     for row in rows:
         key, ended = band_key(row), _ended(row)
-        if ended != ended_before.get(key) and (why := rejected.get((*key[:-1], ended))):
+        if ended != ended_before.get(key) and (why := ending.get((*key[:-1], ended))):
             print(f"ENDED {key} {row['anchor']!r} from {ended}: {why}")
     print(f"{len(measured)} band rows measured for {year}, "
           f"{len(rows) - len(measured)} carried forward, "

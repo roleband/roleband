@@ -224,9 +224,10 @@ what was measured when there was enough. Four things contradict a row:
   alone names another family ("Head of Production, Compute"): only a department settles
   that title, so the row stays.
 
-The first three speak for the refreshed year alone. They drop that year's row, and write
-that year in `ended` on the range's newest row of an earlier year, which was true of its
-own. The fourth drops the row it names and ends no other.
+The first three speak for the refreshed year alone, and drop that year's row. Where two or
+more postings speak so, the refresh also writes that year in `ended` on the range's newest
+row of an earlier year, which was true of its own. The fourth drops the row it names and
+ends no other.
 
 A build leaves out a range its postings call on-target or total pay, here and in
 `posted_pay`, a salary field nobody names at a role that may be paid commission, and a

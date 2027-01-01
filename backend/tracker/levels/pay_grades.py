@@ -82,16 +82,20 @@ def _ended(row: dict[str, str]) -> int | None:
     return int(row["ended"]) if row["ended"] else None
 
 
+def _load_grades() -> tuple[PayGrade, ...]:
+    return tuple(
+        PayGrade(
+            row["company"], row["family"], int(row["base_min"]), int(row["base_max"]),
+            int(row["year"]), row["rung"], row["anchor"], int(row["anchors"]), ended=_ended(row),
+        )
+        for row in read_rows(PAY_GRADES_TABLE)
+    )
+
+
 #: Google's per-grade ranges, from `tracker/levels/atlas/pay_grades.csv`.
 #: Ranges a thousand dollars apart at the top ($207k-$300k and $207k-$301k)
 #: are separate rows: both are posted, each is anchored.
-PAY_GRADES: tuple[PayGrade, ...] = tuple(
-    PayGrade(
-        row["company"], row["family"], int(row["base_min"]), int(row["base_max"]),
-        int(row["year"]), row["rung"], row["anchor"], int(row["anchors"]), ended=_ended(row),
-    )
-    for row in read_rows(PAY_GRADES_TABLE)
-)
+PAY_GRADES: tuple[PayGrade, ...] = _load_grades()
 
 
 def _load_bands() -> tuple[PayGrade, ...]:

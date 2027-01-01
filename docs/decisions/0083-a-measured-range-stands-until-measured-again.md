@@ -33,8 +33,10 @@ range, nor its page read for one, until the tables were measured again.
 - Where a new year's postings disagree about a range, none calls it base pay, or
   they give it per level, a refresh writes that year in `ended` on the range's
   newest older row. From then on the range names no level, by a parent company's
-  row or a shared bound either, until it is measured again. A year with too little
-  evidence ends nothing.
+  row or a shared bound either, until it is measured again.
+- It takes two refusing postings to end a range, as it takes two agreeing ones to
+  measure it: one posting's wording ends nothing, and two that later close do not
+  hand the range back.
 - An end is a cell of the row that was measured, never a row of its own, so nothing
   that reads the tables as prices can count it. `pay_bands` gets it from the
   refresh. `pay_grades` is kept by hand, and its report names the row to end.
