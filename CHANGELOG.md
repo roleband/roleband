@@ -4,6 +4,8 @@ Notable changes to RoleBand, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
 ## [0.5.5]
 
 What you tell your assistant is kept for the next CV, and what you sent is kept with
@@ -15,9 +17,9 @@ the posting it answered. Atlassian, NVIDIA and Shopify are read again.
   every role, or delete it. Ask an assistant to forget something and no assistant sees
   it again; only you delete it for good.
 - **Assistants can find what you wrote.** An assistant you connect can now search your
-  notes on roles, your comments and your interview notes, which may name other people.
-  It can only while you share both Progress and notes and your profile, in
-  Settings › AI.
+  notes on roles, your comments, your interview notes, your reasons for dismissing a
+  role and your Top picks brief. These may name other people. It can only while you
+  share both Progress and notes and your profile, in Settings › AI.
 - **Your assistant no longer asks for a CV you already gave it.** When it makes a
   first CV for a role, it can read back the CV you stored for Top picks. This works
   only while you share your profile with assistants, in Settings › AI.
