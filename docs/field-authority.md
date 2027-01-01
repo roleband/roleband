@@ -56,21 +56,38 @@ Columns: `description_html`, `description_text`, `description_sections`,
 ## 3. Places
 
 Columns: `locations`, `location_groups`, `location_cities`, `workplace_type`,
-and `source_facts.locations`. `disclosed_place_key` belongs to the pay pass.
+`listed_workplace_type` and `source_facts.locations`. `disclosed_place_key` belongs to the pay pass.
 There is no scalar country or city column.
 
 | Question | Answer |
 |---|---|
 | Writers of `locations` | Listing adapters, and hydrate overrides in the adapters that read places from the posting page (Workday, Avature, SmartRecruiters, SuccessFactors). `connectors/listing/base.BaseAdapter.place_from_page`. `BaseAdapter.keep_held_places` reuses recently read page places. Persisted unconditionally by `repo._apply_fields`. `backend/scripts/backfill_google_places.py` drops a searched country the listed places already name from stored Google rows. |
 | Writers of groups and cities | `repo._apply_fields`. `post_passes.reclassify_places` through `repo.set_job_places` (scope is recomputed): the whole table once after a classifier change (`enrich/inventory.classifier_fingerprint`), and the run's own rows otherwise; the domain and role passes work the same way. `backend/scripts/backfill_location_groups.py` (does not recompute scope) and `backend/scripts/backfill_location_cities.py`. |
-| Who wins | This scan's `RawJob` wins outright. Within one read, the detail page beats the listing. |
+| Who wins | This scan's `RawJob` wins outright. Within one read, the detail page beats the listing. For `workplace_type`, the posting's own words beat the careers site's field ([Workplace](#workplace)). |
 | Fallback | Places read within the refresh window are reused (`known_places`) for count-only or generic rows. The listed place stays when the page names none, unless the adapter passes `clear_listed_place`. `workplace_type` defaults to unknown. |
-| Missing, failed, absent | In `place_from_page` a failed read and a page that names no place take the same branch. `[]` can also mean `place_gate` or `place_read_allowed` refused the page read. `workplace_type` unknown means not stated or not read. |
+| Missing, failed, absent | In `place_from_page` a failed read and a page that names no place take the same branch. `[]` can also mean `place_gate` or `place_read_allowed` refused the page read. `workplace_type` `unknown` means not stated or not read, `unclear` that the posting contradicts itself. |
 | Stamp | None. Known-place freshness borrows `description_fetched_at`. |
 | Clearing | Every write replaces `locations`, `[]` included; but a row with `[]` fails the location axis, so a held row in that state is not written and keeps its places. A rescan inside the description refresh window skips hydrate, so places a detail page supplied give way to the listing's, except at SmartRecruiters, which keeps recently read page places. |
 | Downstream | `location_groups` feed `in_scope`. The text pay pass re-reads a row when its `pay_place_key` moves. Place sets are rebuilt each run. Lineage re-checks a posting when its places change. The content hash ignores places, and a place move emits no lifecycle event. |
 | Inventory replay | The inventory keeps `locations` (after `place_from_page`, before hydrate), `workplace_type` and `location_groups`. Listing places and listing-time page places replay; hydrate-only places do not. Count-only rows outside the role gate stay unresolved. |
-| Scope gate | A held out-of-scope row takes the listing's places when one classifies into a location group (`refresh_held_reads`, with or without the inventory), with its groups and cities, and `workplace_type` unless unknown. A listing with no place, or a count-only card ("Multiple Locations", "62 Locations"), withdraws none. A discovery scan never updates a held open row. `place_gate` blocks page place reads outside both role scopes; one only Top picks needs draws on its detail allowance (`place_read_allowed`). |
+| Scope gate | A held out-of-scope row takes the listing's places when one classifies into a location group (`refresh_held_reads`, with or without the inventory), with its groups and cities, and reads its workplace again, over the listing's field unless that is unknown. A listing with no place, or a count-only card ("Multiple Locations", "62 Locations"), withdraws none. A discovery scan never updates a held open row. `place_gate` blocks page place reads outside both role scopes; one only Top picks needs draws on its detail allowance (`place_read_allowed`). |
+
+### Workplace
+
+`workplace_type` is where the job is done: `onsite`, `remote`, `hybrid`, `unclear`
+or `unknown`. `listed_workplace_type` keeps the careers site's own field; empty, it
+means `workplace_type` is that field, unread.
+
+| Question | Answer |
+|---|---|
+| Reader | `tracker/workplace.py` (`effective_workplace`). Six clues: a place that says it, the title, a #LI tag, a labelled line, "this role is ...", and the days asked for in the office. |
+| Who wins | Clues that agree, over the site's field. On-site for some days of the week is `hybrid`; any other contradiction is `unclear`. With no clue, the site's field. |
+| Not read | A posting whose text does not read as English, and one with no text: both keep the site's field. |
+| Writers | `repo.settle_workplace`, wherever a write moves the text, title, places or field (`_apply_fields`, `refresh_held_reads`, `fill_blank_description`, the two description repair scripts). `post_passes.reread_workplaces` reads the whole table once after the reader changes, in committed chunks. |
+| Readers | The Radar filter offers `unclear` beside the three answers. Top picks treats it as `unknown`: a scope that admits postings with no stated work mode admits it, and no rule excludes it. |
+| Inventory | Holds the site's field only, as it holds no text. |
+
+Why: [0082](decisions/0082-a-postings-own-words-say-where-the-job-is.md).
 
 ## 4. Pay
 

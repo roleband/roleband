@@ -53,6 +53,7 @@ from tracker.picks import queue
 from tracker.picks import scope as store
 from tracker.picks.brief import BriefBody
 from tracker.picks.scope import WORK_MODES, PicksScope
+from tracker.schema import WorkplaceType
 from tracker.scope.promotion import not_held_stmt, promote_picks_on_save
 from tracker.settings_store import get_enabled_locations, get_top_picks_settings
 from tracker.taxonomy.locations import location_names
@@ -326,6 +327,14 @@ async def get(session: AsyncSession, *, now: datetime | None = None) -> ScopeVie
 # --- changing ---------------------------------------------------------------- #
 
 
+#: The scope's work modes by every name. "Unclear" names `unknown`, which admits
+#: both (`picks.scope.WORK_MODES`).
+_WORK_MODE_NAMES = [
+    *((mode, vocabulary.WORKPLACE_NAMES[mode]) for mode in WORK_MODES),
+    (WorkplaceType.UNKNOWN.value, vocabulary.WORKPLACE_NAMES[WorkplaceType.UNCLEAR.value]),
+]
+
+
 @dataclass
 class Vocabularies:
     track: vocabulary.Vocabulary
@@ -343,7 +352,7 @@ async def vocabularies(session: AsyncSession, scope: PicksScope) -> Vocabularies
         family=await vocabulary.load(session, "family"),
         level_band=await vocabulary.load(session, "level_band"),
         location=vocabulary.Vocabulary.of("location", location_names(places)),
-        workplace_type=await vocabulary.load(session, "workplace_type"),
+        workplace_type=vocabulary.Vocabulary.of("workplace_type", _WORK_MODE_NAMES),
     )
 
 

@@ -110,7 +110,7 @@ class SearchInput(Shape):
     family: _Values = Field(default_factory=list, description="Role families, by slug or name.")
     level_band: _Values = Field(default_factory=list, description="Level bands, such as senior or staff.")
     track: _Values = Field(default_factory=list, description="Tracks, such as ic or management.")
-    workplace_type: _Values = Field(default_factory=list, description="onsite, remote, hybrid or unknown.")
+    workplace_type: _Values = Field(default_factory=list, description="onsite, remote, hybrid, unclear (the posting contradicts itself) or unknown.")
     domain: _Values = Field(default_factory=list, description="Domains (worlds), by slug or name.")
     location: _Values = Field(
         default_factory=list, description="Places, by slug or a name people use, such as London or USA."

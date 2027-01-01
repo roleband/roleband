@@ -67,8 +67,8 @@ from tracker.picks.brief import (
     WorkModes,
 )
 from tracker.picks.rules import ruled_out
-from tracker.picks.scope import WORK_MODES, PicksScope
-from tracker.schema import LEVEL_BAND_ORDER, UNPLACED_BASIS_VALUES
+from tracker.picks.scope import PicksScope
+from tracker.schema import LEVEL_BAND_ORDER, STATED_WORKPLACES, UNPLACED_BASIS_VALUES
 from tracker.taxonomy.locations import LOCATION_GROUPS
 
 _TIERS: tuple[ToolTier, ...] = ("standard", "full")
@@ -320,7 +320,7 @@ async def _wanted(session: AsyncSession, body: BriefBody, examples: list[Job]) -
         if job.level_band in LEVEL_BAND_ORDER and (job.level_basis or "generic") not in UNPLACED_BASIS_VALUES:
             wanted.add("levels", [job.level_band], "examples")
         wanted.add("places", [slug for slug in job.location_groups or [] if slug in LOCATION_GROUPS], "examples")
-        if job.workplace_type in WORK_MODES and job.workplace_type != "unknown":
+        if job.workplace_type in STATED_WORKPLACES:
             wanted.add("work_modes", [job.workplace_type], "examples")
     return wanted
 

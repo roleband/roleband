@@ -636,7 +636,7 @@ async def patched(session: AsyncSession, draft: Draft, params: DraftPatchInput, 
             modes = list(_EVERY_MODE) if _every(params.work_modes) else [
                 mode for mode in vocabulary.resolve(
                     await vocabulary.load(session, "workplace_type"), params.work_modes, unknown,
-                ) if mode != "unknown"
+                ) if mode in _EVERY_MODE
             ]
         if not include and not unknown:
             raise OperationError(

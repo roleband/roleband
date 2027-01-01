@@ -163,7 +163,12 @@ class Job(Base):
     # Canonical city labels derived from `locations` via tracker/taxonomy/locations.py
     # (normalize_cities). Powers the per-company offices view.
     location_cities: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
+    # A `schema.WorkplaceType` value: what the posting's own words say, else the
+    # careers site's field (`tracker/workplace.py`).
     workplace_type: Mapped[str] = mapped_column(String(16), default="unknown")
+    # The careers site's own field, kept so the posting can be read again. NULL =
+    # `workplace_type` is that field, unread.
+    listed_workplace_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     raw_level: Mapped[str | None] = mapped_column(String(128), nullable=True)
     level_band: Mapped[str] = mapped_column(String(32), index=True)

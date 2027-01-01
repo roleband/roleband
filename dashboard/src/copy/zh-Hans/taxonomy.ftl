@@ -31,6 +31,7 @@ taxonomy-place-uk = 英国
 taxonomy-workplace-onsite = 现场
 taxonomy-workplace-remote = 远程
 taxonomy-workplace-hybrid = 混合
+taxonomy-workplace-unclear = 不明确
 taxonomy-stage-saved = 考虑中
 taxonomy-stage-researching = 调研中
 taxonomy-stage-networking = 拓展人脉

@@ -21,7 +21,7 @@ from tracker.company_store import off_board_company_slugs
 from tracker.db.queries.scope import load_scope_exclusions
 from tracker.enrich.enricher import Annotation, ScopeFilter, passes_filters
 from tracker.lineage.moved import LeftBehind
-from tracker.picks.scope import for_collection
+from tracker.picks.scope import admitted_workplaces, for_collection
 from tracker.schema import WorkplaceType
 from tracker.settings_store import (
     get_enabled_bands,
@@ -62,7 +62,7 @@ class PicksCollectionFilter:
     def admits(self, ann: Annotation, mode: WorkplaceType, *, read_place: bool = True) -> bool:
         # A page may name the work mode alongside its places.
         return (
-            self.work_modes is None or mode in self.work_modes
+            self.work_modes is None or mode in admitted_workplaces(self.work_modes)
             or (not read_place and mode == WorkplaceType.UNKNOWN)
         ) and passes_filters(ann, self.scope, read_place=read_place)
 

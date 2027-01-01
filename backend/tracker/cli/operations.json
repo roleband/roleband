@@ -19877,7 +19877,7 @@
       "type": "array"
      },
      "workplace_type": {
-      "description": "onsite, remote, hybrid or unknown.",
+      "description": "onsite, remote, hybrid, unclear (the posting contradicts itself) or unknown.",
       "items": {
        "maxLength": 200,
        "minLength": 1,

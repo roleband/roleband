@@ -53,7 +53,7 @@ from tracker.connectors import (
 from tracker.connectors.detail.base import sections_to_text
 from tracker.content import fingerprint_content
 from tracker.db.models import Job
-from tracker.db.repo import refresh_search_vectors
+from tracker.db.repo import refresh_search_vectors, settle_workplace
 from tracker.db.session import commit_in_batches, session_scope
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
@@ -199,6 +199,7 @@ async def run(
                 job.description_sections = [s.as_dict() for s in raw.description_sections]
                 job.description_text = text
                 job.description_fetched_at = datetime.now(UTC)
+                settle_workplace(job)
                 if job.disclosed_source != "connector":
                     job.structured_at = None
                 saved.append(job.id)

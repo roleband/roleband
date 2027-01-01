@@ -72,10 +72,11 @@ MAX_LIMIT = 500
 
 #: What the Board calls the level a posting does not state, and a workplace it does not state.
 _UNSTATED_LEVEL_NAME = "Level not stated"
-_WORKPLACE_NAMES = {
+WORKPLACE_NAMES = {
     WorkplaceType.ONSITE.value: "On-site",
     WorkplaceType.REMOTE.value: "Remote",
     WorkplaceType.HYBRID.value: "Hybrid",
+    WorkplaceType.UNCLEAR.value: "Unclear",
     WorkplaceType.UNKNOWN.value: "Not stated",
 }
 
@@ -153,7 +154,7 @@ async def load(session: AsyncSession, kind: Kind) -> Vocabulary:
     if kind == "track":
         return Vocabulary.of(kind, ((track.slug, track.display) for track in TRACKS))
     if kind == "workplace_type":
-        return Vocabulary.of(kind, _WORKPLACE_NAMES.items())
+        return Vocabulary.of(kind, WORKPLACE_NAMES.items())
     if kind == "domain":
         return Vocabulary.of(
             kind, [*((group.slug, group.display) for group in DOMAIN_GROUPS), (UNCLASSIFIED_KEY, "Unclassified")]

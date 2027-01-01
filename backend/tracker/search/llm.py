@@ -21,7 +21,7 @@ from collections.abc import Iterable, Mapping
 
 from tracker.config import get_settings
 from tracker.platform.http import make_client
-from tracker.schema import LevelBand, WorkplaceType
+from tracker.schema import STATED_WORKPLACES, LevelBand
 from tracker.search.parse import ParsedQuery, parse_query
 from tracker.taxonomy.locations import search_vocabulary_slugs
 from tracker.taxonomy.roles import ROLE_GROUPS
@@ -44,7 +44,7 @@ _LOCATION_SLUGS = search_vocabulary_slugs()
 # Every stage is first-class and searchable.
 _LEVEL_VALUES = [b.value for b in LevelBand]
 _FAMILY_SLUGS = [g.slug for g in ROLE_GROUPS]
-_WORKPLACE_VALUES = [w.value for w in WorkplaceType if w is not WorkplaceType.UNKNOWN]
+_WORKPLACE_VALUES = [w.value for w in STATED_WORKPLACES]
 
 
 def _tool(company_slugs: list[str]) -> dict:

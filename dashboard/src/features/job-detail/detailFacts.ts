@@ -20,7 +20,7 @@ export function postingTeam(job: Pick<Job, "team" | "department" | "company">): 
 }
 
 /** Where the work happens, in the reader's words, or null when the posting
- *  does not say. */
+ *  does not say. One that contradicts itself says so: "Unclear". */
 export function postingWorkplace(job: Pick<Job, "workplace_type">): string | null {
   if (job.workplace_type === "unknown") return null;
   return WORKPLACE_LABEL[job.workplace_type] ?? null;

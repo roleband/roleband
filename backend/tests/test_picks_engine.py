@@ -196,8 +196,9 @@ async def test_a_places_rule_keeps_remote_only_where_remote_is_accepted_and_a_po
     assert "total" in strict, "a posting that names no place is not ruled out by place"
 
 
-async def test_with_remote_accepted_a_posting_elsewhere_that_states_no_work_mode_is_kept(db_session, board):
-    board["nopay"].workplace_type = "unknown"
+@pytest.mark.parametrize("no_answer", ["unknown", "unclear"])
+async def test_with_remote_accepted_a_posting_elsewhere_that_states_no_work_mode_is_kept(db_session, board, no_answer):
+    board["nopay"].workplace_type = no_answer
     await db_session.commit()
     here = {"form": "places", "places": ["silicon_valley"]}
 
@@ -205,7 +206,10 @@ async def test_with_remote_accepted_a_posting_elsewhere_that_states_no_work_mode
     assert "nopay" in await _kept(db_session, _body({**here, "remote_ok": True})), "it may be remote: the judge reads it"
 
 
-async def test_a_work_mode_rule_keeps_a_posting_that_states_no_mode(db_session, board):
+@pytest.mark.parametrize("no_answer", ["unknown", "unclear"])
+async def test_a_work_mode_rule_keeps_a_posting_that_states_no_one_mode(db_session, board, no_answer):
+    board["total"].workplace_type = no_answer
+    await db_session.commit()
     kept = await _kept(db_session, _body({"form": "work_modes", "modes": ["remote", "hybrid"]}))
 
     assert {"principal", "nopay", "total"} <= kept
@@ -250,8 +254,11 @@ async def test_a_checked_rule_names_the_postings_it_keeps_only_for_want_of_what_
     assert set(found) <= await _kept(db_session, body), "a posting a rule rules out never reaches the judge"
 
 
-async def test_a_places_rule_leaves_a_posting_with_no_place_or_elsewhere_with_no_work_mode(db_session, board):
-    board["nopay"].workplace_type = "unknown"
+@pytest.mark.parametrize("no_answer", ["unknown", "unclear"])
+async def test_a_places_rule_leaves_a_posting_with_no_place_or_elsewhere_with_no_work_mode(
+    db_session, board, no_answer,
+):
+    board["nopay"].workplace_type = no_answer
     # Remote, and naming no place.
     board["senior"].workplace_type, board["senior"].location_groups = "remote", []
     await db_session.commit()

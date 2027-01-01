@@ -50,6 +50,7 @@ from tracker.company_store import get_active_targets
 from tracker.connectors import BaseAdapter, structure_job_detail
 from tracker.connectors.detail.base import PAY_SECTION_KEY, sections_to_text
 from tracker.db.models import Job
+from tracker.db.repo import settle_workplace
 from tracker.db.session import session_scope
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
@@ -99,6 +100,7 @@ async def _refetch(job: Job, adapter: BaseAdapter, source: str) -> bool:
     job.description_sections = [s.as_dict() for s in raw.description_sections]
     job.description_text = text
     job.description_fetched_at = datetime.now(UTC)
+    settle_workplace(job)
     # Let the extraction pass re-derive the band from the repaired text. Not a
     # connector's row: the text pass never reads one, so a cleared stamp would
     # never be written again.

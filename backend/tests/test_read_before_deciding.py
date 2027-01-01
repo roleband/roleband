@@ -31,6 +31,7 @@ from tracker.schema import LevelBand, LevelBasis, LevelConfidence, RawJob, Sourc
 from tracker.workflows import collection as collection_module
 from tracker.workflows.collection import collect_source
 from tracker.workflows.collection_types import SourceLookups
+from tracker.workflows.scope_filter import PicksCollectionFilter
 
 _POSTED = datetime(2026, 6, 1, tzinfo=UTC)
 
@@ -373,3 +374,43 @@ def test_a_guess_is_a_band_no_word_in_the_title_states(company, title, guess):
 def test_a_full_read_can_state_a_level_only_where_a_level_is_read_from_it(company, title, raw_level, can):
     job = _job(company, title, raw_level=raw_level)
     assert full_read_can_state(job, classify_family(job)) is can
+
+
+# --- top picks that names work modes decides on the posting's words ----------- #
+
+
+class _WorkplaceSource(_Source):
+    """Staff titles whose careers site's field is blank; the page says where the job is done."""
+
+    def __init__(self, lines: dict[str, str]) -> None:
+        super().__init__({req: _L6 for req in lines}, title="Staff Software Engineer, Google Cloud")
+        self._lines = lines
+
+    async def hydrate(self, job: RawJob) -> None:
+        await super().hydrate(job)
+        job.description_html += (
+            "<p>You will work with the design team and own the service that is used by our customers.</p>"
+            f"<p>{self._lines[job.req_id]}</p>"
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("work_modes", "kept"), [
+    ({"remote"}, {"remote"}),
+    ({"remote", "unknown"}, {"remote", "silent", "both"}),
+    ({"hybrid"}, {"hybrid"}),
+])
+async def test_top_picks_work_modes_are_decided_on_the_postings_own_words(monkeypatch, work_modes, kept):
+    source = _WorkplaceSource({
+        "remote": "This is a fully remote role.",
+        "hybrid": "You will be in the office three days a week.",
+        "both": "This is a fully remote role. You will be in the office three days a week.",
+        "silent": "We ship every week.",
+    })
+    picks = PicksCollectionFilter(
+        scope=_scope(include_unstated=False), work_modes=frozenset(work_modes), hidden=frozenset(),
+    )
+    # The Board looks for another craft, so only top picks can keep these.
+    collection = await _collect(source, _scope(include_unstated=False, roles=("data_science",)), monkeypatch, picks=picks)
+
+    assert {job.raw.req_id for job in collection.enriched} == kept

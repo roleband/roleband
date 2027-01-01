@@ -3098,6 +3098,12 @@ test("Details shows the team and the workplace only when the posting states them
   await expect(details.getByText("Product", { exact: true })).toBeVisible();
   await expect(details.getByText(msg("taxonomy-workplace-remote"), { exact: true })).toBeVisible();
   expect(await terms()).toEqual([team, workplace, listed, status]);
+
+  // A posting that contradicts itself says so, where the answer would be.
+  stated = { team: null, department: "Product", workplace_type: "unclear" };
+  await page.reload();
+  await expect(details.getByText(msg("taxonomy-workplace-unclear"), { exact: true })).toBeVisible();
+  expect(await terms()).toEqual([team, workplace, listed, status]);
 });
 
 /* What applying asks, read from the posting's own page. Absent until
