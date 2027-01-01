@@ -55,7 +55,7 @@ from tracker.enrich.level_mapper import (
 from tracker.enrich.level_pay import titled_elsewhere
 from tracker.levels.atlas import PRINTED, read_rows
 from tracker.levels.ladder import band_for, lineage, prints_rungs_in_text
-from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES
+from tracker.levels.pay_grades import PAY_BANDS, PAY_GRADES, standing_ranges
 from tracker.levels.titles import PROFILES, match_title
 from tracker.pay_disclosure import is_another_levels_range
 from tracker.pay_numbers import exact
@@ -797,7 +797,7 @@ def read_inputs(job: RawJob, family: str | None) -> Iterator[RawJob]:
     """The posting as a full read could leave it, one input at a time: each
     rung code its company prints in the text (only where none is held; a held
     one is already read), and a stated base range at each of the company's
-    measured grades for the posting's family and year."""
+    measured ranges that stand for the posting's family and year."""
     slugs = set(lineage(job.company))
     if job.raw_level is None and prints_rungs_in_text(job.company):
         for row in read_rows(PRINTED):
@@ -806,8 +806,8 @@ def read_inputs(job: RawJob, family: str | None) -> Iterator[RawJob]:
     if family is None:
         return
     year = level_date(job).year
-    for grade in (*PAY_GRADES, *PAY_BANDS):
-        if grade.company in slugs and grade.family == family and grade.year == year:
+    for slug in sorted(slugs):
+        for grade in standing_ranges(slug, family, year).values():
             pay = SourceDisclosedComp(base_min=grade.base_min, base_max=grade.base_max,
                                       currency="USD", pay_basis="base", pay_period="year")
             yield replace(job, source_disclosed_comp=pay)

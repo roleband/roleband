@@ -25,7 +25,7 @@ from tracker.levels.pay_grades import (
     PAY_BANDS,
     PAY_GRADES,
     PayGrade,
-    _by_year,
+    _by_cell,
     _shares_a_bound,
     grade_for_pay,
 )
@@ -50,11 +50,7 @@ def table(monkeypatch):
     the test states rather than against whatever the atlas holds today."""
 
     def install(rows: tuple[PayGrade, ...]) -> None:
-        monkeypatch.setattr(
-            "tracker.levels.pay_grades._INDEX",
-            {(g.company, g.family, g.base_min, g.base_max, g.year): g for g in rows},
-        )
-        monkeypatch.setattr("tracker.levels.pay_grades._BY_YEAR", _by_year(rows))
+        monkeypatch.setattr("tracker.levels.pay_grades._BY_CELL", _by_cell(rows))
 
     return install
 
@@ -176,10 +172,13 @@ def test_the_nearest_measured_range_is_not_read(table):
 
 
 def test_a_bound_shared_in_another_year_places_nothing(table):
-    """Ranges are revised yearly, so a bound is evidence only in its own year."""
+    """A company that revises its ranges can open another grade at last year's
+    figure, so a bound is evidence only in its own year."""
     table((_row(207_000, 300_000, "L5", year=2025),))
 
     assert grade_for_pay("acme", "software_engineering", 207_000, 302_000, 2026) is None
+    # Control: the range itself stands, so the year alone is not what refuses.
+    assert grade_for_pay("acme", "software_engineering", 207_000, 300_000, 2026) is not None
 
 
 def test_a_bound_shared_in_another_family_places_nothing(table):
@@ -193,6 +192,26 @@ def test_another_companys_bound_places_nothing(table):
     table((_row(207_000, 300_000, "L5", company="other"),))
 
     assert grade_for_pay("acme", "software_engineering", 207_000, 302_000, 2026) is None
+
+
+# --- across a year change --------------------------------------------------- #
+
+
+def test_a_new_years_first_row_leaves_the_companys_other_ranges_standing(table):
+    """A new year is measured a few ranges at a time. One row that displaced the
+    whole of last year's would take the company's other postings to no level."""
+    table((_row(163_000, 236_000, "L5"), _row(207_000, 300_000, "L6"),
+           _row(163_000, 236_000, "L4", year=2027)))
+
+    def rung(base_min: int, base_max: int, year: int) -> str | None:
+        grade = grade_for_pay("acme", "software_engineering", base_min, base_max, year)
+        return grade.rung if grade else None
+
+    assert rung(207_000, 300_000, 2027) == "L6"
+    assert rung(163_000, 236_000, 2027) == "L4"  # measured again: the newest row answers
+    assert rung(163_000, 236_000, 2026) == "L5"  # and never rewrites the year before it
+    assert rung(163_000, 236_000, 2028) == "L4"
+    assert rung(163_000, 236_000, 2025) is None
 
 
 # --- against the tables as committed -------------------------------------- #
