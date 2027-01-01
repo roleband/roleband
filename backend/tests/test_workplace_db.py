@@ -89,7 +89,7 @@ async def test_a_text_read_on_open_settles_it_at_once(db_session):
     assert _said(job) == ("hybrid", "unknown")
 
 
-@pytest.mark.parametrize("write", ["kept", "held out of scope"])
+@pytest.mark.parametrize("write", ["kept", "kept with empty markup", "held out of scope"])
 async def test_a_scan_settles_it_from_a_text_stored_while_it_ran(db_session, write):
     """The scan loaded the row blank; a person opened the posting before the scan wrote it."""
     db_session.add_all([make_job("opened", workplace_type="onsite", description_text=None), run := ScrapeRun()])
@@ -102,7 +102,9 @@ async def test_a_scan_settles_it_from_a_text_stored_while_it_ran(db_session, wri
         assert await fill_blank_description(opening, job.id, raw, OFFICE_DAYS)
         await opening.commit()
 
-    if write == "kept":
+    if write == "kept with empty markup":
+        raw.description_html, raw.description_complete = "<div> </div>", True
+    if write.startswith("kept"):
         await upsert_job(db_session, run, await build_enriched(raw, annotate(raw), None), existing)
     else:
         await refresh_held_reads(db_session, existing, {job.dedupe_key: inventory_row(raw, annotate(raw))})

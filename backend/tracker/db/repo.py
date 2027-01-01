@@ -252,6 +252,11 @@ def settle_workplace(job: Job, listed: str | None = None) -> None:
     ).value
 
 
+def _read_text(raw: RawJob) -> str | None:
+    """The text a read brought. None or empty for markup that holds no words."""
+    return sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+
+
 async def _read_blank_text_again(session: AsyncSession, job: Job) -> None:
     """Take the text a person's open stored since the scan loaded this row
     (`fill_blank_description`, the one writer that runs beside a scan and fills
@@ -280,7 +285,7 @@ def _apply_fields(job: Job, e: EnrichedJob, *, keep_comp: bool = False) -> BandC
     # but a transient detail failure must never downgrade an existing full JD.
     # Nor may a read that carries no text: a listing can mark itself complete
     # with empty content, which says nothing about the posting.
-    text = sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+    text = _read_text(raw)
     if (raw.description_complete or job.id is None) and (text or not job.description_text):
         job.description_html = raw.description_html
         job.description_sections = [section.as_dict() for section in raw.description_sections]
@@ -574,7 +579,7 @@ async def upsert_job(
                 with_for_update=True,
             )
         # A read that brings the whole text writes its own over whatever is stored.
-        if not (e.raw.description_complete and (e.raw.description_sections or e.raw.description_html)):
+        if job.description_text is None and not (e.raw.description_complete and _read_text(e.raw)):
             await _read_blank_text_again(session, job)
         text_before = job.description_text
         band = _apply_fields(job, e, keep_comp=_deferred(e))
