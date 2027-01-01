@@ -68,6 +68,7 @@ vi.mock("../../api", () => ({
     picksScope: vi.fn(),
     removePicksSetup: vi.fn(),
     told: vi.fn(),
+    changeTold: vi.fn(),
   },
 }));
 
@@ -1592,6 +1593,63 @@ describe("what the person told their assistant", () => {
 
     await waitFor(() => expect(card).not.toBeInTheDocument());
     expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  const withPicks = () => {
+    mocked.picksState.mockResolvedValue(picksStateFixture({ state: "on", health: "healthy" }));
+    mocked.removePicksSetup.mockResolvedValue({ briefs: 1, readings: 1, documents: 1, verdicts: 2, told: 1 });
+  };
+  const askToRemove = async () => {
+    const picks = await screen.findByRole("region", { name: msg("shell-nav-top-picks") });
+    await userEvent.click(within(picks).getByRole("button", { name: msg("ai-top-picks-card-remove") }));
+    return screen.getByRole("dialog");
+  };
+  const tick = (dialog: HTMLElement) => within(dialog).getByRole("checkbox", { name: msg("ai-top-picks-card-remove-told") });
+  const confirm = (dialog: HTMLElement) =>
+    userEvent.click(within(dialog).getByRole("button", { name: msg("ai-top-picks-card-remove") }));
+
+  it("does not come back with the answer to a pin that was on its way when Remove deleted it", async () => {
+    const said = toldItemFixture();
+    mocked.told.mockResolvedValue({ items: [said] });
+    withPicks();
+    let answer!: (all: { items: (typeof said)[] }) => void;
+    mocked.changeTold.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    mount();
+    const card = await toldCard();
+    await userEvent.click(within(card).getByRole("button", { name: msg("ai-told-card-pin") }));
+    const dialog = await askToRemove();
+    await userEvent.click(tick(dialog));
+    await confirm(dialog);
+    await waitFor(() => expect(card).not.toBeInTheDocument());
+
+    await act(async () => answer({ items: [{ ...said, pinned: true }] }));
+
+    expect(screen.queryByText(said.words)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["is still being read", () => new Promise<never>(() => {})],
+    ["could not be read", () => Promise.reject(new Error("offline"))],
+  ])("is offered by Remove, and stays without its tick, while the list %s", async (_, read) => {
+    mocked.told.mockImplementation(read);
+    withPicks();
+    mount();
+    const dialog = await askToRemove();
+    expect(tick(dialog)).not.toBeChecked();
+    await confirm(dialog);
+    expect(mocked.removePicksSetup).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("is read again once Remove deleted it while its list could not be read", async () => {
+    mocked.told.mockRejectedValueOnce(new Error("offline"));
+    withPicks();
+    mount();
+    expect(await screen.findByText(msg("ai-told-card-load-failed"))).toBeInTheDocument();
+    const dialog = await askToRemove();
+    await userEvent.click(tick(dialog));
+    await confirm(dialog);
+    await waitFor(() => expect(screen.queryByText(msg("ai-told-card-load-failed"))).not.toBeInTheDocument());
+    expect(mocked.told).toHaveBeenCalledTimes(2);
   });
 });
 

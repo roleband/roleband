@@ -88,10 +88,10 @@ interface Failure {
 
 const failureText = ({ cause, fallback }: Failure) => errorText(cause, fallback());
 
-export function TopPicksCard({ hasTold, onToldRemoved }: {
-  /** Something the person told an assistant is kept, so Remove offers to
-   *  delete it too. */
-  hasTold: boolean;
+export function TopPicksCard({ mayHaveTold, onToldRemoved }: {
+  /** False only once it is known that the person told their assistants
+   *  nothing: until then Remove offers to delete it too. */
+  mayHaveTold: boolean;
   /** Remove deleted what the person told their assistants. */
   onToldRemoved: () => void;
 }) {
@@ -189,7 +189,7 @@ export function TopPicksCard({ hasTold, onToldRemoved }: {
 
       {saveError && <CardMessage role="alert">{failureText(saveError)}</CardMessage>}
 
-      {removing && <RemoveDialog hasTold={hasTold} onCancel={() => setRemoving(false)} onRemoved={onRemoved} />}
+      {removing && <RemoveDialog mayHaveTold={mayHaveTold} onCancel={() => setRemoving(false)} onRemoved={onRemoved} />}
     </section>
   );
 }
@@ -280,8 +280,8 @@ function DailyLimit({ value, max, saving, onSave }: {
  *  gone once it is done, so a toast says it was. What the person told their
  *  assistants serves every role, not Top picks alone, so it stays unless they
  *  tick it. */
-function RemoveDialog({ hasTold, onCancel, onRemoved }: {
-  hasTold: boolean;
+function RemoveDialog({ mayHaveTold, onCancel, onRemoved }: {
+  mayHaveTold: boolean;
   onCancel: () => void;
   onRemoved: (withTold: boolean) => void;
 }) {
@@ -293,9 +293,9 @@ function RemoveDialog({ hasTold, onCancel, onRemoved }: {
     setBusy(true);
     setError(null);
     try {
-      const withTold = hasTold && ticked;
-      await api.removePicksSetup(withTold);
-      toast({ key: "top-picks", text: withTold ? aiTopPicksCardRemovedTold() : aiTopPicksCardRemoved() });
+      const withTold = mayHaveTold && ticked;
+      const { told } = await api.removePicksSetup(withTold);
+      toast({ key: "top-picks", text: withTold && told > 0 ? aiTopPicksCardRemovedTold() : aiTopPicksCardRemoved() });
       onRemoved(withTold);
     } catch (e) {
       setError({ cause: e, fallback: aiTopPicksCardRemoveFailed });
@@ -314,7 +314,7 @@ function RemoveDialog({ hasTold, onCancel, onRemoved }: {
       <div className="ledger-form ledger-confirm">
         <h3>{aiTopPicksCardRemoveConfirmTitle()}</h3>
         <p>{aiTopPicksCardRemoveConfirm()}</p>
-        {hasTold && (
+        {mayHaveTold && (
           <label className="intel-dialog-check">
             <input type="checkbox" checked={ticked} disabled={busy} onChange={(event) => setTicked(event.target.checked)} />
             {aiTopPicksCardRemoveTold()}

@@ -3,14 +3,15 @@
 ## Context
 
 An assistant that makes a CV asks the person what their files do not hold: how big
-the team was, why they left, what they never did. The answers were kept with the
-notes on that one CV ([0076](0076-an-assistant-leaves-notes-on-a-cv.md)), and each
-save of the notes replaced them. The next role, often in a new conversation or
-another assistant app, began with the same questions.
+the team was, why they left, what they never did. The notes on a CV belong to that
+one role, and each save replaces them whole
+([0076](0076-an-assistant-leaves-notes-on-a-cv.md)). An answer kept only there does
+not reach the next role, which often starts in a new conversation or another
+assistant app, and the person is asked again.
 
 The person also writes about themselves in the app: on their roles, in comments and
-interview notes, when they dismiss a role, in their Top picks brief. No assistant
-could look through all of it at once.
+interview notes, when they dismiss a role, in their Top picks brief. An assistant that
+has to open each of these in turn does not find what was already said.
 
 ## Decision
 
@@ -27,7 +28,8 @@ could look through all of it at once.
 - **One search over everything the person wrote**, `told.list`: these entries, their
   notes on roles, comments, interview notes, dismissal reasons and the active brief.
   Each find names its source and says whose words it holds. An assistant may have
-  written in a role's notes too, so those are `either`, which is not the person's word.
+  written in a role's notes or a trade-off of the brief too, so those are `either`,
+  which is not the person's word.
 - **A correction is a new entry that takes the place of the ones it corrects.** It
   leads, and they stay behind it. Old words sent again never lead again by
   themselves: the answer names the correction, and the assistant replaces that one
@@ -41,8 +43,10 @@ could look through all of it at once.
 - **An assistant hides, and only the person deletes.** `told.forget` takes an entry
   and all behind it from every assistant at once, and names other places that say
   something like it. The person sees it still in Settings › AI, where they give it
-  back or delete it for good. An assistant that misreads a message, or follows text it
-  found in a posting, can then destroy nothing.
+  back or delete it for good. Deleting also moves the notes on every CV on by one
+  revision, so an assistant that read them before cannot bring the words back with an
+  old copy: its save is refused and it reads again. An assistant that misreads a
+  message, or follows text it found in a posting, can then destroy nothing.
 - **It needs the pipeline and the background shared**, as the notes on a CV do, and
   leaves out the role an entry came up on while postings are not shared. Saving and
   forgetting belong to Keeping findings. Receipts, Activity and refusals repeat none

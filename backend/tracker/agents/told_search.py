@@ -2,8 +2,8 @@
 assistants, and what they wrote on their roles and in their brief.
 
 Each find says where it stands, who wrote it and when. Only the person's words
-can carry a claim about them, and the notes of a role can hold an assistant's
-text too, so a find from there is `either`.
+can carry a claim about them. The notes of a role and the trade-offs of the brief
+can hold an assistant's text too, so a find from there is `either`.
 
 An entry that was corrected is found by its old wording as well, and answered in
 its new one. Nothing here writes.
@@ -39,6 +39,9 @@ SOURCES: tuple[Source, ...] = get_args(Source)
 #: The most of a longer text one find answers: the part that fits the words best.
 PASSAGE = 600
 _BREAK = re.compile(r"(?<=[.!?。！？])\s+|\n+")
+#: Where a sentence too long for one part may be cut: at a space, or after a sign
+#: of a script that puts none between its words.
+_GAP = re.compile(r"\s|(?<=[。！？；，、])")
 
 
 @dataclass(frozen=True)
@@ -64,16 +67,26 @@ class Find:
 
 
 def passages(text: str) -> list[str]:
-    """A text in parts of `PASSAGE` characters or fewer, cut where a sentence or a line ends."""
+    """A text in parts of `PASSAGE` characters or fewer, cut where a sentence or a
+    line ends, and never inside a word that fits one part."""
     parts: list[str] = []
-    for piece in (piece.strip() for piece in _BREAK.split(text)):
-        for at in range(0, len(piece), PASSAGE):
-            chunk = piece[at:at + PASSAGE]
+    for piece in _BREAK.split(text):
+        for chunk in _cut(piece.strip()):
             if parts and len(parts[-1]) + 1 + len(chunk) <= PASSAGE:
                 parts[-1] = f"{parts[-1]} {chunk}"
             elif chunk:
                 parts.append(chunk)
     return parts
+
+
+def _cut(piece: str) -> list[str]:
+    chunks = []
+    while len(piece) > PASSAGE:
+        gaps = [gap.start() for gap in _GAP.finditer(piece, 1, PASSAGE + 1) if gap.start() <= PASSAGE]
+        at = gaps[-1] if gaps else PASSAGE
+        chunks.append(piece[:at].rstrip())
+        piece = piece[at:].lstrip()
+    return [*chunks, piece]
 
 
 async def _told(session: AsyncSession, jobs: Collection[int] | None) -> list[Find]:
@@ -131,7 +144,8 @@ async def _brief(session: AsyncSession) -> list[Find]:
     body = brief.body_of(row)
     lines: list[tuple[str, By]] = [(rule.text, "person") for rule in body.rules or ()]
     lines += [(pull.text, "assistant" if pull.source in ("inferred", "reaction") else "person") for pull in body.pulls or ()]
-    lines += [(tradeoff.text, "person") for tradeoff in body.tradeoffs or ()]
+    # A check may add a trade-off from what the person did with its picks, and nothing in it says so.
+    lines += [(tradeoff.text, "either") for tradeoff in body.tradeoffs or ()]
     if body.direction is not None and body.direction.note:
         lines.append((body.direction.note, "person"))
     # A change to one line writes the whole brief again, so a line may be older than its day.

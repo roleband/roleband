@@ -4,8 +4,9 @@ A text matches on whole words folded to one case without accents, on the same
 word with another ending, and on pairs of characters where a script puts no
 spaces between words. A number matches however its thousands are marked, and
 C++, C# and .NET are words of their own, so none of them is the letter C or the
-word net. A word counts for more the fewer texts hold it, and twice in a text's
-heading.
+word net. Thousands marked with a space may be two numbers side by side, so they
+match as the one number and as each part. A word counts for more the fewer texts
+hold it, and twice in a text's heading.
 
 Postgres text search does none of this across the languages a person mixes: it
 reads one language at a time, drops the signs that tell C++ from C, and takes a
@@ -23,7 +24,10 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 _UNSPACED = r"\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"
-_TOKEN = re.compile(rf"\.net(?![a-z])|[a-z]\+\+|[a-z]#|\d(?:[\d.,]*\d)?|[{_UNSPACED}]+|[^\W\d_{_UNSPACED}]+")
+_TOKEN = re.compile(
+    rf"\.net(?![a-z])|[a-z]\+\+|[a-z]#|\d{{1,3}}(?:[ '\u2019]\d{{3}})+(?:[.,]\d+)?(?![\d.,]*\d)"
+    rf"|\d(?:[\d.,]*\d)?|[{_UNSPACED}]+|[^\W\d_{_UNSPACED}]+"
+)
 _THOUSANDS = re.compile(r"[.,](?=\d{3}(?:\D|$))")
 #: Two words are one with another ending when they share this many letters or
 #: more, and this much of the longer one.
@@ -63,7 +67,9 @@ def words_of(text: str) -> list[str]:
         if re.match(rf"[{_UNSPACED}]", token):
             found += [token[at:at + 2] for at in range(max(1, len(token) - 1))]
         elif token[0].isdigit():
-            found.append(_THOUSANDS.sub("", token))
+            found.append(_THOUSANDS.sub("", re.sub(r"[ '\u2019]", "", token)))
+            if " " in token:
+                found += token.split()
         elif token not in _ASKING:
             found.append(token)
     return found

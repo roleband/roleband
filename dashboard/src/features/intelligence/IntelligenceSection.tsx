@@ -76,8 +76,13 @@ export function IntelligenceTab() {
 
   // Read here, not in its card: Top picks' Remove offers to delete it too.
   const told = useAsyncResource((signal) => api.told(signal), []);
-  const { mutate: setTold } = told;
-  const onToldRemoved = useCallback(() => setTold(() => ({ items: [] })), [setTold]);
+  const { mutate: setTold, retry: readTold } = told;
+  const toldUnread = told.data === null;
+  const onToldRemoved = useCallback(() => {
+    // A read that failed or is still out may hold what was just deleted.
+    if (toldUnread) readTold();
+    else setTold(() => ({ items: [] }));
+  }, [toldUnread, readTold, setTold]);
 
   useEffect(() => {
     api
@@ -118,7 +123,7 @@ export function IntelligenceTab() {
         onTierMutationChange={onTierMutationChange}
       />
       <AssistantsCard />
-      <TopPicksCard hasTold={(told.data?.items.length ?? 0) > 0} onToldRemoved={onToldRemoved} />
+      <TopPicksCard mayHaveTold={told.data === null || told.data.items.length > 0} onToldRemoved={onToldRemoved} />
       <ToldCard told={told} />
       <CapabilitiesCard status={status} setStatus={setStatus} />
       {error && <CardMessage role="alert">{error}</CardMessage>}

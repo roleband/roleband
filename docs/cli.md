@@ -1518,7 +1518,7 @@ roleband told list [options]
 - `--opportunity-id OPPORTUNITY_ID`: Only what came up on this opportunity.
 - `--since SINCE`: Only what is from this day or later.
 - `--source VALUE`: Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default. One of `told`, `role_notes`, `comment`, `interview_notes`, `dismissal`, `brief`.
-- `--words WORDS`: What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first.
+- `--words WORDS`: What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything: the pinned entries first, then the newest.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband told save`

@@ -8,6 +8,7 @@ someone the person does not share it with.
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,9 +20,10 @@ from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import delete, select, text, update
 
-from tracker.agents import told_search
+from tests.test_agent_writes_db import _fresh, _until_waiting
+from tracker.agents import told, told_search
 from tracker.agents.config import AgentAccessConfig, set_agent_access
-from tracker.agents.operations.told import HANDED_BYTES
+from tracker.agents.operations.told import HANDED_BYTES, PAGE_BYTES
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
 from tracker.db.models import (
@@ -376,6 +378,47 @@ async def test_what_the_person_deletes_is_left_in_no_table(api_client, roles, db
     assert await _told(api_client) == [] and await _holding(db_session, "start in May") == set()
 
 
+@pytest.mark.parametrize("everything", (False, True))
+async def test_a_save_prepared_before_the_person_deleted_an_entry_cannot_bring_it_back(api_client, roles, db_session, everything):
+    """An assistant holds the notes it read, and the line in them, for as long as its conversation lasts."""
+    first, second = roles
+    line = f"I was let go from {MARK}"
+    await _save_notes(api_client, first, told=[line])
+    await _save_notes(api_client, second)
+    (entry,) = await _told(api_client)
+    assert (await api_client.delete("/api/told" if everything else f"/api/told/{entry['id']}")).status_code == 200
+
+    for role in roles:
+        late = await api_client.put(f"{PREFIX}/pursuits/{role}/cv-notes", json={"if_revision": 1, "told": [line]}, headers=_key())
+        assert late.status_code == 409, late.text
+    assert await _told(api_client) == [] and await _holding(db_session, MARK) == set()
+
+    # Said again, it is kept: the assistant read what stands now and the person told it anew.
+    await _save_notes(api_client, first, (await _notes(api_client, first))["revision"], told=[line])
+    assert [item["words"] for item in await _told(api_client)] == [line]
+
+
+async def test_a_save_that_waits_for_a_delete_sees_it(api_client, roles, db_session):
+    line = f"I was let go from {MARK}"
+    await _save_notes(api_client, roles[0], told=[line])
+    (entry,) = await _told(api_client)
+    async with _fresh(db_session) as deleting:
+        await told.remove(deleting, entry["id"])
+        save = asyncio.create_task(api_client.put(
+            f"{PREFIX}/pursuits/{roles[0]}/cv-notes", json={"if_revision": 1, "told": [line]}, headers=_key()))
+        await _until_waiting(db_session.bind, 1)
+        await deleting.commit()
+    assert (await save).status_code == 409
+    assert await _told(api_client) == []
+
+
+async def test_a_correction_to_words_another_entry_holds_is_spelled_as_the_person_wrote_it(api_client, roles):
+    (one, _) = await _save(api_client, {"words": "My notice is one month", "topic": "notice"}, {"words": "my notice is three months", "topic": "notice"})
+    answer = await api_client.put(f"/api/told/{one['ref'].partition(':')[2]}", json={"words": "My notice is three months."})
+    (shown,) = answer.json()["items"]
+    assert (shown["words"], [older["words"] for older in shown["earlier"]]) == ("My notice is three months.", ["My notice is one month"])
+
+
 async def test_the_person_may_spell_the_same_answer_better(api_client, roles):
     (saved,) = await _save(api_client, {"words": "i ran kafka at tidewell", "topic": "tools"})
     answer = await api_client.put(f"/api/told/{saved['ref'].partition(':')[2]}", json={"words": "I ran Kafka at Tidewell."})
@@ -443,7 +486,7 @@ async def test_one_search_reads_everything_the_person_wrote(api_client, roles, d
     db_session.add_all([
         PursuitInterview(pursuit_id=pursuit, position=1, label="Hiring manager", notes="Asked about the ISO audit in 2024."),
         PickBrief(version=1, status="active", made_by="person", body={
-            "rules": [{"id": "r1", "text": "No audit firms"}], "pulls": [{"id": "p1", "text": "Likes audit tooling", "source": "inferred"}],
+            "rules": [{"id": "r1", "text": "No audit firms"}], "tradeoffs": [{"id": "t1", "text": "Less audit over more pay"}], "pulls": [{"id": "p1", "text": "Likes audit tooling", "source": "inferred"}],
         }),
     ])
     await db_session.commit()
@@ -452,7 +495,7 @@ async def test_one_search_reads_everything_the_person_wrote(api_client, roles, d
     found = await _find(api_client, "audit")
     assert {(item["source"], item["by"]) for item in found} == {
         ("told", "person"), ("role_notes", "either"), ("comment", "person"), ("dismissal", "person"),
-        ("interview_notes", "person"), ("brief", "person"), ("brief", "assistant"),
+        ("interview_notes", "person"), ("brief", "person"), ("brief", "assistant"), ("brief", "either"),
     }
     assert {item["source"] for item in found} == set(told_search.SOURCES)
     assert {item["source"] for item in found if item["at_exact"]} == {"told", "comment", "dismissal"}
@@ -468,6 +511,18 @@ async def test_a_long_note_answers_with_the_part_that_fits(api_client, roles):
     await api_client.put(f"/api/jobs/{roles[0]}/pursuit", json={"stage": "researching", "notes": f"{filler}\nI closed the phishing incident in six hours.\n{filler}"})
     (found,) = await _find(api_client, "phishing incident")
     assert "six hours" in found["words"] and len(found["words"]) <= told_search.PASSAGE and found["cut"] is True
+
+
+async def test_an_entry_corrected_many_times_still_fits_its_page(api_client, roles):
+    (ref,) = [saved["ref"] for saved in await _save(api_client, {"words": f"0 {'é' * 590}", "topic": "history"})]
+    for at in range(1, 9):
+        (saved,) = await _save(api_client, {"words": f"{at} {'é' * 590}", "topic": "history", "replaces": [ref]})
+        ref = saved["ref"]
+    response = await api_client.get(f"{PREFIX}/told", params={"limit": 1})
+    (found,) = response.json()["data"]["items"]
+    assert len(response.text.encode()) < PAGE_BYTES
+    # The newest of them, in order, and the number of the rest.
+    assert [older[0] for older in found["earlier"]] == ["7", "6"] and found["earlier_left_out"] == 6
 
 
 async def test_a_list_is_read_page_by_page_and_once(api_client, roles):

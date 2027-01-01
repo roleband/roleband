@@ -39,6 +39,8 @@ import {
   aiToldCardTooLong,
   aiToldCardUnpin,
 } from "../../copy/gen/ai";
+import { commonTryAgain } from "../../copy/gen/common";
+import { sharedRefreshFailed } from "../../copy/gen/shared";
 import { companyName } from "../../format";
 import type { AsyncResource } from "../../hooks/useAsyncResource";
 import { positionPath } from "../../routing/paths";
@@ -73,17 +75,25 @@ export function ToldCard({ told }: { told: AsyncResource<ToldEverything> }) {
   // and a loading line for a card that then does not come is noise.
   const items = told.data?.items ?? [];
   if (items.length === 0) return null;
+  const readAgain = () => void told.refresh({ preserveData: true });
   return (
     <ToldList
       items={items}
-      onAnswer={(next) => told.mutate(() => next)}
-      onStale={() => void told.refresh({ preserveData: true })}
+      behind={told.refreshError !== null}
+      onAnswer={(next) => {
+        told.mutate(() => next);
+        // This list is newer than the read that failed: reading again clears what it said.
+        if (told.refreshError) readAgain();
+      }}
+      onStale={readAgain}
     />
   );
 }
 
-function ToldList({ items, onAnswer, onStale }: {
+function ToldList({ items, behind, onAnswer, onStale }: {
   items: ToldItem[];
+  /** Reading the list again failed, so it may not show what is kept now. */
+  behind: boolean;
   /** The whole list, as a write left it. */
   onAnswer: (next: ToldEverything) => void;
   /** The list on screen is behind what is kept: read it again. */
@@ -93,8 +103,19 @@ function ToldList({ items, onAnswer, onStale }: {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [whole, setWhole] = useState(false);
   const [deleting, setDeleting] = useState<ToldItem | "all" | null>(null);
+  // The entries being corrected, each with its place in the list: their forms
+  // hold what the person typed, so they stay when the list loses them.
+  const [open, setOpen] = useState<{ item: ToldItem; at: number }[]>([]);
   const headingId = useId();
   const list = useRef<HTMLUListElement>(null);
+
+  // The card goes when everything is deleted, here or with Top picks' Remove.
+  // An answer that was on its way then must not bring the entries back.
+  const drawn = useRef(false);
+  useEffect(() => {
+    drawn.current = true;
+    return () => { drawn.current = false; };
+  }, []);
 
   // The entry the keyboard goes to once the list is drawn again, where the
   // write took away the control that was pressed.
@@ -104,10 +125,12 @@ function ToldList({ items, onAnswer, onStale }: {
     if (id === undefined) return;
     landOn.current = undefined;
     list.current?.querySelector<HTMLElement>(`[data-told="${id}"]`)?.focus();
-  }, [items]);
+  }, [items, open]);
 
   const answered = (next: ToldEverything, land?: number) => {
+    if (!drawn.current) return;
     landOn.current = land;
+    if (next.items.findIndex((one) => one.id === land) >= FIRST) setWhole(true);
     onAnswer(next);
   };
 
@@ -164,8 +187,26 @@ function ToldList({ items, onAnswer, onStale }: {
     onStale();
   };
 
+  const edit = (item: ToldItem, editing: boolean) => {
+    const at = items.findIndex((one) => one.id === item.id);
+    if (editing) {
+      setOpen((was) => [...was, { item, at }]);
+      return;
+    }
+    // Its row goes with the form when the list no longer has it.
+    if (at < 0) {
+      const place = open.find((one) => one.item.id === item.id)?.at ?? 0;
+      landOn.current = items[Math.min(place, items.length - 1)]?.id;
+    }
+    setOpen((was) => was.filter((one) => one.item.id !== item.id));
+  };
+
   const long = items.length > FIRST;
-  const shown = long && !whole ? items.slice(0, FIRST) : items;
+  const shown = long && !whole ? items.slice(0, FIRST) : [...items];
+  for (const { item, at } of [...open].sort((one, other) => one.at - other.at)) {
+    if (shown.some((one) => one.id === item.id)) continue;
+    shown.splice(at, 0, items.find((one) => one.id === item.id) ?? item);
+  }
   return (
     <section className="intel-card" aria-labelledby={headingId} data-testid="told-card">
       <div className="intel-head intel-told-head">
@@ -178,6 +219,8 @@ function ToldList({ items, onAnswer, onStale }: {
           <ToldEntry
             key={item.id}
             item={item}
+            editing={open.some((one) => one.item.id === item.id)}
+            onEditing={(editing) => edit(item, editing)}
             onCorrect={(words) => correct(item, words)}
             onPin={() => void change(item, { pinned: !item.pinned })}
             onRestore={() => void change(item, { hidden: false })}
@@ -201,6 +244,12 @@ function ToldList({ items, onAnswer, onStale }: {
       )}
 
       {failure && <CardMessage role="alert">{failureText(failure)}</CardMessage>}
+      {behind && (
+        <CardMessage role="status">
+          {sharedRefreshFailed()}{" "}
+          <Button variant="link" className="ui-btn-quiet" onClick={onStale}>{commonTryAgain()}</Button>
+        </CardMessage>
+      )}
 
       {deleting && (
         <DeleteDialog what={deleting} onCancel={() => setDeleting(null)} onDelete={() => remove(deleting)} onGone={removeGone} />
@@ -210,8 +259,10 @@ function ToldList({ items, onAnswer, onStale }: {
 }
 
 /** One thing the person said, with what is known about it under it. */
-function ToldEntry({ item, onCorrect, onPin, onRestore, onDelete, onStale }: {
+function ToldEntry({ item, editing, onEditing, onCorrect, onPin, onRestore, onDelete, onStale }: {
   item: ToldItem;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
   /** Rejects when the correction did not go through. */
   onCorrect: (words: string) => Promise<void>;
   onPin: () => void;
@@ -219,7 +270,6 @@ function ToldEntry({ item, onCorrect, onPin, onRestore, onDelete, onStale }: {
   onDelete: () => void;
   onStale: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const [earlier, setEarlier] = useState(false);
   const wordsId = useId();
   const earlierId = useId();
@@ -239,7 +289,7 @@ function ToldEntry({ item, onCorrect, onPin, onRestore, onDelete, onStale }: {
           onSave={onCorrect}
           onClose={(stale) => {
             returnFocus.current = true;
-            setEditing(false);
+            onEditing(false);
             if (stale) onStale();
           }}
         />
@@ -273,7 +323,7 @@ function ToldEntry({ item, onCorrect, onPin, onRestore, onDelete, onStale }: {
               </Button>
             ) : (
               <>
-                <Button ref={correctButton} variant="link" className="ui-btn-quiet" aria-describedby={wordsId} onClick={() => setEditing(true)}>
+                <Button ref={correctButton} variant="link" className="ui-btn-quiet" aria-describedby={wordsId} onClick={() => onEditing(true)}>
                   {aiToldCardCorrect()}
                 </Button>
                 <Button variant="link" className="ui-btn-quiet" aria-describedby={wordsId} onClick={onPin}>

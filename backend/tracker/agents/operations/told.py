@@ -44,6 +44,9 @@ from tracker.db.models import Job, ToldEntry
 DEFAULT_LIMIT, MAX_LIMIT = 20, 50
 #: The most bytes of entries in one answer, and in what the notes on a CV hand over.
 PAGE_BYTES = HANDED_BYTES = 8_000
+#: The most bytes of older wordings one entry answers with, so that an entry
+#: corrected many times still fits its page.
+EARLIER_BYTES = 3_000
 #: How many other places a forget names.
 ELSEWHERE_MAX = 8
 
@@ -77,7 +80,8 @@ class FoundWords(Shape):
     #: `told:12` can be corrected and forgotten; another source changes in the app.
     ref: str = Field(json_schema_extra=IDENTIFIER)
     source: Source = Field(json_schema_extra=CODE)
-    #: Whose words they are. `either` is a role's notes, where an assistant may have written too.
+    #: Whose words they are. `either` is a text an assistant may have written too:
+    #: a role's notes, or a trade-off in the brief.
     by: By = Field(json_schema_extra=CODE)
     words: str = Field(json_schema_extra=CONTENT)
     #: True when the text says more than this part of it.
@@ -91,6 +95,8 @@ class FoundWords(Shape):
     role: CameUpOn | None
     #: What they said before they corrected it, newest first. No longer true.
     earlier: list[str] = Field(json_schema_extra=CONTENT)
+    #: How many still older wordings `earlier` leaves out. The app shows them all.
+    earlier_left_out: int = Field(ge=0)
 
 
 class ToldListInput(Shape):
@@ -98,7 +104,7 @@ class ToldListInput(Shape):
         default_factory=list, max_length=5,
         description=(
             "What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any "
-            "one of them is found. Leave it out to read everything, the newest first."
+            "one of them is found. Leave it out to read everything: the pinned entries first, then the newest."
         ),
     )
     source: list[Source] = Field(
@@ -266,11 +272,23 @@ async def handed_over(session: AsyncSession, job: Job, *, postings: bool) -> tup
     return here, before[:taken], len(before) - taken
 
 
+def _newest(wordings: Sequence[str]) -> list[str]:
+    """The newest wordings that `EARLIER_BYTES` holds."""
+    used, taken = 0, []
+    for words in wordings:
+        used += len(words.encode())
+        if used > EARLIER_BYTES:
+            break
+        taken.append(words)
+    return taken
+
+
 def _found(find: Find, *, postings: bool) -> FoundWords:
+    earlier = _newest(find.earlier)
     return FoundWords(
         ref=find.ref, source=find.source, by=find.by, words=find.words, cut=find.cut, topic=find.topic, asked=find.asked,
         at=find.at, at_exact=find.at_exact, pinned=find.pinned, role=_role(find.job_id, find.title, find.company, postings=postings),
-        earlier=list(find.earlier),
+        earlier=earlier, earlier_left_out=len(find.earlier) - len(earlier),
     )
 
 

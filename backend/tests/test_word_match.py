@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from tracker.agents import told_search
 from tracker.agents.word_match import Text, scores, words_of
 
 SAID = {
@@ -79,6 +80,34 @@ def test_no_texts_and_no_wordings_are_no_error():
 
 def test_one_wording_reads_the_same_however_it_is_typed():
     assert words_of("ＴＥＡＭ　Ｓｉｚｅ") == words_of("team size") and words_of("Größe") == words_of("GRÖSSE")
+
+
+@pytest.mark.parametrize("gap", (" ", "，"))
+def test_a_long_sentence_is_cut_between_its_words(gap):
+    words = [f"部署{at}" if gap == "，" else f"kubernetes{at}" for at in range(300)]
+    parts = told_search.passages(gap.join(words))
+    assert len(parts) > 1 and max(map(len, parts)) <= told_search.PASSAGE
+    assert [word for part in parts for word in part.strip(gap).split(gap)] == words
+
+
+def test_a_run_with_no_gap_in_it_loses_nothing():
+    run = "x" * (told_search.PASSAGE * 2 + 5)
+    parts = told_search.passages(run)
+    assert "".join(parts) == run and max(map(len, parts)) <= told_search.PASSAGE
+
+
+@pytest.mark.parametrize(("asked", "said", "fits"), (
+    ("180000", "My net salary is 180 000", True), ("180 000", "My net salary is 180,000", True),
+    ("180000", "My net salary is 180\u202f000", True), ("180000", "My net salary is 180\u00a0000", True),
+    ("180000", "My net salary is 180'000", True), ("180000", "My net salary is 180\u2019000", True),
+    ("1200000", "A budget of 1 200 000 a year", True), ("1,200,000.50", "A budget of 1 200 000.50", True),
+    # Two numbers side by side are still found one by one.
+    ("300", "We had 12 300 times", True), ("180", "In 2024 180 people joined", True), ("2024", "In 2024 180 people joined", True),
+    ("2024180", "In 2024 180 people joined", False), ("311300", "Python 3.11 300 tests", False), ("3.11", "Python 3.11 300 tests", True),
+    ("123456", "12 3456 items", False), ("18", "My net salary is 180 000", False),
+))
+def test_a_number_matches_however_its_thousands_are_marked(asked, said, fits):
+    assert bool(scores([asked], [Text("", said), Text("", "I speak Dutch at home")])[0]) is fits
 
 
 @pytest.mark.parametrize(("words", "text"), (

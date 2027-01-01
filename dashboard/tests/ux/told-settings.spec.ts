@@ -15,7 +15,8 @@ import { healthyState } from "./topPicksHarness";
 
 const TEAM = "I managed 12 engineers in two teams at my last job.";
 const LONG = `${"I led the move of our billing system to the cloud, with a budget I answered for. ".repeat(6)}`
-  + "An-unspaced-run-the-person-pasted-from-somewhere-else-that-no-browser-would-break-by-itself-in-the-middle-of-a-row";
+  // No space and no hyphen: a browser breaks it only where the style allows a break inside a word.
+  + "unbroken".repeat(30);
 
 /** One entry in each state the card draws. */
 const EVERY_STATE: ToldItem[] = [

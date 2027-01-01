@@ -284,6 +284,9 @@ async def save_notes(
         await _file_of(session, job_id, document_id)
     # Asked under the lock: the person may have taken the role out while the file was read.
     pursuit_id = await _in_pipeline(session, job_id)
+    # Before the revision is read: a delete in the app holds this lock while it moves
+    # the revision on, and takes the row after it.
+    await told.lock(session)
     kept = await notes_of(session, pursuit_id)
     current = kept.revision if kept is not None else 0
     if current != expected_revision:
@@ -299,9 +302,6 @@ async def save_notes(
     kept.score, kept.usual_score = notes.score, notes.usual_score
     kept.quotes_checked = text is not None
     kept.saved_at = now
-    if notes.told:
-        # Before the row is written: a delete in the app takes this lock first and the row after it.
-        await told.lock(session)
     await session.flush()
     await told.keep_lines(session, job_id, notes.told, now=now, host=host)
     return kept

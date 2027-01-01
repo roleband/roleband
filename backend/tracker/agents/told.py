@@ -252,7 +252,11 @@ async def correct(session: AsyncSession, entry_id: int, words: str, now: datetim
         session,
         [NewEntry(words, entry.topic, entry.asked or "", entry.job_id, (entry.id,))], now=now, made_by="person", host=None,
     )
-    if kept.entry.id not in before:
+    if kept.entry.id in before:
+        # Another entry held this answer already; it is spelled as the person just wrote it.
+        kept.entry.words = words
+        await session.flush()
+    else:
         # It came up on the role as it was named then, also when the posting is renamed or gone.
         kept.entry.role_title, kept.entry.role_company = entry.role_title, entry.role_company
         await session.flush()
@@ -273,7 +277,8 @@ async def change(session: AsyncSession, entry_id: int, *, pinned: bool | None, h
 
 async def remove(session: AsyncSession, entry_id: int) -> None:
     """Delete an entry and every wording behind it, for good, and the same
-    lines where the notes on a CV still hold them."""
+    lines where the notes on a CV still hold them. Notes an assistant read
+    before this are refused when it saves them (`_outdate_notes`)."""
     await lock(session)
     entries = await _all(session)
     leader = await _leading(session, entry_id)
@@ -281,6 +286,7 @@ async def remove(session: AsyncSession, entry_id: int) -> None:
     await _take_from_notes(session, {same_words(entry.words) for entry in gone})
     # The rows behind it go with it: `superseded_by` cascades.
     await session.execute(delete(ToldEntry).where(ToldEntry.id == leader.id))
+    await _outdate_notes(session)
 
 
 async def remove_all(session: AsyncSession) -> int:
@@ -289,7 +295,16 @@ async def remove_all(session: AsyncSession) -> int:
     leading = sum(entry.superseded_by is None for entry in (await _all(session)).values())
     await session.execute(delete(ToldEntry))
     await session.execute(update(PursuitCvNotes).where(PursuitCvNotes.told != []).values(told=[]))
+    await _outdate_notes(session)
     return leading
+
+
+async def _outdate_notes(session: AsyncSession) -> None:
+    """Move every role's notes on by one revision. An assistant sends what the
+    person told it with the notes it saves, and once a line is deleted nothing
+    here tells an old copy of it from a new answer. So a save prepared before the
+    delete is refused, whichever role it is for, and the assistant reads again."""
+    await session.execute(update(PursuitCvNotes).values(revision=PursuitCvNotes.revision + 1))
 
 
 async def _take_from_notes(session: AsyncSession, gone: set[str]) -> None:

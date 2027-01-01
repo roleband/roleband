@@ -33400,7 +33400,7 @@
       "type": "array"
      },
      "words": {
-      "description": "What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first.",
+      "description": "What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything: the pinned entries first, then the newest.",
       "items": {
        "maxLength": 200,
        "minLength": 1,
@@ -33505,6 +33505,11 @@
         "type": "array",
         "x-text": "content"
        },
+       "earlier_left_out": {
+        "minimum": 0,
+        "title": "Earlier Left Out",
+        "type": "integer"
+       },
        "pinned": {
         "title": "Pinned",
         "type": "boolean"
@@ -33560,7 +33565,8 @@
        "at_exact",
        "pinned",
        "role",
-       "earlier"
+       "earlier",
+       "earlier_left_out"
       ],
       "title": "FoundWords",
       "type": "object"

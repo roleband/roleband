@@ -11080,6 +11080,8 @@ export interface components {
             cut: boolean;
             /** Earlier */
             earlier: string[];
+            /** Earlier Left Out */
+            earlier_left_out: number;
             /** Pinned */
             pinned: boolean;
             /** Ref */
@@ -24711,7 +24713,7 @@ export interface operations {
     told_list_api_agent_v1_told_get: {
         parameters: {
             query?: {
-                /** @description What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything, the newest first. */
+                /** @description What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything: the pinned entries first, then the newest. */
                 words?: string[];
                 /** @description Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default. */
                 source?: ("told" | "role_notes" | "comment" | "interview_notes" | "dismissal" | "brief")[];

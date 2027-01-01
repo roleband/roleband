@@ -266,6 +266,35 @@ describe("ToldCard: pin and give back", () => {
   });
 });
 
+describe("ToldCard: a list that could not be read again", () => {
+  /** An entry went meanwhile, and the read that follows fails. */
+  async function behind() {
+    const kept = engine([toldItemFixture(), toldItemFixture({ id: 2, words: REMOTE })]);
+    const region = await card();
+    kept.lose(1);
+    mocked.told.mockRejectedValueOnce(new Error("offline"));
+    await userEvent.click(inRow(TEAM, msg("ai-told-card-pin")));
+    expect(await within(region).findByRole("status")).toHaveTextContent(msg("shared-refresh-failed"));
+    expect(screen.getByText(TEAM)).toBeInTheDocument();
+    return region;
+  }
+
+  it("says so beside the list it keeps, and Try again reads it", async () => {
+    const region = await behind();
+    await userEvent.click(within(region).getByRole("button", { name: msg("common-try-again") }));
+    await waitFor(() => expect(screen.queryByText(TEAM)).not.toBeInTheDocument());
+    expect(screen.getByText(REMOTE)).toBeInTheDocument();
+    expect(within(region).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("says it no more once a change answered with the whole list", async () => {
+    const region = await behind();
+    await userEvent.click(inRow(REMOTE, msg("ai-told-card-pin")));
+    await waitFor(() => expect(screen.queryByText(TEAM)).not.toBeInTheDocument());
+    await waitFor(() => expect(within(region).queryByRole("status")).not.toBeInTheDocument());
+  });
+});
+
 describe("ToldCard: correct", () => {
   const NEW = "I managed 14 engineers in two teams.";
 
@@ -366,6 +395,60 @@ describe("ToldCard: correct", () => {
     await userEvent.click(screen.getByRole("button", { name: cancel() }));
     await waitFor(() => expect(screen.queryByText(TEAM)).not.toBeInTheDocument());
     expect(screen.getByText(REMOTE)).toBeInTheDocument();
+  });
+});
+
+describe("ToldCard: correct, in a list that changes meanwhile", () => {
+  const NEW = "I managed 14 engineers in two teams.";
+  const things = (count: number) => Array.from({ length: count }, (_, i) => toldItemFixture({ id: i + 1, words: `Thing ${i + 1}` }));
+
+  async function typeInto(words: string) {
+    await userEvent.click(inRow(words, correct()));
+    await userEvent.clear(field());
+    await userEvent.type(field(), NEW);
+  }
+
+  it("shows the whole list when the words join an entry past the first five, and goes to it", async () => {
+    engine(things(7));
+    mocked.correctTold.mockResolvedValue({
+      items: things(7).slice(1).map((one) => (one.id === 7 ? { ...one, earlier: [{ words: "Thing 1", told_at: one.told_at }] } : one)),
+    });
+    await card();
+    await userEvent.click(inRow("Thing 1", correct()));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Thing 7");
+    await userEvent.click(save());
+    await waitFor(() => expect(row("Thing 7")).toHaveFocus());
+    expect(screen.getByRole("button", { name: msg("ai-told-card-show-fewer") })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps what is being typed when another change answers without the entry", async () => {
+    const kept = engine([toldItemFixture(), toldItemFixture({ id: 2, words: REMOTE })]);
+    await card();
+    await typeInto(TEAM);
+    kept.lose(1);
+    await userEvent.click(inRow(REMOTE, msg("ai-told-card-pin")));
+    await within(row(REMOTE)).findByRole("button", { name: msg("ai-told-card-unpin") });
+    expect(field()).toHaveValue(NEW);
+
+    await userEvent.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("error-told-not-found"));
+    expect(field()).toHaveValue(NEW);
+
+    await userEvent.click(screen.getByRole("button", { name: cancel() }));
+    await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+    expect(screen.queryByText(TEAM)).not.toBeInTheDocument();
+    expect(row(REMOTE)).toHaveFocus();
+  });
+
+  it("keeps what is being typed when the list is made short again", async () => {
+    engine(things(7));
+    await card();
+    await userEvent.click(screen.getByRole("button", { name: msg("ai-told-card-show-all", { count: 7 }) }));
+    await typeInto("Thing 7");
+    await userEvent.click(screen.getByRole("button", { name: msg("ai-told-card-show-fewer") }));
+    expect(screen.queryByText("Thing 6")).not.toBeInTheDocument();
+    expect(field()).toHaveValue(NEW);
   });
 });
 
