@@ -66,6 +66,13 @@ def test_notes_select_only_the_exact_installed_section(tmp_path):
     assert release_notes("Unreleased", path) is None
 
 
+def test_the_changelog_keeps_a_section_for_the_next_change_above_the_released_ones():
+    """Without it, the next note lands in the released section and is shown as that version's."""
+    lines = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    sections = [line for line in lines if line.startswith("## ")]
+    assert sections[:2] == ["## [Unreleased]", f"## [{__version__}]"]
+
+
 def test_empty_missing_or_oversized_notes_do_not_fall_back_to_a_different_release(tmp_path):
     path = tmp_path / "CHANGELOG.md"
     assert release_notes("1.0.0", path) is None
