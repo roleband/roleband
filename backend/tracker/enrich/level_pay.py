@@ -129,26 +129,30 @@ class LevelBase:
     posted: PostedBase | None
     estimated: EstimatedPay | None = None
 
-    def _filed_leads(self, filed: FiledBase, posted: PostedBase) -> bool:
-        """Enough filings, and nothing the company posts since says the level no longer
-        pays that: an offer below the range's lower end, or above its upper one, is one
-        the company would not make today."""
+    def _filed_or_posted(self, filed: FiledBase, posted: PostedBase) -> FiledBase | PostedBase:
+        """The filings lead when there are enough of them and nothing the company posts
+        since says the level no longer pays that: an offer below the range's lower end, or
+        above its upper one, is one the company would not make today. The range that says
+        so answers in their place, without the older postings."""
         if filed.filings < FILINGS_TO_LEAD_POSTED:
-            return False
+            return posted
         since = posted.no_older_than(filed.year)
-        refuted = (since is not None and since.postings >= POSTINGS_TO_REFUTE_FILED
-                   and not since.base_min <= filed.base <= since.base_max)
-        return not refuted
+        if (since is None or since.postings < POSTINGS_TO_REFUTE_FILED
+                or since.base_min <= filed.base <= since.base_max):
+            return filed
+        return since
 
     @property
     def evidence(self) -> FiledBase | PostedBase | EstimatedPay:
         """The one kind of evidence that prices this key: enough filings the company's
         postings do not refute, else the posted range, else the filings there are, else
         the estimated point."""
-        if self.filed is not None and (self.posted is None or self._filed_leads(self.filed, self.posted)):
-            return self.filed
+        if self.filed is not None and self.posted is not None:
+            return self._filed_or_posted(self.filed, self.posted)
         if self.posted is not None:
             return self.posted
+        if self.filed is not None:
+            return self.filed
         if self.estimated is not None:
             return self.estimated
         raise ValueError("no base evidence")

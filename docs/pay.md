@@ -243,8 +243,7 @@ Where a key has both, the filed figure leads from five filings up
 (`FILINGS_TO_LEAD_POSTED`); below that the posted range does
 ([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). A filed
 figure outside the range that three postings or more (`POSTINGS_TO_REFUTE_FILED`), no
-older than the filings, state gives way to the posted figure, however many filings
-made it
+older than the filings, state gives way to that range, however many filings made it
 ([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)). Fewer
 filings still price a key with no posted range, and a collected aggregate fills
 the keys left. Filings read their latest year alone. No fallback to another family

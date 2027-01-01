@@ -29,7 +29,9 @@ of a newer year replaced a measured range that many postings carry, and the reve
   read together.
 - A filed figure is held against the range of the postings no older than the filings
   alone, three of them or more (0079), whatever older ones the posted figure is read
-  with. So last year's postings neither refute this year's filings nor shield them.
+  with. Where that range refutes the filings, its own middle prices the level. So last
+  year's postings neither refute this year's filings nor shield them, and take no part
+  in the figure that replaces them.
 - Filings keep reading their latest year alone.
 
 ## Consequences

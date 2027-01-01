@@ -462,6 +462,17 @@ def test_only_postings_no_older_than_the_filings_refute_them(monkeypatch, older,
     assert _level_from(monkeypatch, filed=filed, direct=direct).base == base
 
 
+@pytest.mark.parametrize(("older", "new", "filed", "base"), [
+    (_stated(100_000, 200_000, 9, 2026), _stated(200_000, 300_000, 3, 2027), 160_000, 250_000),
+    (_stated(200_000, 300_000, 9, 2026), _stated(100_000, 200_000, 4, 2027), 220_000, 150_000),
+])
+def test_the_range_that_refutes_the_filings_prices_the_level(monkeypatch, older, new, filed, base):
+    """Not the one read with the older postings, which can lie further from what is posted now."""
+    found = _level_from(monkeypatch, filed=[_cell("staff software engineer", 2027, 40, filed)], direct=[older, new])
+    assert found.base == base
+    assert figure(found) == (base, int(new["n"]))
+
+
 def test_filings_inside_the_new_range_stand_though_the_older_postings_say_less(monkeypatch):
     found = _level_from(monkeypatch, filed=[_cell("staff software engineer", 2027, 40, 330_000)],
                         direct=[_stated(200_000, 300_000, 9, 2026), _stated(300_000, 400_000, 4, 2027)])
