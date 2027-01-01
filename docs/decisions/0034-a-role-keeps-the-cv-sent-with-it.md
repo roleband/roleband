@@ -7,6 +7,8 @@ a role keeps a draft CV and cover letter and every copy it sent.
 read them while the person shares their pipeline and their background.
 [Decision 0080](0080-an-undo-takes-back-a-whole-move.md) lets the Undo of a move
 take back the CV step that move added or went past.
+[Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the files,
+and keep the copy of one that is discarded.
 
 ## Context
 
@@ -61,12 +63,12 @@ step of its own nor know it again later, and the words it stored were English.
 
 ## Consequences
 
-- Discard deletes the CV for good; the step stays ticked, since the CV was
+- Discard deletes the CV from the role; a backup may keep a copy. The step stays ticked, since the CV was
   made. No path deletes a pursuit that holds a file, so a role's file leaves
   only by Discard. A write that adds a CV and then rolls back deletes the file
   it made.
-- The CV is on disk beside the database: a database backup does not hold it,
-  a copy of the data folder does. [SECURITY.md](../../SECURITY.md) says where
+- The CV is on disk beside the database, and a backup copies it into
+  `backups/files`. [SECURITY.md](../../SECURITY.md) says where
   it is kept.
 - The step's event names its kind, and so do `steps` in `pursuits.get`,
   `applications.board` and `applications.calendar` (`step_kind`), so an
@@ -81,7 +83,7 @@ step of its own nor know it again later, and the words it stored were English.
 
 ## Alternatives considered
 
-- **Store the CV in the database.** One backup would hold it, but every read of
+- **Store the CV in the database.** A dump would hold it, but every read of
   the role's row would carry megabytes it does not need, and a background
   document already lives on disk under the same rules.
 - **Several CVs per role, as versions.** A person sends one CV with an

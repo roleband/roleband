@@ -1,4 +1,5 @@
-"""Verified logical backups using the embedded server's matching client tools."""
+"""Verified logical backups using the embedded server's matching client tools, with a copy
+of the files the rows name (`backup_files`)."""
 
 from __future__ import annotations
 
@@ -11,15 +12,28 @@ import time
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
+from tracker.platform.backup_files import (
+    BackupError,
+    FilesCopied,
+    copy_files,
+    private_folder,
+    uncopied_bytes,
+)
 from tracker.platform.embedded_db import EmbeddedServer, ExternalServer, run_psql
 
 #: How long one client tool may run.
 TOOL_SECONDS = 1800
 
 
-class BackupError(RuntimeError):
-    """No verified backup could be published."""
+class Backup(NamedTuple):
+    """A published backup: the dump, how many files are whole and have a whole copy, and
+    why each other one is not or does not."""
+
+    archive: Path
+    files: int
+    failed: dict[str, str]
 
 
 def _run(server: EmbeddedServer | ExternalServer, tool: str, *args: str) -> str:
@@ -83,15 +97,7 @@ def dump_database(
     """
     monthly = directory / "monthly"
     for folder in (directory, monthly):
-        if os.name == "nt":
-            from tracker.platform.windows_private import private_directory
-
-            private_directory(folder)
-        else:
-            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if folder.is_symlink():
-            raise BackupError(f"backup directory is a symbolic link: {folder}")
-        folder.chmod(0o700)
+        private_folder(folder)
     for path in directory.rglob("*.dump"):
         if path.is_symlink():
             raise BackupError(f"backup is a symbolic link: {path}")
@@ -132,3 +138,35 @@ def dump_database(
         return final
     finally:
         staged.unlink(missing_ok=True)
+
+
+def _room_for_both(data_dir: Path, backups: Path) -> bool:
+    """Whether the disk holds the files with no copy and then a dump, allowing three times the
+    largest one kept: a month's first is written twice, and the database grows. With no dump
+    to go by, it is not known."""
+    try:
+        dumps = [path.stat().st_size for path in backups.rglob("*.dump")]
+        return bool(dumps) and shutil.disk_usage(data_dir).free > uncopied_bytes(data_dir, backups) + 3 * max(dumps)
+    except OSError:
+        return False
+
+
+def back_up(
+    server: EmbeddedServer | ExternalServer, data_dir: Path, *, before_migration: bool = False, now: datetime | None = None,
+) -> Backup:
+    """Dump the database and copy the files its rows name, into the data folder's `backups`.
+
+    The files are copied before the dump and again after it. One the person discards while
+    the dump is made is still named by its rows, and one they add before the dump reads
+    the database was not there the first time. A file costs no dump: one that cannot be
+    copied is in `failed`, for the caller to report, and where the disk may not hold the
+    copies and the dump, the dump goes first and the files are copied only after it.
+    """
+    backups = data_dir / "backups"
+    before = copy_files(data_dir, backups) if _room_for_both(data_dir, backups) else FilesCopied(frozenset(), {})
+    archive = dump_database(server, backups, before_migration=before_migration, now=now)
+    after = copy_files(data_dir, backups, verified=before.verified)
+    # The second pass read every folder again, so of the first only a single file's failure still counts.
+    earlier = {name: why for name, why in before.failed.items() if "/" in name and name not in after.verified}
+    failed = earlier | after.failed
+    return Backup(archive, len(after.verified), failed)

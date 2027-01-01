@@ -681,8 +681,8 @@ applications-cv-draft-waits = Pendiente de que lo revises
 applications-cv-draft-open = Abrir el borrador del CV
 applications-cv-use = Usar este CV
 applications-cv-use-confirm = { $since ->
-        [yes] Tu CV para este puesto ahora es { $file }. ¿Usar este en su lugar? Ese se elimina para siempre.
-       *[no] ¿Usar este en lugar de { $file }? Ese se elimina para siempre.
+        [yes] Tu CV para este puesto ahora es { $file }. ¿Usar este en su lugar? Ese se elimina. Una copia de seguridad puede conservarlo.
+       *[no] ¿Usar este en lugar de { $file }? Ese se elimina. Una copia de seguridad puede conservarlo.
     }
 applications-cv-use-failed = No se pudo usar este CV. Inténtalo de nuevo.
 applications-cv-ask-changes = Pedir cambios
@@ -722,7 +722,7 @@ applications-documents-mark-sent = { $held ->
     }
 applications-cv-mark-sent-undo = Deshacer
 applications-cv-discard-label = Descartar el CV
-applications-cv-discard-confirm = ¿Descartar este CV para siempre?
+applications-cv-discard-confirm = ¿Descartar este CV? Una copia de seguridad puede conservarlo.
 applications-cv-discard = Descartar
 applications-cv-close = Cerrar el CV
 applications-cv-no-preview = Este tipo de archivo se abre en la app con la que se hizo. Descárgalo para leerlo.
@@ -737,7 +737,7 @@ applications-letter-empty = Suelta aquí tu carta
 applications-letter-open = Abrir la carta de presentación
 applications-letter-download-label = Descargar la carta de presentación
 applications-letter-discard-label = Descartar la carta de presentación
-applications-letter-discard-confirm = ¿Descartar esta carta de presentación para siempre?
+applications-letter-discard-confirm = ¿Descartar esta carta de presentación? Una copia de seguridad puede conservarla.
 applications-letter-close = Cerrar la carta de presentación
 applications-letter-read-failed = No se pudo abrir la carta de presentación
 applications-letter-download-failed = No se pudo descargar la carta de presentación. Inténtalo de nuevo.

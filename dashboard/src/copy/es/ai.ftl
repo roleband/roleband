@@ -456,6 +456,6 @@ ai-top-picks-card-remove-title = Eliminar tu CV y tus preferencias
 ai-top-picks-card-remove-note = Elimina el CV, lo que se leyó de él, lo que buscas y los motivos de los destacados anteriores. Los { -role(num: "other") } que guardaste siguen guardados.
 ai-top-picks-card-remove = Eliminar
 ai-top-picks-card-remove-confirm-title = ¿Eliminar tu CV y tus preferencias?
-ai-top-picks-card-remove-confirm = No se puede deshacer. Las revisiones se detienen hasta que vuelvas a configurar Destacados.
+ai-top-picks-card-remove-confirm = No se puede deshacer. Una copia de seguridad puede conservarlos. Las revisiones se detienen hasta que vuelvas a configurar Destacados.
 ai-top-picks-card-remove-failed = No se pudieron eliminar. Inténtalo de nuevo.
 ai-top-picks-card-removed = Tu CV y tus preferencias se han eliminado.

@@ -384,7 +384,8 @@ async def read_document_ep(job_id: int, document_id: int, session: SessionDep) -
 
 @router.delete("/api/jobs/{job_id}/pursuit/documents/{document_id}", response_model=ApplicationDocumentsResponse)
 async def discard_draft_ep(job_id: int, document_id: int, session: SessionDep) -> dict:
-    """Delete a draft for good. A copy that was sent stays (409 `document-sent`)."""
+    """Delete a draft and its file. A backup may keep a copy of the file. A document that was sent stays
+    (409 `document-sent`)."""
     try:
         await discard_draft(session, job_id, document_id)
     except LookupError as err:

@@ -2957,7 +2957,8 @@ export interface paths {
         post?: never;
         /**
          * Discard Draft Ep
-         * @description Delete a draft for good. A copy that was sent stays (409 `document-sent`).
+         * @description Delete a draft and its file. A backup may keep a copy of the file. A document that was sent stays
+         *     (409 `document-sent`).
          */
         delete: operations["discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete"];
         options?: never;

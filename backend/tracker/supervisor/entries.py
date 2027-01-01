@@ -146,14 +146,19 @@ async def health() -> dict[str, Any]:
 
 
 async def backup() -> dict[str, Any]:
-    """Every backup is this one: the nightly job's and `deploy/backup_db.sh`'s."""
+    """Every backup is this one: the nightly job's and `deploy/backup_db.sh`'s. A file that
+    is damaged or could not be copied fails the run once the dump is kept, so the run's record
+    and log name it."""
     from tracker.config import get_settings
-    from tracker.platform.backups import dump_database
+    from tracker.platform.backups import BackupError, back_up
     from tracker.platform.paths import DATA_DIR
 
     server = await asyncio.to_thread(get_settings().database_server)
-    archive = await asyncio.to_thread(dump_database, server, DATA_DIR / "backups")
-    return {"archive": str(archive)}
+    done = await asyncio.to_thread(back_up, server, DATA_DIR)
+    if done.failed:
+        reasons = "; ".join(f"{name}: {why}" for name, why in done.failed.items())
+        raise BackupError(f"the database is backed up as {done.archive}, but not every file is whole and copied: {reasons}")
+    return {"archive": str(done.archive), "files": done.files}
 
 
 ENTRIES: dict[str, Callable[[], Coroutine[Any, Any, Any]]] = {

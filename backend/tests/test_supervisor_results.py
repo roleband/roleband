@@ -310,6 +310,36 @@ def test_an_entry_logs_the_head_of_a_long_return_value_and_keeps_all_of_it(tmp_p
     assert len(json.loads(target.read_text())["work"]) == 5000
 
 
+def test_a_backup_that_kept_its_dump_but_not_a_cv_ends_as_a_failed_run_that_names_the_cv(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from tests.embedded_utils import account_folder
+    from tracker.platform import backups
+
+    state = account_folder(tmp_path / "state")
+    kept = state / "role-documents"
+    kept.mkdir()
+    (kept / "0123456789abcdef-01234567.pdf").write_bytes(b"not what the name says")
+    archive = state / "backups" / "roleband_20261001_063000.dump"
+
+    def dump(_server, directory, **_kwargs):
+        directory.mkdir(exist_ok=True)
+        archive.write_bytes(b"dump")
+        return archive
+
+    monkeypatch.setattr(backups, "dump_database", dump)
+    monkeypatch.setattr("tracker.platform.paths.DATA_DIR", state)
+    monkeypatch.setattr("tracker.config.get_settings", lambda: SimpleNamespace(database_server=lambda: None))
+
+    with pytest.raises(backups.BackupError, match=r"0123456789abcdef-01234567\.pdf"):
+        entries.main(["backup"])
+    assert archive.exists()
+
+    (kept / "0123456789abcdef-01234567.pdf").unlink()
+    assert entries.main(["backup"]) == 0
+    assert archive.name in capsys.readouterr().out
+
+
 def test_a_preflight_another_one_held_off_is_no_verdict_on_the_tree():
     """Exit 77 is the script's busy lock: the tree is checked again, never held as failed."""
     from datetime import UTC, datetime
