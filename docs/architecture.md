@@ -456,15 +456,11 @@ any backup still running could be (an hour).
 
 A dump names the CVs, letters and background documents and does not hold them, so each
 backup also copies the `documents` and `role-documents` folders into `backups/files`
-(`backend/tracker/platform/backup_files.py`): one checked copy of each file for every dump,
-never deleted, also when the person discards the file. A file that is damaged or cannot be
-copied fails the run after its dump is published, and the log names it. In a source
-installation, `python -m scripts.restore_files` puts back the files the rows name that are
-missing, and never writes over or deletes one; `deploy/restore_db.sh` runs it after a
-restore, and on Windows a person runs it by hand. An installed app has no such command, and
-a source run does not open its database: there, a missing file is copied back by hand, under
-the same name, from `backups/files`. The backups share the data folder's disk, so they do
-not cover a lost disk ([0086](decisions/0086-backups-carry-the-files-and-keep-them.md)).
+(`backend/tracker/platform/backup_files.py`). In a source installation,
+`python -m scripts.restore_files` puts back the missing ones; `deploy/restore_db.sh` runs it
+after a restore, and on Windows a person runs it by hand.
+[0086](decisions/0086-backups-carry-the-files-and-keep-them.md) holds the rules: what is
+kept, what fails a run, and how a person puts a file back in an installed app.
 
 The app and a source installation share `~/.roleband/db`, so a cluster names its
 maker: before creating one, packaged mode writes `db.owner.json` containing

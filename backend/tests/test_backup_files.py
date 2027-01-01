@@ -234,6 +234,20 @@ def test_a_file_with_no_copy_a_damaged_copy_and_a_foreign_name_are_each_told(sta
     assert list((state / "role-documents").iterdir()) == []
 
 
+@pytest.mark.parametrize("check", [False, True])
+def test_a_copy_is_held_to_the_whole_hash_of_its_row_not_to_its_name(state, check):
+    kept = _store(state / "role-documents", CV)
+    copy_files(state, state / "backups")
+    kept.unlink()
+    whole = hashlib.sha256(CV).hexdigest()
+    other = NamedFile("role-documents", kept.name, whole[:-1] + ("0" if whole[-1] != "0" else "1"))
+
+    done = restore_files(state, state / "backups", [other], check=check)
+
+    assert done.failed == {f"role-documents/{kept.name}": "its copy is damaged"} and done.restored == []
+    assert not kept.exists()
+
+
 @pytest.mark.parametrize("held", [False, True])
 def test_a_check_opens_the_copy_of_a_file_that_is_in_place(state, copies, held):
     """A restore needs no copy of these; a drill that skipped them would pass with no copy left whole."""
@@ -305,6 +319,22 @@ def test_copies_never_take_the_room_the_dump_needs(state, copies, monkeypatch, e
 
     assert copied_before == [first]
     assert (done.files, done.failed) == (1, {}) and copy.read_bytes() == CV
+
+
+def test_a_copy_that_lost_its_content_counts_as_room_to_keep_for_the_dump(state, copies, monkeypatch):
+    kept = _store(state / "role-documents", b"x" * 5000)
+    copy_files(state, state / "backups")
+    copy = copies / "role-documents" / kept.name
+    copy.write_bytes(b"")
+    _earlier_dump(state, 1000)
+    monkeypatch.setattr(backups.shutil, "disk_usage", lambda _path: SimpleNamespace(free=5000))
+    size_at_dump: list[int] = []
+    _dump_that(monkeypatch, lambda: size_at_dump.append(copy.stat().st_size))
+
+    done = backups.back_up(None, state)
+
+    assert size_at_dump == [0], "the copy is made again only once the dump has its room"
+    assert done.failed == {} and copy.read_bytes() == kept.read_bytes()
 
 
 def test_a_folder_that_fails_only_once_is_not_reported(state, monkeypatch):

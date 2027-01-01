@@ -148,14 +148,23 @@ def _sources(data_dir: Path, folder: str) -> list[Path]:
     return _stored(data_dir / folder) + _stored(data_dir / folder / HELD)
 
 
+def _size(path: Path) -> int | None:
+    try:
+        return path.lstat().st_size
+    except FileNotFoundError:
+        return None
+
+
 def uncopied_bytes(data_dir: Path, backups: Path) -> int:
-    """How much the files with no copy would add to the backups folder."""
-    return sum(
-        source.stat().st_size
+    """How much the files still to copy would add to the backups folder. A copy of another
+    size than its file is damaged and is made again; one of the same size takes no more room
+    when it is, so nothing is read to find it."""
+    sizes = (
+        (source.stat().st_size, _size(backups / COPIES / folder / source.name))
         for folder in (DOCUMENTS, ROLE_DOCUMENTS)
         for source in _sources(data_dir, folder)
-        if not (backups / COPIES / folder / source.name).exists()
     )
+    return sum(size for size, copied in sizes if copied != size)
 
 
 def copy_files(data_dir: Path, backups: Path, *, verified: frozenset[str] = frozenset()) -> FilesCopied:

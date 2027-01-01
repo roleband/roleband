@@ -1,7 +1,7 @@
 # 0030: An operation may read a file the person names
 
 [Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the stored
-file, and keep the copy after Remove.
+file, and keep a copy they made after Remove.
 
 ## Context
 
@@ -45,8 +45,7 @@ names.
 
 ## Consequences
 
-- The person's CV is on disk beside the database, not in it. A backup copies it
-  into `backups/files`, and Remove leaves that copy.
+- The person's CV is on disk beside the database, not in it.
   [SECURITY.md](../../SECURITY.md#the-security-model) says where it is kept.
 - A write that adds a new document and then rolls back deletes the file it
   made, and a failed write leaves no part of one. A file written back for a

@@ -6,7 +6,7 @@ made from. [Decision 0074](0074-an-assistants-cv-waits-for-the-person.md) lets i
 put a CV on a role to wait for the person, which is no draft in the sense below
 until they choose it: it is never sent. Every other write stays the person's.
 [Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the files,
-and keep the copy of a draft that is discarded or replaced.
+and keep a copy they made of a draft that is later discarded or replaced.
 
 ## Context
 
@@ -60,7 +60,7 @@ letter goes with an application as the CV does.
 - An application sent twice keeps both: each submission names the exact CV and
   letter that went, readable after any later draft.
 - No path deletes a sent copy from the role. It leaves only by taking its send back and
-  then discarding the draft it became.
+  then discarding or replacing the draft it became.
 - `backend/tests/test_role_documents_db.py` holds the drafts, the sends, the
   refusals, a failed write leaving no row and no file, and the upgrade from
   0034's rows; `test_tailor_cv_step_db.py` keeps the step's rules.

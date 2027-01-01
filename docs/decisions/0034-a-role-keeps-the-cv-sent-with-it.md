@@ -8,7 +8,7 @@ read them while the person shares their pipeline and their background.
 [Decision 0080](0080-an-undo-takes-back-a-whole-move.md) lets the Undo of a move
 take back the CV step that move added or went past.
 [Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the files,
-and keep the copy of one that is discarded.
+and keep a copy they made of one that is later discarded.
 
 ## Context
 
@@ -63,12 +63,11 @@ step of its own nor know it again later, and the words it stored were English.
 
 ## Consequences
 
-- Discard deletes the CV from the role; a backup may keep a copy. The step stays ticked, since the CV was
+- Discard deletes the CV from the role. The step stays ticked, since the CV was
   made. No path deletes a pursuit that holds a file, so a role's file leaves
   only by Discard. A write that adds a CV and then rolls back deletes the file
   it made.
-- The CV is on disk beside the database, and a backup copies it into
-  `backups/files`. [SECURITY.md](../../SECURITY.md) says where
+- The CV is on disk beside the database. [SECURITY.md](../../SECURITY.md) says where
   it is kept.
 - The step's event names its kind, and so do `steps` in `pursuits.get`,
   `applications.board` and `applications.calendar` (`step_kind`), so an
