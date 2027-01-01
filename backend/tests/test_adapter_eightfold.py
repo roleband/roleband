@@ -333,8 +333,9 @@ async def test_a_posting_stored_under_the_old_boards_address_is_found_by_its_req
     httpx.Response(200, json=_load("nvidia_page1.json")),  # rows, none of them this one
     httpx.Response(200, json={"data": {"count": 0, "positions": []}}),
     httpx.Response(200, json={"data": None}),
+    httpx.Response(200, text="<html>Please wait</html>"),
     httpx.Response(503),
-], ids=["other-requisitions", "none", "no-data", "503"])
+], ids=["other-requisitions", "none", "no-data", "not-json", "503"])
 async def test_a_requisition_the_board_does_not_name_is_never_read_as_another(answer):
     adapter = build_adapter("nvidia", "eightfold")
     asked: list[str] = []
@@ -408,6 +409,43 @@ async def test_a_job_is_gone_only_when_no_position_carries_its_requisition(posit
         adapter._client = client
         answers = await adapter.check_postings([CheckRequest(job_id=1, posting_id="11", requisition="JR1")])
     assert answers[1].liveness is liveness
+
+
+@pytest.mark.asyncio
+async def test_a_search_that_cannot_be_read_costs_its_own_posting_not_the_batch():
+    """Raised, it would end the ask: the answers already collected and the
+    postings behind it would all be lost."""
+    adapter = build_adapter("nvidia", "eightfold")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, text="<html>Please wait</html>")
+        position = request.url.params["position_id"]
+        if position == "22":
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"data": {"id": int(position)}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter._client = client
+        answers = await adapter.check_postings([
+            CheckRequest(job_id=n, posting_id=f"{n}{n}", requisition=f"JR{n}") for n in (1, 2, 3)
+        ])
+    assert {n: answer.liveness for n, answer in answers.items()} == {
+        1: PostingLiveness.LISTED, 2: PostingLiveness.UNKNOWN, 3: PostingLiveness.LISTED,
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_position_listed_without_an_address_gets_its_own_page_not_its_requisitions():
+    """The careers page is found by position id, and a stored posting's position
+    is read back from its address."""
+    first, *_ = _load("nvidia_page1.json")["data"]["positions"]
+    bare = {k: v for k, v in first.items() if k not in ("canonicalPositionUrl", "positionUrl")}
+    adapter = build_adapter("nvidia", "eightfold")
+    jobs, _, _ = await _collect(adapter, lambda _r: httpx.Response(200, json=_nvidia_page(bare)))
+    assert [(j.req_id, j.url) for j in jobs] == [
+        (first["atsJobId"], f"https://jobs.nvidia.com/careers/job/{first['id']}")
+    ]
 
 
 @pytest.mark.asyncio

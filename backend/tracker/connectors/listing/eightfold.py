@@ -320,12 +320,14 @@ class EightfoldAdapter(BaseAdapter):
         url = pos.get("canonicalPositionUrl") or pos.get("positionUrl")
         if isinstance(url, str) and url.startswith("/"):
             url = f"https://{tenant.host}{url}"
+        # The careers page is addressed by position, whatever the row is keyed by.
+        page_id = pos.get("id") or req_id
 
         return RawJob(
             company=self.company,
             req_id=req_id,
             title=title,
-            url=url or f"https://{tenant.host}/careers/job/{req_id}",
+            url=url or f"https://{tenant.host}/careers/job/{page_id}",
             locations=locations,
             department=pos.get("department"),
             team=pos.get("business_unit"),
@@ -454,7 +456,10 @@ class EightfoldAdapter(BaseAdapter):
         )
         if resp.status_code != 200:
             return None
-        body = resp.json()
+        try:
+            body = resp.json()
+        except ValueError:
+            return None
         data = body.get("data") if tenant.pcsx and isinstance(body, dict) else body
         if not isinstance(data, dict) or not isinstance(positions := data.get("positions"), list):
             return None

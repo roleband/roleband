@@ -50,6 +50,11 @@ def read(line: str = "", *, title: str = "Software Engineer", places: tuple[str,
     ("You come to the office 3x a week.", HYBRID),
     ("You will spend 40% of your working time in the office.", HYBRID),
     ("Location: Chicago, IL (Hybrid, 3 days/week in office)", HYBRID),
+    ("Location: Remote United States", REMOTE),
+    ("Work arrangement: Hybrid work schedule", HYBRID),
+    ("Work environment: Onsite at client offices", ONSITE),
+    ("Work environment: Hybrid, with on-site parking", HYBRID),
+    ("Work environment: on-site gym, hybrid schedule", HYBRID),
 ])
 def test_a_posting_that_says_it_in_words_is_read(line, answer):
     assert read(line) is answer
@@ -71,6 +76,11 @@ def test_the_title_and_the_places_say_it_too(title, places, answer):
     "You will lead remote teams across four countries.",
     "Experience with hybrid cloud and hybrid search is a plus.",
     "Our offices have an on-site gym and free lunch.",
+    "Work environment: on-site gym and cafeteria.",
+    "Work Environment: Modern office with on-site parking",
+    "Location: San Francisco, with remote teams in Europe",
+    "Environment: hybrid cloud, AWS and GCP",
+    "Work environment: you will support remote users",
     "This is not a remote role.",
     "This role is a hybrid between sales and support.",
     "Parking is covered 4 days a week at the office.",
