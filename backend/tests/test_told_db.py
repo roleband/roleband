@@ -24,6 +24,7 @@ from sqlalchemy import delete, select, text, update
 from tests.test_agent_writes_db import _fresh, _until_waiting
 from tracker.agents import told, told_search
 from tracker.agents.config import AgentAccessConfig, set_agent_access
+from tracker.agents.operations import cv_notes as notes_operation
 from tracker.agents.operations.told import HANDED_BYTES, PAGE_BYTES
 from tracker.agents.operations.workspace import ensure_workspace_id
 from tracker.api.agent_operations import IDEMPOTENCY_KEY_HEADER, PREFIX
@@ -416,6 +417,31 @@ async def test_nor_can_the_first_notes_on_a_role(api_client, roles, db_session, 
     assert now["saved_at"] is None
     await _save_notes(api_client, roles[0], now["revision"], told=[line])
     assert [item["words"] for item in await _told(api_client)] == [line]
+
+
+@pytest.mark.parametrize("everything", (False, True))
+@pytest.mark.parametrize("has_notes", (False, True))
+async def test_nor_can_notes_read_while_it_was_being_deleted(api_client, roles, db_session, monkeypatch, has_notes, everything):
+    line = f"I was let go from {MARK}"
+    (saved,) = await _save(api_client, {"words": line, "topic": "reason for leaving"})
+    if has_notes:
+        await _save_notes(api_client, roles[0])
+    read_entries = notes_operation.handed_over
+
+    async def then_deleted(*args, **options):
+        answer = await read_entries(*args, **options)
+        async with _fresh(db_session) as deleting:
+            await (told.remove_all(deleting) if everything else told.remove(deleting, int(saved["ref"].partition(":")[2])))
+            await deleting.commit()
+        return answer
+
+    monkeypatch.setattr(notes_operation, "handed_over", then_deleted)
+    read = await _notes(api_client, roles[0])
+    assert [entry["words"] for entry in read["told_before"]] == [line], "it was read before the delete"
+
+    late = await api_client.put(f"{PREFIX}/pursuits/{roles[0]}/cv-notes", json={"if_revision": read["revision"], "told": [line]}, headers=_key())
+    assert late.status_code == 409, late.text
+    assert await _told(api_client) == []
 
 
 async def test_a_save_that_waits_for_a_delete_sees_it(api_client, roles, db_session):

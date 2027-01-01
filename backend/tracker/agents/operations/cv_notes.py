@@ -186,10 +186,13 @@ async def notes(session: AsyncSession, opportunity_id: int, *, postings: bool) -
         raise pursuit_not_found(opportunity_id)
     pursuit_id, job = found
     kept = await cv_notes.notes_of(session, pursuit_id)
+    # Before the entries: a delete between the two reads then leaves a revision that no
+    # longer saves, never a deleted entry beside one that does.
+    revision = await cv_notes.revision_of(session, kept)
     here, before, left_out = await handed_over(session, job, postings=postings)
     return CvNotesView(
         opportunity_id=opportunity_id, told=here, told_before=before, told_before_left_out=left_out,
-        **(cv_notes.public_notes(kept) if kept is not None else {"revision": await cv_notes.revision_of(session, None)}),
+        **(cv_notes.public_notes(kept) if kept is not None else {"revision": revision}),
     )
 
 
