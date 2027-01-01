@@ -29,7 +29,7 @@ build==1.6.1
     # via apple-fm-sdk
 cachecontrol==0.14.4
     # via pip-audit
-certifi==2026.10.19
+certifi==2026.11.20
     # via
     #   curl-cffi
     #   httpcore
