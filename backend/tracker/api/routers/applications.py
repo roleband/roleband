@@ -55,6 +55,7 @@ from tracker.agents.role_documents import (
     documents_of_role,
     read_document,
     send_drafts,
+    sent_posting,
     take_back,
     unchoose_draft,
 )
@@ -75,6 +76,7 @@ from tracker.api.schemas.applications import (
     ApplicationStepUpdated,
     NotesVersionsResponse,
     ProposalAcceptWrite,
+    SentPostingResponse,
 )
 from tracker.api.schemas.pipeline_record import ApplicationFunnelResponse, ApplicationWeekResponse
 
@@ -444,6 +446,20 @@ async def send_drafts_ep(job_id: int, session: SessionDep) -> dict:
         raise api_error(409, ErrorCode.NOTHING_TO_SEND, str(err)) from err
     await session.commit()
     return await _documents(session, job_id)
+
+
+@router.get("/api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting", response_model=SentPostingResponse)
+async def sent_posting_ep(job_id: int, submission_id: int, session: SessionDep) -> dict:
+    """The posting as it read when this application was recorded as sent,
+    whatever the employer changed since. A send that kept none says so."""
+    try:
+        posting = await sent_posting(session, job_id, submission_id)
+    except LookupError as err:
+        raise api_error(404, ErrorCode.SUBMISSION_NOT_FOUND, str(err)) from err
+    return {
+        "kept": posting.send.kept, "title": posting.title,
+        "description_text": posting.text, "description_sections": posting.sections,
+    }
 
 
 @router.delete("/api/jobs/{job_id}/pursuit/submissions/{submission_id}", response_model=ApplicationDocumentsResponse)

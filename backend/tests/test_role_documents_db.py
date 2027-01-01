@@ -37,9 +37,10 @@ CV_THREE = b"%PDF-1.7\n% Jane Doe, third CV\n%%EOF\n"
 LETTER_ONE = b"Dear Acme,\nI would like to apply.\n"
 VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
 MIGRATION = VERSIONS / "f64528a1b69f_role_submissions.py"
-#: The later upgrade of the same table. Going back passes it first and coming
-#: forward ends on it, so the table every other test shares is whole again.
-LATER = VERSIONS / "d18c4f70a6be_cv_draft_review.py"
+#: The later upgrades of the same tables, in order. Going back passes them first
+#: and coming forward ends on them, so the tables every other test shares are
+#: whole again.
+LATER = (VERSIONS / "d18c4f70a6be_cv_draft_review.py", VERSIONS / "c5b2e8d4f613_submission_posting.py")
 
 
 @pytest_asyncio.fixture
@@ -390,7 +391,7 @@ def _migration(path: Path) -> ModuleType:
 
 
 async def _run(db_session, step: str) -> None:
-    path = (LATER, MIGRATION) if step == "downgrade" else (MIGRATION, LATER)
+    path = (*reversed(LATER), MIGRATION) if step == "downgrade" else (MIGRATION, *LATER)
     modules = [_migration(one) for one in path]
 
     def apply(connection) -> None:
@@ -481,6 +482,8 @@ async def test_the_downgrade_refuses_to_lose_a_letter_or_a_second_cv(api_client,
     await _move(api_client, job, "applied")
     await _kept(api_client, job, "cv", CV_TWO, "CV v2.pdf")
     await db_session.execute(text("DELETE FROM pursuit_documents WHERE kind = 'letter'"))
+    # The upgrade that keeps postings has its own refusal, held in test_sent_posting_db.
+    await db_session.execute(text("UPDATE pursuit_submissions SET posting_title = NULL, posting_text = NULL, posting_sections = NULL"))
     await db_session.commit()
     with pytest.raises(RuntimeError, match="more than one CV"):
         await _run(db_session, "downgrade")

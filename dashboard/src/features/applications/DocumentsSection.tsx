@@ -61,11 +61,17 @@ import {
   applicationsLetterName,
   applicationsLetterOpen,
   applicationsLetterReadFailed,
+  applicationsPostingThen,
+  applicationsPostingThenNone,
+  applicationsPostingThenNoText,
+  applicationsPostingThenReadFailed,
+  applicationsPostingThenSay,
 } from "../../copy/gen/applications";
 import { errorDocumentNotFound } from "../../copy/gen/errors";
-import { Button, Dialog, FileDrop, FilePage, Icon, Msg, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
+import { Button, Content, Dialog, FileDrop, FilePage, Icon, Msg, ResourceLoadState, useEscapeLayer, useToast } from "../../ui";
 import { errorText } from "../../api/errorText";
 import { companyName } from "../../format";
+import { PostingText } from "../../patterns/jobs/PostingText";
 import { HandOff, inSentence, useAssistants } from "../../patterns/assistantInvite/HandOff";
 import { recordDay, recordMoment } from "./recordDays";
 import { HistoryClock, type RecordLine } from "./RecordTimeline";
@@ -212,6 +218,36 @@ function useDocumentFile(jobId: number, doc: ApplicationDocument) {
   return { file, error: read.error, retry: read.retry };
 }
 
+/** The posting one send kept, read while that send is given; a send that kept
+ *  none has nothing to read. */
+function useSentPosting(jobId: number, submission: ApplicationSubmission | null) {
+  const id = submission && submission.posting !== "not_kept" ? submission.id : null;
+  return useAsyncResource(async (signal) => (id === null ? null : api.sentPosting(jobId, id, signal)), [jobId, id]);
+}
+
+/** The posting as it read on the day the application was recorded as sent,
+ *  which the employer may have changed since. A send that kept none, or knew
+ *  the title alone, says that: the posting's words now may be others. */
+function SentPosting({ submission, day, read }: {
+  submission: ApplicationSubmission;
+  /** The day of the send, as the page writes days. */
+  day: string;
+  read: ReturnType<typeof useSentPosting>;
+}) {
+  const { data, error, retry } = read;
+  if (submission.posting === "not_kept") return <p className="app-cv-reader-note">{applicationsPostingThenNone()}</p>;
+  if (!data) return <ResourceLoadState error={error} failed={applicationsPostingThenReadFailed()} onRetry={retry} />;
+  return (
+    // Focusable, so the keyboard can scroll it.
+    <article className="app-cv-reader-posting" tabIndex={0} aria-label={applicationsPostingThenSay({ day })}>
+      <h1><Content text={data.title ?? ""} /></h1>
+      {data.kept === "no_text"
+        ? <p className="jd-empty">{applicationsPostingThenNoText({ day })}</p>
+        : <PostingText sections={data.description_sections} fallback={data.description_text} />}
+    </article>
+  );
+}
+
 /** The role a document is for, as the sentence to the assistant names it. */
 export type DocumentRole = Pick<ApplicationCard, "title" | "company">;
 
@@ -224,9 +260,10 @@ const displaceWords = ({ about, since }: { about: ApplicationDocument; since: bo
  *  for a draft to send, Mark as sent once the role is applied to, Replace and
  *  the bin; Download and Close for every one; the file below. A CV the
  *  person's assistant made that waits for them offers Use this CV and Ask for
- *  changes in place of those. A copy that was sent is read only. The bin
- *  asks first, and so does a choice that deletes the CV chosen before. */
-function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied, pending, settling, held, now, onClose, onChoose, onUnchoose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
+ *  changes in place of those. A copy that was sent is read only, and turns to
+ *  the posting as it read on the day of the send and back. The bin asks first,
+ *  and so does a choice that deletes the CV chosen before. */
+function DocumentReader({ jobId, role, doc, submission, waiting, displaces, applied, pending, settling, held, now, onClose, onChoose, onUnchoose, onMarkSent, onUndoSent, onReplace, onDiscard }: {
   jobId: number;
   role: DocumentRole;
   doc: ApplicationDocument;
@@ -237,8 +274,8 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
   /** `replaces` is the CV the person was asked about, null when none was. */
   onChoose: (replaces: number | null) => Promise<Chosen>;
   onUnchoose: () => Promise<boolean>;
-  /** The day the application it went with was sent; null for a draft. */
-  sentAt: string | null;
+  /** The application it went with; null for a draft. */
+  submission: ApplicationSubmission | null;
   applied: boolean;
   /** A file of this kind is on its way: until it is kept, the draft shown is
    *  not the one a send or another replacement would name. */
@@ -257,6 +294,13 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
 }) {
   const { file, error, retry } = useDocumentFile(jobId, doc);
   const words = WORDS[doc.kind];
+  const sentAt = submission?.sent_at ?? null;
+  // Only a send has a posting to turn to: taken back, the file shows again.
+  const [turned, setTurned] = useState(false);
+  const posting = turned ? submission : null;
+  if (turned && !submission) setTurned(false);
+  const sentPosting = useSentPosting(jobId, posting);
+  const sentDay = sentAt === null ? "" : recordDay(sentAt, now);
   const [confirming, setConfirming] = useState(false);
   // What the person last said while the reader is open. Once pressed, Mark as
   // sent stays in its place as Undo, so a wrong press is taken back where it
@@ -407,10 +451,17 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
             />
           </>
         )}
-        <Button ref={saver} variant="ghost" size="sm" disabled={!file} onClick={() => file && saveFile(file.blob, doc.filename)}>
-          <Icon name="download" size={16} />
-          {applicationsCvDownload()}
-        </Button>
+        {submission && (
+          <Button variant="ghost" size="sm" title={posting ? undefined : applicationsPostingThenSay({ day: sentDay })} onClick={() => setTurned(!turned)}>
+            {posting ? words.name() : applicationsPostingThen()}
+          </Button>
+        )}
+        {!posting && (
+          <Button ref={saver} variant="ghost" size="sm" disabled={!file} onClick={() => file && saveFile(file.blob, doc.filename)}>
+            <Icon name="download" size={16} />
+            {applicationsCvDownload()}
+          </Button>
+        )}
         {(draft || waiting) && !said && (
           <Button
             ref={bin}
@@ -455,8 +506,10 @@ function DocumentReader({ jobId, role, doc, sentAt, waiting, displaces, applied,
           />
         </div>
       )}
-      <div className="app-cv-reader-body" data-shown={file?.shown.kind}>
-        {!file ? (
+      <div className="app-cv-reader-body" data-shown={posting ? (sentPosting.data ? "posting" : undefined) : file?.shown.kind}>
+        {posting ? (
+          <SentPosting submission={posting} day={sentDay} read={sentPosting} />
+        ) : !file ? (
           <ResourceLoadState error={error} failed={words.readFailed()} onRetry={retry} gone={isNotFound(error) ? errorDocumentNotFound() : undefined} />
         ) : file.shown.kind === "frame" ? (
           <iframe className="app-cv-reader-frame" title={doc.filename} src={`${file.shown.url}#toolbar=0&navpanes=0`} />
@@ -562,7 +615,7 @@ export function CvReader({ jobId, role, documents, orSent = false, applied, now,
       jobId={jobId}
       role={role}
       doc={opened.doc}
-      sentAt={opened.submission?.sent_at ?? null}
+      submission={opened.submission}
       waiting={opened.waiting}
       displaces={putAside(documents, opened.doc)}
       applied={applied}
@@ -801,7 +854,7 @@ export function DocumentsSection({ jobId, role, documents, preparing, applied, n
           jobId={jobId}
           role={role}
           doc={opened.doc}
-          sentAt={opened.submission?.sent_at ?? null}
+          submission={opened.submission}
           waiting={opened.waiting}
           displaces={putAside(documents, opened.doc)}
           onChoose={(replaces) => onChoose(opened.doc, replaces)}

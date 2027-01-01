@@ -13,6 +13,11 @@ Notable changes to RoleBand, newest first. The format follows
 - **Workday scans wait when a careers site limits requests.** RoleBand pauses
   scans and posting reads to that site. Other sites continue updating, and
   jobs already on your Board stay available.
+- **An application keeps the posting as it read then.** Employers edit postings and
+  take them down. When you record a CV or letter as sent, RoleBand now keeps the
+  posting with it. Open what you sent and press Posting. Your assistant can read it
+  too, to prepare you for an interview. Applications recorded before this update have
+  no copy.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.

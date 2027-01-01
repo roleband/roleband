@@ -980,11 +980,12 @@ async def submit_drafts(
 ) -> tuple[PursuitSubmission, list[DocumentChange]] | None:
     """Send the role's drafts with an application: one submission dated
     `now`, and every draft the role holds becomes its copy of that kind, the
-    file as it is, never to change. A draft that waits for the person's
-    review is not theirs to have sent, and stays. Answers the submission and
-    what was sent, the CV first, or None when the role holds no draft to send
-    and nothing is written. The caller
-    holds the role's lock and tells History."""
+    file as it is, never to change. The submission keeps the posting as it
+    reads now, which a later read of the posting overwrites on the job. A
+    draft that waits for the person's review is not theirs to have sent, and
+    stays. Answers the submission and what was sent, the CV first, or None when
+    the role holds no draft to send and nothing is written. The caller holds
+    the role's lock and tells History."""
     drafts = (await session.scalars(
         select(PursuitDocument)
         .where(
@@ -994,7 +995,17 @@ async def submit_drafts(
     )).all()
     if not drafts:
         return None
-    submission = PursuitSubmission(pursuit_id=pursuit_id, sent_at=now)
+    # Read as columns: a move loads the job before it waits for the role's lock,
+    # and a scan may write the posting while it waits.
+    title, description, sections = (await session.execute(
+        select(Job.title, Job.description_text, Job.description_sections)
+        .join(Pursuit, Pursuit.job_id == Job.id)
+        .where(Pursuit.id == pursuit_id)
+    )).one()
+    submission = PursuitSubmission(
+        pursuit_id=pursuit_id, sent_at=now,
+        posting_title=title, posting_text=description or None, posting_sections=sections or [],
+    )
     session.add(submission)
     await session.flush()
     for draft in drafts:
@@ -1013,10 +1024,10 @@ class DraftHeld(Exception):
 
 async def return_drafts(session: AsyncSession, pursuit_id: int, submission_id: int) -> list[DocumentChange] | None:
     """`submit_drafts` taken back: the submission's copies are the role's
-    drafts again, and the submission is gone. Answers the changes, or None when
-    the role has no such submission and nothing is written. A role that holds a
-    draft of a kind it sent is `DraftHeld`. The caller holds the role's lock and
-    tells History."""
+    drafts again, and the submission is gone with the posting it kept. Answers
+    the changes, or None when the role has no such submission and nothing is
+    written. A role that holds a draft of a kind it sent is `DraftHeld`. The
+    caller holds the role's lock and tells History."""
     submission = await session.scalar(
         select(PursuitSubmission).where(
             PursuitSubmission.id == submission_id, PursuitSubmission.pursuit_id == pursuit_id
