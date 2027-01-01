@@ -281,6 +281,20 @@ async def test_a_long_posting_reads_in_parts_that_join_to_the_whole(api_client, 
     assert status == 422 and body["error"]["details"]["reason"] == "past_end"
 
 
+@pytest.mark.parametrize("text", [None, "Keep the ledger balanced."])
+async def test_what_stands_beside_the_text_is_held_to_the_budget_too(api_client, db_session, roles, text):
+    """Nothing is left to cut when the text is not there, or was read to its end."""
+    job, _ = roles
+    row = await db_session.get(Job, job)
+    row.title, row.description_text, row.description_sections = "Ledger " * 3000, text, []
+    await db_session.commit()
+    await _apply(api_client, job)
+
+    status, body = await _asked(api_client, job, description_from=len(text or ""))
+    assert status == 422 and body["error"]["details"]["reason"] == "over_budget", body
+    assert (await _asked(api_client, job, tier="standard"))[0] == 200
+
+
 async def test_sections_with_no_room_beside_the_text_are_said_to_be_left_out(api_client, db_session, roles):
     """The text fits the small tier, and the text with its sections does not."""
     job, _ = roles

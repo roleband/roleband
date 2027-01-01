@@ -408,15 +408,17 @@ async def sent_posting(session: AsyncSession, params: SentPostingInput) -> SentP
     })
     kept = cut_at_word(text[start:], budget - json_size(shell.model_dump(mode="json")))
     end = start + len(kept)
-    if end == start < len(text):
+    answer = shell.model_copy(update={
+        "description": kept,
+        "continue_with": [_rest_of_posting(params, sent.send.submission_id, start=end)] if end < len(text) else [],
+    })
+    # Only the text is cut: what stands beside it may pass the budget alone.
+    if end == start < len(text) or json_size(answer.model_dump(mode="json")) > budget:
         raise OperationError(
             "invalid_input", "This posting does not fit the tier's budget, even without its text.",
             details={"field": "tier", "reason": "over_budget", "budget_bytes": budget},
         )
-    return shell.model_copy(update={
-        "description": kept,
-        "continue_with": [_rest_of_posting(params, sent.send.submission_id, start=end)] if end < len(text) else [],
-    })
+    return answer
 
 
 def _rest_of_posting(params: SentPostingInput, submission_id: int, *, start: int) -> NextAction:
