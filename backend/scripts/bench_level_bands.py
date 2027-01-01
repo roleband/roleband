@@ -345,65 +345,6 @@ def cmd_rung_gaps(companies: list[str] | None) -> int:
     return 0
 
 
-def cmd_pay_grades(company: str, year: int) -> int:
-    """Candidate rows: per (family, range), anchors are postings whose
-    title-only reading is basis company by a family-ladder rule; a row needs
-    2+ anchors with 80%+ on one rung. Prints rows, dissent,
-    unmapped ranges, the older rows an unmapped range ends and the difference
-    from `PAY_GRADES`."""
-    jobs, _ = asyncio.run(_corpus())
-    groups: dict[tuple, dict] = defaultdict(lambda: {"anchors": Counter(), "rows": []})
-    for r in jobs:
-        # A child company (google-deepmind) posts its parent's ranges.
-        if company not in lineage(r.company):
-            continue
-        raw = _job_raw(r)
-        if level_date(raw).year != year:
-            continue
-        if raw.source_disclosed_comp is None:
-            continue
-        pay = (raw.source_disclosed_comp.base_min, raw.source_disclosed_comp.base_max)
-        raw.source_disclosed_comp = None  # anchors are read from the title alone
-        family = classify_family(raw)
-        reading = read_level(raw, family)
-        head = _level_text(head_with_seniority(r.title), r.company)
-        match = match_title(r.company, head, family)
-        anchored = (reading.basis is LevelBasis.COMPANY and match is not None and match.ladder is not None
-                    and band_for(r.company, match.rule.rung, match.ladder) is reading.band)
-        group = groups[(family, *pay)]
-        group["rows"].append((r.id, r.title, match.rule.rung if anchored else None))
-        if anchored:
-            group["anchors"][(match.rule.rung, head.strip())] += 1
-    measured = {}
-    for key, group in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), kv[0][1], kv[0][2])):
-        rungs: Counter = Counter()
-        for (rung, _), n in group["anchors"].items():
-            rungs[rung] += n
-        total = sum(rungs.values())
-        if total < 2:
-            continue
-        top, n = rungs.most_common(1)[0]
-        if n * 5 < total * 4:
-            print(f"UNMAPPED {key}: anchors disagree {dict(rungs)}")
-            family, *pay = key
-            older = standing_ranges(company, family, year - 1).get(tuple(pay)) if family else None
-            if older is not None:
-                print(f"ENDS {key}: its {older.year} row reads {older.rung}; write {year} in that row's `ended`")
-            continue
-        anchor = max(((h, c) for (rung, h), c in group["anchors"].items() if rung == top), key=lambda x: x[1])[0]
-        measured[key] = top
-        print(f"ROW {key[0]} {key[1]}-{key[2]} -> {top}  anchor {anchor!r} x{n} of {len(group['rows'])}")
-        for rid, title, rung in group["rows"]:
-            if rung is not None and rung != top:
-                print(f"    dissent job {rid}: {title[:60]!r} reads {rung}")
-    committed = {(g.family, g.base_min, g.base_max): g.rung for g in PAY_GRADES
-                 if g.company == company and g.year == year}
-    for key in sorted(set(measured) | set(committed), key=str):
-        if measured.get(key) != committed.get(key):
-            print(f"DIFF {key}: measured {measured.get(key)}, committed {committed.get(key)}")
-    return 0
-
-
 def _calls_it_base(r, family: str | None) -> bool:
     """Whether the posting's own words leave its stored range as base pay (`said_base`)."""
     words = {"family": family, "title": r.title, "source_facts": r.source_facts,
@@ -424,6 +365,134 @@ class Refusal(NamedTuple):
     postings: int
 
 
+class StatedRanges:
+    """What one year's postings say of the ranges they state, for both measured tables.
+
+    A range stored as base pay whose own words call it something else (`said_base`)
+    is no band's base, and one the posting gives for another of its levels
+    (`is_another_levels_range`) is not its title's. Neither anchors a row, and both are
+    counted: a range that only such postings state is refused, not unseen.
+    """
+
+    def __init__(self) -> None:
+        self._not_base: Counter = Counter()
+        self._called_base: set[tuple] = set()
+        self._per_level: Counter = Counter()
+
+    @staticmethod
+    def _corrected(r) -> bool:
+        """A range a later scan has read as total pay is no silence, nor one whose board
+        names it two ways: an unmarked range in its field is base."""
+        corrected = r.disclosed_pay_basis == "total" or (
+            r.disclosed_pay_basis == "unclear" and r.disclosed_source == "connector"
+            and states_salary_tiers(r.source_facts))
+        return bool(corrected and r.disclosed_base_min and r.disclosed_base_max
+                    and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year")
+
+    def base(self, r, raw: RawJob, company: str) -> tuple | None:
+        """The (company, family, low, high) this posting states as base pay, or None.
+        Takes the range off `raw`: a level is then read from the title alone."""
+        stated, raw.source_disclosed_comp = raw.source_disclosed_comp, None
+        if stated is None and not self._corrected(r):
+            return None
+        family = classify_family(raw)
+        if family is None:
+            return None
+        if stated is None:
+            self._not_base[(company, family, r.disclosed_base_min, r.disclosed_base_max)] += 1
+            return None
+        key = (company, family, stated.base_min, stated.base_max)
+        if not _calls_it_base(r, family):
+            self._not_base[key] += 1
+            return None
+        self._called_base.add(key)
+        return key
+
+    def is_the_titles(self, r, raw: RawJob, key: tuple) -> bool:
+        """Whether the range is the one the posting gives its title's level, asked of a
+        posting whose title states one. A printed rung says which level it is."""
+        if not raw.raw_level and is_another_levels_range(
+                r.description_text, r.title, (exact(r.stated_min), exact(r.stated_max))):
+            self._per_level[key] += 1
+            return False
+        return True
+
+    def refused(self, anchored: Iterable[tuple]) -> dict[tuple, Refusal]:
+        """The ranges no posting calls base pay, or every titled one gives per level."""
+        anchored = set(anchored)
+        return {
+            key: Refusal("no posting calls the range base pay", n)
+            for key, n in self._not_base.items() if key not in self._called_base
+        } | {
+            key: Refusal("its postings give a range per level", n)
+            for key, n in self._per_level.items() if key not in anchored
+        }
+
+
+def cmd_pay_grades(company: str, year: int) -> int:
+    """Candidate rows: per (family, range), anchors are postings whose
+    title-only reading is basis company by a family-ladder rule; a row needs
+    2+ anchors with 80%+ on one rung, and a range the postings refuse has none
+    (`StatedRanges`). Prints rows, dissent, unmapped ranges, the older rows a
+    refusal ends and the difference from `PAY_GRADES`."""
+    jobs, _ = asyncio.run(_corpus(pay_words=True))
+    stated, refused = StatedRanges(), {}
+    groups: dict[tuple, dict] = defaultdict(lambda: {"anchors": Counter(), "rows": []})
+    for r in jobs:
+        # A child company (google-deepmind) posts its parent's ranges.
+        if company not in lineage(r.company):
+            continue
+        raw = _job_raw(r)
+        if level_date(raw).year != year:
+            continue
+        key = stated.base(r, raw, company)
+        if key is None:
+            continue
+        family = key[1]
+        reading = read_level(raw, family)
+        head = _level_text(head_with_seniority(r.title), r.company)
+        match = match_title(r.company, head, family)
+        anchored = (reading.basis is LevelBasis.COMPANY and match is not None and match.ladder is not None
+                    and band_for(r.company, match.rule.rung, match.ladder) is reading.band
+                    and stated.is_the_titles(r, raw, key))
+        group = groups[key[1:]]
+        group["rows"].append((r.id, r.title, match.rule.rung if anchored else None))
+        if anchored:
+            group["anchors"][(match.rule.rung, head.strip())] += 1
+    measured = {}
+    for key, group in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), kv[0][1], kv[0][2])):
+        rungs: Counter = Counter()
+        for (rung, _), n in group["anchors"].items():
+            rungs[rung] += n
+        total = sum(rungs.values())
+        if total < 2:
+            continue
+        top, n = rungs.most_common(1)[0]
+        if n * 5 < total * 4:
+            refused[key] = Refusal(f"its anchors disagree {dict(rungs)}", total)
+            continue
+        anchor = max(((h, c) for (rung, h), c in group["anchors"].items() if rung == top), key=lambda x: x[1])[0]
+        measured[key] = top
+        print(f"ROW {key[0]} {key[1]}-{key[2]} -> {top}  anchor {anchor!r} x{n} of {len(group['rows'])}")
+        for rid, title, rung in group["rows"]:
+            if rung is not None and rung != top:
+                print(f"    dissent job {rid}: {title[:60]!r} reads {rung}")
+    refused |= {key[1:]: refusal for key, refusal in
+                stated.refused((company, *key) for key, group in groups.items() if group["anchors"]).items()}
+    for key, refusal in sorted(refused.items()):
+        print(f"UNMAPPED {key}: {refusal.why}")
+        family, *pay = key
+        older = standing_ranges(company, family, year - 1).get(tuple(pay))
+        if older is not None and refusal.postings >= REFUSALS_TO_END:
+            print(f"ENDS {key}: its {older.year} row reads {older.rung}; write {year} in that row's `ended`")
+    committed = {(g.family, g.base_min, g.base_max): g.rung for g in PAY_GRADES
+                 if g.company == company and g.year == year}
+    for key in sorted(set(measured) | set(committed), key=str):
+        if measured.get(key) != committed.get(key):
+            print(f"DIFF {key}: measured {measured.get(key)}, committed {committed.get(key)}")
+    return 0
+
+
 def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple, Refusal]]:
     """Band-level pay rows for every company outside a rung table.
 
@@ -432,9 +501,7 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
     rung, the company's words or a generic rung word). A row needs 2+ anchors
     with four of every five on one band.
 
-    A range stored as base pay whose own words call it something else (`said_base`)
-    anchors nothing: on-target earnings are no band's base. Nor does one the posting
-    gives for another of its levels (`is_another_levels_range`).
+    A range its postings refuse anchors nothing (`StatedRanges`).
 
     Returns (rows, report lines, the ranges whose anchors disagree, that no posting
     calls base pay or that every anchor gives per level: key -> `Refusal`). A
@@ -444,52 +511,25 @@ def band_rows(jobs: list, year: int) -> tuple[list[dict], list[str], dict[tuple,
     ruled = {g.company for g in PAY_GRADES}
     groups: dict[tuple, Counter] = defaultdict(Counter)
     titles: dict[tuple, Counter] = defaultdict(Counter)
-    not_base: Counter = Counter()
-    called_base: set[tuple] = set()
-    per_level: Counter = Counter()
+    stated = StatedRanges()
     for r in jobs:
         if ruled & set(lineage(r.company)):
             continue
         raw = _job_raw(r)
         if level_date(raw).year != year:
             continue
-        if raw.source_disclosed_comp is None:
-            # A range a later scan has read as total pay is no silence either, nor one
-            # whose board names it two ways: an unmarked range in its field is base.
-            corrected = r.disclosed_pay_basis == "total" or (
-                r.disclosed_pay_basis == "unclear" and r.disclosed_source == "connector"
-                and states_salary_tiers(r.source_facts))
-            if (corrected and r.disclosed_base_min and r.disclosed_base_max
-                    and r.disclosed_currency == "USD" and r.disclosed_pay_period == "year"
-                    and (family := classify_family(raw)) is not None):
-                not_base[(r.company, family, r.disclosed_base_min, r.disclosed_base_max)] += 1
+        key = stated.base(r, raw, r.company)
+        if key is None:
             continue
-        pay = (raw.source_disclosed_comp.base_min, raw.source_disclosed_comp.base_max)
-        raw.source_disclosed_comp = None
-        family = classify_family(raw)
-        if family is None:
-            continue
-        if not _calls_it_base(r, family):
-            not_base[(r.company, family, *pay)] += 1
-            continue
-        called_base.add((r.company, family, *pay))
-        reading = read_level(raw, family)
-        if title_states_band(r.title, reading, raw.raw_level, r.company):
-            key = (r.company, family, *pay)
-            if not raw.raw_level and is_another_levels_range(
-                    r.description_text, r.title, (exact(r.stated_min), exact(r.stated_max))):
-                per_level[key] += 1
-                continue
+        reading = read_level(raw, key[1])
+        if title_states_band(r.title, reading, raw.raw_level, r.company) and stated.is_the_titles(r, raw, key):
             groups[key][reading.band.value] += 1
             # The anchor as the test re-reads it: the title, and the printed rung
             # in brackets when that is what stated the band.
             printed = f" [{raw.raw_level}]" if reading.basis is LevelBasis.STATED else ""
             titles[key][(reading.band.value, f"{r.title.strip()}{printed}")] += 1
     rows, report = [], []
-    rejected = {(*key, year): Refusal("no posting calls the range base pay", n)
-                for key, n in not_base.items() if key not in called_base}
-    rejected |= {(*key, year): Refusal("its postings give a range per level", n)
-                 for key, n in per_level.items() if key not in groups}
+    rejected = {(*key, year): refusal for key, refusal in stated.refused(groups).items()}
     for key, bands in sorted(groups.items()):
         total = sum(bands.values())
         band, n = bands.most_common(1)[0]

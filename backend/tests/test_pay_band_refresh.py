@@ -632,19 +632,22 @@ def test_a_row_dropped_for_its_title_ends_no_older_row(table):
     assert table.band(2027) == "senior"
 
 
-@pytest.mark.parametrize(("titles", "later", "said"), [
-    (("Senior Software Engineer", "Staff Software Engineer"), 1, True),
-    (("Senior Software Engineer", "Senior Software Engineer, Ads"), 1, False),
+@pytest.mark.parametrize(("postings", "later", "said"), [
+    *[(postings, 1, True) for postings in ENDED_BY.values()],
+    *[(postings[:1], 1, False) for postings in ENDED_BY.values()],
+    ([{"title": "Senior Software Engineer"}, {"title": "Senior Software Engineer, Ads"}], 1, False),
+    ([*ENDED_BY["no posting calls the range base pay"], {"title": "Software Engineer"}], 1, False),
     # Its own year's postings disagree: the row is wrong, not ended.
-    (("Senior Software Engineer", "Staff Software Engineer"), 0, False),
-])
-def test_the_rung_table_s_report_names_the_older_row_to_end(stored, monkeypatch, capsys, titles, later, said):
+    (ENDED_BY["its anchors disagree"], 0, False),
+], ids=[*ENDED_BY, *(f"{why}: one posting" for why in ENDED_BY), "agree", "one calls it base", "its own year"])
+def test_the_rung_table_s_report_names_the_older_row_to_end(stored, monkeypatch, capsys, postings, later, said):
     """`pay_grades` is kept by hand, so the report says which row to write the year in."""
-    held = next(g for g in pay_grades.PAY_GRADES if (g.company, g.family) == ("google", "software_engineering"))
-    jobs = [stored(title, company="google", base_min=held.base_min, base_max=held.base_max, year=held.year + later)
-            for title in titles]
+    held = pay_grades.PayGrade("google", "software_engineering", 200_000, 300_000, 2026, "L5", "senior software engineer", 3)
+    monkeypatch.setattr(pay_grades, "_BY_CELL", pay_grades._by_cell([held]))
+    jobs = [stored(company="google", year=held.year + later, **posting) for posting in postings]
 
-    async def corpus() -> tuple[list, list]:
+    async def corpus(*, pay_words: bool) -> tuple[list, list]:
+        assert pay_words, "without the postings' words no range is ever called on-target"
         return jobs, []
 
     monkeypatch.setattr(bench_level_bands, "_corpus", corpus)
