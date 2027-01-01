@@ -26,7 +26,7 @@ import httpx
 
 from tracker.platform.breaker import CircuitBreaker, CircuitOpenError
 from tracker.platform.clock import SourceClock, deadline_of
-from tracker.platform.ratelimit import RateLimiter
+from tracker.platform.ratelimit import RateLimiter, shared_pacing_directory
 from tracker.platform.transport_tally import (
     note_bytes,
     note_response,
@@ -34,6 +34,7 @@ from tracker.platform.transport_tally import (
     note_retry_after,
     retry_after_seconds,
 )
+from tracker.platform.workday_cooldown import WorkdayCooldown, WorkdayRateLimited, cooldown_for_host
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,36 @@ _RETRYABLE_TRANSPORT_ERRORS = (
     httpx.NetworkError,  # Connect/Read/Write/Close errors
     httpx.RemoteProtocolError,
 )
+
+
+async def _check_workday_cooldown(request: httpx.Request) -> None:
+    if cooldown := cooldown_for_host(request.url.host):
+        request.extensions["roleband.workday_probe"] = cooldown.admit()
+
+
+async def _observe_workday_response(response: httpx.Response) -> None:
+    request = response.request
+    if not (cooldown := cooldown_for_host(request.url.host)):
+        return
+    if response.status_code == 429:
+        # Stop on headers, before a stalled body can hide the throttle or the
+        # retry loop can issue a second request.
+        hold = cooldown.throttled(response.headers.get("Retry-After"))
+        note_response(0, response.headers, status=429, host=request.url.host)
+        raise hold
+    if (probe := request.extensions.get("roleband.workday_probe")) is not None:
+        cooldown.answered_probe(probe)
+
+
+def _workday_cooldown(client: httpx.AsyncClient, url: str) -> WorkdayCooldown | None:
+    if shared_pacing_directory() is None:
+        return None
+    # Hooks cover redirects and run again after any pacing wait.
+    hooks = client.event_hooks
+    if _check_workday_cooldown not in hooks["request"]:
+        hooks["request"].insert(0, _check_workday_cooldown)
+        hooks["response"].insert(0, _observe_workday_response)
+    return cooldown_for_host(httpx.URL(url).host)
 
 
 def make_client(
@@ -121,7 +152,9 @@ def backoff_for_status(headers: httpx.Headers, attempt: int, retry: RetryPolicy)
     header = _retry_after(headers)
     seconds = retry_after_seconds(header, datetime.now(UTC))
     # A date already past comes from a clock behind ours: it names no wait.
-    return seconds if seconds or header.isdigit() else backoff_for_transport_error(attempt, retry)
+    if seconds is not None and (seconds or header.isdigit()):
+        return seconds
+    return backoff_for_transport_error(attempt, retry)
 
 
 class RetryDeadlineExceeded(Exception):
@@ -324,11 +357,14 @@ async def request_with_retry(
     issuing a request does not — so a source failing every attempt still stalls.
     """
     attempts = _Attempts(retry, breaker)
+    cooldown = _workday_cooldown(client, url)
     #: Whether a request has left this call, which outlives the loop pass that
     #: issued it: the deadline check below runs before every attempt, so on a
     #: later pass it stops a RETRY rather than a first request.
     attempted = False
     while True:
+        if cooldown is not None:
+            cooldown.check(attempted=attempted)
         if breaker is not None:
             await _wait_out_pause(breaker, retry, deadline)
             try:
@@ -350,13 +386,17 @@ async def request_with_retry(
             await limiter.wait()
             # Pacing is time we chose to spend; it must not read as silence.
             _note_progress(deadline)
-        attempted = True
         try:
             resp = await client.request(
                 method, url, **{**kwargs, "timeout": _clip_timeout(deadline, kwargs.get("timeout"))}
             )
+            attempted = True
             note_response(_body_size(resp), resp.headers, status=resp.status_code, host=resp.request.url.host)
+        except WorkdayRateLimited as exc:
+            exc.attempted |= attempted
+            raise
         except _RETRYABLE_TRANSPORT_ERRORS as exc:
+            attempted = True
             backoff = attempts.after_transport_error()
             if backoff is None:
                 raise
@@ -409,9 +449,12 @@ async def stream_with_retry(
     take every retry and breaker decision from the same ``_Attempts``.
     """
     attempts = _Attempts(retry, breaker)
+    cooldown = _workday_cooldown(client, url)
     # As in `request_with_retry`: a request already issued outlives the pass.
     attempted = False
     while True:
+        if cooldown is not None:
+            cooldown.check(attempted=attempted)
         if breaker is not None:
             await _wait_out_pause(breaker, retry, deadline)
             try:
@@ -432,14 +475,18 @@ async def stream_with_retry(
         if limiter is not None:
             await limiter.wait()
             _note_progress(deadline)
-        attempted = True
         stream_cm = client.stream(
             method, url, **{**kwargs, "timeout": _clip_timeout(deadline, kwargs.get("timeout"))}
         )
         try:
             resp = await stream_cm.__aenter__()
+            attempted = True
             note_response(0, resp.headers, status=resp.status_code, host=resp.request.url.host)
+        except WorkdayRateLimited as exc:
+            exc.attempted |= attempted
+            raise
         except _RETRYABLE_TRANSPORT_ERRORS as exc:
+            attempted = True
             backoff = attempts.after_transport_error()
             if backoff is None:
                 raise
