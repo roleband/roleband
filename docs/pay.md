@@ -230,19 +230,24 @@ one kind of evidence, never mixed:
    nothing (`level_pay.measured_grades`). An anchor that is plain software, names
    no family, or is a head of production, whom a department can overrule, keeps the
    stored one, since the row holds no department to settle it. Reading a posting's level from its range still uses every row.
+   The newest year is read first, then a year at a time back until five postings are
+   behind the figure (`POSTINGS_TO_LEAVE_OLDER_YEARS`), so a year that has just begun
+   joins the one before it instead of replacing it; on a tie a newest year with at least half the postings decides
+   ([0084](decisions/0084-a-thin-new-year-joins-the-one-before-it.md)). For a year both
+   sources hold, `posted_pay.csv` answers, since its postings include the measured
+   ranges' anchors.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 
 Where a key has both, the filed figure leads from five filings up
 (`FILINGS_TO_LEAD_POSTED`); below that the posted range does
 ([0075](decisions/0075-a-few-filings-yield-to-the-posted-range.md)). A filed
-figure outside the range gives way to it, however many filings made it, when the
-range rests on three postings or more (`POSTINGS_TO_REFUTE_FILED`) and is no older
-than the filings
+figure outside the range that three postings or more (`POSTINGS_TO_REFUTE_FILED`), no
+older than the filings, state gives way to that range, however many filings made it
 ([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)). Fewer
 filings still price a key with no posted range, and a collected aggregate fills
-the keys left. No fallback to another family, year or parent company: a key
-with no evidence is absent. The published `level_base.csv` contains company,
+the keys left. Filings read their latest year alone. No fallback to another family
+or parent company: a key with no evidence is absent. The published `level_base.csv` contains company,
 family, band, base and stock amounts only; the company API adds policy-based
 bonus and a total only where all components are known. It carries no source
 labels, original-rung references, collection dates or evidence counts.

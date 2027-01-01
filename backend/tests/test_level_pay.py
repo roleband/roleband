@@ -19,6 +19,10 @@ Contracts:
   postings or more, it gives way to the range however many filings made it.
 - A posted figure takes the range most anchoring postings carry, and a rung
   code reads its band through the company's ladder.
+- A year with fewer than five postings joins the years before it, newest first, until
+  five are behind the figure: it neither replaces them nor hides their count from the
+  filings they refute. On a tie a newest year with half the postings decides.
+- The two sources of posted ranges hold the same postings, so one answers for a year.
 - A company is answered only with a figure at two bands of one family.
 - The bench compares the stored row the job page reads (its family and
   band), and names a ladder whose higher band pays less.
@@ -362,6 +366,133 @@ def test_the_posted_figure_is_the_range_most_postings_carry():
     # unweighted, the three thin ranges would make it $188k-$274k
     assert found == {("google", SWE, LevelBand.STAFF): PostedBase(2026, 4, 207_000, 301_000, 85)}
     assert found[("google", SWE, LevelBand.STAFF)].mid == 254_000
+
+
+STAFF = ("google", SWE, LevelBand.STAFF)
+
+
+@pytest.mark.parametrize("new", [1, 4])
+def test_a_year_that_has_just_begun_does_not_replace_the_one_before_it(new):
+    found = posted_bases([_grade(200_000, 300_000, 12, year=2026), _grade(300_000, 400_000, new, year=2027)])
+    assert found == {STAFF: PostedBase(2026, 2, 200_000, 300_000, 12 + new)}
+
+
+def test_five_postings_price_the_level_without_the_years_before():
+    """The control: a new pay scale does take over once enough postings state it."""
+    found = posted_bases([
+        _grade(200_000, 300_000, 500, year=2026),
+        _grade(300_000, 400_000, 3, year=2027), _grade(310_000, 410_000, 2, year=2027),
+    ])
+    assert found == {STAFF: PostedBase(2027, 2, 300_000, 400_000, 5)}
+
+
+def test_older_years_are_read_newest_first_and_only_until_there_are_five():
+    found = posted_bases([
+        _grade(100_000, 150_000, 500, year=2024),
+        _grade(200_000, 300_000, 3, year=2026),
+        _grade(300_000, 400_000, 2, year=2027),
+    ])
+    assert found == {STAFF: PostedBase(2026, 2, 200_000, 300_000, 5)}
+
+
+@pytest.mark.parametrize(("older", "newer"), [
+    ((200_000, 300_000), (240_000, 360_000)),
+    ((240_000, 360_000), (200_000, 300_000)),
+])
+def test_as_many_postings_of_two_years_take_the_newer_ones_range(older, newer):
+    found = posted_bases([_grade(*older, 1, year=2026), _grade(*newer, 1, year=2027)])
+    assert found == {STAFF: PostedBase(2026, 2, *newer, 2)}
+
+
+def test_one_new_posting_does_not_settle_a_tie_among_the_older_ones():
+    before = [_grade(200_000, 300_000, 3, year=2026), _grade(240_000, 360_000, 2, year=2026)]
+    assert posted_bases(before)[STAFF].base_min == 200_000
+    assert posted_bases([*before, _grade(300_000, 400_000, 1, year=2027)])[STAFF].base_min == 200_000
+
+
+def test_a_tie_never_puts_the_lower_end_above_the_upper_one():
+    """Each end has its own two middles, and the newer year may state one of each."""
+    found = posted_bases([
+        _grade(100_000, 110_000, 1, year=2026), _grade(210_000, 400_000, 1, year=2026),
+        _grade(200_000, 300_000, 1, year=2027), _grade(50_000, 150_000, 1, year=2027),
+    ])[STAFF]
+    assert (found.base_min, found.base_max) == (100_000, 150_000)
+
+
+def test_a_tie_within_one_year_keeps_the_lower_middle():
+    found = posted_bases([_grade(200_000, 300_000, 1), _grade(240_000, 360_000, 1)])
+    assert found[STAFF] == PostedBase(2026, 2, 200_000, 300_000, 2)
+
+
+def _level_from(monkeypatch, *, filed=(), direct=(), measured=()) -> LevelBase:
+    """The one level these rows price, through the function every reader asks."""
+    tables = {level_pay.TITLE_PAY: list(filed), level_pay.POSTED_PAY: list(direct)}
+    monkeypatch.setattr(level_pay, "read_rows", lambda table: tables.get(table, []))
+    monkeypatch.setattr(level_pay, "PAY_GRADES", ())
+    monkeypatch.setattr(level_pay, "PAY_BANDS", tuple(measured))
+    [base] = level_pay.level_bases.__wrapped__().values()
+    return base
+
+
+def _stated(low: int, high: int, n: int, year: int) -> dict[str, str]:
+    return {**_posting("Staff Software Engineer"), "company": "google", "year": str(year),
+            "base_min": str(low), "base_max": str(high), "n": str(n)}
+
+
+def _band(low: int, high: int, n: int, year: int) -> PayGrade:
+    return _grade(low, high, n, year=year, rung=None, band=LevelBand.STAFF)
+
+
+def test_one_posting_of_a_new_year_does_not_bring_back_the_filings_the_range_refutes(monkeypatch):
+    filed = [_cell("staff software engineer", 2026, 40, 160_000)]
+    before = [_stated(200_000, 300_000, 3, 2026)]
+    assert _level_from(monkeypatch, filed=filed, direct=before).base == 250_000
+    after = [*before, _stated(210_000, 310_000, 1, 2027)]
+    assert _level_from(monkeypatch, filed=filed, direct=after).base == 250_000
+
+
+@pytest.mark.parametrize(("older", "new", "base"), [
+    (9, 1, 160_000), (9, 2, 160_000), (1, 2, 160_000),
+    (9, 3, 250_000), (9, 4, 250_000), (9, 5, 250_000),
+])
+def test_only_postings_no_older_than_the_filings_refute_them(monkeypatch, older, new, base):
+    """Three of them do, however many older ones the range is read with; two never do."""
+    filed = [_cell("staff software engineer", 2027, 40, 160_000)]
+    direct = [_stated(200_000, 300_000, older, 2026), _stated(200_000, 300_000, new, 2027)]
+    assert _level_from(monkeypatch, filed=filed, direct=direct).base == base
+
+
+@pytest.mark.parametrize(("older", "new", "filed", "base"), [
+    (_stated(100_000, 200_000, 9, 2026), _stated(200_000, 300_000, 3, 2027), 160_000, 250_000),
+    (_stated(200_000, 300_000, 9, 2026), _stated(100_000, 200_000, 4, 2027), 220_000, 150_000),
+])
+def test_the_range_that_refutes_the_filings_prices_the_level(monkeypatch, older, new, filed, base):
+    """Not the one read with the older postings, which can lie further from what is posted now."""
+    found = _level_from(monkeypatch, filed=[_cell("staff software engineer", 2027, 40, filed)], direct=[older, new])
+    assert found.base == base
+    assert figure(found) == (base, int(new["n"]))
+
+
+def test_filings_inside_the_new_range_stand_though_the_older_postings_say_less(monkeypatch):
+    found = _level_from(monkeypatch, filed=[_cell("staff software engineer", 2027, 40, 330_000)],
+                        direct=[_stated(200_000, 300_000, 9, 2026), _stated(300_000, 400_000, 4, 2027)])
+    assert found.posted is not None and (found.posted.base_min, found.posted.base_max) == (200_000, 300_000)
+    assert found.base == 330_000
+
+
+@pytest.mark.parametrize("new_year_is", ["direct", "measured"])
+def test_a_thin_new_year_in_one_source_does_not_replace_the_other_sources_year(monkeypatch, new_year_is):
+    old, new = (200_000, 300_000, 12, 2026), (300_000, 400_000, 2, 2027)
+    rows = ({"direct": [_stated(*new)], "measured": [_band(*old)]} if new_year_is == "direct"
+            else {"direct": [_stated(*old)], "measured": [_band(*new)]})
+    assert _level_from(monkeypatch, **rows).posted == PostedBase(2026, 2, 200_000, 300_000, 14)
+
+
+def test_postings_both_sources_hold_are_counted_once(monkeypatch):
+    """The measured range's anchors are among the stated postings of its year."""
+    found = _level_from(monkeypatch, direct=[_stated(200_000, 300_000, 3, 2026)],
+                        measured=[_band(300_000, 400_000, 4, 2026)])
+    assert found.posted == PostedBase(2026, 1, 200_000, 300_000, 3)
 
 
 def test_a_posted_band_row_needs_no_ladder():
