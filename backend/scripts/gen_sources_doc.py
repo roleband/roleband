@@ -36,6 +36,7 @@ from tracker.source_review import (
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "sources.md"
 RECOVERY_DECISION = "0072-provider-recovery-stays-in-collection.md"
+WORKDAY_COOLDOWN_DECISION = "0081-workday-shares-a-cooldown-per-host.md"
 COMMAND = "cd backend && .venv/bin/python -m scripts.gen_sources_doc"
 
 _ACCESS = {
@@ -117,6 +118,8 @@ the blocked cooldown. Each source run records its completed requests, retries
 and response bytes (`scrape_source_runs`), or NULL when its reads never reached
 the shared transports. [Provider recovery](decisions/{RECOVERY_DECISION})
 describes the alternative methods and their authority.
+
+See the [shared Workday cooldown](decisions/{WORKDAY_COOLDOWN_DECISION}).
 
 ## Walled and user-directed sources
 

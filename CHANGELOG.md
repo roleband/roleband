@@ -10,6 +10,9 @@ Notable changes to RoleBand, newest first. The format follows
   leave that field empty, and some contradict the posting. What the posting says now
   comes first, so far more roles have an answer. One that contradicts itself reads
   Unclear, which the Radar can filter by. English postings only.
+- **Workday scans wait when a careers site limits requests.** RoleBand pauses
+  scans and posting reads to that site. Other sites continue updating, and
+  jobs already on your Board stay available.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.

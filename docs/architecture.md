@@ -1162,6 +1162,9 @@ provider's slots the posting-check sweep may take ahead of the roster read;
 the lane reorders the slot file's one queue and never changes the rate
 (`platform/ratelimit.py`).
 
+[Decision 0081](decisions/0081-workday-shares-a-cooldown-per-host.md) describes
+the Workday cooldown shared by collection workers.
+
 ### One run
 
 The docstring of `backend/tracker/workflows/pipeline.py` is the transaction map;

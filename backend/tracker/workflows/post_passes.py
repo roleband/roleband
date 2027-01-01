@@ -71,6 +71,7 @@ from tracker.notifications.failing_steps import FailingStep
 from tracker.platform.local_zone import local_zone
 from tracker.platform.source_fingerprint import source_fingerprint
 from tracker.platform.util import describe_exception
+from tracker.platform.workday_cooldown import WorkdayRateLimited, cooling_workday_hosts
 from tracker.plugins import reestimate as reestimate_module
 from tracker.plugins.reestimate import reestimate
 from tracker.profiles.prices import PRICES_PASS, run_refresh
@@ -190,7 +191,8 @@ async def backfill_missing_descriptions(
     one), whose adapter reads a posting's text from the posting alone
     (`text_from_posting`). Selecting the oldest blanks and skipping the ones
     no adapter can fill would let unfillable rows hold the head of the queue
-    every run, so no newer blank is ever reached.
+    every run, so no newer blank is ever reached. The queue also skips
+    postings on a Workday host that is cooling down.
 
     A company scanned only when the user asks (`scanned_automatically`) is
     asked only by a run that scanned it, `collected`, which for such a
@@ -227,6 +229,7 @@ async def backfill_missing_descriptions(
     }
     if not fillable:
         return []
+    cooling_prefixes = tuple(f"https://{host}/" for host in cooling_workday_hosts())
     rows = (
         await session.scalars(
             select(Job)
@@ -234,6 +237,7 @@ async def backfill_missing_descriptions(
                 Job.status == "open",
                 Job.description_text.is_(None),
                 Job.company.in_(sorted(fillable)),
+                *(~func.lower(Job.url).startswith(prefix, autoescape=True) for prefix in cooling_prefixes),
             )
             .order_by(
                 # NULL-safe: a NULL basis would sort first descending.
@@ -269,6 +273,10 @@ async def backfill_missing_descriptions(
             )
             async with adapter:
                 text = await read_text(adapter, raw, cfg["adapter"])
+        except WorkdayRateLimited as exc:
+            if exc.attempted:
+                logger.info("description backfill deferred: %s", exc)
+            continue
         except Exception as exc:  # noqa: BLE001 - a backlog drain is best effort
             logger.warning(
                 "description backfill failed for job %s: %s",

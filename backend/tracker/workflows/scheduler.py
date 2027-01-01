@@ -66,6 +66,7 @@ from tracker.platform.locks import (
 from tracker.platform.paths import DATA_DIR, PACING_DIR
 from tracker.platform.ratelimit import enable_shared_pacing
 from tracker.platform.util import describe_exception
+from tracker.platform.workday_cooldown import cooldown_for_host
 from tracker.plugins.reestimate import reestimate_when_idle
 from tracker.provider_pacing import pacing_for, service_pressure_key
 from tracker.settings_store import SCHEDULE_REPEAT_CHOICES, get_schedule_plan_settings
@@ -126,6 +127,10 @@ def work_eligible(item: DueWork, pressure: Mapping[str, PressureView], now: date
     family = pressure.get(item.provider_key, PressureView())
     if item.pressure_key == item.provider_key:
         return family.eligible(now)
+    if item.provider_key == "workday":
+        host = item.pressure_key.removeprefix("workday:")
+        if (cooldown := cooldown_for_host(host)) and cooldown.held_until() > now.timestamp():
+            return False
     # The family row carries provider-wide policy. Cooldown belongs to the service.
     return family.state not in {PAUSED, POLICY_DENIED} and pressure.get(
         item.pressure_key, PressureView(),
