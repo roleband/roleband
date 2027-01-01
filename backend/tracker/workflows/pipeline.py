@@ -319,6 +319,7 @@ class _RunWriter:
         retries: Collection[str] = (),
         last_event_id: int = 0,
         recovery_catalog: tuple[RecoveryRecipe, ...] = (),
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         # The newest lifecycle event whose notice is written.
         self._announced = last_event_id
@@ -335,6 +336,7 @@ class _RunWriter:
         self._refreshed = 0
         self._refreshed_at = time.monotonic()
         # When this writer last published the progress; the first company may.
+        self._clock = clock
         self._published_at = float("-inf")
         self._session = session
         self._run = run
@@ -613,7 +615,7 @@ class _RunWriter:
         # this order.
         await self._session.flush()
         if self._progress_due():
-            self._published_at = time.monotonic()
+            self._published_at = self._clock()
             await update_sync_progress(self._session, run.id, self._progress.snapshot())
         await self._commit()
 
@@ -622,7 +624,7 @@ class _RunWriter:
         company: the passes after it take minutes, with no company left to
         publish. What is skipped here the heartbeat publishes."""
         return (
-            time.monotonic() - self._published_at >= _PROGRESS_EVERY_SECONDS
+            self._clock() - self._published_at >= _PROGRESS_EVERY_SECONDS
             or self._progress.companies_recorded >= self._progress.companies_total
         )
 

@@ -5,7 +5,6 @@ write per company rewrites a value that grows with the scan, thousands of times.
 
 from __future__ import annotations
 
-import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -55,8 +54,9 @@ def progress_writes():
         event.remove(Engine, "before_cursor_execute", record)
 
 
-async def _scan(session, *, until: int = len(COMPANIES)) -> ScrapeRun:
-    """A run whose writer finishes the first `until` companies one after another."""
+async def _scan(session, *, until: int = len(COMPANIES), apart: float = 0.0) -> ScrapeRun:
+    """A run whose writer finishes the first `until` companies, `apart` seconds after one
+    another by the clock it is given, however long the database takes."""
     for slug in COMPANIES:
         session.add(make_company(slug, slug))
     await session.flush()
@@ -81,6 +81,7 @@ async def _scan(session, *, until: int = len(COMPANIES)) -> ScrapeRun:
         session, run, {slug: {**target, "board_token": slug} for slug in COMPANIES},
         scan_mode=ScanMode.RECONCILE, max_list=None, progress=progress, touched_ids=[], per_source=per_source,
         outcomes={}, drift_all=[], totals={"seen": 0, "new": 0, "closed": 0}, settings=get_settings(),
+        clock=lambda: (progress.companies_recorded - 1) * apart,
     )
     for slug in COMPANIES[:until]:
         row = _role(slug)
@@ -103,24 +104,25 @@ async def _published(session) -> dict:
 
 
 async def test_companies_finishing_together_share_one_write_of_the_progress(db_session):
-    started = time.monotonic()
     with progress_writes() as writes:
         await _scan(db_session, until=len(COMPANIES) - 1)
-    waits = int((time.monotonic() - started) / pipeline._PROGRESS_EVERY_SECONDS)
-    assert 1 <= len(writes) <= 1 + waits, "each finished company rewrote the whole snapshot"
+    assert len(writes) == 1, "each finished company rewrote the whole snapshot"
+
+
+async def test_progress_is_published_every_ten_seconds_while_companies_keep_finishing(db_session):
+    """Three seconds apart, the wait is over at 12 and again at 24. A wait that started
+    over with each company would never end."""
+    with progress_writes() as writes:
+        await _scan(db_session, until=10, apart=3.0)
+    assert len(writes) == 3
+    assert (await _published(db_session))["companies_recorded"] == 9
 
 
 async def test_the_last_company_is_published_at_once(db_session):
     """The passes after the last company take minutes, and nothing is left to read."""
-    await _scan(db_session)
+    with progress_writes() as writes:
+        await _scan(db_session)
     published = await _published(db_session)
+    assert len(writes) == 2
     assert (published["companies_recorded"], published["percent"]) == (len(COMPANIES), 100)
     assert {row["slug"] for row in published["companies"]} == set(COMPANIES)
-
-
-async def test_progress_is_published_again_once_the_wait_is_over(db_session, monkeypatch):
-    monkeypatch.setattr(pipeline, "_PROGRESS_EVERY_SECONDS", 0)
-    with progress_writes() as writes:
-        await _scan(db_session, until=5)
-    assert len(writes) == 5
-    assert (await _published(db_session))["companies_recorded"] == 5
