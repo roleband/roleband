@@ -6,10 +6,12 @@ name: codeql
 # Swift scan holds a macOS runner for as long as the launcher takes to compile, so its
 # `changes` job runs it only when the Swift package it compiles, the decision script or
 # this file changed; a weekly or manual run, or a diff that cannot be read, scans it anyway.
+# A draft pull request is scanned once it is marked ready.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Tuesday 05:17 UTC: a fresh query pack over code no change touched.
     - cron: "17 5 * * 2"
@@ -24,7 +26,10 @@ concurrency:
 
 jobs:
   analyze:
-    name: analyze (${{ matrix.language }})
+    # A plain name: GitHub adds the language, `analyze (python)`, and a draft, which skips
+    # the job, reports one `analyze` check instead of an unexpanded template.
+    name: analyze
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -48,6 +53,7 @@ jobs:
 
   changes:
     name: codeql-changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -78,7 +84,7 @@ jobs:
     name: analyze (swift)
     needs: changes
     # Runs when `changes` fails too, and then scans.
-    if: ${{ !cancelled() && needs.changes.outputs.swift != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.swift != 'false' }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:

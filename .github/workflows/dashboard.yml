@@ -13,6 +13,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Read the code, nothing more: no job here writes to the repository.
@@ -28,6 +29,7 @@ jobs:
   # dashboard jobs at all. PATHS is every file they read.
   changes:
     name: dashboard-changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -64,7 +66,7 @@ jobs:
     name: dashboard (checks)
     needs: changes
     # Runs when `changes` fails too.
-    if: ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.dashboard != 'false' }}
     runs-on: ubuntu-24.04
     # A hung step otherwise holds a runner and the pull request's checks for
     # the 6-hour default. The Playwright suite is its own job below, so
@@ -137,7 +139,7 @@ jobs:
   ux:
     needs: changes
     # Runs when `changes` fails too.
-    if: ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.dashboard != 'false' }}
     runs-on: ubuntu-24.04
     # About three times what a shard needs, so a slow runner still finishes and
     # a stall is still cut short. Below the job cap, the Playwright step has its
@@ -219,7 +221,7 @@ jobs:
   workbench:
     needs: changes
     # Runs when `changes` fails too.
-    if: ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.dashboard != 'false' }}
     runs-on: ubuntu-24.04
     # Above the caps of the steps below together, so a stalled step is cut short
     # by the step that owns it and this is only the backstop.
@@ -268,9 +270,9 @@ jobs:
   # The check the ruleset requires, standing for `checks`, `workbench` and every `ux` shard. `always()`:
   # a skipped job counts as passed for a required check, so this job runs and fails when
   # the run is cancelled. `checks`, `ux` and `workbench` may be skipped only when the change needs no
-  # dashboard job (NEEDED_<part> is 'false'). The step is windows.yml's.
+  # dashboard job (NEEDED_<part> is 'false'). The step and the draft's name are windows.yml's.
   result:
-    name: dashboard
+    name: ${{ github.event.pull_request.draft && 'dashboard (not run on a draft)' || 'dashboard' }}
     needs: [changes, checks, ux, workbench]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -279,11 +281,11 @@ jobs:
       - shell: python
         env:
           RESULT_checks: ${{ needs.checks.result }}
-          NEEDED_checks: ${{ needs.changes.outputs.dashboard }}
+          NEEDED_checks: ${{ !github.event.pull_request.draft && needs.changes.outputs.dashboard }}
           RESULT_ux: ${{ needs.ux.result }}
-          NEEDED_ux: ${{ needs.changes.outputs.dashboard }}
+          NEEDED_ux: ${{ !github.event.pull_request.draft && needs.changes.outputs.dashboard }}
           RESULT_workbench: ${{ needs.workbench.result }}
-          NEEDED_workbench: ${{ needs.changes.outputs.dashboard }}
+          NEEDED_workbench: ${{ !github.event.pull_request.draft && needs.changes.outputs.dashboard }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

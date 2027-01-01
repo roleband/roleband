@@ -715,6 +715,15 @@ exception is still needed. It skips where `gitleaks` is not installed; the
 backend workflow installs the same version the release export uses (8.30.1),
 checked against its release checksum, so in CI it always runs.
 
+A draft pull request runs `hygiene.yml` and `links.yml` in full. `backend.yml`,
+`dashboard.yml`, `contract-drift.yml`, `mac-launcher.yml`, `windows.yml` and `codeql.yml`
+skip their jobs on a draft, except the short one behind each required check ([Required
+checks](#required-checks) says what it reports), and run in full once the pull request is
+marked ready for review. To test a draft's branch in
+full without marking it ready, start the workflow by hand on that branch.
+[CONTRIBUTING.md](../CONTRIBUTING.md#several-pull-requests-on-the-same-files) says when a
+pull request should be a draft.
+
 Every workflow can also be started by hand (`workflow_dispatch`). The six
 that judge a pull request (backend, dashboard, contract-drift, hygiene,
 mac-launcher, windows) take no `paths:` filter, so a required check never waits on a run
@@ -732,6 +741,14 @@ skipped job as a passed required check, so a check that did the work itself, or 
 `backend/tests/test_ci_workflow_triggers.py` names them, and the test runs each check's
 step against every outcome of the jobs it stands for. A change to that list changes the
 ruleset with it.
+
+On a draft the heavy gates start none of those jobs, and the job that stands for them
+reports under another name, such as `backend (not run on a draft)`. The required check is
+then missing from the draft's commit. GitHub keeps a commit's checks when a draft is marked
+ready, so a check that passed or was skipped there would let the commit merge before the
+full run reports; a missing one holds the merge, and shows nothing red. `hygiene` keeps its
+name on a draft because it runs there in full. The same test plays a draft, a ready pull
+request and a push through each workflow.
 
 The Mac workflow filters inside itself instead. Its `changes` job lists the paths
 each tier watches (`NATIVE_PATHS`, `BUNDLE_PATHS`) and
@@ -778,7 +795,8 @@ it misses.
 In CI Playwright forbids `.only` and never
 retries: a flaky test is diagnosed, not retried.
 
-Backend, dashboard and CodeQL workflows cancel superseded runs of the same pull request.
+The six gates and CodeQL cancel superseded runs of the same pull request. Converting a pull
+request to a draft does not stop a run in progress: a cancelled run fails its required check.
 Main-branch pushes use independent run groups and do not cancel one another.
 
 ## Triaging a flaky UX failure

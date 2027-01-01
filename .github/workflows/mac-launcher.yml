@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   release:
     types: [published]
   schedule:
@@ -26,6 +27,7 @@ jobs:
   # is what the native tests read; the bundle also needs BUNDLE_PATHS, and copies the whole
   # engine and dashboard besides, which the weekly run and every release build cover.
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -217,9 +219,10 @@ jobs:
   # The check the ruleset requires, standing for both tiers. `always()`: a skipped job
   # counts as passed for a required check, so this job runs and fails when the run is
   # cancelled. A tier may be skipped only when the change did not need it; a failed
-  # `changes` job leaves no answer, so its skipped tiers fail this. The step is windows.yml's.
+  # `changes` job leaves no answer, so its skipped tiers fail this. The step and the draft's
+  # name are windows.yml's.
   result:
-    name: mac-launcher
+    name: ${{ github.event.pull_request.draft && 'mac-launcher (not run on a draft)' || 'mac-launcher' }}
     needs: [changes, build, bundle]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -228,9 +231,9 @@ jobs:
       - shell: python
         env:
           RESULT_build: ${{ needs.build.result }}
-          NEEDED_build: ${{ needs.changes.outputs.native }}
+          NEEDED_build: ${{ !github.event.pull_request.draft && needs.changes.outputs.native }}
           RESULT_bundle: ${{ needs.bundle.result }}
-          NEEDED_bundle: ${{ needs.changes.outputs.bundle }}
+          NEEDED_bundle: ${{ !github.event.pull_request.draft && needs.changes.outputs.bundle }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

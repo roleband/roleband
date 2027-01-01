@@ -6,11 +6,16 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Read the code, nothing more: no job here writes to the repository.
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A gate takes no `paths:` filter, so this job decides whether a pull request can change
@@ -19,6 +24,7 @@ jobs:
   # generated files.
   changes:
     name: contract-drift-changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -60,7 +66,7 @@ jobs:
     name: contract-drift (regenerate)
     needs: changes
     # Runs when `changes` fails too.
-    if: ${{ !cancelled() && needs.changes.outputs.contract != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.contract != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -106,9 +112,10 @@ jobs:
 
   # The check the ruleset requires. `always()`: a skipped job counts as passed for a
   # required check, so this job runs and fails when the run is cancelled. `regenerate` may
-  # be skipped only when the change cannot touch the schema. The step is windows.yml's.
+  # be skipped only when the change cannot touch the schema. The step and the draft's name
+  # are windows.yml's.
   result:
-    name: regen-diff
+    name: ${{ github.event.pull_request.draft && 'regen-diff (not run on a draft)' || 'regen-diff' }}
     needs: [changes, regenerate]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -117,7 +124,7 @@ jobs:
       - shell: python
         env:
           RESULT_regenerate: ${{ needs.regenerate.result }}
-          NEEDED_regenerate: ${{ needs.changes.outputs.contract }}
+          NEEDED_regenerate: ${{ !github.event.pull_request.draft && needs.changes.outputs.contract }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

@@ -18,7 +18,9 @@ for every surface you touched and say what you ran. The two you will need most:
   `npm run test:ux` for a screen.
 
 Pull requests also get an automated review; [CONTRIBUTING.md](CONTRIBUTING.md#automated-review)
-says how to answer it.
+says how to answer it. When several open pull requests touch the same files, only the next
+one to merge is ready for review and the others stay drafts:
+[CONTRIBUTING.md](CONTRIBUTING.md#several-pull-requests-on-the-same-files) has the steps.
 
 This file owns two rules that apply to every change, by people and agents alike.
 

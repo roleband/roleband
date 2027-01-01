@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Read the code, nothing more: no job here writes to the repository.
@@ -23,6 +24,7 @@ jobs:
   # suite, so every path backend.yml watches is here too.
   changes:
     name: windows-changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -77,7 +79,7 @@ jobs:
     name: windows lane
     needs: changes
     # Starts no runner for a change with no Windows input; runs when `changes` fails too.
-    if: ${{ !cancelled() && needs.changes.outputs.windows != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.windows != 'false' }}
     runs-on: windows-2025
     strategy:
       # Every lane and shard reports: one red runner must not hide another's failures.
@@ -179,8 +181,14 @@ jobs:
   # `!cancelled()`: a skipped job counts as passed for a required check, so this job
   # runs and fails when the run is cancelled. Every gate's required check is a job
   # like this one, with the same step (backend/tests/test_ci_workflow_triggers.py).
+  #
+  # A draft pull request starts no part, so it must not report the required check: GitHub
+  # keeps a commit's checks when the draft is marked ready, and a pass would let that
+  # commit merge before its run reports. Under another name the required check stays
+  # missing, which holds the merge and shows nothing red, until the `ready_for_review` run
+  # reports it. NEEDED_<part> is 'false' on a draft, so the job itself passes.
   result:
-    name: windows
+    name: ${{ github.event.pull_request.draft && 'windows (not run on a draft)' || 'windows' }}
     needs: [changes, checks]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -189,7 +197,7 @@ jobs:
       - shell: python
         env:
           RESULT_checks: ${{ needs.checks.result }}
-          NEEDED_checks: ${{ needs.changes.outputs.windows }}
+          NEEDED_checks: ${{ !github.event.pull_request.draft && needs.changes.outputs.windows }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}

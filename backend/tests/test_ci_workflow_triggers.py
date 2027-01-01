@@ -27,6 +27,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -226,9 +227,19 @@ def test_every_workflow_can_be_run_by_hand(name):
     assert "workflow_dispatch" in triggers(yaml.safe_load((WORKFLOWS / name).read_text()))
 
 
+#: The draft state in `github.event`, which every event but a pull request leaves out.
+DRAFT = "github.event.pull_request.draft"
+
+
+def check_name(job_id: str, job: dict, draft: bool | None = False) -> str:
+    """The name GitHub gives a job's check run, before any matrix suffix."""
+    name = str(job.get("name", job_id))
+    return expand(name, {DRAFT: draft}) if DRAFT in name else name
+
+
 def check_names(data: dict) -> list[str]:
-    """The names GitHub gives a workflow's check runs, before any matrix suffix."""
-    return [job.get("name", job_id) for job_id, job in (data.get("jobs") or {}).items()]
+    """The names a workflow's check runs take on a pull request ready for review."""
+    return [check_name(job_id, job) for job_id, job in (data.get("jobs") or {}).items()]
 
 
 def shared_check_names(workflows: dict[str, dict]) -> dict[str, list[str]]:
@@ -941,21 +952,23 @@ def test_the_gate_decision_reads_globs_as_this_test_does(name):
 
 
 def matrix_jobs_skipped_whole(data: dict) -> list[str]:
-    """Matrix jobs whose `if:` depends on a tier: skipped whole, they report one unsuffixed check."""
+    """Matrix jobs whose `if:` depends on a tier or the draft state: skipped whole, they report
+    one unsuffixed check."""
     return sorted(
         job_id for job_id, job in (data.get("jobs") or {}).items()
-        if "matrix" in (job.get("strategy") or {}) and "needs.changes.outputs" in str(job.get("if", ""))
+        if "matrix" in (job.get("strategy") or {})
+        and any(reason in str(job.get("if", "")) for reason in ("needs.changes.outputs", DRAFT))
     )
 
 
-#: The matrix jobs a change may skip whole. Skipped whole, a matrix job reports one check
-#: under its bare name in place of one per entry, so only a job whose entries no required
-#: check names may skip: `windows` stands for every Windows lane and `dashboard` for every
-#: `ux` shard (REQUIRED_CHECKS).
-SKIPPED_WHOLE = {"dashboard.yml": ["ux"], "windows.yml": ["checks"]}
+#: The matrix jobs a change or a draft may skip whole. Skipped whole, a matrix job reports one
+#: check under its bare name in place of one per entry, so only a job whose entries no required
+#: check names may skip: `backend` stands for every backend shard, `windows` for every Windows
+#: lane and `dashboard` for every `ux` shard (REQUIRED_CHECKS); nothing requires CodeQL's scans.
+SKIPPED_WHOLE = {"backend.yml": ["checks"], "codeql.yml": ["analyze"], "dashboard.yml": ["ux"], "windows.yml": ["checks"]}
 
 
-@pytest.mark.parametrize("name", GATES)
+@pytest.mark.parametrize("name", (*GATES, "codeql.yml"))
 def test_only_a_matrix_no_required_check_names_by_entry_is_skipped_whole(name):
     assert matrix_jobs_skipped_whole(yaml.safe_load((WORKFLOWS / name).read_text())) == SKIPPED_WHOLE.get(name, [])
 
@@ -965,12 +978,13 @@ def test_a_matrix_job_skipped_whole_is_reported():
     data = {"jobs": {
         "ux": {"if": "needs.changes.outputs.dashboard == 'true'", "strategy": {"matrix": {"shard": [1, 2]}}},
         "steps": {"if": "${{ !cancelled() }}", "strategy": {"matrix": {"shard": [1, 2]}}},
+        "scan": {"if": "${{ !github.event.pull_request.draft }}", "strategy": {"matrix": {"language": ["a", "b"]}}},
         "lint": {"if": "needs.changes.outputs.dashboard == 'true'"},
     }}
-    assert matrix_jobs_skipped_whole(data) == ["ux"]
+    assert matrix_jobs_skipped_whole(data) == ["scan", "ux"]
 
 
-def skipped_whole_name_gaps(data: dict, required: str) -> list[str]:
+def skipped_whole_name_gaps(data: dict, required: str | None) -> list[str]:
     """How the one check a matrix job skipped whole reports would read badly or pass for another.
 
     Its name is taken as written: an expression in it is shown unexpanded, and a name equal to
@@ -989,7 +1003,7 @@ def skipped_whole_name_gaps(data: dict, required: str) -> list[str]:
 @pytest.mark.parametrize("name", sorted(SKIPPED_WHOLE))
 def test_a_matrix_job_skipped_whole_reports_under_a_plain_name_of_its_own(name):
     data = yaml.safe_load((WORKFLOWS / name).read_text())
-    assert skipped_whole_name_gaps(data, REQUIRED_CHECKS[name]) == []
+    assert skipped_whole_name_gaps(data, REQUIRED_CHECKS.get(name)) == []
 
 
 def test_a_skipped_matrix_job_with_a_template_or_the_required_name_is_reported():
@@ -1012,14 +1026,25 @@ def test_a_failed_decision_runs_the_gate(name):
             assert "== 'true'" not in job["if"], job_id
 
 
-def evaluate(expression: str, values: dict[str, str]) -> object:
-    """A GitHub expression of `==`, `!=`, `&&`, `||` and parentheses over the contexts in `values`."""
+def evaluate(expression: str, values: Mapping[str, object]) -> object:
+    """A GitHub expression of `==`, `!=`, `!`, `&&`, `||` and parentheses over the contexts and
+    status functions in `values`. `!` binds to the one context or call after it, as on GitHub."""
     expression = re.sub(r"\$\{\{|\}\}", "", expression)
-    if re.search(r"![^=]", expression):
-        raise NotImplementedError("negation is not used here; teach this test first")
     # A context missing from `values` raises KeyError, so a new condition fails loudly.
-    expression = re.sub(r"\b[a-z_]+(?:\.[a-z_]+)+\b", lambda found: repr(values[found[0]]), expression)
+    operand = r"\b[a-z_]+(?:(?:\.[a-z_]+)+\b|\(\))"
+    expression = re.sub(rf"!\s*({operand})", r"(not \1)", expression)
+    if re.search(r"![^=]", expression):
+        raise NotImplementedError("only one context or call is negated here; teach this test first")
+    expression = re.sub(operand, lambda found: repr(values[found[0]]), expression)
     return eval(expression.replace("&&", " and ").replace("||", " or "), {"__builtins__": {}})  # noqa: S307 - built from the workflow file only
+
+
+def expand(template: str, values: Mapping[str, object]) -> str:
+    """A workflow string with its one expression written out the way GitHub writes it."""
+    value = evaluate(template, values)
+    if value is None:
+        return ""
+    return str(value).lower() if isinstance(value, bool) else str(value)
 
 
 #: What the backend gate runs for each answer of its `changes` job; an empty answer is a failed decision.
@@ -1203,7 +1228,15 @@ REQUIRED_CHECKS = {
     "windows.yml": "windows",
 }
 RESULT = re.compile(r"\$\{\{ needs\.([\w-]+)\.result \}\}")
-DECISION = re.compile(r"\$\{\{ needs\.changes\.outputs\.[\w-]+ \}\}")
+DECISION = re.compile(r"needs\.changes\.outputs\.\w+")
+
+
+def _needed(env: dict[str, str], draft: bool | None, decision: str) -> dict[str, str]:
+    """The aggregate's `NEEDED_` values when every answer of the `changes` job is `decision`."""
+    return {
+        key: expand(value, {DRAFT: draft, **dict.fromkeys(DECISION.findall(value), decision)})
+        for key, value in env.items() if key.startswith("NEEDED_")
+    }
 
 
 def _aggregate_passes(run: str, env: dict[str, str]) -> bool:
@@ -1222,7 +1255,7 @@ def aggregate_gaps(data: dict, name: str) -> list[str]:
     `changes` job, which skips a part the change may well have needed.
     """
     jobs = data.get("jobs") or {}
-    named = [job_id for job_id, job in jobs.items() if job.get("name", job_id) == name]
+    named = [job_id for job_id, job in jobs.items() if check_name(job_id, job) == name]
     if len(named) != 1:
         return [f"{len(named)} jobs named {name}"]
     result = jobs[named[0]]
@@ -1242,12 +1275,12 @@ def aggregate_gaps(data: dict, name: str) -> list[str]:
         return [*gaps, "decides in something other than one Python step"]
     env = {str(k): str(v) for k, v in (steps[0].get("env") or {}).items()}
     reads = {found[1]: key for key, value in env.items() if (found := RESULT.fullmatch(value))}
-    decisions = [key for key, value in env.items() if DECISION.fullmatch(value)]
+    decisions = [key for key, value in env.items() if key.startswith("NEEDED_") and DECISION.search(value)]
     gaps += [f"does not read the result of {job_id}" for job_id in parts if job_id not in reads]
 
     def passes(results: dict[str, str], decision: str) -> bool:
         values = {reads[job_id]: results.get(job_id, "success") for job_id in parts if job_id in reads}
-        return _aggregate_passes(steps[0]["run"], {**values, **{key: decision for key in decisions}})
+        return _aggregate_passes(steps[0]["run"], {**values, **_needed(env, False, decision)})
 
     if not all(passes({}, decision) for decision in ("true", "false")):
         gaps.append("fails when every part passed")
@@ -1367,8 +1400,122 @@ def test_the_dashboard_check_before_its_aggregate_is_reported():
     assert gaps[:3] == [
         "does not wait on ux",
         "does not wait on workbench",
-        "runs if ${{ !cancelled() && needs.changes.outputs.dashboard != 'false' }}: skipped, it would count as passed",
+        "runs if ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.dashboard != 'false' }}: "
+        "skipped, it would count as passed",
     ]
+
+
+# A draft pull request starts none of the heavy jobs. GitHub keeps a commit's checks when the
+# draft is marked ready, so a required check must not exist on a draft's commit at all: passed
+# or skipped, it would let the commit merge in the moments before the full run reports.
+
+#: The workflows whose jobs wait until a pull request is ready; the other gate, hygiene, is short
+#: enough to run on a draft, and its check is then a full one.
+HEAVY = tuple(sorted({*GATES, "codeql.yml"} - {"hygiene.yml"}))
+PULL_REQUEST_TYPES = {"opened", "synchronize", "reopened", "ready_for_review"}
+STATUS_FUNCTION = re.compile(r"\b(?:always|cancelled|failure|success)\(\)")
+
+
+def jobs_run(data: dict, draft: bool | None, decision: str) -> dict[str, str]:
+    """Each job's result for one event, when every job that starts succeeds.
+
+    `draft` is None for an event that is not a pull request's, and `decision` is every answer of
+    the `changes` job. A job whose `if:` names no status function also waits on its needs passing.
+    """
+    results: dict[str, str] = {}
+    for job_id, job in data["jobs"].items():
+        needs = job.get("needs") or []
+        needs = [needs] if isinstance(needs, str) else needs
+        condition = str(job.get("if", "success()"))
+        # An `if:` needs no `${{ }}`, and a skipped `changes` job answers nothing.
+        answer = decision if results.get("changes") == "success" else ""
+        passed = all(results[need] == "success" for need in needs)
+        values = {DRAFT: draft, "always()": True, "cancelled()": False, "success()": passed,
+                  **dict.fromkeys(DECISION.findall(condition), answer)}
+        runs = bool(evaluate(condition, values)) and (passed or bool(STATUS_FUNCTION.search(condition)))
+        results[job_id] = "success" if runs else "skipped"
+    return results
+
+
+def draft_gaps(data: dict, required: str | None) -> list[str]:
+    """How a heavy workflow spends runners on a draft, or lets a draft's commit merge unchecked."""
+    gaps = []
+    types = set((triggers(data).get("pull_request") or {}).get("types") or ())
+    if types != PULL_REQUEST_TYPES:
+        gaps.append(f"runs on pull request types {sorted(types)}")
+    aggregate = [job_id for job_id, job in data["jobs"].items() if required and check_name(job_id, job) == required]
+    on_draft = jobs_run(data, True, "true")
+    gaps += [f"{job_id} runs on a draft" for job_id, result in on_draft.items() if result != "skipped" and job_id not in aggregate]
+    for draft, event in ((False, "a ready pull request"), (None, "a push")):
+        ran = jobs_run(data, draft, "true")
+        gaps += [f"{job_id} does not run on {event}" for job_id, result in ran.items() if result != "success"]
+    for job_id in aggregate:
+        job = data["jobs"][job_id]
+        if check_name(job_id, job, draft=True) == required:
+            gaps.append(f"a draft's commit carries the required {required} check")
+        if check_name(job_id, job, draft=None) != required:
+            gaps.append(f"a push does not report the {required} check")
+        step = job["steps"][0]
+        env = {key: str(value) for key, value in step["env"].items()}
+        results = {key: on_draft[found[1]] for key, value in env.items() if (found := RESULT.fullmatch(value))}
+        if not _aggregate_passes(step["run"], {**results, **_needed(env, True, "")}):
+            gaps.append(f"{job_id} fails on a healthy draft")
+    return gaps
+
+
+@pytest.mark.parametrize("name", HEAVY)
+def test_a_draft_runs_no_heavy_job_and_reports_no_required_check(name):
+    """Marked ready, the pull request runs everything; until then its commit has no required
+    check, which holds the merge, and no failed one either."""
+    assert draft_gaps(yaml.safe_load((WORKFLOWS / name).read_text()), REQUIRED_CHECKS.get(name)) == []
+
+
+def test_hygiene_checks_a_draft_in_full():
+    """It reports its required check on a draft, so there every job beside it must run too."""
+    data = yaml.safe_load((WORKFLOWS / "hygiene.yml").read_text())
+    for draft in (True, False, None):
+        assert set(jobs_run(data, draft, "").values()) == {"success"}
+        assert [check_name(job_id, job, draft) for job_id, job in data["jobs"].items()].count("hygiene") == 1
+
+
+def test_a_draft_that_could_merge_unchecked_or_burn_a_runner_is_reported():
+    """The controls for the two tests above."""
+    data = _windows()
+    data["jobs"]["result"]["name"] = "windows"
+    assert draft_gaps(data, "windows") == ["a draft's commit carries the required windows check"]
+    # The name alone moved: the draft then shows a red check, which reads as a broken change.
+    data = _windows()
+    data["jobs"]["result"]["steps"][0]["env"]["NEEDED_checks"] = "${{ needs.changes.outputs.windows }}"
+    assert draft_gaps(data, "windows") == ["result fails on a healthy draft"]
+    # A skipped `changes` job answers nothing, and no answer runs the lanes.
+    data = _windows()
+    data["jobs"]["checks"]["if"] = "${{ !cancelled() && needs.changes.outputs.windows != 'false' }}"
+    assert draft_gaps(data, "windows") == ["checks runs on a draft"]
+    # GitHub's own list of types leaves out the event that starts the full run.
+    data = _windows()
+    triggers(data)["pull_request"] = None
+    assert draft_gaps(data, "windows") == ["runs on pull request types []"]
+    # The condition the wrong way round.
+    data = _windows()
+    data["jobs"]["checks"]["if"] = "${{ !cancelled() && github.event.pull_request.draft }}"
+    assert draft_gaps(data, "windows") == [
+        "checks runs on a draft",
+        "checks does not run on a ready pull request",
+        "checks does not run on a push",
+    ]
+
+
+SUPERSEDED = {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+}
+
+
+@pytest.mark.parametrize("name", sorted({*HEAVY, *GATES}))
+def test_a_second_push_to_a_pull_request_stops_the_first_ones_run(name):
+    """A pull request is one group per workflow, and only its runs are cancelled: a push to main
+    or a manual run has a group of its own."""
+    assert yaml.safe_load((WORKFLOWS / name).read_text())["concurrency"] == SUPERSEDED
 
 
 def lock_check_gaps(job: dict) -> list[str]:

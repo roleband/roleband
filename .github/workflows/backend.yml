@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Read the code, nothing more: no job here writes to the repository.
@@ -21,6 +22,7 @@ jobs:
   # DOCS_PATHS runs only those that read documentation (tests/repo_wide.py).
   changes:
     name: backend-changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -78,10 +80,12 @@ jobs:
   # fixtures are built once. The linters and the audit read the
   # tree, not the tests, so only the first shard runs them.
   checks:
-    name: backend shard ${{ matrix.shard }}
+    # A plain name: GitHub adds the shard, `backend shard (1)`, and a draft, which skips the
+    # job, reports one `backend shard` check instead of an unexpanded template.
+    name: backend shard
     needs: changes
     # Runs when `changes` fails too, and then runs the whole suite.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     strategy:
       # Every shard reports: one red shard must not hide another's failures.
@@ -211,9 +215,10 @@ jobs:
   # The check the ruleset requires. It passes only when every shard passed, so a
   # shard that failed, was skipped or never started fails it. `always()`: a skipped
   # job counts as passed for a required check, so this job runs and fails when the
-  # run is cancelled. The step is the one every gate's required check runs (windows.yml).
+  # run is cancelled. The step is the one every gate's required check runs, and a draft
+  # reports under another name (windows.yml).
   result:
-    name: backend
+    name: ${{ github.event.pull_request.draft && 'backend (not run on a draft)' || 'backend' }}
     needs: [changes, checks]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -222,6 +227,7 @@ jobs:
       - shell: python
         env:
           RESULT_checks: ${{ needs.checks.result }}
+          NEEDED_checks: ${{ !github.event.pull_request.draft }}
         run: |
           import os
           results = {k.removeprefix("RESULT_"): v for k, v in os.environ.items() if k.startswith("RESULT_")}
