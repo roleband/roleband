@@ -134,7 +134,7 @@ READS = {
     "continue_with": "opportunities.get", "stage": "pursuits.get", "revision": "pursuits.get",
     "for_review": "pursuits.documents", "chosen_cv_kept": "pursuits.draft_cv",
     "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes",
-    "told_before": "pursuits.cv_notes", "still_in": "told.forget",
+    "told_before": "pursuits.cv_notes", "still_in": "told.forget", "saved_at": "pursuits.cv_notes",
 }
 
 

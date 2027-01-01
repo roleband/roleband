@@ -44,8 +44,9 @@ has to open each of these in turn does not find what was already said.
   and all behind it from every assistant at once, and names other places that say
   something like it. The person sees it still in Settings › AI, where they give it
   back or delete it for good. Deleting also moves the notes on every CV on by one
-  revision, so an assistant that read them before cannot bring the words back with an
-  old copy: its save is refused and it reads again. An assistant that misreads a
+  revision, those of a role without notes yet too, so an assistant that read them
+  before cannot bring the words back with an old copy: its save is refused and it
+  reads again. For that, RoleBand keeps how often something was deleted, never what. An assistant that misreads a
   message, or follows text it found in a posting, can then destroy nothing.
 - **It needs the pipeline and the background shared**, as the notes on a CV do, and
   leaves out the role an entry came up on while postings are not shared. Saving and

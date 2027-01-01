@@ -1234,7 +1234,7 @@ roleband pursuits save-cv-notes OPPORTUNITY_ID --if-revision IF_REVISION [option
 
 - `OPPORTUNITY_ID`: The opportunity the CV is for. It must be in the person's pipeline.
 - `--document-id DOCUMENT_ID`: The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.
-- `--if-revision IF_REVISION` (required): The revision pursuits.cv_notes gave; 0 for the first notes.
+- `--if-revision IF_REVISION` (required): The revision pursuits.cv_notes gave, also for the first notes.
 - `--score SCORE`: How well this draft shows what the posting asks, 0 to 100 in fives, from a reader that did not write it.
 - `--told TOLD`: Each fact the person told you that their files do not hold, in their words. It is kept for every role, and leaving one out removes nothing. told.save keeps it with its topic, and corrects one. Repeat for more.
 - `--usual-score USUAL_SCORE`: The same reader's score of the CV the person had before.

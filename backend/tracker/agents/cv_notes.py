@@ -258,8 +258,8 @@ async def save_notes(
     person told beside everything they told before. `document_id` is
     the CV on the role they are about, null before there is one; notes about no
     file quote none and score no draft (`NeedsFile`). `expected_revision` is the
-    revision read, 0 for the first; other notes since are a `RevisionConflict`.
-    A role not in the pipeline is `NotInPipeline`, a file not its own a
+    revision read (`revision_of`); other notes since, or something the person told
+    and has deleted since, are a `RevisionConflict`. A role not in the pipeline is `NotInPipeline`, a file not its own a
     `LookupError`, and a copy that was sent `DocumentSent`."""
     if document_id is None:
         quoting = next((i for i, point in enumerate(notes.points) if point.lines), None)
@@ -288,7 +288,7 @@ async def save_notes(
     # the revision on, and takes the row after it.
     await told.lock(session)
     kept = await notes_of(session, pursuit_id)
-    current = kept.revision if kept is not None else 0
+    current = await revision_of(session, kept)
     if current != expected_revision:
         raise RevisionConflict(expected=expected_revision, current=current)
     if kept is None:
@@ -313,6 +313,12 @@ async def notes_of(session: AsyncSession, pursuit_id: int | None) -> PursuitCvNo
     return await session.scalar(
         select(PursuitCvNotes).where(PursuitCvNotes.pursuit_id == pursuit_id).execution_options(populate_existing=True)
     )
+
+
+async def revision_of(session: AsyncSession, kept: PursuitCvNotes | None) -> int:
+    """What a save of a role's notes must name. Before the first notes it moves on
+    with each thing the person deletes, as the revision of kept notes does."""
+    return kept.revision if kept is not None else await told.deletions(session)
 
 
 def public_notes(row: PursuitCvNotes) -> dict[str, Any]:

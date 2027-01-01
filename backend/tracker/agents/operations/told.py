@@ -13,6 +13,7 @@ word of it: a receipt and an Activity row outlive the entry.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
@@ -33,6 +34,7 @@ from tracker.agents.operations.descriptor import (
     EngineEffects,
     OperationDescriptor,
     Shape,
+    model_size,
 )
 from tracker.agents.operations.envelope import OperationError
 from tracker.agents.operations.offer import fitting
@@ -272,24 +274,26 @@ async def handed_over(session: AsyncSession, job: Job, *, postings: bool) -> tup
     return here, before[:taken], len(before) - taken
 
 
-def _newest(wordings: Sequence[str]) -> list[str]:
-    """The newest wordings that `EARLIER_BYTES` holds."""
+def _newest(wordings: Sequence[str], room: int) -> list[str]:
+    """The newest wordings that `room` bytes of a JSON list hold."""
     used, taken = 0, []
     for words in wordings:
-        used += len(words.encode())
-        if used > EARLIER_BYTES:
+        used += len(json.dumps(words, ensure_ascii=False).encode()) + 1
+        if used > room:
             break
         taken.append(words)
     return taken
 
 
 def _found(find: Find, *, postings: bool) -> FoundWords:
-    earlier = _newest(find.earlier)
-    return FoundWords(
+    entry = FoundWords(
         ref=find.ref, source=find.source, by=find.by, words=find.words, cut=find.cut, topic=find.topic, asked=find.asked,
         at=find.at, at_exact=find.at_exact, pinned=find.pinned, role=_role(find.job_id, find.title, find.company, postings=postings),
-        earlier=earlier, earlier_left_out=len(find.earlier) - len(earlier),
+        earlier=[], earlier_left_out=len(find.earlier),
     )
+    entry.earlier = _newest(find.earlier, min(EARLIER_BYTES, PAGE_BYTES - model_size(entry)))
+    entry.earlier_left_out -= len(entry.earlier)
+    return entry
 
 
 async def found(

@@ -78,7 +78,10 @@ export function IntelligenceTab() {
   const told = useAsyncResource((signal) => api.told(signal), []);
   const { mutate: setTold, retry: readTold } = told;
   const toldUnread = told.data === null;
+  // A new card for each such Remove: the old one's forms and the answers it waits for go with it.
+  const [toldRemovals, setToldRemovals] = useState(0);
   const onToldRemoved = useCallback(() => {
+    setToldRemovals((count) => count + 1);
     // A read that failed or is still out may hold what was just deleted.
     if (toldUnread) readTold();
     else setTold(() => ({ items: [] }));
@@ -124,7 +127,7 @@ export function IntelligenceTab() {
       />
       <AssistantsCard />
       <TopPicksCard mayHaveTold={told.data === null || told.data.items.length > 0} onToldRemoved={onToldRemoved} />
-      <ToldCard told={told} />
+      <ToldCard key={toldRemovals} told={told} />
       <CapabilitiesCard status={status} setStatus={setStatus} />
       {error && <CardMessage role="alert">{error}</CardMessage>}
     </div>

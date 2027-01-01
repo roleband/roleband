@@ -26,13 +26,17 @@ from datetime import datetime
 from typing import Literal, NamedTuple
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.agents.word_match import Text, scores
-from tracker.db.models import Job, PursuitCvNotes, ToldEntry
+from tracker.db.models import AppSetting, Job, PursuitCvNotes, ToldEntry
 from tracker.platform.locks import advisory_xact_lock
 
 TOLD_LOCK_KEY = 91258
+#: `app_settings` row with how many times the person deleted something here: a
+#: number, and nothing of what it was.
+DELETIONS_KEY = "told_deletions"
 
 WORDS_MAX = 600
 TOPIC_MAX = 120
@@ -303,8 +307,19 @@ async def _outdate_notes(session: AsyncSession) -> None:
     """Move every role's notes on by one revision. An assistant sends what the
     person told it with the notes it saves, and once a line is deleted nothing
     here tells an old copy of it from a new answer. So a save prepared before the
-    delete is refused, whichever role it is for, and the assistant reads again."""
+    delete is refused, whichever role it is for, and the assistant reads again.
+    A role without notes has its revision from `deletions`."""
     await session.execute(update(PursuitCvNotes).values(revision=PursuitCvNotes.revision + 1))
+    counted = {"count": await deletions(session) + 1}
+    await session.execute(
+        insert(AppSetting).values(key=DELETIONS_KEY, value=counted)
+        .on_conflict_do_update(index_elements=[AppSetting.key], set_={"value": counted})
+    )
+
+
+async def deletions(session: AsyncSession) -> int:
+    counted = await session.scalar(select(AppSetting.value).where(AppSetting.key == DELETIONS_KEY))
+    return int(counted["count"]) if counted else 0
 
 
 async def _take_from_notes(session: AsyncSession, gone: set[str]) -> None:

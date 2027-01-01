@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -398,6 +399,25 @@ async def test_a_save_prepared_before_the_person_deleted_an_entry_cannot_bring_i
     assert [item["words"] for item in await _told(api_client)] == [line]
 
 
+@pytest.mark.parametrize("everything", (False, True))
+async def test_nor_can_the_first_notes_on_a_role(api_client, roles, db_session, everything):
+    """A role without notes has a revision of its own to read, and a delete moves it on."""
+    line = f"I was let go from {MARK}"
+    (saved,) = await _save(api_client, {"words": line, "topic": "reason for leaving"})
+    read = [(await _notes(api_client, role))["revision"] for role in roles]
+    assert (await api_client.delete("/api/told" if everything else f"/api/told/{saved['ref'].partition(':')[2]}")).status_code == 200
+
+    for role, revision in zip(roles, read, strict=True):
+        late = await api_client.put(f"{PREFIX}/pursuits/{role}/cv-notes", json={"if_revision": revision, "told": [line]}, headers=_key())
+        assert late.status_code == 409, late.text
+    assert await _told(api_client) == [] and await _holding(db_session, MARK) == set()
+
+    now = await _notes(api_client, roles[0])
+    assert now["saved_at"] is None
+    await _save_notes(api_client, roles[0], now["revision"], told=[line])
+    assert [item["words"] for item in await _told(api_client)] == [line]
+
+
 async def test_a_save_that_waits_for_a_delete_sees_it(api_client, roles, db_session):
     line = f"I was let go from {MARK}"
     await _save_notes(api_client, roles[0], told=[line])
@@ -523,6 +543,17 @@ async def test_an_entry_corrected_many_times_still_fits_its_page(api_client, rol
     assert len(response.text.encode()) < PAGE_BYTES
     # The newest of them, in order, and the number of the rest.
     assert [older[0] for older in found["earlier"]] == ["7", "6"] and found["earlier_left_out"] == 6
+
+
+async def test_wordings_that_json_spells_longer_are_counted_as_it_spells_them(api_client, roles):
+    odd = "\x01" * 590
+    (saved,) = await _save(api_client, {"words": f"0 {odd}", "topic": "history", "asked": odd[:400]})
+    for at in range(1, 4):
+        (saved,) = await _save(api_client, {"words": f"{at} {odd}", "topic": "history", "asked": odd[:400], "replaces": [saved["ref"]]})
+    response = await api_client.get(f"{PREFIX}/told", params={"limit": 1})
+    (found,) = response.json()["data"]["items"]
+    assert len(json.dumps(found, ensure_ascii=False).encode()) <= PAGE_BYTES
+    assert (found["words"][0], len(found["earlier"]) + found["earlier_left_out"]) == ("3", 3)
 
 
 async def test_a_list_is_read_page_by_page_and_once(api_client, roles):

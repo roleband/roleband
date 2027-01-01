@@ -486,6 +486,8 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         lifecycle="authored",
         writers=(
             "tracker/agents/config.py",
+            # How many times the person deleted something they had told an assistant.
+            "tracker/agents/told.py",
             # The price feed's key the user saved in Settings.
             "tracker/profiles/prices.py",
             "tracker/semantic/embed.py",

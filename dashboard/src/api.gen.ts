@@ -23754,7 +23754,7 @@ export interface operations {
                     document_id?: number | null;
                     /**
                      * If Revision
-                     * @description The revision pursuits.cv_notes gave; 0 for the first notes.
+                     * @description The revision pursuits.cv_notes gave, also for the first notes.
                      */
                     if_revision: number;
                     /**

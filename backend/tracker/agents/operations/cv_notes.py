@@ -73,7 +73,7 @@ class NotedQuestion(Shape):
 
 class CvNotesView(Shape):
     opportunity_id: int
-    #: Pass it as `if_revision` to save over these notes; 0 when none were ever saved.
+    #: Pass it as `if_revision` to save notes, also the first ones.
     revision: int = Field(ge=0)
     #: Null when none were ever saved.
     saved_at: datetime | None = None
@@ -97,7 +97,7 @@ class CvNotesView(Shape):
 
 class SaveCvNotesInput(Shape):
     opportunity_id: int = Field(ge=1, description="The opportunity the CV is for. It must be in the person's pipeline.")
-    if_revision: int = Field(ge=0, description="The revision pursuits.cv_notes gave; 0 for the first notes.")
+    if_revision: int = Field(ge=0, description="The revision pursuits.cv_notes gave, also for the first notes.")
     document_id: int | None = Field(
         default=None, ge=1,
         description="The draft the points and the score are about, as pursuits.draft_cv answered it. Leave it out before there is one.",
@@ -189,7 +189,7 @@ async def notes(session: AsyncSession, opportunity_id: int, *, postings: bool) -
     here, before, left_out = await handed_over(session, job, postings=postings)
     return CvNotesView(
         opportunity_id=opportunity_id, told=here, told_before=before, told_before_left_out=left_out,
-        **(cv_notes.public_notes(kept) if kept is not None else {"revision": 0}),
+        **(cv_notes.public_notes(kept) if kept is not None else {"revision": await cv_notes.revision_of(session, None)}),
     )
 
 

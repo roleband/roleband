@@ -73,12 +73,11 @@ export function ToldCard({ told }: { told: AsyncResource<ToldEverything> }) {
   }
   // Nothing while it loads: most people have told an assistant nothing yet,
   // and a loading line for a card that then does not come is noise.
-  const items = told.data?.items ?? [];
-  if (items.length === 0) return null;
+  if (!told.data) return null;
   const readAgain = () => void told.refresh({ preserveData: true });
   return (
     <ToldList
-      items={items}
+      items={told.data.items}
       behind={told.refreshError !== null}
       onAnswer={(next) => {
         told.mutate(() => next);
@@ -109,8 +108,8 @@ function ToldList({ items, behind, onAnswer, onStale }: {
   const headingId = useId();
   const list = useRef<HTMLUListElement>(null);
 
-  // The card goes when everything is deleted, here or with Top picks' Remove.
-  // An answer that was on its way then must not bring the entries back.
+  // Top picks' Remove may delete everything and draw the card anew. An answer
+  // that was on its way then must not bring the entries back.
   const drawn = useRef(false);
   useEffect(() => {
     drawn.current = true;
@@ -176,6 +175,7 @@ function ToldList({ items, behind, onAnswer, onStale }: {
     }
     setDeleting(null);
     setFailure(null);
+    if (what === "all") setOpen([]);
     if (next.items.length === 0) toast({ key: "told", text: aiToldCardDeleted() });
     const place = what === "all" ? 0 : Math.max(0, items.findIndex((one) => one.id === what.id));
     answered(next, next.items[Math.min(place, next.items.length - 1)]?.id);
@@ -200,6 +200,8 @@ function ToldList({ items, behind, onAnswer, onStale }: {
     }
     setOpen((was) => was.filter((one) => one.item.id !== item.id));
   };
+
+  if (items.length === 0 && open.length === 0) return null;
 
   const long = items.length > FIRST;
   const shown = long && !whole ? items.slice(0, FIRST) : [...items];

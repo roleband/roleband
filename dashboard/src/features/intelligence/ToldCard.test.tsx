@@ -441,6 +441,32 @@ describe("ToldCard: correct, in a list that changes meanwhile", () => {
     expect(row(REMOTE)).toHaveFocus();
   });
 
+  it("keeps what is being typed when the list comes back empty", async () => {
+    const kept = engine([toldItemFixture(), toldItemFixture({ id: 2, words: REMOTE })]);
+    const region = await card();
+    await typeInto(TEAM);
+    kept.lose(1);
+    kept.lose(2);
+    await userEvent.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("error-told-not-found"));
+    await userEvent.click(inRow(REMOTE, msg("ai-told-card-pin")));
+    await waitFor(() => expect(screen.queryByText(REMOTE)).not.toBeInTheDocument());
+    expect(field()).toHaveValue(NEW);
+
+    await userEvent.click(screen.getByRole("button", { name: cancel() }));
+    await waitFor(() => expect(region).not.toBeInTheDocument());
+  });
+
+  it("closes the form when the person deletes everything", async () => {
+    engine([toldItemFixture(), toldItemFixture({ id: 2, words: REMOTE })]);
+    const region = await card();
+    await typeInto(TEAM);
+    const all = msg("ai-told-card-delete-all");
+    await userEvent.click(within(region).getByRole("button", { name: all }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: all }));
+    await waitFor(() => expect(region).not.toBeInTheDocument());
+  });
+
   it("keeps what is being typed when the list is made short again", async () => {
     engine(things(7));
     await card();
