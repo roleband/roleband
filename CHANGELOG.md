@@ -53,6 +53,9 @@ the posting it answered. Atlassian, NVIDIA and Shopify are read again.
   whole year of earlier ones. Where a posting gives a range for each of several
   levels, a figure takes only the range of its own level. Base pay with a bonus or
   commission added is total pay, and "base pay ranges" are read as base.
+- **After the update.** With a long list of jobs, the first scan can take about fifteen
+  minutes longer: once, it reads every stored posting for where the job is done, files
+  them again and re-estimates pay. A few roles can join your list or leave it.
 
 ## [0.5.4]
 
