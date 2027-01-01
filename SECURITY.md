@@ -57,12 +57,15 @@ RoleBand is a single-user application that runs on your own computer.
   assistant your CV as a file, it can store a copy as the file came, in the
   `documents` folder of RoleBand's data folder (`~/.roleband/documents` in the
   Mac app, `data/documents` in a source checkout), created readable by your
-  account only. RoleBand never opens that file and no route sends it back. The
+  account only. RoleBand never reads its words. An assistant you connect can read
+  the file back, to make a CV from it without asking you for it again, only while
+  you share your background with assistants
+  ([decision 0085](docs/decisions/0085-an-assistant-reads-the-cv-you-stored.md)). The
   database backups RoleBand makes (`deploy/backup_db.sh`) hold the reading and
   the brief but not the file
   ([decision 0030](docs/decisions/0030-an-operation-may-read-a-file-the-person-names.md)).
-  RoleBand sends none of this anywhere: your assistant reads the reading and
-  the brief through the `roleband` command, like any data it reads, and sends
+  RoleBand sends none of this anywhere: your assistant reads the file, the reading
+  and the brief through the `roleband` command, like any data it reads, and sends
   them to its own model provider under your sign-in, unless you keep the
   candidate profile from assistants. Removing Top picks
   (`DELETE /api/picks/setup`) deletes every file in that folder, every reading

@@ -75,6 +75,32 @@ def test_the_skill_reads_the_role_and_the_person_before_it_writes_and_ends_on_th
     assert {"pursuits.get", "pursuits.documents", "pursuits.document_file", "background.get", "pursuits.cv_notes"} <= set(named)
 
 
+def test_it_reads_the_stored_cv_after_the_ones_nearer_to_the_role_and_before_it_asks():
+    """A person asked for a file RoleBand holds gives it twice; one tailored from
+    the stored file while a newer CV was chosen or handed over is made from the
+    wrong one."""
+    step = re.search(r"^6\. (.*?)^7\. ", SKILL, re.MULTILINE | re.DOTALL)
+    assert step is not None
+    words = " ".join(step.group(1).split())
+    order = [
+        "in this order:", "a file the person gives you in this chat", "the newest CV they chose or sent",
+        "`roleband background document-file --tier full --output PATH --json`", "ask them for their CV and wait",
+    ]
+    places = [words.find(part) for part in order]
+    assert -1 not in places and places == sorted(places), places
+    assert "exit 5 means there is none" in words and outcome("not_found").exit_status == 5
+    # The file may be years old: the person hears which one it is and is asked.
+    assert "the day they first gave it (`filename` and `added_at` in `data.manifest`)" in words
+    assert '"Is it still current?" one of the questions of section 2' in words
+    assert {"filename", "added_at"} <= _answers("background.document_file")
+
+
+def test_a_file_is_read_in_the_largest_parts():
+    """A part is one call and one line in the person's Activity list."""
+    reads = [line for line in _commands() if " document-file " in line]
+    assert len(reads) == 2 and all("--tier full" in line for line in reads), reads
+
+
 def test_the_skill_changes_nothing_but_the_draft_its_notes_and_the_start_of_the_role():
     """The person chooses, applies and sends. The one stage it sets is the start."""
     writes = {name for name in _operations() if name and _index()[name]["access"] == "write"}
@@ -96,7 +122,7 @@ def _answers(operation: str) -> set[str]:
 READS = {
     "continue_with": "opportunities.get", "stage": "pursuits.get", "revision": "pursuits.get",
     "for_review": "pursuits.documents", "chosen_cv_kept": "pursuits.draft_cv",
-    "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes",
+    "document_id": "pursuits.draft_cv", "told": "pursuits.cv_notes", "manifest": "background.document_file",
 }
 
 

@@ -1024,11 +1024,34 @@ def test_a_later_part_reports_its_refusal_and_comes_only_from_the_first_parts_wo
     assert not target.exists()
 
 
-def test_output_refuses_a_part_field_for_a_document_file():
+def test_the_stored_background_file_is_written_whole_from_its_parts(home, out):
+    def part(content: bytes, offset: int, following: list) -> dict:
+        data = _file_part(content, offset, _FILE_SHA, following=following)
+        manifest = {key: value for key, value in data["manifest"].items() if key != "kind"}
+        return {**data, "manifest": {**manifest, "added_at": "2026-05-04T09:00:00Z"}}
+
+    more = [{"operation": "background.document_file", "arguments": {
+        "document_id": 7, "tier": "small", "file_from": 9, "file_sha256": _FILE_SHA}}]
+    target = out / "CV.pdf"
+    with _ByPart(Reply(200, _envelope("background.document_file", data=part(_FILE[:9], 0, more))),
+                 Reply(200, _envelope("background.document_file", data=part(_FILE[9:], 9, [])))) as stub:
+        home.contexts(current="dev", dev={"url": stub.url})
+        result = cli(home, "background", "document-file", "--output", str(target), "--json")
+    assert result.envelope["ok"] is True, result
+    assert target.read_bytes() == _FILE
+    # The later part names the file the first one came from.
+    assert "document_id=7" in stub.requests[1] and "document_id" not in stub.requests[0]
+    assert "content_base64" not in result.envelope["data"]
+    manifest = result.envelope["data"]["manifest"]
+    assert (manifest["filename"], manifest["added_at"]) == ("Jane CV.pdf", "2026-05-04T09:00:00Z")
+
+
+@pytest.mark.parametrize("operation", ["pursuits.document_file", "background.document_file"])
+def test_output_refuses_a_part_field_for_a_document_file(operation):
     from tracker.cli import output
 
     with pytest.raises(ClientError) as refused:
-        output.destination("x.pdf", operation="pursuits.document_file", data={"file_from": 9}, overwrite=False)
+        output.destination("x.pdf", operation=operation, data={"file_from": 9}, overwrite=False)
     assert refused.value.code == "invalid_arguments" and refused.value.details == {"fields": ["file_from"]}
 
 

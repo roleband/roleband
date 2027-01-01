@@ -1596,8 +1596,10 @@ row per version of the brief), `pick_run` (each run of the judge, written by
 from `runs.py` ([0031](decisions/0031-top-picks-charges-for-delivery.md)).
 A stored file's bytes are not in the database: they sit in the
 data folder's `documents` directory under a name the engine makes, readable by
-this account only, never parsed and never returned by any route
-([0030](decisions/0030-an-operation-may-read-a-file-the-person-names.md)).
+this account only and never parsed
+([0030](decisions/0030-an-operation-may-read-a-file-the-person-names.md)). An
+assistant reads them back in parts (`background.document_file`) while the person
+shares `candidate` ([0085](decisions/0085-an-assistant-reads-the-cv-you-stored.md)).
 The mode is the `top_picks` row of `app_settings` (`settings_store.py`): its
 state (`never_set_up`, `on` or `off`), when it was last turned on, the
 assistant that runs the check and when, the daily limit, when the person last
@@ -1988,8 +1990,8 @@ without `--input` whose standard input already holds data is refused too, since
 that data would otherwise be dropped; the check reads only what is there without
 waiting (`select` on macOS and Linux, `PeekNamedPipe` on Windows), so an empty,
 closed or unwritten standard input runs as given. An operation whose answer is a
-document (`context.export` and `pursuits.document_file`, the `file_write` client
-effect) takes `--output FILE`:
+document (`context.export`, `pursuits.document_file` and `background.document_file`,
+the `file_write` client effect) takes `--output FILE`:
 the client reads every part, checks the whole against the manifest's hash and
 writes it at once, readable by its owner only, never over a file already there
 unless `--overwrite` says so (`backend/tracker/cli/output.py`). An operation that
