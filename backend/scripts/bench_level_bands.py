@@ -348,7 +348,8 @@ def cmd_pay_grades(company: str, year: int) -> int:
     """Candidate rows: per (family, range), anchors are postings whose
     title-only reading is basis company by a family-ladder rule; a row needs
     2+ anchors with 80%+ on one rung. Prints rows, dissent,
-    unmapped ranges and the difference from `PAY_GRADES`."""
+    unmapped ranges, the older rows an unmapped range ends and the difference
+    from `PAY_GRADES`."""
     jobs, _ = asyncio.run(_corpus())
     groups: dict[tuple, dict] = defaultdict(lambda: {"anchors": Counter(), "rows": []})
     for r in jobs:
@@ -383,6 +384,10 @@ def cmd_pay_grades(company: str, year: int) -> int:
         top, n = rungs.most_common(1)[0]
         if n * 5 < total * 4:
             print(f"UNMAPPED {key}: anchors disagree {dict(rungs)}")
+            family, *pay = key
+            older = standing_ranges(company, family, year - 1).get(tuple(pay)) if family else None
+            if older is not None:
+                print(f"ENDS {key}: its {older.year} row reads {older.rung}; write {year} in that row's `ended`")
             continue
         anchor = max(((h, c) for (rung, h), c in group["anchors"].items() if rung == top), key=lambda x: x[1])[0]
         measured[key] = top
@@ -492,6 +497,29 @@ def band_key(row: dict) -> tuple[str, str, int, int, int]:
             int(row["base_max"]), int(row["year"]))
 
 
+def _ended(row: dict) -> int | None:
+    """The year a band row ends, or None where it stands or its file has no such column."""
+    return int(row["ended"]) if row.get("ended") else None
+
+
+def _with_ends(rows: list[dict], ends: dict[tuple, set[int]]) -> list[dict]:
+    """The sorted table, each range's refusals written on the row they end: the newest
+    one measured before. A refusal in a year that has a row ends nothing, since that
+    year's own measurement answers."""
+    years: dict[tuple, list[int]] = defaultdict(list)
+    for row in rows:
+        *pay, year = band_key(row)
+        years[tuple(pay)].append(year)
+    out = []
+    for row in rows:
+        *pay, year = band_key(row)
+        later = min((y for y in years[tuple(pay)] if y > year), default=None)
+        ended = min((end for end in ends.get(tuple(pay), ()) if end > year and (later is None or end < later)),
+                    default=None)
+        out.append(row if ended == _ended(row) else {**row, "ended": ended})
+    return out
+
+
 def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str]:
     """The held rows whose anchor title is now another family's, or names two levels:
     key -> what it reads.
@@ -536,7 +564,7 @@ def refiled_rows(held: Iterable[dict], jobs: list, year: int) -> dict[tuple, str
 
 
 def merge_rows(
-    held: Iterable[dict], measured: Iterable[dict], rejected: Iterable[tuple],
+    held: Iterable[dict], measured: Iterable[dict], rejected: Iterable[tuple], refiled: Iterable[tuple] = (),
 ) -> list[dict]:
     """Everything just measured, plus every held row the corpus is silent on.
 
@@ -551,13 +579,25 @@ def merge_rows(
     range whose anchors now disagree is not carried: this corpus says the range
     names no one band, and the dissenting postings are never guessed into
     agreement. Nor is a range its postings give per level, or a row whose anchor names
-    two levels or is now another family's title (`refiled_rows`). A range with too little evidence to decide either way keeps
+    two levels or is now another family's title (`refiled`, from `refiled_rows`). A range with too little evidence to decide either way keeps
     what was measured when there was enough.
+
+    A rejection also ends the range's older row: it was true of its own year and keeps
+    placing it, and its `ended` stops it from answering for the year that refused the
+    range. An end holds until that year is measured, so a later refresh that is silent,
+    or that measures the older year again, keeps it. A refiled row says its title was
+    misread, not that the range names no level, so it ends nothing.
     """
-    measured = list(measured)
-    decided = {band_key(row) for row in measured} | set(rejected)
+    held, measured, rejected = list(held), list(measured), set(rejected)
+    decided = {band_key(row) for row in measured} | rejected | set(refiled)
     carried = [row for row in held if band_key(row) not in decided]
-    return sorted((*measured, *carried), key=band_key)
+    ends: dict[tuple, set[int]] = defaultdict(set)
+    for *pay, year in rejected:
+        ends[tuple(pay)].add(year)
+    for row in held:
+        if (ended := _ended(row)) is not None:
+            ends[band_key(row)[:-1]].add(ended)
+    return _with_ends(sorted((*measured, *carried), key=band_key), ends)
 
 
 def held_rows(target: Path | None) -> list[dict]:
@@ -570,7 +610,7 @@ def held_rows(target: Path | None) -> list[dict]:
         {"company": row.company, "family": row.family, "base_min": row.base_min,
          "base_max": row.base_max, "year": row.year,
          "band": row.band.value if row.band else "",
-         "anchor": row.anchor, "anchors": row.anchors}
+         "anchor": row.anchor, "anchors": row.anchors, "ended": row.ended}
         for row in PAY_BANDS
     ]
 
@@ -586,12 +626,18 @@ def cmd_pay_bands(year: int, write: bool, out: Path | None = None) -> int:
     for line in report:
         print(line)
     held = held_rows(target)
-    contradicted = refiled_rows(held, jobs, year) | rejected
-    rows = merge_rows(held, measured, contradicted)
+    refiled = refiled_rows(held, jobs, year)
+    contradicted = refiled | rejected
+    rows = merge_rows(held, measured, rejected, refiled)
     kept = {band_key(row) for row in rows}
     gone = [row for row in held if band_key(row) not in kept]
     for row in gone:
         print(f"DROPPED {band_key(row)} {row['anchor']!r}: {contradicted[band_key(row)]}")
+    ended_before = {band_key(row): _ended(row) for row in held}
+    for row in rows:
+        key, ended = band_key(row), _ended(row)
+        if ended != ended_before.get(key) and (why := rejected.get((*key[:-1], ended))):
+            print(f"ENDED {key} {row['anchor']!r} from {ended}: {why}")
     print(f"{len(measured)} band rows measured for {year}, "
           f"{len(rows) - len(measured)} carried forward, "
           f"{len(gone)} dropped, {len(rows)} in the table")
