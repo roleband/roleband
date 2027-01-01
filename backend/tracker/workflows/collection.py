@@ -31,6 +31,7 @@ from tracker.connectors import (
     build_adapter,
     structure_job_detail,
 )
+from tracker.connectors.detail.base import sections_to_text
 from tracker.connectors.recipes.outcome import classify_source_outcome
 from tracker.enrich.comp import EstimateSet
 from tracker.enrich.enricher import (
@@ -55,7 +56,7 @@ from tracker.platform.clock import (
 )
 from tracker.platform.http import RetryDeadlineExceeded
 from tracker.platform.transport_tally import active_tally, tally_transport
-from tracker.platform.util import describe_exception
+from tracker.platform.util import describe_exception, html_to_text
 from tracker.provider_pacing import HostScope, pacing_for
 from tracker.schema import EnrichedJob, RawJob, WorkplaceType
 from tracker.scope.catalog_store import scanned_places
@@ -77,6 +78,7 @@ from tracker.workflows.collection_types import (
 )
 from tracker.workflows.posting_structure import count_structure
 from tracker.workflows.scope_filter import PicksCollectionFilter, listing_places, picks_for
+from tracker.workplace import effective_workplace
 
 if TYPE_CHECKING:
     from tracker.company_store import ScanTarget
@@ -272,6 +274,25 @@ async def collect_source(
         if held is not None:
             raw.held_first_posted_at, raw.held_first_seen = held
         ann = annotate(raw)
+
+        def work_mode() -> WorkplaceType:
+            """Where the job is done, as the row will store it. Read only for a
+            top picks scope that names work modes: nothing else here asks."""
+            if picks is None or picks.work_modes is None:
+                return raw.workplace_type
+            text = sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+            return effective_workplace(raw.title, raw.locations, text, raw.workplace_type)
+
+        def for_picks() -> bool:
+            """Whether top picks keeps the posting: on its words, or on the
+            careers site's field. One whose words put it out is stored too, with
+            its text, and the feed leaves it out (`picks.scope.gate`). Dropped, it
+            would stay in the inventory under the field alone, and promotion would
+            admit it from there with no text to say otherwise."""
+            return picks is not None and (
+                picks.admits(ann, raw.workplace_type) or picks.admits(ann, work_mode())
+            )
+
         if raw.sighting_only and held is not None:
             # What is stored came from the posting's own board and decided its
             # scope. A row that may state less than the board does changes neither.
@@ -295,7 +316,7 @@ async def collect_source(
                 catalog_unplaced += 1
         excluded = rule_excluded(raw, scope.company_exclusions)
         in_scope = passes_filters(ann, scope) and not excluded
-        in_picks = picks is not None and not excluded and picks.admits(ann, raw.workplace_type)
+        in_picks = not excluded and for_picks()
         # A tracked role its company's last board left behind, listed again:
         # stored whatever the scope and its exclusions say, for the lineage
         # pass to judge. Its scope flag stays what the scope says.
@@ -314,7 +335,7 @@ async def collect_source(
         board_needs_level = may_move_level and passes_filters_but_level(ann, scope)
         picks_needs_detail = not (in_scope or in_picks or relisted) and picks is not None and (
             (may_move_level and passes_filters_but_level(ann, picks.scope))
-            or (raw.workplace_type == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
+            or (work_mode() == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
         )
         read_for_scope = False
         if (
@@ -330,7 +351,7 @@ async def collect_source(
                 ann = reread_level(raw, ann)
                 note_inventory()
                 in_scope = passes_filters(ann, scope)
-                in_picks = picks is not None and picks.admits(ann, raw.workplace_type)
+                in_picks = for_picks()
         scope_by_key[key] = in_scope
         if not (in_scope or in_picks or relisted):
             if held is not None or lookups.held_dates is None:
@@ -343,7 +364,7 @@ async def collect_source(
         # and cannot create canonical-field churn.
         if scan_mode is ScanMode.DISCOVERY and key in lookups.existing_open_keys:
             return
-        work_mode = raw.workplace_type
+        listed_mode, mode = raw.workplace_type, work_mode()
         if not read_for_scope:
             # Hydration follows the JOB's need, not the run's mode: a
             # run-level flag cannot express "this row has no text", and
@@ -360,12 +381,12 @@ async def collect_source(
         # title alone, so a moved level is decided again: a row the range puts
         # outside the scope is recorded out of scope, never stored as kept.
         reread = reread_level(raw, ann)
-        if reread is not ann or raw.workplace_type != work_mode:
+        if reread is not ann or raw.workplace_type != listed_mode or work_mode() != mode:
             ann = reread
             note_inventory()
             in_scope = passes_filters(ann, scope) and not excluded
             scope_by_key[key] = in_scope
-            if not (in_scope or relisted) and not (picks is not None and picks.admits(ann, raw.workplace_type)):
+            if not (in_scope or relisted or for_picks()):
                 stats["kept"] -= 1
                 if held is not None or lookups.held_dates is None:
                     held_reads[key] = inventory_row(raw, ann)

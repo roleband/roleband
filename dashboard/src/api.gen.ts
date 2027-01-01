@@ -22494,7 +22494,7 @@ export interface operations {
                 level_band?: string[];
                 /** @description Tracks, such as ic or management. */
                 track?: string[];
-                /** @description onsite, remote, hybrid or unknown. */
+                /** @description onsite, remote, hybrid, unclear (the posting contradicts itself) or unknown. */
                 workplace_type?: string[];
                 /** @description Domains (worlds), by slug or name. */
                 domain?: string[];

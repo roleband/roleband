@@ -1,8 +1,8 @@
 """The checkable hard rules, as conditions over a posting.
 
 A checkable rule rules a posting out only on a field the posting states. A
-posting that does not state the field (no pay band, no placed level, an
-unknown work mode, no place) is never ruled out by that rule: it goes to the
+posting that does not state the field (no pay band, no placed level, a work
+mode that is unknown or unclear, no place) is never ruled out by that rule: it goes to the
 judge. Every condition here is therefore false, never NULL, for such a
 posting, so negating it keeps the row. `unsettled` names those postings, so
 the judge reads their text against the rule the engine could not apply.
@@ -32,10 +32,14 @@ from tracker.picks.brief import (
     WorkModes,
     checkable_rules,
 )
-from tracker.schema import LEVEL_BAND_ORDER
+from tracker.schema import LEVEL_BAND_ORDER, STATED_WORKPLACES
 
 #: The smallest amount a yearly band holds, in US dollars (`pay_period`).
 _YEARLY_FLOOR = next(floor for period, floor, _ceiling in SIZE_CLASSES if period.value == "year")
+
+
+def _states_work_mode(entity: Any) -> ColumnElement[bool]:
+    return entity.workplace_type.in_([mode.value for mode in STATED_WORKPLACES])
 
 
 def _stated_top(entity: Any, basis: str, currency: str) -> ColumnElement[Any]:
@@ -73,10 +77,10 @@ def _excludes(check: Any, entity: Any) -> ColumnElement[Any]:
             not_(entity.location_groups.op("&&", is_comparison=True)(list(check.places))),
         )
         # With remote allowed, only a posting that states it is not remote is out.
-        stated_not_remote = entity.workplace_type.notin_(["remote", "unknown"])
+        stated_not_remote = and_(_states_work_mode(entity), entity.workplace_type != "remote")
         return and_(elsewhere, stated_not_remote) if check.remote_ok else elsewhere
     if isinstance(check, WorkModes):
-        return and_(entity.workplace_type != "unknown", entity.workplace_type.notin_(list(check.modes)))
+        return and_(_states_work_mode(entity), entity.workplace_type.notin_(list(check.modes)))
     if isinstance(check, MinLevel):
         order = case(LEVEL_BAND_ORDER, value=entity.level_band, else_=None)
         return and_(not_(unplaced_level_expr(entity)), order < LEVEL_BAND_ORDER[check.level])
@@ -100,9 +104,9 @@ def _settles(check: Any, entity: Any) -> ColumnElement[Any]:
         inside = entity.location_groups.op("&&", is_comparison=True)(list(check.places))
         # Placed elsewhere, it is in or out by its work mode, which it may not
         # state; stated remote, it is in wherever it is placed, or with no place.
-        return or_(entity.workplace_type == "remote", and_(placed, or_(inside, entity.workplace_type != "unknown")))
+        return or_(entity.workplace_type == "remote", and_(placed, or_(inside, _states_work_mode(entity))))
     if isinstance(check, WorkModes):
-        return entity.workplace_type != "unknown"
+        return _states_work_mode(entity)
     if isinstance(check, MinLevel):
         order = case(LEVEL_BAND_ORDER, value=entity.level_band, else_=None)
         return and_(not_(unplaced_level_expr(entity)), order.is_not(None))

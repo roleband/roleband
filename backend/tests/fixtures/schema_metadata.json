@@ -1516,6 +1516,7 @@
     "    domains TEXT[],",
     "    location_cities TEXT[] DEFAULT '{}' NOT NULL,",
     "    workplace_type VARCHAR(16) NOT NULL,",
+    "    listed_workplace_type VARCHAR(16),",
     "    raw_level VARCHAR(128),",
     "    level_band VARCHAR(32) NOT NULL,",
     "    level_confidence VARCHAR(16) NOT NULL,",

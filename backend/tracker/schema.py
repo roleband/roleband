@@ -120,7 +120,16 @@ class WorkplaceType(str, Enum):
     ONSITE = "onsite"
     REMOTE = "remote"
     HYBRID = "hybrid"
+    #: The posting contradicts itself (`tracker/workplace.py`). No careers site
+    #: sends it.
+    UNCLEAR = "unclear"
+    #: Nothing says.
     UNKNOWN = "unknown"
+
+
+#: The values that say where a job is done, in display order. The other two say
+#: that no one answer can be given, so neither ever rules a posting out.
+STATED_WORKPLACES = (WorkplaceType.ONSITE, WorkplaceType.REMOTE, WorkplaceType.HYBRID)
 
 
 #: What one line of a posting is. `subitem` is an item of a list inside an item;

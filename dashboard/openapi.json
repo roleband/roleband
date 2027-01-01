@@ -54519,7 +54519,7 @@
       }
      },
      {
-      "description": "onsite, remote, hybrid or unknown.",
+      "description": "onsite, remote, hybrid, unclear (the posting contradicts itself) or unknown.",
       "in": "query",
       "name": "workplace_type",
       "required": false,

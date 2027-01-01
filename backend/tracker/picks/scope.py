@@ -41,7 +41,7 @@ from tracker.db.queries.scope import job_scope_expr, load_scope_exclusions
 from tracker.db.repo import hold_scope_projection
 from tracker.levels import all_band_slugs
 from tracker.picks.lock import lock_picks
-from tracker.schema import WorkplaceType
+from tracker.schema import STATED_WORKPLACES, WorkplaceType
 from tracker.scope.projection import saved_scope
 from tracker.settings_store import delete_setting, get_top_picks_settings, set_setting_dict
 from tracker.taxonomy import slug_history
@@ -50,8 +50,9 @@ from tracker.taxonomy.role_answers import RoleAnswer, dump_answers, parse_answer
 from tracker.taxonomy.tracks import all_track_slugs
 
 SCOPE_KEY = "top_picks_scope"
-#: Every work mode a posting can carry, `unknown` (not stated) included.
-WORK_MODES: tuple[str, ...] = tuple(mode.value for mode in WorkplaceType)
+#: Every work mode the scope can name. `unknown` stands for every posting with no
+#: one answer: one that does not state it, and one that contradicts itself.
+WORK_MODES: tuple[str, ...] = (*(mode.value for mode in STATED_WORKPLACES), WorkplaceType.UNKNOWN.value)
 
 Source = Literal["board", "copied_from_board"]
 
@@ -255,6 +256,13 @@ async def save(session: AsyncSession, scope: PicksScope, now: datetime) -> Picks
 # --- what the scope admits --------------------------------------------------- #
 
 
+def admitted_workplaces(work_modes: frozenset[str]) -> frozenset[str]:
+    """The `workplace_type` values that pass a scope naming `work_modes`."""
+    if WorkplaceType.UNKNOWN.value in work_modes:
+        return work_modes | {WorkplaceType.UNCLEAR.value}
+    return work_modes
+
+
 def every_level() -> frozenset[str]:
     return frozenset(all_band_slugs())
 
@@ -280,7 +288,9 @@ def gate(
         model=model,
     )
     if scope.work_modes is not None:
-        expr = and_(expr, func.coalesce(model.workplace_type, WorkplaceType.UNKNOWN.value).in_(sorted(scope.work_modes)))
+        expr = and_(expr, func.coalesce(model.workplace_type, WorkplaceType.UNKNOWN.value).in_(
+            sorted(admitted_workplaces(scope.work_modes))
+        ))
     return expr
 
 

@@ -32,6 +32,7 @@ import {
   taxonomyWorkplaceHybrid,
   taxonomyWorkplaceOnsite,
   taxonomyWorkplaceRemote,
+  taxonomyWorkplaceUnclear,
 } from "./copy/gen/taxonomy";
 import { formatDays, formatDaysToday } from "./copy/gen/format";
 import { COUNTRY_ALPHA2, COUNTRY_LABEL } from "./locations.gen";
@@ -113,5 +114,6 @@ export const WORKPLACE_LABEL: Record<string, string> = {
   get onsite() { return taxonomyWorkplaceOnsite(); },
   get remote() { return taxonomyWorkplaceRemote(); },
   get hybrid() { return taxonomyWorkplaceHybrid(); },
+  get unclear() { return taxonomyWorkplaceUnclear(); },
   unknown: "—",
 };

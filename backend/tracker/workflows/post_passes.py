@@ -20,12 +20,15 @@ import time
 from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tracker import workplace
 from tracker.analytics.comp_trends import compute_comp_metrics, compute_disclosure_metrics
 from tracker.analytics.demand import DEMAND_PASS, compute_demand_metrics, demand_day
 from tracker.company_store import get_active_targets
@@ -48,6 +51,7 @@ from tracker.db.repo import (
     set_job_domains,
     set_job_places,
     set_job_roles,
+    set_job_workplaces,
 )
 from tracker.db.session import commit_in_batches
 from tracker.enrich.classify import classify_domains, classify_family, location_slugs_for
@@ -65,6 +69,7 @@ from tracker.lineage.place_sets import PlaceSetReads
 from tracker.lineage.twins import detect_twins
 from tracker.notifications.failing_steps import FailingStep
 from tracker.platform.local_zone import local_zone
+from tracker.platform.source_fingerprint import source_fingerprint
 from tracker.platform.util import describe_exception
 from tracker.platform.workday_cooldown import WorkdayRateLimited, cooling_workday_hosts
 from tracker.plugins import reestimate as reestimate_module
@@ -503,6 +508,63 @@ async def _pass_places_backfill(ctx: PostPassContext) -> None:
         await _mark_reclassified(ctx, "places")
 
 
+#: What a stored workplace was read by: the reader, and nothing else.
+WORKPLACE_READER = ("workplace.py",)
+
+
+@cache
+def workplace_fingerprint() -> str:
+    return source_fingerprint(WORKPLACE_READER, Path(workplace.__file__).parent)
+
+
+async def reread_workplaces(session: AsyncSession) -> dict[str, int]:
+    """Read again where every stored job is done, from the text it holds.
+
+    Each write of a posting reads its own (`repo.settle_workplace`), so only a
+    change to the reader makes a stored answer stale. Reads and writes one chunk
+    at a time, because a row's text is read and the whole table's would not fit
+    in memory; each chunk commits, so a killed pass keeps what it saved. Writes
+    only the rows whose answer changed."""
+    ids = list(await session.scalars(select(Job.id).order_by(Job.id)))
+    changed = 0
+
+    async def work(chunk_session: AsyncSession, chunk: list[int]) -> int:
+        nonlocal changed
+        rows = await chunk_session.execute(
+            select(Job.id, Job.title, Job.locations, Job.description_text, Job.workplace_type,
+                   Job.listed_workplace_type)
+            .where(among(Job.id, chunk)).order_by(Job.id)
+            # A text stored on open between this read and the write would
+            # otherwise lose the answer read from it.
+            .with_for_update()
+        )
+        changes = []
+        for row in rows:
+            listed = row.listed_workplace_type or row.workplace_type
+            fresh = workplace.effective_workplace(row.title, row.locations, row.description_text, listed).value
+            if fresh != row.workplace_type:
+                changes.append({"id": row.id, "workplace_type": fresh, "listed_workplace_type": listed})
+        await set_job_workplaces(chunk_session, changes)
+        changed += len(changes)
+        return len(chunk)
+
+    read = await commit_in_batches(
+        ids, work, size=RECLASSIFY_BATCH, label="workplaces read", session=session,
+        report=lambda line: logger.info("workplaces: %s", line),
+    )
+    return {"read": read, "changed": changed}
+
+
+async def _pass_workplaces_backfill(ctx: PostPassContext) -> None:
+    stored = await get_setting_dict(ctx.session, JOBS_CLASSIFIED_KEY) or {}
+    if stored.get("workplaces") == workplace_fingerprint():
+        return
+    ctx.results["workplaces"] = await reread_workplaces(ctx.session)
+    # Read again: the chunks above committed, and another pass may have saved its own.
+    stored = await get_setting_dict(ctx.session, JOBS_CLASSIFIED_KEY) or {}
+    await set_setting_dict(ctx.session, JOBS_CLASSIFIED_KEY, {**stored, "workplaces": workplace_fingerprint()})
+
+
 async def _pass_inventory_promotion(ctx: PostPassContext) -> None:
     """Bring the posting inventory in line with the taxonomy, then admit what
     the saved scope now keeps. After the three `jobs` reclassify
@@ -820,6 +882,8 @@ POST_PASSES: tuple[PostPass, ...] = (
     PostPass("levels_backfill", _pass_levels_backfill, discovery_ok=True),
     # And for places: the location taxonomy moves too.
     PostPass("places_backfill", _pass_places_backfill, discovery_ok=True),
+    # And for where the job is done, which the reader takes from the posting's text.
+    PostPass("workplaces_backfill", _pass_workplaces_backfill, discovery_ok=True),
     PostPass("inventory_promotion", _pass_inventory_promotion, discovery_ok=True),
     # Time-based and global: it removes what no scan has read for the user's
     # window, so it needs no run to have read anything. Full runs only

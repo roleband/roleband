@@ -72,6 +72,7 @@ from tracker.schema import (
 )
 from tracker.taxonomy.locations import normalize_cities, pay_country
 from tracker.taxonomy.role_answers import RoleAnswer
+from tracker.workplace import effective_workplace
 
 if TYPE_CHECKING:
     from tracker.enrich.inventory import InventoryRow
@@ -241,6 +242,35 @@ async def load_company_jobs(session: AsyncSession, company: str) -> dict[str, Jo
     return existing
 
 
+def settle_workplace(job: Job, listed: str | None = None) -> None:
+    """Set where the job is done from the text, title and places the row holds
+    now (`tracker/workplace.py`). `listed` is the careers site's field when a
+    read brought one; without it the field the row keeps stands."""
+    job.listed_workplace_type = listed or job.listed_workplace_type or job.workplace_type
+    job.workplace_type = effective_workplace(
+        job.title, job.locations, job.description_text, job.listed_workplace_type,
+    ).value
+
+
+def _read_text(raw: RawJob) -> str | None:
+    """The text a read brought. None or empty for markup that holds no words."""
+    return sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+
+
+async def _read_blank_text_again(session: AsyncSession, job: Job) -> None:
+    """Take the text a person's open stored since the scan loaded this row
+    (`fill_blank_description`, the one writer that runs beside a scan and fills
+    only a blank), under the row lock. Without it, where the job is done would be
+    settled from the blank copy and written over the answer that text gave."""
+    if job.description_text is None:
+        await session.refresh(
+            job,
+            attribute_names=["description_html", "description_sections", "description_text", "description_fetched_at",
+                             "workplace_type", "listed_workplace_type"],
+            with_for_update=True,
+        )
+
+
 def _apply_fields(job: Job, e: EnrichedJob, *, keep_comp: bool = False) -> BandChange | None:
     """`keep_comp`: the enrichment estimated nothing (deferred), so the
     job keeps the figures it shows; they move with the next estimate, which
@@ -255,7 +285,7 @@ def _apply_fields(job: Job, e: EnrichedJob, *, keep_comp: bool = False) -> BandC
     # but a transient detail failure must never downgrade an existing full JD.
     # Nor may a read that carries no text: a listing can mark itself complete
     # with empty content, which says nothing about the posting.
-    text = sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
+    text = _read_text(raw)
     if (raw.description_complete or job.id is None) and (text or not job.description_text):
         job.description_html = raw.description_html
         job.description_sections = [section.as_dict() for section in raw.description_sections]
@@ -270,7 +300,9 @@ def _apply_fields(job: Job, e: EnrichedJob, *, keep_comp: bool = False) -> BandC
     job.location_groups = list(e.location_groups)
     job.domains = list(e.domains)
     job.location_cities = normalize_cities(raw.locations)
-    job.workplace_type = raw.workplace_type.value
+    # After the text, title and places above: it reads all three, and the text
+    # the row keeps when this read brought none.
+    settle_workplace(job, raw.workplace_type.value)
     # Same rule as the description and the posting date above: a read that
     # names no rung has not withdrawn the one a read did name. A listing-only
     # scan and an incomplete detail parse both arrive here with none, and
@@ -546,6 +578,9 @@ async def upsert_job(
                 attribute_names=["status", "closed_at", "closure_basis", "closure_run_id", "source_facts"],
                 with_for_update=True,
             )
+        # A read that brings the whole text writes its own over whatever is stored.
+        if job.description_text is None and not (e.raw.description_complete and _read_text(e.raw)):
+            await _read_blank_text_again(session, job)
         text_before = job.description_text
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         # A band scanned from the posting's text can move because the scanner
@@ -699,7 +734,9 @@ async def admit_from_inventory(
     return [job for job, _row, _enriched in admitted]
 
 
-def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRow]) -> list[int]:
+async def refresh_held_reads(
+    session: AsyncSession, existing: dict[str, Job], reads: Mapping[str, InventoryRow],
+) -> list[int]:
     """Carry what a scan read into the held rows it judged out of scope.
     Ids of the rows changed. Commits nothing.
 
@@ -718,6 +755,8 @@ def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRo
     * title, and the family, track and worlds read from it, when the board
       retitled the posting. An unchanged title leaves them: they may have
       been read with a department the listing does not carry;
+    * where the job is done, read again when the title or the places moved,
+      over the careers site's field when the listing states one;
     * team and department, each when the listing states one: a learned
       exclusion rule matches them (`scope_exclusion_expr`).
 
@@ -732,12 +771,13 @@ def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRo
         if job is None or job.id is None:
             continue
         moved = False
+        listed = None
         if read.location_groups and list(read.locations) != list(job.locations or []):
             job.locations = list(read.locations)
             job.location_groups = list(read.location_groups)
             job.location_cities = normalize_cities(list(read.locations))
             if read.workplace_type != WorkplaceType.UNKNOWN.value:
-                job.workplace_type = read.workplace_type
+                listed = read.workplace_type
             moved = True
         if read.title and read.title != job.title:
             job.title = read.title
@@ -752,6 +792,8 @@ def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRo
             job.department = read.department
             moved = True
         if moved:
+            await _read_blank_text_again(session, job)
+            settle_workplace(job, listed)
             changed.append(job.id)
     return changed
 
@@ -792,6 +834,7 @@ async def fill_blank_description(session: AsyncSession, job_id: int, raw: RawJob
     job.description_sections = [s.as_dict() for s in raw.description_sections]
     job.description_text = text
     job.description_fetched_at = _now()
+    settle_workplace(job)
     return True
 
 
@@ -799,6 +842,14 @@ async def set_job_places(session: AsyncSession, changes: list[dict]) -> None:
     """Write re-derived places, one `{"id", "location_groups", "location_cities"}`
     per changed row. Same split as `set_job_roles`; callers
     recompute `in_scope`."""
+    if changes:
+        await session.execute(update(Job), changes)
+
+
+async def set_job_workplaces(session: AsyncSession, changes: list[dict]) -> None:
+    """Write where jobs are done as read again, one `{"id", "workplace_type",
+    "listed_workplace_type"}` per changed row. Same split as `set_job_roles`;
+    no scope axis reads it, so there is no `in_scope` to recompute."""
     if changes:
         await session.execute(update(Job), changes)
 

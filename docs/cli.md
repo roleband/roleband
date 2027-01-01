@@ -909,7 +909,7 @@ roleband opportunities search [options]
 - `--sort VALUE`: Default: best_match with a query, else newest. One of `best_match`, `newest`, `age`, `pay`, `estimated_pay`, `level`, `company`, `title`, `location`.
 - `--tier VALUE`: The caller's tool tier, which bounds the page. Default small. One of `small`, `standard`, `full`.
 - `--track TRACK`: Tracks, such as ic or management. Repeat for more.
-- `--workplace-type WORKPLACE_TYPE`: onsite, remote, hybrid or unknown. Repeat for more.
+- `--workplace-type WORKPLACE_TYPE`: onsite, remote, hybrid, unclear (the posting contradicts itself) or unknown. Repeat for more.
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 
 #### `roleband opportunities similar`

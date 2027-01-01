@@ -126,6 +126,8 @@ def test_table_order_is_load_bearing():
         "levels_backfill",
         # places_backfill: and for location groups and cities.
         "places_backfill",
+        # workplaces_backfill: and for where the job is done, read from the text.
+        "workplaces_backfill",
         # inventory_promotion after all three, so inventory rows are filed as
         # `jobs` rows are before promotion reads them, and before
         # search_vectors, so every derivation below covers what it admits.
@@ -217,6 +219,7 @@ def test_discovery_runs_only_incremental_touched_job_passes():
         "roles_backfill",
         "levels_backfill",
         "places_backfill",
+        "workplaces_backfill",
         # A probe's run holds the lock too, so it admits what a save left
         # pending.
         "inventory_promotion",

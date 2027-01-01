@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tests.barriers import until_waiting
@@ -417,6 +417,22 @@ async def test_all_opens_a_filter_and_a_work_mode_narrows_it(api_client, roles):
     assert opened["scope"]["filters"]["work_modes"] is None
     assert set(opened["scope"]["filters"]["places"]) == picks_scope.every_place()
     assert {roles["remote"], roles["new_york"]} <= await _trial(api_client)
+
+
+async def test_a_posting_that_contradicts_itself_passes_with_those_that_state_no_work_mode(
+    api_client, db_session, roles,
+):
+    await db_session.execute(update(Job).where(Job.id == roles["remote"]).values(workplace_type="unclear"))
+    await db_session.commit()
+    await _set_up(api_client)
+
+    ok_data(*await patch_scope(api_client, if_revision=1, remove_work_modes=["remote"]))
+    assert roles["remote"] in await _trial(api_client), "not stated is still looked at"
+
+    # "Unclear" is a name for the same choice, so leaving it out leaves both out.
+    narrowed = ok_data(*await patch_scope(api_client, if_revision=2, remove_work_modes=["Unclear"]))
+    assert narrowed["scope"]["filters"]["work_modes"] == ["onsite", "hybrid"]
+    assert roles["remote"] not in await _trial(api_client)
 
 
 async def _place_set(db_session, slug: str, places: dict[str, tuple[str, str]]) -> dict[str, int]:

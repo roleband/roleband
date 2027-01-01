@@ -59,6 +59,8 @@ taxonomy-workplace-onsite = On-site
 taxonomy-workplace-remote = Remote
 # kind=name note="Where the work happens; slug hybrid"
 taxonomy-workplace-hybrid = Hybrid
+# kind=name note="Where the work happens, when the posting contradicts itself (a remote place, then set days in the office); slug unclear"
+taxonomy-workplace-unclear = Unclear
 # kind=name note="A progress stage; slug saved. Reads Considering: the star already says Saved"
 taxonomy-stage-saved = Considering
 # kind=name note="A progress stage; slug researching"

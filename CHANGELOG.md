@@ -6,6 +6,10 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **Remote, hybrid or on-site is read from the posting itself.** Many careers sites
+  leave that field empty, and some contradict the posting. What the posting says now
+  comes first, so far more roles have an answer. One that contradicts itself reads
+  Unclear, which the Radar can filter by. English postings only.
 - **Workday scans wait when a careers site limits requests.** RoleBand pauses
   scans and posting reads to that site. Other sites continue updating, and
   jobs already on your Board stay available.

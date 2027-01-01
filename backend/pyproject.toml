@@ -53,7 +53,7 @@ layers = [
     # protocol) live INSIDE these packages, so L2 has no row of its own.
     "tracker.connectors | tracker.comp_providers | tracker.prices | tracker.cloud_llm | tracker.local_llm",
     # L1 vocabulary.
-    "tracker.blueprint : tracker.config : tracker.company_catalog : tracker.pay_disclosure : tracker.pay_numbers : tracker.pay_period : tracker.provider_pacing : tracker.source_policy : tracker.source_review : tracker.taxonomy : tracker.levels : tracker.schema : tracker.plugin_manifest",
+    "tracker.blueprint : tracker.config : tracker.company_catalog : tracker.pay_disclosure : tracker.pay_numbers : tracker.pay_period : tracker.provider_pacing : tracker.source_policy : tracker.source_review : tracker.taxonomy : tracker.levels : tracker.schema : tracker.plugin_manifest : tracker.workplace",
     # L0 primitives. `vendored` is a leaf data registry (upstream provenance
     # pins) that imports nothing; placed here so the contract keeps it that way.
     "tracker.vendored",

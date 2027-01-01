@@ -41,6 +41,10 @@ describe("postingWorkplace", () => {
     expect(postingWorkplace({ workplace_type: "onsite" })).toBe(msg("taxonomy-workplace-onsite"));
   });
 
+  it("says so when the posting contradicts itself", () => {
+    expect(postingWorkplace({ workplace_type: "unclear" })).toBe(msg("taxonomy-workplace-unclear"));
+  });
+
   it("says nothing when the posting does not say, never a dash", () => {
     expect(postingWorkplace({ workplace_type: "unknown" })).toBeNull();
     expect(postingWorkplace({ workplace_type: "somewhere_new" })).toBeNull();

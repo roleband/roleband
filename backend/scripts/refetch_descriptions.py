@@ -53,7 +53,7 @@ from tracker.connectors import (
 from tracker.connectors.detail.base import sections_to_text
 from tracker.content import fingerprint_content
 from tracker.db.models import Job
-from tracker.db.repo import refresh_search_vectors
+from tracker.db.repo import refresh_search_vectors, settle_workplace
 from tracker.db.session import commit_in_batches, session_scope
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
@@ -202,6 +202,13 @@ async def run(
                 if job.disclosed_source != "connector":
                     job.structured_at = None
                 saved.append(job.id)
+            for job_id in saved:
+                # A scan may have stored a new careers site's field while the pages
+                # were read. Locked here, after the last read, never across one.
+                await session.refresh(
+                    by_id[job_id], attribute_names=["listed_workplace_type", "workplace_type"], with_for_update=True,
+                )
+                settle_workplace(by_id[job_id])
             if saved:
                 await session.flush()
                 await refresh_search_vectors(session, saved)

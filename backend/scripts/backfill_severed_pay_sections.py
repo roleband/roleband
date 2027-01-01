@@ -50,6 +50,7 @@ from tracker.company_store import get_active_targets
 from tracker.connectors import BaseAdapter, structure_job_detail
 from tracker.connectors.detail.base import PAY_SECTION_KEY, sections_to_text
 from tracker.db.models import Job
+from tracker.db.repo import settle_workplace
 from tracker.db.session import session_scope
 from tracker.platform.util import html_to_text
 from tracker.schema import RawJob
@@ -140,6 +141,11 @@ async def run(*, apply: bool, company: str | None, limit: int | None) -> dict:
                 if adapter is None:
                     continue
                 if await _refetch(job, adapter, allowed[job.company]["adapter"]):
+                    # A scan may have stored a new careers site's field during the read.
+                    await session.refresh(
+                        job, attribute_names=["listed_workplace_type", "workplace_type"], with_for_update=True,
+                    )
+                    settle_workplace(job)
                     repaired[job.company] += 1
                     # Commit per job: an interrupted repair must lose at most one.
                     await session.commit()

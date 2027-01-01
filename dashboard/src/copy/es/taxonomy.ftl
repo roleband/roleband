@@ -31,6 +31,7 @@ taxonomy-place-uk = Reino Unido
 taxonomy-workplace-onsite = Presencial
 taxonomy-workplace-remote = Remoto
 taxonomy-workplace-hybrid = Híbrido
+taxonomy-workplace-unclear = Poco claro
 taxonomy-stage-saved = En consideración
 taxonomy-stage-researching = Investigando
 taxonomy-stage-networking = Haciendo contactos

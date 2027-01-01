@@ -259,6 +259,22 @@ describe("the board filter register", () => {
     expect(unknownBase()).toBeChecked();
   });
 
+  it("offers Unclear beside the work arrangements, and never a posting that states none", async () => {
+    const user = userEvent.setup();
+    const facets: Facets = {
+      ...facetsFixture,
+      counts: { ...facetsFixture.counts, workplace_type: { hybrid: 4, unclear: 2, unknown: 9 } },
+    };
+    const { update } = renderFilters({ facets });
+    await user.click(screen.getByRole("button", { name: msg("radar-filter-more") }));
+    await openGroup(user, msg("radar-field-workplace"));
+    const group = within(screen.getByRole("group", { name: msg("radar-filter-workplace-aria") }));
+    expect(group.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label") ?? box.closest("label")?.textContent))
+      .toEqual([expect.stringContaining(msg("taxonomy-workplace-hybrid")), expect.stringContaining(msg("taxonomy-workplace-unclear"))]);
+    await user.click(group.getByRole("checkbox", { name: new RegExp(msg("taxonomy-workplace-unclear")) }));
+    expect(update).toHaveBeenLastCalledWith({ workplace_type: ["unclear"], offset: 0 });
+  });
+
   it("lets the kept roles go with the last base bound, and not before", () => {
     const both = { ...DEFAULT_FILTERS, base_min: 150000, base_max: 900000, base_unknown: true };
     const { update } = renderFilters({ filters: both });

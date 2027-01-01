@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.db.models import PickBrief, PickRun
 from tracker.picks.lock import lock_picks
 from tracker.platform.local_zone import local_zone
-from tracker.schema import LEVEL_BAND_ORDER, WorkplaceType
+from tracker.schema import LEVEL_BAND_ORDER, STATED_WORKPLACES
 from tracker.settings_store import get_top_picks_settings
 
 Urgency = Literal["not_looking", "open", "active", "between_roles"]
@@ -42,7 +42,7 @@ PERIOD_DAYS: dict[Period, int] = {"day": 1, "week": 7, "month": 30}
 #: The days a month's budget is counted over, for a rate given in another period.
 DAYS_PER_MONTH = 30
 #: The work modes a posting can state; `unknown` is the absence of one.
-WORK_MODES = tuple(mode.value for mode in WorkplaceType if mode is not WorkplaceType.UNKNOWN)
+WORK_MODES = tuple(mode.value for mode in STATED_WORKPLACES)
 
 #: The parts a routine run may change. Every other part is the person's: a
 #: routine write that names one is refused.
