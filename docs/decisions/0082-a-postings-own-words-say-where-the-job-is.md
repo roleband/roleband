@@ -2,10 +2,9 @@
 
 ## Context
 
-Remote, hybrid or on-site came only from a field the careers site fills in. Many
-sites leave it empty, and where the posting also says it in words, the two
-sometimes disagree, usually because the field was never updated or has no value
-for a mix of days. People filter by this answer and give top picks rules on it.
+A careers site has a field for remote, hybrid or on-site. Many sites leave it
+empty, and where the posting also says it in words, the two sometimes disagree,
+usually because the field was never updated or has no value for a mix of days. People filter by this answer and give top picks rules on it.
 
 ## Decision
 

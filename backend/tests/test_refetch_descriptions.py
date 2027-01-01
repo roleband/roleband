@@ -13,7 +13,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from scripts import refetch_descriptions
 from tracker.db.models import Job
@@ -166,6 +167,26 @@ async def test_a_new_text_that_says_where_the_job_is_decides_it(scoped, monkeypa
 
     row = (await _rows(scoped))["r1"]
     assert (row.workplace_type, row.listed_workplace_type) == ("hybrid", "unknown")
+
+
+async def test_a_sites_field_a_scan_stored_during_the_read_stands(scoped, monkeypatch):
+    """The page says nothing about where the job is, so the field decides: the one stored now."""
+    scoped.session.add(_job(1))
+    await scoped.session.commit()
+    _serve(scoped)
+    hydrate = FakeAdapter.hydrate
+
+    async def a_scan_writes_meanwhile(self, raw):
+        await hydrate(self, raw)
+        async with async_sessionmaker(scoped.session.bind)() as scan:
+            await scan.execute(update(Job).values(listed_workplace_type="remote", workplace_type="hybrid"))
+            await scan.commit()
+
+    monkeypatch.setattr(FakeAdapter, "hydrate", a_scan_writes_meanwhile)
+    await _run(apply=True)
+
+    row = (await _rows(scoped))["r1"]
+    assert (row.workplace_type, row.listed_workplace_type) == ("remote", "remote")
 
 
 async def test_a_killed_run_keeps_its_batches_and_a_rerun_finishes_the_rest(scoped):

@@ -266,12 +266,12 @@ describe("the board filter register", () => {
       counts: { ...facetsFixture.counts, workplace_type: { hybrid: 4, unclear: 2, unknown: 9 } },
     };
     const { update } = renderFilters({ facets });
-    await user.click(screen.getByRole("button", { name: "More filters" }));
+    await user.click(screen.getByRole("button", { name: msg("radar-filter-more") }));
     await openGroup(user, msg("radar-field-workplace"));
     const group = within(screen.getByRole("group", { name: msg("radar-filter-workplace-aria") }));
     expect(group.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label") ?? box.closest("label")?.textContent))
-      .toEqual([expect.stringContaining("Hybrid"), expect.stringContaining("Unclear")]);
-    await user.click(group.getByRole("checkbox", { name: /Unclear/ }));
+      .toEqual([expect.stringContaining(msg("taxonomy-workplace-hybrid")), expect.stringContaining(msg("taxonomy-workplace-unclear"))]);
+    await user.click(group.getByRole("checkbox", { name: new RegExp(msg("taxonomy-workplace-unclear")) }));
     expect(update).toHaveBeenLastCalledWith({ workplace_type: ["unclear"], offset: 0 });
   });
 

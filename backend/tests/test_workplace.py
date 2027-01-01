@@ -90,6 +90,11 @@ def test_the_title_and_the_places_say_it_too(title, places, answer):
     "This role is remote or hybrid.",
     "If this role is remote, the pay range is $100,000 to $120,000.",
     "This is a remote sensing role in our imaging team.",
+    "#LI-Hybrid #LI-Remote",
+    "You will be onsite 3 to 5 days per week.",
+    "You are not required to work in the office three days a week.",
+    "We don't expect anyone in on a fixed day, and you won't be asked to be in the office 3 days a week.",
+    "If you work in the office three days a week, you can claim travel expenses.",
 ])
 def test_words_about_something_else_say_nothing(line):
     assert read(line) is UNKNOWN
@@ -97,10 +102,11 @@ def test_words_about_something_else_say_nothing(line):
 
 
 @pytest.mark.parametrize("title", [
+    "Engineer (Remote or Hybrid)", "Engineer (Hybrid/Remote)", "Engineer - Hybrid or Remote",
     "Senior Scientist, Remote Sensing", "Software Engineer, Remote Desktop", "Product Manager, Hybrid Cloud",
     "Engineer - Hybrid Bonding", "Account Executive (Non-Remote)",
 ])
-def test_a_title_about_something_remote_or_hybrid_says_nothing_about_the_place(title):
+def test_a_title_with_a_choice_or_another_subject_says_nothing_about_the_place(title):
     assert read(title=title, listed=ONSITE) is ONSITE
 
 
@@ -130,6 +136,19 @@ def test_clues_that_contradict_each_other_are_unclear_whatever_the_field_says():
 ])
 def test_on_site_for_some_days_is_hybrid_and_no_contradiction(line):
     assert read(line) is HYBRID
+
+
+@pytest.mark.parametrize("lines", [
+    "This role is remote.\nThis role is onsite.\n#LI-Remote",
+    "Location: Remote\nWork arrangement: On-site\n#LI-Remote",
+    "You will be in the office three days a week.\nWe work from the office five days a week.\n#LI-Hybrid",
+])
+def test_statements_that_contradict_each_other_are_unclear_whatever_another_clue_says(lines):
+    assert read(lines) is UNCLEAR
+
+
+def test_days_asked_only_of_people_near_an_office_are_still_days():
+    assert read("If you live within 30 miles of our office, you will be in the office 3 days a week.") is HYBRID
 
 
 def test_on_site_all_week_against_a_hybrid_tag_is_still_unclear():

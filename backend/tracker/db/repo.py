@@ -252,6 +252,20 @@ def settle_workplace(job: Job, listed: str | None = None) -> None:
     ).value
 
 
+async def _read_blank_text_again(session: AsyncSession, job: Job) -> None:
+    """Take the text a person's open stored since the scan loaded this row
+    (`fill_blank_description`, the one writer that runs beside a scan and fills
+    only a blank), under the row lock. Without it, where the job is done would be
+    settled from the blank copy and written over the answer that text gave."""
+    if job.description_text is None:
+        await session.refresh(
+            job,
+            attribute_names=["description_html", "description_sections", "description_text", "description_fetched_at",
+                             "workplace_type", "listed_workplace_type"],
+            with_for_update=True,
+        )
+
+
 def _apply_fields(job: Job, e: EnrichedJob, *, keep_comp: bool = False) -> BandChange | None:
     """`keep_comp`: the enrichment estimated nothing (deferred), so the
     job keeps the figures it shows; they move with the next estimate, which
@@ -559,6 +573,9 @@ async def upsert_job(
                 attribute_names=["status", "closed_at", "closure_basis", "closure_run_id", "source_facts"],
                 with_for_update=True,
             )
+        # A read that brings the whole text writes its own over whatever is stored.
+        if not (e.raw.description_complete and (e.raw.description_sections or e.raw.description_html)):
+            await _read_blank_text_again(session, job)
         text_before = job.description_text
         band = _apply_fields(job, e, keep_comp=_deferred(e))
         # A band scanned from the posting's text can move because the scanner
@@ -712,7 +729,9 @@ async def admit_from_inventory(
     return [job for job, _row, _enriched in admitted]
 
 
-def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRow]) -> list[int]:
+async def refresh_held_reads(
+    session: AsyncSession, existing: dict[str, Job], reads: Mapping[str, InventoryRow],
+) -> list[int]:
     """Carry what a scan read into the held rows it judged out of scope.
     Ids of the rows changed. Commits nothing.
 
@@ -768,6 +787,7 @@ def refresh_held_reads(existing: dict[str, Job], reads: Mapping[str, InventoryRo
             job.department = read.department
             moved = True
         if moved:
+            await _read_blank_text_again(session, job)
             settle_workplace(job, listed)
             changed.append(job.id)
     return changed

@@ -16,9 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tests.barriers import until_waiting
 from tests.factories import make_enriched, make_job
 from tracker.config import get_settings
-from tracker.db.models import Job
-from tracker.db.repo import _apply_fields, fill_blank_description, refresh_held_reads
-from tracker.enrich.enricher import annotate
+from tracker.db.models import Job, ScrapeRun
+from tracker.db.repo import (
+    _apply_fields,
+    fill_blank_description,
+    load_company_jobs,
+    refresh_held_reads,
+    upsert_job,
+)
+from tracker.enrich.enricher import annotate, build_enriched
 from tracker.enrich.inventory import inventory_row
 from tracker.schema import RawJob, WorkplaceType
 from tracker.settings_store import get_setting_dict
@@ -66,7 +72,7 @@ async def test_a_held_posting_moved_to_a_remote_place_is_read_again(db_session):
     raw = RawJob(company=job.company, req_id=job.req_id, title=job.title, url=job.url,
                  locations=["Remote - London, UK"])
 
-    assert refresh_held_reads({job.dedupe_key: job}, {job.dedupe_key: inventory_row(raw, annotate(raw))}) == [job.id]
+    assert await refresh_held_reads(db_session, {job.dedupe_key: job}, {job.dedupe_key: inventory_row(raw, annotate(raw))}) == [job.id]
 
     # The listing's field says nothing, so the one the row had is kept beside the answer.
     assert _said(job) == ("remote", "onsite")
@@ -81,6 +87,28 @@ async def test_a_text_read_on_open_settles_it_at_once(db_session):
     assert await fill_blank_description(db_session, job.id, raw, OFFICE_DAYS)
 
     assert _said(job) == ("hybrid", "unknown")
+
+
+@pytest.mark.parametrize("write", ["kept", "held out of scope"])
+async def test_a_scan_settles_it_from_a_text_stored_while_it_ran(db_session, write):
+    """The scan loaded the row blank; a person opened the posting before the scan wrote it."""
+    db_session.add_all([make_job("opened", workplace_type="onsite", description_text=None), run := ScrapeRun()])
+    await db_session.commit()
+    existing = await load_company_jobs(db_session, "google")
+    (job,) = existing.values()
+    raw = RawJob(company=job.company, req_id=job.req_id, title="Staff Product Manager, Maps", url=job.url,
+                 locations=["London, UK"], description_complete=False, workplace_type=WorkplaceType.REMOTE)
+    async with async_sessionmaker(db_session.bind, expire_on_commit=False)() as opening:
+        assert await fill_blank_description(opening, job.id, raw, OFFICE_DAYS)
+        await opening.commit()
+
+    if write == "kept":
+        await upsert_job(db_session, run, await build_enriched(raw, annotate(raw), None), existing)
+    else:
+        await refresh_held_reads(db_session, existing, {job.dedupe_key: inventory_row(raw, annotate(raw))})
+    await db_session.commit()
+
+    assert await _stored(db_session) == {"opened": ("hybrid", "remote")}
 
 
 async def _run(session: AsyncSession) -> dict:

@@ -100,7 +100,6 @@ async def _refetch(job: Job, adapter: BaseAdapter, source: str) -> bool:
     job.description_sections = [s.as_dict() for s in raw.description_sections]
     job.description_text = text
     job.description_fetched_at = datetime.now(UTC)
-    settle_workplace(job)
     # Let the extraction pass re-derive the band from the repaired text. Not a
     # connector's row: the text pass never reads one, so a cleared stamp would
     # never be written again.
@@ -142,6 +141,11 @@ async def run(*, apply: bool, company: str | None, limit: int | None) -> dict:
                 if adapter is None:
                     continue
                 if await _refetch(job, adapter, allowed[job.company]["adapter"]):
+                    # A scan may have stored a new careers site's field during the read.
+                    await session.refresh(
+                        job, attribute_names=["listed_workplace_type", "workplace_type"], with_for_update=True,
+                    )
+                    settle_workplace(job)
                     repaired[job.company] += 1
                     # Commit per job: an interrupted repair must lose at most one.
                     await session.commit()

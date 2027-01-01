@@ -54,11 +54,11 @@ def reads_as_english(text: str) -> bool:
 # --- one clue each ------------------------------------------------------------ #
 
 _PLACE = _any(rf"\b{_MODE}\b")
-#: "(Remote US)", "- Hybrid", ", Remote in Spain". Outside brackets a noun after the
+#: "(Remote US)", "- Hybrid", ", Remote in Spain". "(Remote or Hybrid)" names two. Outside brackets a noun after the
 #: mode makes it the subject ("Scientist, Remote Sensing"). "Non-Remote" denies it.
 _TITLE = _any(
-    r"\(\s*(remote|hybrid|on[- ]?site)\b",
-    r"(?<!non)[|,–-]\s*(remote|hybrid|on[- ]?site)\b"
+    rf"\(\s*(remote|hybrid|on[- ]?site)\b{_OR_MODE}",
+    rf"(?<!non)[|,–-]\s*(remote|hybrid|on[- ]?site)\b{_OR_MODE}"
     r"(?!\s+(?!(?:in|from|within|or|and|only|eligible|based|us|usa|uk|eu|emea|canada)\b)[a-z])",
 )
 _TAG = _any(r"#\s?LI[- ](remote|hybrid|on-?site)")
@@ -122,7 +122,8 @@ _ONSITE_DAYS = _any(
     r"100 ?% (?:on[- ]?site|in[- ]office)",
 )
 #: A sentence whose days are about something else: a perk ("parking 4 days a
-#: week", "3 weeks a year abroad"), a trip, an interview, or the candidate's experience.
+#: week", "3 weeks a year abroad"), a trip, an interview, the candidate's experience,
+#: or days nobody is asked for ("not required to ...", "if you work in the office").
 _OTHER_DAYS = _any(
     r"parking|allowance|stipend|perk|lunch|commut(?:er|ing) (?:benefit|support)|weeks? (?:per|a|of)\b",
     r"up to \w+ (?:weeks|days|months)|days (?:of|per year|a year)|(?:per|a|each|every) (?:year|month|quarter)|full pay",
@@ -132,6 +133,8 @@ _OTHER_DAYS = _any(
     r"experience (?:in |with )?(?:supporting|managing|leading|working (?:with|in|across))[^.]*"
     r"\b(?:remote|hybrid|on[- ]?site)",
     r"\(not required\)",
+    r"(?:\b(?:not|never)|n['’]t)(?: be)? (?:required|expected|asked|obliged|need(?:ed)?|have)\b",
+    r"\bif you (?:choose|prefer|want|work|come|are in the office|are on[- ]?site)\b",
 )
 _SPACE = re.compile(r"\s+")
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+(?=[^a-z])")
@@ -144,15 +147,24 @@ def _mode(word: str) -> WorkplaceType:
     return WorkplaceType.HYBRID if word.startswith("hybrid") else WorkplaceType.ONSITE
 
 
-def _only(words: Iterable[str]) -> WorkplaceType | None:
-    """The one mode `words` name. A clue that names two ("Remote; Hybrid, Munich")
-    says nothing by itself."""
-    modes = {_mode(word) for word in words}
-    return modes.pop() if len(modes) == 1 else None
+def _only(modes: set[WorkplaceType]) -> WorkplaceType | None:
+    """The one mode in `modes`. A choice of two ("Remote; Hybrid, Munich") says
+    nothing by itself."""
+    return next(iter(modes)) if len(modes) == 1 else None
 
 
-def _found(pattern: re.Pattern[str], text: str) -> list[str]:
-    return [word for match in pattern.finditer(text) for word in match.groups() if word]
+def _named(pattern: re.Pattern[str], text: str) -> set[WorkplaceType]:
+    return {_mode(word) for match in pattern.finditer(text) for word in match.groups() if word}
+
+
+def _stated(pattern: re.Pattern[str], text: str) -> WorkplaceType | None:
+    """What the statements `pattern` finds say together. One that offers a choice
+    says nothing; two that each say something else contradict each other."""
+    said = {
+        mode for match in pattern.finditer(text)
+        if (mode := _only({_mode(word) for word in match.groups() if word})) is not None
+    }
+    return WorkplaceType.UNCLEAR if len(said) > 1 else _only(said)
 
 
 def _sentences(text: str) -> Iterator[str]:
@@ -162,23 +174,29 @@ def _sentences(text: str) -> Iterator[str]:
 
 
 def _days(text: str) -> WorkplaceType | None:
-    about_the_job = [part for part in _sentences(text) if not _OTHER_DAYS.search(part)]
-    some = any(_HYBRID_DAYS.search(part) for part in about_the_job)
-    every = any(_ONSITE_DAYS.search(part) for part in about_the_job)
-    if some == every:
-        return None
-    return WorkplaceType.HYBRID if some else WorkplaceType.ONSITE
+    """The days asked for in the office. One sentence that fits both ("onsite 3 to
+    5 days per week") says nothing; two that differ contradict each other."""
+    said = set()
+    for part in _sentences(text):
+        if _OTHER_DAYS.search(part):
+            continue
+        some, every = _HYBRID_DAYS.search(part), _ONSITE_DAYS.search(part)
+        if bool(some) != bool(every):
+            said.add(WorkplaceType.HYBRID if some else WorkplaceType.ONSITE)
+    return WorkplaceType.UNCLEAR if len(said) > 1 else _only(said)
 
 
 def workplace_clues(title: str, locations: Iterable[str], text: str) -> dict[str, WorkplaceType]:
-    """What each clue that speaks says, by clue."""
+    """What each clue that speaks says, by clue: `unclear` for one whose own
+    statements contradict each other."""
     stated = _DENIED.sub(" ", text)
     read = {
-        "place": _only(_found(_PLACE, "; ".join(locations))),
-        "title": _only(_found(_TITLE, title)),
-        "tag": _only(_found(_TAG, text)),
-        "label": _only(_found(_LABEL, stated)),
-        "role": _only(_found(_ROLE, stated)),
+        "place": _only(_named(_PLACE, "; ".join(locations))),
+        "title": _only(_named(_TITLE, title)),
+        # Two tags side by side are the options on offer, as in a place list.
+        "tag": _only(_named(_TAG, text)),
+        "label": _stated(_LABEL, stated),
+        "role": _stated(_ROLE, stated),
         "days": _days(text),
     }
     return {clue: mode for clue, mode in read.items() if mode is not None}

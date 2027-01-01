@@ -287,7 +287,7 @@ async def persist_source(
     """
     existing = await load_company_jobs(session, company)
     if scan_mode is ScanMode.RECONCILE:
-        refreshed = refresh_held_reads(existing, collection.held_reads)
+        refreshed = await refresh_held_reads(session, existing, collection.held_reads)
         touched_ids.extend(refreshed)
         # A fresh title, family or place is an estimate input.
         await reestimate.refresh_jobs(session, refreshed)
@@ -331,7 +331,7 @@ async def finalize_source(
         # After the upserts rather than before, as `persist_source` orders it:
         # an in-scope key is set True by both, and an out-of-scope one is
         # never upserted, so the order changes nothing.
-        refreshed = refresh_held_reads(existing, collection.held_reads)
+        refreshed = await refresh_held_reads(session, existing, collection.held_reads)
         if touched_ids is not None:
             touched_ids.extend(refreshed)
         # A fresh title, family or place is an estimate input.

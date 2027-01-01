@@ -1463,8 +1463,12 @@ descriptions are fetched, so only kept postings cost a detail request.
   ([0058](decisions/0058-the-jobs-own-family-leads-a-borrowed-estimate.md)),
   and our posted ranges cover directory companies as well as named ones
   ([0061](decisions/0061-our-posted-pay-covers-the-directory.md)).
-  Who may write a posting's level, description, places or pay is in
-  [field-authority.md](field-authority.md).
+- **Where the job is done** (`tracker/workplace.py`) is read from the posting's own
+  words before the careers site's field
+  ([0082](decisions/0082-a-postings-own-words-say-where-the-job-is.md)).
+
+Who may write a posting's level, description, places, workplace or pay is in
+[field-authority.md](field-authority.md).
 
 ## Intelligence
 
