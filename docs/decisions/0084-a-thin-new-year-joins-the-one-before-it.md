@@ -27,9 +27,9 @@ of a newer year replaced a measured range that many postings carry, and the reve
 - The two sources hold the same postings, so for each year one of them answers: the
   stated postings where there are any, else the measured ranges. The years are then
   read together.
-- The figure's year is the one at least half its postings are from or after. It decides
-  whether the range is older than the filings (0079), so one new posting does not turn
-  last year's range into this year's.
+- A filed figure is held against the range of the postings no older than the filings
+  alone, three of them or more (0079), whatever older ones the posted figure is read
+  with. So last year's postings neither refute this year's filings nor shield them.
 - Filings keep reading their latest year alone.
 
 ## Consequences

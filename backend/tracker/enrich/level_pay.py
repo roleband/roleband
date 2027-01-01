@@ -63,7 +63,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 
 from tracker.enrich.classify import classify_family, department_can_overrule
@@ -90,15 +90,22 @@ class FiledBase:
 
 @dataclass(frozen=True)
 class PostedBase:
-    year: int  # at least half the postings are from this year or a later one
+    year: int  # the oldest year behind the figure
     ranges: int  # distinct posted ranges behind the figure
     base_min: int  # anchor-weighted median of the ranges' lower ends
     base_max: int  # anchor-weighted median of the ranges' upper ends
     postings: int = 0  # distinct posting evidence, not the number of different ranges
+    newer: PostedBase | None = field(default=None, compare=False)  # the figure without its oldest year
 
     @property
     def mid(self) -> int:
         return (self.base_min + self.base_max) // 2
+
+    def no_older_than(self, year: int) -> PostedBase | None:
+        """What the postings of this year and later state, without the older ones."""
+        if self.year >= year:
+            return self
+        return self.newer.no_older_than(year) if self.newer is not None else None
 
 
 #: Filings a filed figure needs to lead the company's own posted range. A few filings
@@ -128,8 +135,9 @@ class LevelBase:
         the company would not make today."""
         if filed.filings < FILINGS_TO_LEAD_POSTED:
             return False
-        refuted = (posted.postings >= POSTINGS_TO_REFUTE_FILED and posted.year >= filed.year
-                   and not posted.base_min <= filed.base <= posted.base_max)
+        since = posted.no_older_than(filed.year)
+        refuted = (since is not None and since.postings >= POSTINGS_TO_REFUTE_FILED
+                   and not since.base_min <= filed.base <= since.base_max)
         return not refuted
 
     @property
@@ -352,6 +360,23 @@ def measured_grades(grades: Iterable[PayGrade]) -> list[PayGrade]:
             and not _only_the_word_engineer(grade.family, grade.anchor)]
 
 
+def _posted_figure(read: list[PayGrade], newer: PostedBase | None) -> PostedBase:
+    """The figure of these ranges. A newest year with at least half the postings weighs a
+    hair more, too little to matter but on an exact tie. Both ends read the same weights,
+    so the lower one never passes the upper."""
+    newest, total = max(g.year for g in read), sum(g.anchors for g in read)
+    leans = 2 * sum(g.anchors for g in read if g.year == newest) >= total
+    weighed = [(g.anchors * (total + 1 + (leans and g.year == newest)), g) for g in read]
+    return PostedBase(
+        year=min(g.year for g in read),
+        ranges=len({(g.base_min, g.base_max) for g in read}),
+        base_min=weighted_median((weight, g.base_min) for weight, g in weighed),
+        base_max=weighted_median((weight, g.base_max) for weight, g in weighed),
+        postings=total,
+        newer=newer,
+    )
+
+
 def posted_bases(*sources: Iterable[PayGrade]) -> dict[Key, PostedBase]:
     """Posted ranges -> the posted figure per key. The sources hold the same postings,
     the one to trust first: a later one answers only for a key's years no earlier one has."""
@@ -367,23 +392,12 @@ def posted_bases(*sources: Iterable[PayGrade]) -> dict[Key, PostedBase]:
     found: dict[Key, PostedBase] = {}
     for key, years in ranges.items():
         read: list[PayGrade] = []
+        figure: PostedBase | None = None
         for year in sorted(years, reverse=True):
             read += years[year]
-            if sum(g.anchors for g in read) >= POSTINGS_TO_LEAVE_OLDER_YEARS:
+            figure = found[key] = _posted_figure(read, newer=figure)
+            if figure.postings >= POSTINGS_TO_LEAVE_OLDER_YEARS:
                 break
-        # A newest year with at least half the postings weighs a hair more, too little to
-        # matter but on an exact tie. Both ends read the same weights, so the lower one
-        # never passes the upper.
-        newest, total = max(years), sum(g.anchors for g in read)
-        leans = 2 * sum(g.anchors for g in years[newest]) >= total
-        weighed = [(g.anchors * (total + 1 + (leans and g.year == newest)), g) for g in read]
-        found[key] = PostedBase(
-            year=-weighted_median((g.anchors, -g.year) for g in read),
-            ranges=len({(g.base_min, g.base_max) for g in read}),
-            base_min=weighted_median((weight, g.base_min) for weight, g in weighed),
-            base_max=weighted_median((weight, g.base_max) for weight, g in weighed),
-            postings=total,
-        )
     return found
 
 

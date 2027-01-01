@@ -401,7 +401,7 @@ def test_older_years_are_read_newest_first_and_only_until_there_are_five():
 ])
 def test_as_many_postings_of_two_years_take_the_newer_ones_range(older, newer):
     found = posted_bases([_grade(*older, 1, year=2026), _grade(*newer, 1, year=2027)])
-    assert found == {STAFF: PostedBase(2027, 2, *newer, 2)}
+    assert found == {STAFF: PostedBase(2026, 2, *newer, 2)}
 
 
 def test_one_new_posting_does_not_settle_a_tie_among_the_older_ones():
@@ -451,12 +451,22 @@ def test_one_posting_of_a_new_year_does_not_bring_back_the_filings_the_range_ref
     assert _level_from(monkeypatch, filed=filed, direct=after).base == 250_000
 
 
-def test_a_range_mostly_of_last_year_does_not_refute_this_years_filings(monkeypatch):
-    """One new posting does not make the older ones say what the company pays now."""
+@pytest.mark.parametrize(("older", "new", "base"), [
+    (9, 1, 160_000), (9, 2, 160_000), (1, 2, 160_000),
+    (9, 3, 250_000), (9, 4, 250_000), (9, 5, 250_000),
+])
+def test_only_postings_no_older_than_the_filings_refute_them(monkeypatch, older, new, base):
+    """Three of them do, however many older ones the range is read with; two never do."""
     filed = [_cell("staff software engineer", 2027, 40, 160_000)]
-    last_year = _stated(200_000, 300_000, 9, 2026)
-    assert _level_from(monkeypatch, filed=filed, direct=[last_year, _stated(200_000, 300_000, 1, 2027)]).base == 160_000
-    assert _level_from(monkeypatch, filed=filed, direct=[last_year, _stated(200_000, 300_000, 5, 2027)]).base == 250_000
+    direct = [_stated(200_000, 300_000, older, 2026), _stated(200_000, 300_000, new, 2027)]
+    assert _level_from(monkeypatch, filed=filed, direct=direct).base == base
+
+
+def test_filings_inside_the_new_range_stand_though_the_older_postings_say_less(monkeypatch):
+    found = _level_from(monkeypatch, filed=[_cell("staff software engineer", 2027, 40, 330_000)],
+                        direct=[_stated(200_000, 300_000, 9, 2026), _stated(300_000, 400_000, 4, 2027)])
+    assert found.posted is not None and (found.posted.base_min, found.posted.base_max) == (200_000, 300_000)
+    assert found.base == 330_000
 
 
 @pytest.mark.parametrize("new_year_is", ["direct", "measured"])
