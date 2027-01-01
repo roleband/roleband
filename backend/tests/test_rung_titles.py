@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import re
 import shutil
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from tracker.dataset_contract.rules import REVIEWED
+from tracker.enrich import level_mapper
 from tracker.enrich.classify import classify_family
 from tracker.enrich.level_mapper import full_read_can_state, read_level
 from tracker.levels import atlas, titles
@@ -91,7 +92,10 @@ def test_a_printed_rung_and_an_intern_outrank_a_phrase(plant):
     assert _read("apple", "Engineering Manager Intern").band is LevelBand.INTERN
 
 
-def test_a_phrase_decides_before_a_range_so_the_page_is_not_read_for_it(plant):
+@pytest.mark.parametrize("now", [datetime(2026, 12, 31, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)],
+                         ids=["the-measured-year", "the-year-after"])
+def test_a_phrase_decides_before_a_range_so_the_page_is_not_read_for_it(plant, monkeypatch, now):
+    monkeypatch.setattr(level_mapper, "_now", lambda: now)
     job = RawJob(company="google", req_id="x", title="Engineering Manager, Cloud Networking", url="")
     family = classify_family(job)
     assert full_read_can_state(job, family)  # control: a measured range could place it
