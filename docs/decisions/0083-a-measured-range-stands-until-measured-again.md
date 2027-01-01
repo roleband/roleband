@@ -28,8 +28,11 @@ range, nor its page read for one, until the tables were measured again.
   placed there. Raising every committed range by what a company gives in a year
   makes that rare, and the new year's own row corrects it.
 - Postings placed by a shared bound wait for the new year's measurement.
-- A refresh that finds a range's anchors in disagreement writes no row, so the
-  older row goes on answering for it.
+- A refresh measures one year and can only leave a range out of it. Where a new
+  year's postings disagree about a range, none calls it base pay, or they give it
+  per level, no row is written for that year and the older row goes on answering.
+  Ending it there needs a row that says a range names no level, which the tables
+  cannot hold.
 - `backend/tests/test_level_date.py` and `test_grade_shared_bound.py` hold the year
   change with a fixed clock.
 
