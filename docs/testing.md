@@ -715,10 +715,11 @@ exception is still needed. It skips where `gitleaks` is not installed; the
 backend workflow installs the same version the release export uses (8.30.1),
 checked against its release checksum, so in CI it always runs.
 
-A draft pull request starts only `hygiene.yml` and `links.yml`. The jobs of `backend.yml`,
+A draft pull request runs `hygiene.yml` and `links.yml` in full. `backend.yml`,
 `dashboard.yml`, `contract-drift.yml`, `mac-launcher.yml`, `windows.yml` and `codeql.yml`
-wait until it is marked ready for review, which starts them in full ([Required
-checks](#required-checks) says what a draft shows meanwhile). To test a draft's branch in
+skip their jobs on a draft, except the short one behind each required check ([Required
+checks](#required-checks) says what it reports), and run in full once the pull request is
+marked ready for review. To test a draft's branch in
 full without marking it ready, start the workflow by hand on that branch.
 [CONTRIBUTING.md](../CONTRIBUTING.md#several-pull-requests-on-the-same-files) says when a
 pull request should be a draft.
