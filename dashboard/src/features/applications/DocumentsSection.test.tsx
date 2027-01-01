@@ -19,7 +19,7 @@ import type { Chosen } from "./usePostingWorkspace";
 
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api")>()),
-  api: { documentFile: vi.fn(), agentAccess: vi.fn() },
+  api: { documentFile: vi.fn(), sentPosting: vi.fn(), agentAccess: vi.fn() },
 }));
 
 const NOW = new Date("2026-11-21T12:00:00Z");
@@ -53,7 +53,7 @@ const ROLE = { title: "Staff Engineer, Storage", company: "openai" };
 
 const drafted = (...drafts: ApplicationDocument[]): ApplicationDocuments => ({ drafts, for_review: [], submissions: [] });
 const submission = (id: number, sentAt: string, ...documents: ApplicationDocument[]): ApplicationSubmission => ({
-  id, sent_at: sentAt, documents,
+  id, sent_at: sentAt, posting: "kept", documents,
 });
 
 function renderSection(props: { documents?: ApplicationDocuments; preparing?: boolean; applied?: boolean; role?: typeof ROLE } = {}) {
@@ -98,10 +98,14 @@ const fileInputs = () => [...document.querySelectorAll<HTMLInputElement>('input[
 /** What a file drag carries: files, or only text dragged from a page. */
 const carrying = (types: string[], files: File[] = []) => ({ dataTransfer: { types, files, dropEffect: "none" } });
 
+/** What the reader's body is laid out for. */
+const shown = (doc: ApplicationDocument) => reader(doc)!.querySelector(".app-cv-reader-body")!.getAttribute("data-shown");
+
 let saved: { name: string; href: string }[];
 beforeEach(() => {
   saved = [];
   vi.mocked(api.documentFile).mockReset();
+  vi.mocked(api.sentPosting).mockReset();
   URL.createObjectURL = vi.fn(() => "blob:the-file");
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
@@ -319,6 +323,94 @@ describe("the reader", () => {
     show(drafted(word, letter));
     await userEvent.click(cvPage());
     expect(await within(reader(word)!).findByText(msg("applications-cv-no-preview"))).toBeInTheDocument();
+  });
+
+  it("turns a sent copy to the posting as it read on the day of the send, and back to the file", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    vi.mocked(api.sentPosting).mockResolvedValue({
+      kept: "kept", title: "Ledger Lead", description_text: "Run the ledger team",
+      description_sections: [{ key: "about", title: "The work", content: "Run the ledger team", lines: ["paragraph"] }],
+    });
+    const cv = cvDoc();
+    renderSection({ applied: true, documents: { drafts: [], for_review: [], submissions: [submission(7, "2026-11-18T12:00:00Z", cv)] } });
+    await userEvent.click(cvPage());
+    const dialog = within(reader(cv)!);
+    const turn = dialog.getByRole("button", { name: msg("applications-posting-then") });
+    // Named by the day RoleBand recorded, which is all it knows of when the person applied.
+    const say = msg("applications-posting-then-say", { day: recordDay("2026-11-18T12:00:00Z", NOW) });
+    expect(say).toContain("Nov 18");
+    expect(turn).toHaveAttribute("title", say);
+    await userEvent.click(turn);
+
+    expect(await dialog.findByRole("article", { name: say })).toBeInTheDocument();
+    expect(dialog.getByRole("heading", { name: "Ledger Lead", level: 1 })).toBeInTheDocument();
+    expect(dialog.getByRole("heading", { name: "The work", level: 2 })).toBeInTheDocument();
+    expect(shown(cv)).toBe("posting");
+    expect(dialog.getByText("Run the ledger team")).toBeInTheDocument();
+    expect(api.sentPosting).toHaveBeenCalledWith(101, 7, expect.any(AbortSignal));
+    expect(reader(cv)!.querySelector("iframe")).toBeNull();
+    // Download saves the file, which is not what is on screen.
+    expect(dialog.queryByRole("button", { name: msg("applications-cv-download") })).toBeNull();
+
+    await userEvent.click(dialog.getByRole("button", { name: msg("applications-cv-name") }));
+    await waitFor(() => expect(reader(cv)!.querySelector("iframe")).not.toBeNull());
+    expect(dialog.queryByText("Run the ledger team")).toBeNull();
+  });
+
+  it("says a send kept no posting without asking for one, and one whose text was never read by its title", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    vi.mocked(api.sentPosting).mockResolvedValue({ kept: "no_text", title: "Ledger Lead", description_text: null, description_sections: [] });
+    const cv = cvDoc();
+    const send = submission(7, "2026-11-18T12:00:00Z", cv);
+    const { show } = renderSection({ applied: true, documents: { drafts: [], for_review: [], submissions: [{ ...send, posting: "not_kept" }] } });
+    await userEvent.click(cvPage());
+    const dialog = within(reader(cv)!);
+    await userEvent.click(dialog.getByRole("button", { name: msg("applications-posting-then") }));
+    expect(dialog.getByText(msg("applications-posting-then-none"))).toBeInTheDocument();
+    expect(shown(cv), "a sentence stands in the middle, as any other the reader says").toBeNull();
+    expect(api.sentPosting).not.toHaveBeenCalled();
+
+    show({ drafts: [], for_review: [], submissions: [{ ...send, posting: "no_text" }] });
+    expect(await dialog.findByText(msg("applications-posting-then-no-text", { day: recordDay(send.sent_at, NOW) }))).toBeInTheDocument();
+    expect(dialog.getByRole("heading", { name: "Ledger Lead" })).toBeInTheDocument();
+    expect(shown(cv)).toBe("posting");
+  });
+
+  it("lays the reader out for a posting only once there is one: not while it is read, nor when it could not be", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    let fail!: (reason: Error) => void;
+    vi.mocked(api.sentPosting).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    vi.mocked(api.sentPosting).mockResolvedValueOnce({ kept: "kept", title: "Ledger Lead", description_text: "Run the ledger team", description_sections: [] });
+    const cv = cvDoc();
+    renderSection({ applied: true, documents: { drafts: [], for_review: [], submissions: [submission(7, "2026-11-18T12:00:00Z", cv)] } });
+    await userEvent.click(cvPage());
+    await waitFor(() => expect(shown(cv)).toBe("frame"));
+    const dialog = within(reader(cv)!);
+    await userEvent.click(dialog.getByRole("button", { name: msg("applications-posting-then") }));
+    expect(shown(cv), "while it is read").toBeNull();
+
+    fail(new Error("no answer"));
+    expect(await dialog.findByText(msg("applications-posting-then-read-failed"))).toBeInTheDocument();
+    expect(shown(cv), "once it could not be").toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: msg("common-try-again") }));
+    expect(await dialog.findByText("Run the ledger team")).toBeInTheDocument();
+    expect(shown(cv)).toBe("posting");
+  });
+
+  it("offers no posting on a draft, nor once the send is taken back while it shows", async () => {
+    vi.mocked(api.documentFile).mockResolvedValue(PDF);
+    vi.mocked(api.sentPosting).mockResolvedValue({ kept: "kept", title: "Ledger Lead", description_text: "Run the ledger team", description_sections: [] });
+    const cv = cvDoc();
+    const { show } = renderSection({ applied: true, documents: { drafts: [], for_review: [], submissions: [submission(7, "2026-11-18T12:00:00Z", cv)] } });
+    await userEvent.click(cvPage());
+    const dialog = within(reader(cv)!);
+    await userEvent.click(dialog.getByRole("button", { name: msg("applications-posting-then") }));
+    expect(await dialog.findByText("Run the ledger team")).toBeInTheDocument();
+
+    show(drafted(cv));
+    expect(dialog.queryByText("Run the ledger team")).toBeNull();
+    expect(dialog.queryByRole("button", { name: msg("applications-posting-then") })).toBeNull();
+    await waitFor(() => expect(reader(cv)!.querySelector("iframe")).not.toBeNull());
   });
 
   it("asks before discarding a letter: Cancel keeps it, Discard lets it go and closes the reader", async () => {

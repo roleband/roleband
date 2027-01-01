@@ -248,7 +248,7 @@ describe("the CV tab", () => {
   });
 
   it("asks nothing and weighs nothing once the CV went", () => {
-    show(detailWith({ documents: { drafts: [], for_review: [], submissions: [{ id: 1, sent_at: "2026-11-19T12:00:00Z", documents: [draft] }] } }));
+    show(detailWith({ documents: { drafts: [], for_review: [], submissions: [{ id: 1, sent_at: "2026-11-19T12:00:00Z", posting: "kept", documents: [draft] }] } }));
     expect(screen.queryByText("Did you hire any of the nine?")).toBeNull();
     expect(side().queryByRole("img")).toBeNull();
     expect(side().getByRole("heading", { name: msg("applications-documents-sent") })).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe("what the CV tab is about", () => {
   });
 
   it("is the draft that waits, before a chosen one, before a sent one", () => {
-    const sent = { id: 1, sent_at: "2026-11-19T12:00:00Z", documents: [{ ...draft, id: 3 }] };
+    const sent = { id: 1, sent_at: "2026-11-19T12:00:00Z", posting: "kept" as const, documents: [{ ...draft, id: 3 }] };
     const chosen = { ...draft, id: 5 };
     expect(tabCv(detailWith({ documents: { drafts: [chosen], for_review: [draft], submissions: [sent] } }))).toMatchObject({ doc: { id: 6 }, state: "waiting" });
     expect(tabCv(detailWith({ documents: { drafts: [chosen], for_review: [], submissions: [sent] } }))).toMatchObject({ doc: { id: 5 }, state: "ready" });

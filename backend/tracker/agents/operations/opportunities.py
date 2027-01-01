@@ -546,13 +546,13 @@ def bounded_detail(fields: dict[str, Any], *, tier: ToolTier, start: int | None 
     room = budget - len(shell.model_dump_json().encode())
     if notes and pursuit is not None and (room < 0 or start is not None):
         # A read from a point is for the description; the notes are read whole elsewhere.
-        kept_notes = "" if start is not None else _cut(notes, json_size(notes) - 2 + room)
+        kept_notes = "" if start is not None else cut_at_word(notes, json_size(notes) - 2 + room)
         shell = shell.model_copy(update={"pursuit": pursuit.model_copy(update={"notes": kept_notes})})
         excerpt = excerpt.model_copy(update={"kept_notes_chars": len(kept_notes)})
         # On a first read the notes' word-boundary slack is no room for a
         # scrap of description; on a read from a point the room is what is left.
         room = 0 if start is None else budget - len(shell.model_dump_json().encode())
-    kept = _cut(rest, room)
+    kept = cut_at_word(rest, room)
     notes_cut = bool(notes) and excerpt.kept_notes_chars != len(notes or "")
     bounded = shell.model_copy(update={"description": kept, "excerpt": excerpt.model_copy(update={
         "kept_chars": len(kept),
@@ -584,7 +584,7 @@ def _continuations(opportunity_id: int, tier: ToolTier, description_from: int | 
     return calls
 
 
-def _cut(text: str, room: int) -> str:
+def cut_at_word(text: str, room: int) -> str:
     """The longest prefix of `text` that ends at a word and whose JSON string
     takes at most `room` more bytes than an empty one; JSON escapes counted."""
     if room <= 0:

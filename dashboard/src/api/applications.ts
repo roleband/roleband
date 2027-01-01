@@ -138,6 +138,9 @@ export const applicationsApi = {
     postJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents`, document),
   documentFile: (jobId: number, documentId: number, signal?: AbortSignal) =>
     getBlob(`/api/jobs/${jobId}/pursuit/documents/${documentId}`, signal),
+  /** The posting as it read when that application was recorded as sent. */
+  sentPosting: (jobId: number, submissionId: number, signal?: AbortSignal) =>
+    getJSON<Schemas["SentPostingResponse"]>(`/api/jobs/${jobId}/pursuit/submissions/${submissionId}/posting`, signal),
   discardDraft: (jobId: number, documentId: number) =>
     deleteJSON<Schemas["ApplicationDocumentsResponse"]>(`/api/jobs/${jobId}/pursuit/documents/${documentId}`),
   /** The person chooses the CV their assistant made: it is the one to send. */
