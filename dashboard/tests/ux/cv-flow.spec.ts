@@ -339,6 +339,89 @@ test("a CV chosen in another window is never deleted unasked", async ({ page, is
   expect(role.writes).toEqual(["choose 6"]);
 });
 
+/** A CV that went with an application, open in its reader. */
+async function openSent(page: Page, posting: "kept" | "not_kept") {
+  const sent = cv(6, "Robin CV, OpenAI.pdf");
+  await installRole(page, {
+    saved: true, stage: "applied",
+    documents: { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: new Date().toISOString(), posting, documents: [sent] }] },
+  });
+  await mockGet(page, `/api/jobs/${ID}/pursuit/submissions/9/posting`, (route) => route.fulfill({ json: {
+    kept: "kept", title: "Ledger Lead", description_text: "Keep the ledger",
+    description_sections: [
+      { key: "about", title: "The work", content: "What you own\nKeep the ledger", lines: ["heading", "paragraph"] },
+      { key: "pay_and_benefits", title: "Pay", content: "$200,000 a year", lines: ["paragraph"] },
+    ],
+  } }));
+  await page.goto(`${URL_OF}?tab=workspace`);
+  await detail(page).locator(".jd-aside").getByRole("button", { name: msg("applications-cv-open") }).click();
+  const reader = page.getByRole("dialog", { name: sent.filename });
+  await reader.getByRole("button", { name: msg("applications-posting-then"), exact: true }).click();
+  return reader;
+}
+
+test("the kept posting's title, headings and text each read a step under the one before, at any width", async ({ page }) => {
+  const reader = await openSent(page, "kept");
+  await expect(reader.getByRole("heading", { name: "Ledger Lead" })).toBeVisible();
+  const size = (name: string) => reader.getByRole("heading", { name }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [title, section, pay, inside] = [await size("Ledger Lead"), await size("The work"), await size("Pay"), await size("What you own")];
+    expect(pay, `every section's heading is one size (${width})`).toBe(section);
+    expect(title, `the title leads (${width})`).toBeGreaterThan(section);
+    expect(section, `a section leads the headings inside it (${width})`).toBeGreaterThan(inside);
+    const words = await reader.getByText("Keep the ledger").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(inside, `no heading is smaller than the text (${width})`).toBeGreaterThanOrEqual(words);
+  }
+});
+
+test("a send that kept no posting says so in the middle of its reader", async ({ page }) => {
+  const reader = await openSent(page, "not_kept");
+  const note = (await reader.getByText(msg("applications-posting-then-none")).boundingBox())!;
+  const body = (await reader.locator(".app-cv-reader-body").boundingBox())!;
+  expect(Math.abs(note.x + note.width / 2 - (body.x + body.width / 2))).toBeLessThan(2);
+  expect(Math.abs(note.y + note.height / 2 - (body.y + body.height / 2))).toBeLessThan(2);
+});
+
+for (const language of ["en", "es", "zh-Hans"]) {
+  test(`a CV just marked sent keeps its state and controls on one line, and on a phone the controls on one under it (${language})`, async ({ page }) => {
+    const draft = cv(6, "Robin CV, OpenAI.pdf");
+    const role = await installRole(page, { saved: true, stage: "applied", documents: { drafts: [draft], for_review: [], submissions: [] } });
+    await mockGet(page, "/api/settings/locale", (route) => route.fulfill({ json: { language, region: null } }));
+    await mockApi(page, "POST", `/api/jobs/${ID}/pursuit/submissions`, (route) => {
+      // The longest day and time the head says: one of another year.
+      const sent = { id: 9, sent_at: new Date(new Date().getFullYear() - 1, 10, 28, 22, 48).toISOString(), posting: "kept" as const, documents: [draft] };
+      role.documents = { drafts: [], for_review: [], submissions: [sent] };
+      return route.fulfill({ json: { documents: role.documents } });
+    });
+    await page.goto(`${URL_OF}?tab=workspace`);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await page.locator('.jd-aside [data-kind="cv"] button').first().click();
+    const head = page.getByRole("dialog", { name: draft.filename }).locator(".app-cv-reader-head");
+    // Mark as sent is the first control of a draft to send.
+    await head.getByRole("button").first().click();
+    await expect(head.getByRole("button")).toHaveCount(4);
+    for (const [width, rows] of [[1280, 1], [390, 2]]) {
+      await page.setViewportSize({ width, height: 800 });
+      const line = await head.evaluate((el) => {
+        const box = (one: Element) => one.getBoundingClientRect();
+        const says = [...el.querySelector(".app-cv-reader-title")!.children].map(box);
+        const controls = [...el.querySelectorAll("button")].map(box);
+        const rows = (all: DOMRect[]) => new Set(all.map((one) => Math.round((one.top + one.height / 2) / 4))).size;
+        const all = [...says, ...controls];
+        const edge = box(el);
+        return {
+          rows: rows(all), controlRows: rows(controls),
+          inside: all.every((one) => one.left >= edge.left && one.right <= edge.right),
+          over: all.some((one, at) => all.slice(at + 1).some((two) =>
+            one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom)),
+        };
+      });
+      expect(line, `${width} wide`).toEqual({ rows, controlRows: 1, inside: true, over: false });
+    }
+  });
+}
+
 test("the reader's head keeps its controls on one line, and Ask for changes keeps the draft in view", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones are not supported");
   await assistants(page, ["claude-code", "codex"]);

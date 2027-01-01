@@ -5,6 +5,8 @@ read a role's documents, and the reading of the person's background each was
 made from. [Decision 0074](0074-an-assistants-cv-waits-for-the-person.md) lets it
 put a CV on a role to wait for the person, which is no draft in the sense below
 until they choose it: it is never sent. Every other write stays the person's.
+[Decision 0087](0087-a-send-keeps-the-posting-as-it-read.md) has each application
+keep the posting as it read when it was recorded as sent.
 
 ## Context
 

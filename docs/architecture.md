@@ -1866,7 +1866,8 @@ operation whose first declared data class is not shared is refused as
 and `capabilities` shows it unavailable for that reason. An operation that
 declares `every_class_required` is refused, and shown unavailable, the same way
 while any class it declares is not shared, because each class is in every
-answer it gives (`pursuits.documents`, `pursuits.document_file`); one that
+answer it gives (`pursuits.documents`, `pursuits.document_file`,
+`pursuits.sent_posting`); one that
 declares `required_classes` is, while any of that many leading classes is not
 shared (`offer.compare` and `offer.notes.patch` need the offer and the pursuit,
 not the posting or the estimate). Otherwise an
@@ -2192,8 +2193,20 @@ or choosing a CV ticks it. Each application sent is a
 Researching or Networking to Applied or later), or Mark as sent in the reader
 (`POST .../submissions`), moves every draft to send onto a new submission, where it
 never changes; a copy that was sent is refused replace and discard
-(`document-sent`). Taking a send back (`DELETE .../submissions/{id}`) returns
-its copies to drafts. An assistant's move, a later move, a return from an
+(`document-sent`). The submission keeps the posting as it read at `sent_at`, the
+moment the send was recorded (`posting_title`, `posting_text`, `posting_sections`),
+since a later scan writes the employer's edits over the job's. Only `submit_drafts`
+writes it, for both ways of sending. The lists say what was kept (`posting`: `kept`, `no_text` where only the
+title was known, `not_kept` for a send recorded with none, which is never answered
+with the posting as it reads now), and the words are read alone
+(`GET .../submissions/{id}/posting`, and `pursuits.sent_posting` for an assistant
+while the person shares both `private_pursuit` and `public_posting`). That operation
+answers the role's first send unless one is named, since a letter marked as sent later
+keeps the words of its own day, and lists the others (`other_submissions`); sections
+with no room beside the text are left out and counted (`omitted_sections`)
+([0087](decisions/0087-a-send-keeps-the-posting-as-it-read.md)). Taking a send
+back (`DELETE .../submissions/{id}`) returns its copies to drafts, and the kept
+posting goes with the submission. An assistant's move, a later move, a return from an
 ending, or a draft kept after applying sends nothing
 ([0047](decisions/0047-a-role-keeps-every-cv-and-letter-it-sent.md)).
 Every change to a document is a `pursuit_events` row whose `detail.documents`
@@ -2205,7 +2218,7 @@ event), the send taken back, discarded. An event from before letters were
 kept tells one CV change as `detail.cv` and reads the same way. Reading or
 downloading a file, or sending with nothing to send, records nothing;
 `backend/tests/test_tailor_cv_step_db.py`, `test_role_documents_db.py` and
-`test_cv_draft_review_db.py` hold them.
+`test_cv_draft_review_db.py` hold them, and `test_sent_posting_db.py` the kept posting.
 The role's page saves the notes over the text it started from (`notes_was`):
 notes written elsewhere meanwhile are refused with `notes-moved`, and the page
 merges the two and saves again. The person's saves from the page fold into

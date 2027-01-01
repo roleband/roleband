@@ -2097,6 +2097,7 @@
 /* The CV open to read: one row of its state and the file's tools over the
    file, which fills the dialog to its edges. */
 .app-cv-reader {
+  container: cv-reader / inline-size;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -2117,6 +2118,25 @@
   gap: var(--app-space-2);
   min-width: 0;
   margin: 0 auto 0 0;
+}
+
+/* Narrower than the state, its moment and the controls need side by side: the
+   state takes a line of its own over the controls, and a control with a word
+   shows no icon beside it, so that they share one line in every language. */
+@container cv-reader (max-width: 680px) {
+  .app-cv-reader-head {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-inline-start: var(--app-space-3);
+  }
+
+  .app-cv-reader-title {
+    flex: 1 0 100%;
+  }
+
+  .app-cv-reader-head > .ui-btn:not(.ui-btn-icon) > svg {
+    display: none;
+  }
 }
 
 /* Close stands apart from what acts on the file. */
@@ -2159,7 +2179,8 @@
 }
 
 .app-cv-reader-body[data-shown="frame"],
-.app-cv-reader-body[data-shown="text"] {
+.app-cv-reader-body[data-shown="text"],
+.app-cv-reader-body[data-shown="posting"] {
   place-items: stretch;
 }
 
@@ -2177,6 +2198,48 @@
   font-size: var(--app-type-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The posting as it read on the day of the send, in the long read's sizes:
+   its title, every section's heading, then the text, each a step under the
+   one before, and a heading inside a section at the text's size. They are
+   said here so that they hold at every width: the posting's page steps its
+   headings down where it goes to one column, and the title here is not its. */
+.app-cv-reader-posting {
+  padding: var(--app-space-4) var(--app-space-5);
+  overflow: auto;
+  background: var(--app-surface);
+}
+
+.app-cv-reader-posting > h1 {
+  margin: 0 0 var(--app-space-2);
+  font-size: var(--app-type-read-title);
+  font-weight: var(--app-weight-name);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.app-cv-reader-posting .jd-section h2 {
+  font-size: var(--app-type-read-head);
+}
+
+.app-cv-reader-posting .jd-section h3 {
+  font-size: var(--app-type-read);
+}
+
+.app-cv-reader-posting .jd {
+  color: var(--app-text);
+  font-size: var(--app-type-read);
+  line-height: 1.62;
+}
+
+/* The headings scroll with their words: only the posting's page draws the
+   ground a held heading needs. The pay statement's keeps the place its tint
+   gives it. */
+.app-cv-reader-posting .jd-section:not(.jd-section-pay_and_benefits) h2 {
+  position: static;
+  margin-top: 0;
+  padding: var(--app-space-4) 0 var(--app-space-2);
 }
 
 .app-cv-reader-note {

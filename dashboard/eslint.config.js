@@ -218,8 +218,9 @@ export default [
     // A window's body that scrolls with nothing focusable inside takes a Tab
     // stop, or the keyboard cannot scroll it (axe: scrollable-region-focusable).
     // The preset reads any tabIndex on a div as making a static element
-    // focusable; this one is focusable only while it scrolls.
-    files: ['src/ui/Dialog.tsx'],
+    // focusable; the dialog's is focusable only while it scrolls, and the kept
+    // posting in a document's reader is a box that scrolls in one that does not.
+    files: ['src/ui/Dialog.tsx', 'src/features/applications/DocumentsSection.tsx'],
     rules: { 'jsx-a11y-x/no-noninteractive-tabindex': 'off' },
   },
   {

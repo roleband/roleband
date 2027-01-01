@@ -599,7 +599,8 @@ TABLE_OWNERS: dict[str, TableOwnership] = {
         writers=("tracker/agents/cv_notes.py",),
         readers=("tracker/agents/cv_notes.py",),
     ),
-    # Each time the person sent an application for a role.
+    # Each time the person sent an application for a role, with the posting as
+    # it read when the send was recorded.
     "pursuit_submissions": TableOwnership(
         claim="user",
         lifecycle="authored",

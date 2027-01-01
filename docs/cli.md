@@ -1258,6 +1258,21 @@ roleband pursuits save-cv-notes OPPORTUNITY_ID --if-revision IF_REVISION [option
 - `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
 - `--idempotency-key KEY`: send under this key; a retry under it never writes twice (default: a new one).
 
+#### `roleband pursuits sent-posting`
+
+Read the posting as it read on the day an application for it was recorded as sent, whatever the employer changed since: what to prepare an interview from. The role's first application, unless one is named.
+Operation `pursuits.sent_posting`. Reads **Progress and notes**, **Postings**.
+
+```
+roleband pursuits sent-posting OPPORTUNITY_ID [options]
+```
+
+- `OPPORTUNITY_ID`: The opportunity the pursuit is about.
+- `--description-from DESCRIPTION_FROM`: Read the text from this character on, as continue_with gives it.
+- `--submission-id SUBMISSION_ID`: The application sent, by its id in other_submissions, or under submissions in pursuits.documents. The role's first when left out.
+- `--tier VALUE`: The caller's tool tier, which bounds one part of the text. Default small. One of `small`, `standard`, `full`.
+- `--input @FILE|-`: the input as one JSON object, from a file or stdin; arguments and flags add the fields it leaves out, and a field given both ways is refused.
+
 ### radar
 
 Radar counts, first setup and filters.

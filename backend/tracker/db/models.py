@@ -1793,6 +1793,12 @@ class PursuitSubmission(Base):
 
     A submission's documents never change: a draft becomes part of one when
     it is sent, and only taking the send back returns it to a draft.
+
+    `posting_title`, `posting_text` and `posting_sections` are the posting as
+    the engine held it when the send was recorded, at `sent_at`, since a later
+    read of it overwrites the job's own. They are written with the row and
+    never again. All three are null on a send whose posting was not kept, and
+    `posting_text` alone where the posting's text had not been read.
     """
 
     __tablename__ = "pursuit_submissions"
@@ -1802,8 +1808,16 @@ class PursuitSubmission(Base):
         ForeignKey("pursuits.id", ondelete="CASCADE"), nullable=False
     )
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    posting_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    posting_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    posting_sections: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     __table_args__ = (
+        CheckConstraint(
+            "(posting_title IS NULL) = (posting_sections IS NULL) "
+            "AND (posting_title IS NOT NULL OR posting_text IS NULL)",
+            name="ck_pursuit_submission_posting",
+        ),
         # The target of the documents' foreign key, which keeps a document on
         # a submission of its own role.
         UniqueConstraint("id", "pursuit_id", name="uq_pursuit_submission_pursuit"),

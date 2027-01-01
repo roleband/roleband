@@ -16,6 +16,11 @@ Notable changes to RoleBand, newest first. The format follows
 - **Your assistant no longer asks for a CV you already gave it.** When it makes a
   first CV for a role, it can read back the CV you stored for Top picks. This works
   only while you share your profile with assistants, in Settings › AI.
+- **An application keeps the posting as it read then.** Employers edit postings and
+  take them down. When you record a CV or letter as sent, RoleBand now keeps the
+  posting with it. Open what you sent and press Posting. Your assistant can read it
+  too, to prepare you for an interview. Applications recorded before this update have
+  no copy.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.

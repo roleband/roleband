@@ -10,7 +10,9 @@ two rungs in two families, and a company revises its ranges from year to year. A
 measured range stands for every later year until that same range is measured
 again (`standing_ranges`), and for no earlier one: a company that has revised
 its ranges posts figures that match almost no row, so an old row goes quiet
-rather than wrong. Each row names the anchor: a title read by that family's own
+rather than wrong. Where a later year's postings say the range names no one level,
+its row carries that year as `ended` and places nothing from it on; it still places
+the years before, and prices them. Each row names the anchor: a title read by that family's own
 rules (`levels.titles`) that states the rung, and how many of the range's
 postings anchored it. A row exists only where at least two anchors agree on
 four of every five; the dissenting postings are never guessed into agreement.
@@ -69,18 +71,31 @@ class PayGrade:
     anchors: int  # postings at this range whose title stated it
     #: The band, for a company with no ladder to name a rung on (`pay_bands.csv`).
     band: LevelBand | None = None
+    #: The first year whose postings say this range names no one level, or None.
+    ended: int | None = None
+
+    def stands_in(self, year: int) -> bool:
+        return self.year <= year and (self.ended is None or year < self.ended)
+
+
+def _ended(row: dict[str, str]) -> int | None:
+    return int(row["ended"]) if row["ended"] else None
+
+
+def _load_grades() -> tuple[PayGrade, ...]:
+    return tuple(
+        PayGrade(
+            row["company"], row["family"], int(row["base_min"]), int(row["base_max"]),
+            int(row["year"]), row["rung"], row["anchor"], int(row["anchors"]), ended=_ended(row),
+        )
+        for row in read_rows(PAY_GRADES_TABLE)
+    )
 
 
 #: Google's per-grade ranges, from `tracker/levels/atlas/pay_grades.csv`.
 #: Ranges a thousand dollars apart at the top ($207k-$300k and $207k-$301k)
 #: are separate rows: both are posted, each is anchored.
-PAY_GRADES: tuple[PayGrade, ...] = tuple(
-    PayGrade(
-        row["company"], row["family"], int(row["base_min"]), int(row["base_max"]),
-        int(row["year"]), row["rung"], row["anchor"], int(row["anchors"]),
-    )
-    for row in read_rows(PAY_GRADES_TABLE)
-)
+PAY_GRADES: tuple[PayGrade, ...] = _load_grades()
 
 
 def _load_bands() -> tuple[PayGrade, ...]:
@@ -89,7 +104,7 @@ def _load_bands() -> tuple[PayGrade, ...]:
     return tuple(
         PayGrade(
             row["company"], row["family"], int(row["base_min"]), int(row["base_max"]),
-            int(row["year"]), None, row["anchor"], int(row["anchors"]), LevelBand(row["band"]),
+            int(row["year"]), None, row["anchor"], int(row["anchors"]), LevelBand(row["band"]), _ended(row),
         )
         for row in read_rows(PAY_BANDS_TABLE)
     )
@@ -110,19 +125,25 @@ def _by_cell(grades: Iterable[PayGrade]) -> dict[tuple[str, str], tuple[PayGrade
 _BY_CELL = _by_cell((*PAY_GRADES, *PAY_BANDS))
 
 
+def _newest_rows(company: str, family: str, year: int) -> dict[tuple[int, int], PayGrade]:
+    """Of each range of one company's family, its newest row measured in `year` or
+    before, whether it still stands or has ended."""
+    newest: dict[tuple[int, int], PayGrade] = {}
+    for row in _BY_CELL.get((company, family), ()):
+        if row.year <= year:
+            newest.setdefault((row.base_min, row.base_max), row)
+    return newest
+
+
 def standing_ranges(company: str, family: str, year: int) -> dict[tuple[int, int], PayGrade]:
     """The measured ranges of one company's family that hold for a posting of
     `year`, by range: of each range, its newest row measured in that year or
-    before.
+    before, unless that row has ended by then. An older row never answers in its place.
 
     Ranges stand one by one, never as a whole year. A new year is measured a few
     ranges at a time, and its first row says nothing of the company's others.
     """
-    standing: dict[tuple[int, int], PayGrade] = {}
-    for row in _BY_CELL.get((company, family), ()):
-        if row.year <= year:
-            standing.setdefault((row.base_min, row.base_max), row)
-    return standing
+    return {pay: row for pay, row in _newest_rows(company, family, year).items() if row.stands_in(year)}
 
 
 def has_measured_ranges(company: str, family: str | None, year: int) -> bool:
@@ -176,16 +197,18 @@ def grade_for_pay(
     of its own.
 
     The exact range answers first, across the whole lineage, so a measured range
-    is never passed over for a bound shared with another.
+    is never passed over for a bound shared with another. A range that has ended
+    answers too, with no grade: neither a parent's row nor a shared bound may name
+    the level its own postings do not.
     """
     if family is None:
         return None
     # The measured ranges are kept in whole units.
     base_min, base_max = int(base_min), int(base_max)
     for slug in lineage(company):
-        grade = standing_ranges(slug, family, year).get((base_min, base_max))
-        if grade is not None:
-            return grade
+        row = _newest_rows(slug, family, year).get((base_min, base_max))
+        if row is not None:
+            return row if row.stands_in(year) else None
     for slug in lineage(company):
         rows = tuple(row for row in _BY_CELL.get((slug, family), ()) if row.year == year)
         if not _sharing_rows(rows, base_min, base_max):
