@@ -21594,7 +21594,7 @@ export interface operations {
                 file_from?: number | null;
                 /** @description The manifest's sha256, as continue_with gives it, so parts of two files are never joined. */
                 file_sha256?: string | null;
-                /** @description The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one, or the last file stored when none does. */
+                /** @description The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one still held, or the last file stored when none does. */
                 document_id?: number | null;
             };
             header?: never;
