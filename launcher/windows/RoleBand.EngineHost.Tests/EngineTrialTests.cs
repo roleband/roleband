@@ -99,25 +99,31 @@ public sealed class EngineTrialTests
         Assert.AreEqual(firstPort, session.Snapshot.Port?.Blocked, ReadLog(state));
         Assert.AreEqual(EngineState.Preparing, session.Snapshot.State);
         Assert.AreEqual(firstPort, SelectedPort(state), "A conflict preserves the saved choice.");
-        var suggested = session.Snapshot.Port?.Suggested ?? throw new AssertFailedException("No replacement offered.");
+        var suggested = session.Snapshot.Port?.Suggested
+            ?? throw new AssertFailedException($"No replacement offered after port {firstPort}.");
+        int replacement;
         using (var raced = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true })
         {
             raced.Bind(new IPEndPoint(IPAddress.Loopback, suggested));
             await session.ChoosePortAsync(suggested);
             deadline.Restart();
             while (session.Snapshot.Port?.Blocked != suggested && deadline.Elapsed < TimeSpan.FromSeconds(15)) await Task.Delay(100);
-            Assert.AreEqual(suggested, session.Snapshot.Port?.Blocked, "The suggested port is rechecked when chosen.");
+            var next = session.Snapshot.Port;
+            Assert.AreEqual(suggested, next?.Blocked, "The suggested port is rechecked when chosen.");
             Assert.AreEqual(firstPort, SelectedPort(state));
+            // The engine retries a blocked port and takes it once it is free, so the port stays held until the engine serves
+            // the replacement.
+            replacement = next?.Suggested
+                ?? throw new AssertFailedException($"No replacement offered after port {suggested}.");
+            await session.ChoosePortAsync(replacement);
+            deadline.Restart();
+            while (session.Snapshot.State != EngineState.Ready && deadline.Elapsed < TimeSpan.FromSeconds(120))
+            {
+                Assert.AreNotEqual(EngineState.Attention, session.Snapshot.State, session.Snapshot.Diagnostic);
+                await Task.Delay(100);
+            }
+            Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         }
-        var replacement = session.Snapshot.Port?.Suggested ?? throw new AssertFailedException("No next replacement offered.");
-        await session.ChoosePortAsync(replacement);
-        deadline.Restart();
-        while (session.Snapshot.State != EngineState.Ready && deadline.Elapsed < TimeSpan.FromSeconds(120))
-        {
-            Assert.AreNotEqual(EngineState.Attention, session.Snapshot.State, session.Snapshot.Diagnostic);
-            await Task.Delay(100);
-        }
-        Assert.AreEqual(EngineState.Ready, session.Snapshot.State, ReadLog(state));
         Assert.AreEqual(replacement, SelectedPort(state));
         Assert.AreEqual(replacement, session.Snapshot.Port?.Candidate);
         using var resumed = new EngineClient(state, configuration.Release);
@@ -159,11 +165,12 @@ public sealed class EngineTrialTests
     }
 
     /// <summary>A serving engine moves to a free port without restarting, keeps the old one until the new one is accepted, and
-    /// answers a move to a port in use by staying where it is. Returns the port it serves.</summary>
+    /// answers a move to a port in use by staying where it is. Returns the port it serves, which has free ports after it
+    /// for the engine to offer.</summary>
     private static async Task<int> ExerciseMove(EngineSession session, string state, int from, int total)
     {
         var engine = session.Snapshot.ProcessId;
-        var target = TestPorts.Free();
+        var target = TestPorts.FreeWithNextTwo();
         var request = (await session.MovePortAsync(target)).Request;
         var deadline = Stopwatch.StartNew();
         while (!(session.Snapshot is { State: EngineState.Ready, Port: { Settled: true } served } && served.Selected == target)
