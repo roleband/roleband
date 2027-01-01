@@ -4,15 +4,11 @@ Notable changes to RoleBand, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.5]
 
-- **Remote, hybrid or on-site is read from the posting itself.** Many careers sites
-  leave that field empty, and some contradict the posting. What the posting says now
-  comes first, so far more roles have an answer. One that contradicts itself reads
-  Unclear, which the Radar can filter by. English postings only.
-- **Workday scans wait when a careers site limits requests.** RoleBand pauses
-  scans and posting reads to that site. Other sites continue updating, and
-  jobs already on your Board stay available.
+What you tell your assistant is kept for the next CV, and what you sent is kept with
+the posting it answered. Atlassian, NVIDIA and Shopify are read again.
+
 - **Your assistant remembers what you told it.** What you say about yourself while you
   make one CV is ready for the next one, in any assistant you connect, with the day you
   said it. Settings › AI lists all of it: read it, correct it, pin what matters for
@@ -22,10 +18,6 @@ Notable changes to RoleBand, newest first. The format follows
   notes on roles, your comments and your interview notes, which may name other people.
   It can only while you share both Progress and notes and your profile, in
   Settings › AI.
-- **Backups include your CVs, letters and background documents.** They held only the
-  database before, so a lost file could not be brought back. Each backup now copies the
-  files beside it and checks that every one is whole. A file you discard or replace keeps
-  its copy in the backups folder.
 - **Your assistant no longer asks for a CV you already gave it.** When it makes a
   first CV for a role, it can read back the CV you stored for Top picks. This works
   only while you share your profile with assistants, in Settings › AI.
@@ -34,6 +26,14 @@ Notable changes to RoleBand, newest first. The format follows
   posting with it. Open what you sent and press Posting. Your assistant can read it
   too, to prepare you for an interview. Applications recorded before this update have
   no copy.
+- **Backups include your CVs, letters and background documents.** They held only the
+  database before, so a lost file could not be brought back. Each backup now copies the
+  files beside it and checks that every one is whole. A file you discard or replace keeps
+  its copy in the backups folder.
+- **Remote, hybrid or on-site is read from the posting itself.** Many careers sites
+  leave that field empty, and some contradict the posting. What the posting says now
+  comes first, so far more roles have an answer. One that contradicts itself reads
+  Unclear, which the Radar can filter by. English postings only.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.
@@ -42,6 +42,17 @@ Notable changes to RoleBand, newest first. The format follows
   the same roles. Roles you saved stay as they are, and a role opens on that site.
 - **Shopify's roles are read again.** Its careers page was rebuilt, so every scan
   failed. RoleBand now reads the new page, with each role's full text and date.
+- **Workday scans wait when a careers site limits requests.** RoleBand pauses
+  scans and posting reads to that site. Other sites continue updating, and
+  jobs already on your Board stay available.
+- **Levels from pay carry into the new year.** A posting whose title names no level can
+  take one from its pay range. That stopped working for postings dated 2027, because
+  every range was measured in 2026. A measured range now stands until it is measured
+  again. Ranges that place a level are refreshed too, for over 100 more companies.
+- **Pay figures hold steadier.** The first posting of a new year no longer replaces a
+  whole year of earlier ones. Where a posting gives a range for each of several
+  levels, a figure takes only the range of its own level. Base pay with a bonus or
+  commission added is total pay, and "base pay ranges" are read as base.
 
 ## [0.5.4]
 
