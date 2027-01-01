@@ -745,6 +745,8 @@ LEFT_OUT_BY: dict[tuple[str, DataClass], str] = {
         "test_cv_notes_db::test_the_notes_need_the_pursuit_and_the_background_shared",
     ("pursuits.draft_cv", "candidate"):
         "test_cv_draft_review_db::test_a_draft_needs_the_pursuit_and_the_background_shared",
+    ("pursuits.sent_posting", "public_posting"):
+        "test_sent_posting_db::test_an_assistant_reads_it_only_while_pursuits_and_postings_are_shared",
     ("pursuits.documents", "candidate"):
         "test_pursuit_documents_agent_db::test_both_reads_need_the_pursuit_and_the_background_shared",
     ("applications.board", "public_posting"):

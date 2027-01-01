@@ -2425,7 +2425,11 @@
     "    id SERIAL NOT NULL,",
     "    pursuit_id INTEGER NOT NULL,",
     "    sent_at TIMESTAMP WITH TIME ZONE NOT NULL,",
+    "    posting_title TEXT,",
+    "    posting_text TEXT,",
+    "    posting_sections JSONB,",
     "    PRIMARY KEY (id),",
+    "    CONSTRAINT ck_pursuit_submission_posting CHECK ((posting_title IS NULL) = (posting_sections IS NULL) AND (posting_title IS NOT NULL OR posting_text IS NULL)),",
     "    CONSTRAINT uq_pursuit_submission_pursuit UNIQUE (id, pursuit_id),",
     "    FOREIGN KEY(pursuit_id) REFERENCES pursuits (id) ON DELETE CASCADE",
     ")"

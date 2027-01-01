@@ -19,6 +19,8 @@ Everything weaker is refused, and the refusals are the point of this file:
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tracker.levels.pay_grades import (
@@ -212,6 +214,32 @@ def test_a_new_years_first_row_leaves_the_companys_other_ranges_standing(table):
     assert rung(163_000, 236_000, 2026) == "L5"  # and never rewrites the year before it
     assert rung(163_000, 236_000, 2028) == "L4"
     assert rung(163_000, 236_000, 2025) is None
+
+
+def test_an_ended_range_is_not_read_by_a_bound_it_shares(table):
+    """The new year's postings said this range names no level. A neighbour measured that
+    year, one bound moved, would otherwise name one for it."""
+    senior = _row(207_000, 300_000, "L5")
+    table((replace(senior, ended=2027), _row(207_000, 301_000, "L6", year=2027)))
+
+    assert grade_for_pay("acme", "software_engineering", 207_000, 300_000, 2027) is None
+    assert grade_for_pay("acme", "software_engineering", 207_000, 300_000, 2026) == replace(senior, ended=2027)
+    # Control: with no row of its own, the shared bound does answer.
+    assert grade_for_pay("acme", "software_engineering", 207_000, 302_000, 2027).rung == "L6"
+
+
+def test_a_childs_ended_range_is_not_settled_by_its_parent(table):
+    child = _row(207_000, 300_000, "L5", company="google-deepmind")
+    parent = _row(207_000, 300_000, "L6", company="google")
+    table((replace(child, ended=2027), parent))
+
+    def rung(year: int) -> str | None:
+        grade = grade_for_pay("google-deepmind", "software_engineering", 207_000, 300_000, year)
+        return grade.rung if grade else None
+
+    assert (rung(2026), rung(2027)) == ("L5", None)
+    table((parent,))
+    assert rung(2027) == "L6"
 
 
 # --- against the tables as committed -------------------------------------- #

@@ -928,6 +928,16 @@ applications-documents-history-letter = letter
 applications-documents-history-ready = Ready to send: { $file }
 # kind=status note="A line in Document history: a CV the person's assistant made that waits for their review; $file is applications-cv-name, a link that opens it"
 applications-documents-history-review = To review: { $file }
+# kind=button note="In the reader's head of a CV or letter that was sent: turns the reader to the posting as it read on the day of the send. Pressed again, the button there names the CV or the letter and turns back"
+applications-posting-then = Posting
+# kind=tooltip note="On hover over Posting in a sent CV or letter's reader, and the name of the text it shows, for a screen reader; $day is the day the application was recorded as sent, Nov 18"
+applications-posting-then-say = The posting as it read on { $day }
+# kind=sentence note="In a sent CV or letter's reader, in the posting's place, for an application sent with no copy of its posting"
+applications-posting-then-none = No copy of the posting was kept with this application.
+# kind=sentence note="In a sent CV or letter's reader, under the role's title: the posting had no text to keep; $day is the day the application was recorded as sent, Nov 18"
+applications-posting-then-no-text = Only the title was known on { $day }.
+# kind=heading note="In a sent CV or letter's reader when the kept posting could not be read from this computer; Try again follows"
+applications-posting-then-read-failed = Couldn't open the posting
 # kind=error note="A toast when marking the CV and letter sent failed"
 applications-documents-sent-failed = Couldn't mark them as sent. Try again.
 

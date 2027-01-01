@@ -3,17 +3,22 @@
 `pursuits.documents` lists the role's drafts and each application it sent,
 with the copies that went, and for each file the reading of the person's
 background that stood when they kept it (`pursuit_documents.background_version`).
+`pursuits.sent_posting` reads the posting as it read when one of those
+applications was recorded as sent, which the job's own row no longer holds once
+the employer edits it.
 `pursuits.document_file` reads one file's bytes in parts; the CLI's
 `--output` joins them into a file and checks them against the file's hash.
 
 `pursuits.draft_cv` puts a CV the assistant made on the role, where it waits
 for the person: they choose it on the dashboard, or discard it.
 
-All three carry the person's pursuit and their background, so all need the two
-categories shared. Choosing, replacing, sending and discarding stay the
-person's own acts on the dashboard. The stored name and the folder of a file
-are never in an answer, and `pursuits.draft_cv` answers no file name either: a
-write's receipt keeps its answer, and would keep the name past the file.
+Those that carry a file, or what it was made from, are of the person's pursuit
+and their background, so they need the two categories shared; the posting a
+send kept is of the pursuit and of postings, and needs those two. Choosing,
+replacing, sending and discarding stay the person's own acts on the dashboard.
+The stored name and the folder of a file are never in an answer, and
+`pursuits.draft_cv` answers no file name either: a write's receipt keeps its
+answer, and would keep the name past the file.
 """
 
 from __future__ import annotations
@@ -44,10 +49,12 @@ from tracker.agents.operations.descriptor import (
     json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
-from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES
+from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES, PostingSection, cut_at_word
 from tracker.agents.operations.pursuits import VIA, pursuit_not_found
+from tracker.agents.role_documents import PostingKept
 from tracker.db.models import CandidateBackground, CandidateDocument, Job, Pursuit, PursuitDocument
 from tracker.picks.background import MAX_DOCUMENT_BYTES
+from tracker.schema import section_words
 
 
 class DocumentEvidence(Shape):
@@ -79,6 +86,10 @@ class RoleDocument(Shape):
 class RoleSubmission(Shape):
     id: int
     sent_at: datetime
+    #: What was kept of the posting as it read when the send was recorded, for
+    #: pursuits.sent_posting: `kept`, `no_text` where only its title was known,
+    #: or `not_kept`.
+    posting: PostingKept = Field(json_schema_extra=CODE)
     #: The copies that went with this application, as they went.
     documents: list[RoleDocument]
 
@@ -92,6 +103,57 @@ class RoleDocuments(Shape):
     for_review: list[RoleDocument]
     #: Every application sent, the latest first.
     submissions: list[RoleSubmission]
+
+
+class SentPostingInput(Shape):
+    opportunity_id: int = Field(ge=1, description="The opportunity the pursuit is about.")
+    submission_id: int | None = Field(
+        default=None, ge=1,
+        description=(
+            "The application sent, by its id in other_submissions, or under submissions in pursuits.documents. "
+            "The role's first when left out."
+        ),
+    )
+    tier: ToolTier = Field(default="small", description="The caller's tool tier, which bounds one part of the text.")
+    description_from: int | None = Field(
+        default=None, ge=0, description="Read the text from this character on, as continue_with gives it.",
+    )
+
+
+class OtherSubmission(Shape):
+    """Another application sent for the same role, such as a letter marked as
+    sent later. Its posting is read by naming its id as submission_id."""
+
+    id: int
+    sent_at: datetime
+    posting: PostingKept = Field(json_schema_extra=CODE)
+
+
+class SentPosting(Shape):
+    """The posting as it read at sent_at, the moment the application was
+    recorded as sent, which can be later than the day the person applied."""
+
+    opportunity_id: int
+    submission_id: int
+    sent_at: datetime
+    #: `not_kept`: the send was recorded with no copy of its posting, so how it
+    #: read at `sent_at` is not known; the posting now may differ. `no_text`:
+    #: only its title was known at `sent_at`.
+    kept: PostingKept = Field(json_schema_extra=CODE)
+    title: str | None = Field(json_schema_extra=CONTENT)
+    #: The posting's text from `description_from`: whole when `continue_with`
+    #: is empty and that is 0.
+    description: str | None = Field(json_schema_extra=CONTENT)
+    description_from: int = Field(ge=0)
+    description_chars: int = Field(ge=0)
+    #: The same text in its sections. They do not join from parts, so an
+    #: answer with no room for all of them has none, and `omitted_sections`
+    #: counts them.
+    description_sections: list[PostingSection]
+    omitted_sections: int = Field(ge=0)
+    #: The role's other sends, the first one first.
+    other_submissions: list[OtherSubmission]
+    continue_with: list[NextAction] = Field(default_factory=list)
 
 
 class DocumentsInput(Shape):
@@ -154,6 +216,23 @@ PURSUITS_DOCUMENTS = OperationDescriptor(
     examples=({"opportunity_id": 4821},),
 )
 
+PURSUITS_SENT_POSTING = OperationDescriptor(
+    id="pursuits.sent_posting",
+    summary=(
+        "Read the posting as it read on the day an application for it was recorded as sent, whatever the employer "
+        "changed since: what to prepare an interview from. The role's first application, unless one is named."
+    ),
+    input=SentPostingInput,
+    result=SentPosting,
+    access="read",
+    idempotency="read",
+    engine_effects=EngineEffects(),
+    tool_tiers=EVERY_TIER,
+    data_classes=("private_pursuit", "public_posting"),
+    every_class_required=True,
+    examples=({"opportunity_id": 4821},),
+)
+
 PURSUITS_DOCUMENT_FILE = OperationDescriptor(
     id="pursuits.document_file",
     summary="Read the bytes of one of a pursuit's CVs or cover letters, in parts, with the file's hash.",
@@ -212,7 +291,9 @@ PURSUITS_DRAFT_CV = OperationDescriptor(
     max_body_bytes=MAX_DOCUMENT_BODY_BYTES,
 )
 
-OPERATIONS: tuple[OperationDescriptor, ...] = (PURSUITS_DOCUMENTS, PURSUITS_DOCUMENT_FILE, PURSUITS_DRAFT_CV)
+OPERATIONS: tuple[OperationDescriptor, ...] = (
+    PURSUITS_DOCUMENTS, PURSUITS_SENT_POSTING, PURSUITS_DOCUMENT_FILE, PURSUITS_DRAFT_CV,
+)
 
 
 def _no_document(opportunity_id: int, document_id: int) -> OperationError:
@@ -276,10 +357,75 @@ async def documents_of(session: AsyncSession, opportunity_id: int) -> RoleDocume
         drafts=[document(draft) for draft in listed["drafts"]],
         for_review=[document(draft) for draft in listed["for_review"]],
         submissions=[
-            RoleSubmission(id=sent["id"], sent_at=sent["sent_at"], documents=[document(d) for d in sent["documents"]])
+            RoleSubmission(
+                id=sent["id"], sent_at=sent["sent_at"], posting=sent["posting"],
+                documents=[document(d) for d in sent["documents"]],
+            )
             for sent in listed["submissions"]
         ],
     )
+
+
+async def sent_posting(session: AsyncSession, params: SentPostingInput) -> SentPosting:
+    """The posting an application kept, whole with its sections when that fits
+    the tier's budget, else its text alone, in parts that join into the whole
+    when it does not fit either. Every part names its application, so another
+    send never answers for the rest of this one's."""
+    if await session.scalar(select(Pursuit.id).where(Pursuit.job_id == params.opportunity_id)) is None:
+        raise pursuit_not_found(params.opportunity_id)
+    try:
+        sent = await role_documents.sent_posting(session, params.opportunity_id, params.submission_id)
+    except LookupError:
+        raise OperationError(
+            "not_found",
+            "This pursuit has no such application: one is kept only when a CV or cover letter on the role was sent "
+            "with it. opportunities.get reads the posting as it is now.",
+            details={"opportunity_id": params.opportunity_id, "submission_id": params.submission_id},
+        ) from None
+    text = sent.text or ""
+    start = params.description_from or 0
+    if start > len(text):
+        raise OperationError(
+            "invalid_input", "description_from is past the end of the text.",
+            details={"field": "description_from", "reason": "past_end", "description_chars": len(text)},
+        )
+    budget = DETAIL_BUDGET_BYTES[params.tier]
+    whole = SentPosting(
+        opportunity_id=params.opportunity_id, submission_id=sent.send.submission_id, sent_at=sent.send.sent_at,
+        kept=sent.send.kept, title=sent.title, description=sent.text, description_from=0, description_chars=len(text),
+        description_sections=[PostingSection.model_validate(one) for one in section_words(sent.sections)],
+        omitted_sections=0,
+        other_submissions=[
+            OtherSubmission(id=one.submission_id, sent_at=one.sent_at, posting=one.kept) for one in sent.others
+        ],
+    )
+    if not start and json_size(whole.model_dump(mode="json")) <= budget:
+        return whole
+    shell = whole.model_copy(update={
+        "description": "", "description_from": start, "description_sections": [],
+        "omitted_sections": len(whole.description_sections),
+        "continue_with": [_rest_of_posting(params, sent.send.submission_id, start=len(text))],
+    })
+    kept = cut_at_word(text[start:], budget - json_size(shell.model_dump(mode="json")))
+    end = start + len(kept)
+    answer = shell.model_copy(update={
+        "description": kept,
+        "continue_with": [_rest_of_posting(params, sent.send.submission_id, start=end)] if end < len(text) else [],
+    })
+    # Only the text is cut: what stands beside it may pass the budget alone.
+    if end == start < len(text) or json_size(answer.model_dump(mode="json")) > budget:
+        raise OperationError(
+            "invalid_input", "This posting does not fit the tier's budget, even without its text.",
+            details={"field": "tier", "reason": "over_budget", "budget_bytes": budget},
+        )
+    return answer
+
+
+def _rest_of_posting(params: SentPostingInput, submission_id: int, *, start: int) -> NextAction:
+    return NextAction(operation=PURSUITS_SENT_POSTING.id, arguments={
+        "opportunity_id": params.opportunity_id, "submission_id": submission_id, "tier": params.tier,
+        "description_from": start,
+    })
 
 
 async def document_file(

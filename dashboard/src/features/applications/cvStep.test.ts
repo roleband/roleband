@@ -48,7 +48,7 @@ describe("a done step opened again", () => {
 
 describe("which of a role's files the page is about", () => {
   const one = (id: number, kind: "cv" | "letter" = "cv"): ApplicationDocument => ({ ...cv, id, kind });
-  const sent = (id: number, at: string, ...documents: ApplicationDocument[]) => ({ id, sent_at: at, documents });
+  const sent = (id: number, at: string, ...documents: ApplicationDocument[]) => ({ id, sent_at: at, posting: "kept" as const, documents });
 
   it("is the CV that waits, else the chosen one, and never a letter", () => {
     expect(currentCv({ drafts: [one(5)], for_review: [one(6)], submissions: [] })).toEqual({ doc: one(6), waiting: true });

@@ -242,7 +242,7 @@ test("a plain-text description is set for reading too", async ({ page }) => {
 
 /* A section's text keeps its shape: a short line ending in a colon is a
    sub-heading, a run of unfinished one-line paragraphs is a list, and prose
-   stays prose (features/job-detail/descriptionShape.ts). */
+   stays prose (patterns/jobs/descriptionShape.ts). */
 test("a section's sub-headings and lists are drawn as headings and lists", async ({ page }) => {
   await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: { ...appleJobFixture, description_sections: [
     { key: "the_role", title: "The role", content: [
@@ -265,7 +265,7 @@ test("a section's sub-headings and lists are drawn as headings and lists", async
 
 /* The server says what each line is, read from the employer's markup. The words
    here mislead on purpose: guessed at, the headings join the lists and the
-   finished sentences are paragraphs (features/job-detail/sectionBlocks.ts). */
+   finished sentences are paragraphs (patterns/jobs/sectionBlocks.ts). */
 test("an employer's own headings, lists and lists inside them are drawn as written", async ({ page }) => {
   await mockGet(page, "/api/jobs/303", (route) => route.fulfill({ json: { ...appleJobFixture, description_sections: [
     { key: "job_description", title: "Job description", content: [
@@ -1398,7 +1398,7 @@ test("a CV added after applying reads ready to send until the person marks it se
   let cv: Record<string, unknown> | null = null;
   let sentAt: string | null = null;
   const documents = () => sentAt
-    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, posting: "kept", documents: [cv] }] }
     : { drafts: cv ? [cv] : [], for_review: [], submissions: [] };
   const marks: unknown[] = [];
   await mockGet(page, "/api/applications/303/activity", (route) => route.fulfill({ json: { items: [] } }));
@@ -1470,7 +1470,7 @@ test("marking the CV sent and taking it back each show in Activity, by the file'
   const cv = { id: 5, kind: "cv", filename: NAME, media_type: "application/pdf", size_bytes: 40, attached_at: new Date(Date.now() - DAY).toISOString() };
   let sentAt: string | null = null;
   const documents = () => sentAt
-    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, documents: [cv] }] }
+    ? { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: sentAt, posting: "kept", documents: [cv] }] }
     : { drafts: [cv], for_review: [], submissions: [] };
   const told: Record<string, unknown>[] = [];
   const tell = (action: "sent" | "unsent") => told.push({
@@ -1584,9 +1584,9 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   };
   let drafts: Doc[] = [];
   const submissions = [
-    { id: 9, sent_at: at(8), documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] },
+    { id: 9, sent_at: at(8), posting: "kept", documents: [doc(1, "cv", "Ana CV, March.pdf"), doc(2, "letter", "Letter, March.txt")] },
     // A send from an earlier year: its moment is the longest a record says.
-    { id: 4, sent_at: anotherYear(), documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
+    { id: 4, sent_at: anotherYear(), posting: "kept", documents: [doc(3, "cv", "Ana CV, last year.pdf"), doc(4, "letter", "Letter, last year.txt")] },
   ];
   const documents = () => ({ drafts, for_review: [], submissions });
   const kept: unknown[] = [];
@@ -1614,8 +1614,18 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
     const id = Number(route.request().url().split("/").pop());
     return route.fulfill({ contentType: id === 2 ? "text/plain" : "application/pdf", body: bodies[id] });
   });
+  // The posting as it read at the March send; the page behind shows it as it reads now.
+  await mockGet(page, "/api/jobs/303/pursuit/submissions/9/posting", (route) => route.fulfill({ json: {
+    kept: "kept", title: "Ledger Lead, as posted in March", description_text: "Keep the March ledger",
+    description_sections: [
+      { key: "about", title: "The March team", content: "Keep the March ledger", lines: ["paragraph"] },
+      { key: "responsibilities", title: "The March work",
+        content: Array.from({ length: 60 }, (_, n) => `Close book ${n + 1} with the people who keep it`).join("\n"),
+        lines: Array.from({ length: 60 }, () => "item") },
+    ],
+  } }));
   await mockApi(page, "POST", "/api/jobs/303/pursuit/submissions", (route) => {
-    submissions.unshift({ id: 12, sent_at: new Date().toISOString(), documents: drafts });
+    submissions.unshift({ id: 12, sent_at: new Date().toISOString(), posting: "kept", documents: drafts });
     drafts = [];
     return route.fulfill({ json: { documents: documents() } });
   });
@@ -1711,6 +1721,23 @@ test("an application sent twice keeps the CV and letter of each send, and a repl
   await expect(letterReader.getByText(msg("applications-documents-sent"), { exact: true })).toBeVisible();
   await expect(letterReader.getByRole("button", { name: msg("applications-letter-discard-label") }), "a copy that went has no bin").toHaveCount(0);
   await expect(letterReader.getByRole("button", { name: msg("applications-document-replace") })).toHaveCount(0);
+
+  // The reader turns to the posting as it read on the day of that send, and back to the letter.
+  await letterReader.getByRole("button", { name: msg("applications-posting-then"), exact: true }).click();
+  const then = letterReader.getByRole("article");
+  await expect(then.getByRole("heading", { name: "Ledger Lead, as posted in March" })).toBeVisible();
+  await expect(then.getByText("Keep the March ledger")).toBeVisible();
+  await expect(letterReader.getByText("Dear Apple, the first letter.")).toHaveCount(0);
+  // It scrolls by the keyboard, and its headings go with their words.
+  const heading = then.getByRole("heading", { name: "The March work" });
+  await then.focus();
+  await page.keyboard.press("End");
+  await expect(then.getByText("Close book 60 with")).toBeInViewport();
+  await expect(heading).not.toBeInViewport();
+  const spill = await letterReader.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+  expect(spill, "nothing in the reader runs past its side").toBeLessThanOrEqual(0);
+  await letterReader.getByRole("button", { name: msg("applications-letter-name"), exact: true }).click();
+  await expect(letterReader.getByText("Dear Apple, the first letter.")).toBeVisible();
   await page.keyboard.press("Escape");
   await column.getByRole("button", { name: msg("applications-documents-history-title") }).click();
   await records.nth(1).getByRole("button", { name: msg("applications-cv-name") }).click();

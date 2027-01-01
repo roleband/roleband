@@ -25637,6 +25637,16 @@
         "title": "Id",
         "type": "integer"
        },
+       "posting": {
+        "enum": [
+         "kept",
+         "no_text",
+         "not_kept"
+        ],
+        "title": "Posting",
+        "type": "string",
+        "x-text": "code"
+       },
        "sent_at": {
         "format": "date-time",
         "title": "Sent At",
@@ -25646,6 +25656,7 @@
       "required": [
        "id",
        "sent_at",
+       "posting",
        "documents"
       ],
       "title": "RoleSubmission",
@@ -28146,6 +28157,286 @@
     "agent_access.allow_writes"
    ],
    "summary": "Keep your notes on the CV for a pursuit, in place of the last. Every quote is looked up in the posting and the draft, and one that is not there refuses them all. The lines of a draft whose words cannot be read are kept unchecked, and `quotes` answers `not_checked`.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
+   "client_effects": [],
+   "contract_version": "1.0",
+   "data_classes": [
+    "private_pursuit",
+    "public_posting"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {
+     "opportunity_id": 4821
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "description_from": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Read the text from this character on, as continue_with gives it.",
+      "title": "Description From"
+     },
+     "opportunity_id": {
+      "description": "The opportunity the pursuit is about.",
+      "minimum": 1,
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "submission_id": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The application sent, by its id in other_submissions, or under submissions in pursuits.documents. The role's first when left out.",
+      "title": "Submission Id"
+     },
+     "tier": {
+      "default": "small",
+      "description": "The caller's tool tier, which bounds one part of the text.",
+      "enum": [
+       "small",
+       "standard",
+       "full"
+      ],
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "opportunity_id"
+    ],
+    "title": "SentPostingInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "pursuits.sent_posting",
+   "output_schema": {
+    "$defs": {
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     },
+     "OtherSubmission": {
+      "additionalProperties": false,
+      "description": "Another application sent for the same role, such as a letter marked as\nsent later. Its posting is read by naming its id as submission_id.",
+      "properties": {
+       "id": {
+        "title": "Id",
+        "type": "integer"
+       },
+       "posting": {
+        "enum": [
+         "kept",
+         "no_text",
+         "not_kept"
+        ],
+        "title": "Posting",
+        "type": "string",
+        "x-text": "code"
+       },
+       "sent_at": {
+        "format": "date-time",
+        "title": "Sent At",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "sent_at",
+       "posting"
+      ],
+      "title": "OtherSubmission",
+      "type": "object"
+     },
+     "PostingSection": {
+      "additionalProperties": false,
+      "properties": {
+       "content": {
+        "title": "Content",
+        "type": "string",
+        "x-text": "content"
+       },
+       "key": {
+        "title": "Key",
+        "type": "string",
+        "x-text": "code"
+       },
+       "title": {
+        "title": "Title",
+        "type": "string",
+        "x-text": "content"
+       }
+      },
+      "required": [
+       "key",
+       "title",
+       "content"
+      ],
+      "title": "PostingSection",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "description": "The posting as it read at sent_at, the moment the application was\nrecorded as sent, which can be later than the day the person applied.",
+    "properties": {
+     "continue_with": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "x-text": "content"
+     },
+     "description_chars": {
+      "minimum": 0,
+      "title": "Description Chars",
+      "type": "integer"
+     },
+     "description_from": {
+      "minimum": 0,
+      "title": "Description From",
+      "type": "integer"
+     },
+     "description_sections": {
+      "items": {
+       "$ref": "#/$defs/PostingSection"
+      },
+      "title": "Description Sections",
+      "type": "array"
+     },
+     "kept": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Kept",
+      "type": "string",
+      "x-text": "code"
+     },
+     "omitted_sections": {
+      "minimum": 0,
+      "title": "Omitted Sections",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "other_submissions": {
+      "items": {
+       "$ref": "#/$defs/OtherSubmission"
+      },
+      "title": "Other Submissions",
+      "type": "array"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+     },
+     "submission_id": {
+      "title": "Submission Id",
+      "type": "integer"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "submission_id",
+     "sent_at",
+     "kept",
+     "title",
+     "description",
+     "description_from",
+     "description_chars",
+     "description_sections",
+     "omitted_sections",
+     "other_submissions"
+    ],
+    "title": "SentPosting",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Read the posting as it read on the day an application for it was recorded as sent, whatever the employer changed since: what to prepare an interview from. The role's first application, unless one is named.",
    "supports_dry_run": false,
    "tool_tiers": [
     "small",
@@ -34276,6 +34567,10 @@
   "pursuits.save_cv_notes": {
    "method": "PUT",
    "path": "/api/agent/v1/pursuits/{opportunity_id}/cv-notes"
+  },
+  "pursuits.sent_posting": {
+   "method": "GET",
+   "path": "/api/agent/v1/pursuits/{opportunity_id}/sent-posting"
   },
   "radar.draft.patch": {
    "method": "PATCH",

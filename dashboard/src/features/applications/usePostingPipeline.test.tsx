@@ -950,7 +950,7 @@ describe("the CV the posting speaks of", () => {
     withDocuments({ drafts: [doc(5)], for_review: [], submissions: [] });
     await waitFor(() => expect(cv()).toBe("ready"));
     cleanup();
-    withDocuments({ drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), documents: [doc(5)] }] });
+    withDocuments({ drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), posting: "kept", documents: [doc(5)] }] });
     await waitFor(() => expect(api.application).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(cv()).toBe("none"));
   });
@@ -1170,7 +1170,7 @@ describe("the CV tab of a role", () => {
   it("reads the copy that went, once there is no CV to send", async () => {
     detail = { ...applicationDetailFixture({
       application: applicationCardFixture({ job_id: 101, pursuit_id: 10, stage: "applied", stage_since: daysAgo(1) }),
-      documents: { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), documents: [doc(5)] }] },
+      documents: { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(1), posting: "kept", documents: [doc(5)] }] },
     }) };
     renderPosting(posting({ is_favorite: true, pursuit: pursuit("applied") }), "cv");
     await userEvent.click(await within(column()).findByRole("button", { name: msg("applications-cv-read") }));
@@ -1425,7 +1425,7 @@ describe("the role's CV and cover letter", () => {
   });
   const kept = { id: 5, kind: "cv" as const, filename: "cv.pdf", media_type: "application/pdf", size_bytes: 5, attached_at: daysAgo(0) };
   const drafted = { drafts: [kept], for_review: [], submissions: [] };
-  const sent = { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(0), documents: [kept] }] };
+  const sent = { drafts: [], for_review: [], submissions: [{ id: 9, sent_at: daysAgo(0), posting: "kept" as const, documents: [kept] }] };
   const none = { drafts: [], for_review: [], submissions: [] };
   const emptyPage = () => within(column()).queryByRole("button", { name: msg("applications-cv-empty") });
   const choose = async (file: File) => userEvent.upload(column().querySelector<HTMLInputElement>('input[type="file"]')!, file);

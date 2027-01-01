@@ -494,6 +494,32 @@ async def told_forget(
 
 
 @router.get(
+    f"{PREFIX}/pursuits/{{opportunity_id}}/sent-posting",
+    response_model=Envelope[documents.SentPosting],
+    openapi_extra=operation_route(documents.PURSUITS_SENT_POSTING),
+)
+async def pursuit_sent_posting(
+    session: SessionDep,
+    op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_SENT_POSTING))],
+) -> Envelope[Any]:
+    posting = await documents.sent_posting(session, op.input_as(documents.SentPostingInput))
+    if posting.continue_with:
+        return op.ok(posting, warnings=[EnvelopeNotice(
+            code="page_shortened",
+            message="The posting is larger than the tool tier's budget; continue_with reads the next part.",
+        )])
+    if posting.omitted_sections:
+        envelope = op.ok(posting, warnings=[EnvelopeNotice(
+            code="truncated",
+            message="The posting's sections did not fit the tool tier's budget and were left out; "
+                    "omitted_sections counts them, and description holds their words.",
+        )])
+        envelope.meta.truncated = True
+        return envelope
+    return op.ok(posting)
+
+
+@router.get(
     f"{PREFIX}/pursuits/{{opportunity_id}}/documents/{{document_id}}/file",
     response_model=Envelope[documents.DocumentFile],
     openapi_extra=operation_route(documents.PURSUITS_DOCUMENT_FILE),

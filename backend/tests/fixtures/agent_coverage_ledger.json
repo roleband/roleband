@@ -471,6 +471,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting",
+   "operation": "pursuits.sent_posting"
+  },
+  {
+   "method": "GET",
    "path": "/api/jobs/{job_id}/similar",
    "operation": "opportunities.similar"
   },

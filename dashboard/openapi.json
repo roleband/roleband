@@ -2469,7 +2469,7 @@
    },
    "ApplicationSubmission": {
     "additionalProperties": false,
-    "description": "One application the person sent for the role, and the copies that\nwent with it, the CV first. They never change.",
+    "description": "One application the person sent for the role, and the copies that\nwent with it, the CV first. They never change. `posting` says what was\nkept of the posting as it read at `sent_at`, which\n`GET /api/jobs/{job_id}/pursuit/submissions/{id}/posting` answers.",
     "properties": {
      "documents": {
       "items": {
@@ -2482,6 +2482,16 @@
       "title": "Id",
       "type": "integer"
      },
+     "posting": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Posting",
+      "type": "string",
+      "x-text": "code"
+     },
      "sent_at": {
       "format": "date-time",
       "title": "Sent At",
@@ -2491,6 +2501,7 @@
     "required": [
      "id",
      "sent_at",
+     "posting",
      "documents"
     ],
     "title": "ApplicationSubmission",
@@ -16572,6 +16583,84 @@
      "error"
     ],
     "title": "Envelope[SearchPage]",
+    "type": "object"
+   },
+   "Envelope_SentPosting_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SentPosting"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[SentPosting]",
     "type": "object"
    },
    "Envelope_SimilarRoles_": {
@@ -32748,6 +32837,38 @@
     "title": "OptionalTextChange",
     "type": "object"
    },
+   "OtherSubmission": {
+    "additionalProperties": false,
+    "description": "Another application sent for the same role, such as a letter marked as\nsent later. Its posting is read by naming its id as submission_id.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "posting": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Posting",
+      "type": "string",
+      "x-text": "code"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "sent_at",
+     "posting"
+    ],
+    "title": "OtherSubmission",
+    "type": "object"
+   },
    "OverdueBinding": {
     "additionalProperties": false,
     "description": "A binding with no authoritative reconcile at all: never scheduled, or\nscheduled and never reconciled.",
@@ -42231,6 +42352,16 @@
       "title": "Id",
       "type": "integer"
      },
+     "posting": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Posting",
+      "type": "string",
+      "x-text": "code"
+     },
      "sent_at": {
       "format": "date-time",
       "title": "Sent At",
@@ -42240,6 +42371,7 @@
     "required": [
      "id",
      "sent_at",
+     "posting",
      "documents"
     ],
     "title": "RoleSubmission",
@@ -45910,6 +46042,165 @@
      "ok"
     ],
     "title": "SelfTestUnavailable",
+    "type": "object"
+   },
+   "SentPosting": {
+    "additionalProperties": false,
+    "description": "The posting as it read at sent_at, the moment the application was\nrecorded as sent, which can be later than the day the person applied.",
+    "properties": {
+     "continue_with": {
+      "items": {
+       "$ref": "#/components/schemas/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "x-text": "content"
+     },
+     "description_chars": {
+      "minimum": 0.0,
+      "title": "Description Chars",
+      "type": "integer"
+     },
+     "description_from": {
+      "minimum": 0.0,
+      "title": "Description From",
+      "type": "integer"
+     },
+     "description_sections": {
+      "items": {
+       "$ref": "#/components/schemas/PostingSection"
+      },
+      "title": "Description Sections",
+      "type": "array"
+     },
+     "kept": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Kept",
+      "type": "string",
+      "x-text": "code"
+     },
+     "omitted_sections": {
+      "minimum": 0.0,
+      "title": "Omitted Sections",
+      "type": "integer"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "other_submissions": {
+      "items": {
+       "$ref": "#/components/schemas/OtherSubmission"
+      },
+      "title": "Other Submissions",
+      "type": "array"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+     },
+     "submission_id": {
+      "title": "Submission Id",
+      "type": "integer"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "submission_id",
+     "sent_at",
+     "kept",
+     "title",
+     "description",
+     "description_from",
+     "description_chars",
+     "description_sections",
+     "omitted_sections",
+     "other_submissions"
+    ],
+    "title": "SentPosting",
+    "type": "object"
+   },
+   "SentPostingResponse": {
+    "additionalProperties": false,
+    "description": "`GET /api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting`: the\nposting as it read when the application was recorded as sent. `no_text` has\nits title alone, since its text had not been read; `not_kept` has nothing.",
+    "properties": {
+     "description_sections": {
+      "items": {
+       "$ref": "#/components/schemas/DescriptionSection"
+      },
+      "title": "Description Sections",
+      "type": "array"
+     },
+     "description_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description Text",
+      "x-text": "content"
+     },
+     "kept": {
+      "enum": [
+       "kept",
+       "no_text",
+       "not_kept"
+      ],
+      "title": "Kept",
+      "type": "string",
+      "x-text": "code"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "x-text": "content"
+     }
+    },
+    "required": [
+     "kept",
+     "title",
+     "description_text",
+     "description_sections"
+    ],
+    "title": "SentPostingResponse",
     "type": "object"
    },
    "SettingsPayload": {
@@ -57952,6 +58243,93 @@
     "x-operation": "pursuits.propose"
    }
   },
+  "/api/agent/v1/pursuits/{opportunity_id}/sent-posting": {
+   "get": {
+    "operationId": "pursuit_sent_posting_api_agent_v1_pursuits__opportunity_id__sent_posting_get",
+    "parameters": [
+     {
+      "description": "The opportunity the pursuit is about.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The application sent, by its id in other_submissions, or under submissions in pursuits.documents. The role's first when left out.",
+      "in": "query",
+      "name": "submission_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Submission Id"
+      }
+     },
+     {
+      "description": "The caller's tool tier, which bounds one part of the text.",
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "default": "small",
+       "enum": [
+        "small",
+        "standard",
+        "full"
+       ],
+       "title": "Tier",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Read the text from this character on, as continue_with gives it.",
+      "in": "query",
+      "name": "description_from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Description From"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_SentPosting_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pursuit Sent Posting",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "pursuits.sent_posting"
+   }
+  },
   "/api/agent/v1/pursuits/{opportunity_id}/steps": {
    "post": {
     "operationId": "step_add_api_agent_v1_pursuits__opportunity_id__steps_post",
@@ -64666,6 +65044,55 @@
      }
     },
     "summary": "Take Back Ep"
+   }
+  },
+  "/api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting": {
+   "get": {
+    "description": "The posting as it read when this application was recorded as sent,\nwhatever the employer changed since. A send that kept none says so.",
+    "operationId": "sent_posting_ep_api_jobs__job_id__pursuit_submissions__submission_id__posting_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "submission_id",
+      "required": true,
+      "schema": {
+       "title": "Submission Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SentPostingResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sent Posting Ep"
    }
   },
   "/api/jobs/{job_id}/similar": {
