@@ -2589,6 +2589,82 @@
     "title": "AvailabilityShape",
     "type": "object"
    },
+   "BackgroundFile": {
+    "additionalProperties": false,
+    "properties": {
+     "content_base64": {
+      "title": "Content Base64",
+      "type": "string",
+      "x-text": "content"
+     },
+     "continue_with": {
+      "items": {
+       "$ref": "#/components/schemas/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "manifest": {
+      "$ref": "#/components/schemas/BackgroundFileManifest"
+     },
+     "offset": {
+      "minimum": 0.0,
+      "title": "Offset",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "offset",
+     "content_base64",
+     "manifest"
+    ],
+    "title": "BackgroundFile",
+    "type": "object"
+   },
+   "BackgroundFileManifest": {
+    "additionalProperties": false,
+    "properties": {
+     "added_at": {
+      "format": "date-time",
+      "title": "Added At",
+      "type": "string"
+     },
+     "document_id": {
+      "title": "Document Id",
+      "type": "integer"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string",
+      "x-text": "content"
+     },
+     "media_type": {
+      "title": "Media Type",
+      "type": "string",
+      "x-text": "code"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "size_bytes": {
+      "minimum": 0.0,
+      "title": "Size Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "filename",
+     "media_type",
+     "size_bytes",
+     "sha256",
+     "added_at"
+    ],
+    "title": "BackgroundFileManifest",
+    "type": "object"
+   },
    "BackgroundView": {
     "additionalProperties": false,
     "properties": {
@@ -9907,9 +9983,9 @@
      }
     },
     "required": [
-     "manifest",
      "offset",
-     "content_base64"
+     "content_base64",
+     "manifest"
     ],
     "title": "DocumentFile",
     "type": "object"
@@ -11244,6 +11320,84 @@
      "error"
     ],
     "title": "Envelope[ApplicationCalendar]",
+    "type": "object"
+   },
+   "Envelope_BackgroundFile_": {
+    "additionalProperties": false,
+    "properties": {
+     "contract_version": {
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "data": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BackgroundFile"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EnvelopeError"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meta": {
+      "$ref": "#/components/schemas/EnvelopeMeta"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string",
+      "x-text": "identifier"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/EnvelopeNotice"
+      },
+      "title": "Warnings",
+      "type": "array"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id",
+      "x-text": "identifier"
+     }
+    },
+    "required": [
+     "request_id",
+     "workspace_id",
+     "operation",
+     "ok",
+     "data",
+     "meta",
+     "error"
+    ],
+    "title": "Envelope[BackgroundFile]",
     "type": "object"
    },
    "Envelope_BackgroundView_": {
@@ -18287,11 +18441,11 @@
     },
     "required": [
      "document_id",
-     "kind",
      "filename",
      "media_type",
      "size_bytes",
-     "sha256"
+     "sha256",
+     "kind"
     ],
     "title": "FileManifest",
     "type": "object"
@@ -51599,6 +51753,101 @@
     "x-operation": "background.set"
    }
   },
+  "/api/agent/v1/background/document-file": {
+   "get": {
+    "operationId": "background_document_file_api_agent_v1_background_document_file_get",
+    "parameters": [
+     {
+      "description": "The caller's tool tier, which bounds one part of the file.",
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "default": "small",
+       "enum": [
+        "small",
+        "standard",
+        "full"
+       ],
+       "title": "Tier",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Read the file from this byte on, as continue_with gives it.",
+      "in": "query",
+      "name": "file_from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "File From"
+      }
+     },
+     {
+      "description": "The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
+      "in": "query",
+      "name": "file_sha256",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "File Sha256",
+       "x-text": "identifier"
+      }
+     },
+     {
+      "description": "The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one, or the last file stored when none does.",
+      "in": "query",
+      "name": "document_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Document Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_BackgroundFile_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Background Document File",
+    "tags": [
+     "agent"
+    ],
+    "x-operation": "background.document_file"
+   }
+  },
   "/api/agent/v1/background/documents": {
    "post": {
     "operationId": "background_add_document_api_agent_v1_background_documents_post",
@@ -56816,28 +57065,6 @@
     "operationId": "pursuit_document_file_api_agent_v1_pursuits__opportunity_id__documents__document_id__file_get",
     "parameters": [
      {
-      "description": "The opportunity the pursuit is about.",
-      "in": "path",
-      "name": "opportunity_id",
-      "required": true,
-      "schema": {
-       "minimum": 1,
-       "title": "Opportunity Id",
-       "type": "integer"
-      }
-     },
-     {
-      "description": "The document's id, as pursuits.documents gives it.",
-      "in": "path",
-      "name": "document_id",
-      "required": true,
-      "schema": {
-       "minimum": 1,
-       "title": "Document Id",
-       "type": "integer"
-      }
-     },
-     {
       "description": "The caller's tool tier, which bounds one part of the file.",
       "in": "query",
       "name": "tier",
@@ -56888,6 +57115,28 @@
        ],
        "title": "File Sha256",
        "x-text": "identifier"
+      }
+     },
+     {
+      "description": "The opportunity the pursuit is about.",
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The document's id, as pursuits.documents gives it.",
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Document Id",
+       "type": "integer"
       }
      }
     ],

@@ -2,7 +2,7 @@
 name: roleband-setup
 description: Set up the person's RoleBand radar in a short chat, the first time, then start its first scan. Use when the person says "set up my radar" in any language (such as "configura mi radar" or "设置我的雷达"), or asks to set up RoleBand for the first time.
 ---
-<!-- roleband-setup skill, version 3. `roleband connect` installed this file and `roleband radar status` keeps it current; once you edit it, neither changes it. -->
+<!-- roleband-setup skill, version 4. `roleband connect` installed this file and `roleband radar status` keeps it current; once you edit it, neither changes it. -->
 
 # Setting up the radar
 
@@ -118,10 +118,12 @@ reading takes no other field.
 - **A CV.** Store it with
   `roleband background add-document --file PATH --expected-workspace WORKSPACE --idempotency-key KEY --json`,
   read it yourself (convert a Word file to text first), and save the answers it
-  settles. Show the reading in at most eight lines and ask "Anything wrong or
-  out of date?" This reading is the one thing they check in full. Then save it
-  with the corrections, `"source": "document"`, the stored file's
-  `document_id` and `"confirmed": true`.
+  settles. Show the reading in at most eight lines, say once that an assistant
+  they connect can read the file again later, to make a CV, while they share
+  their profile with assistants, and ask "Anything wrong or out of date?" This
+  reading is the one thing they check in full. Then save it with the
+  corrections, `"source": "document"`, the stored file's `document_id` and
+  `"confirmed": true`.
 
 ## Saving as you go
 

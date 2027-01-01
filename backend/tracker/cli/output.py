@@ -55,8 +55,8 @@ def _context_packet(data: dict[str, Any], follow: Follow) -> tuple[bytes, dict[s
 
 
 def _document_file(data: dict[str, Any], follow: Follow) -> tuple[bytes, dict[str, Any]]:
-    """A role's CV or letter, joined from its parts and checked against the
-    hash and size its manifest names."""
+    """A stored file, such as a CV, joined from its parts and checked against
+    the hash and size its manifest names."""
     manifest = data["manifest"]
     parts = [_decoded(data["content_base64"])]
     read = data["offset"] + len(parts[0])
@@ -89,11 +89,16 @@ def _decoded(text: str) -> bytes:
 
 
 #: The operations whose answer `--output` writes, and how.
-WRITERS: dict[str, Writer] = {"context.export": _context_packet, "pursuits.document_file": _document_file}
+WRITERS: dict[str, Writer] = {
+    "context.export": _context_packet,
+    "pursuits.document_file": _document_file,
+    "background.document_file": _document_file,
+}
 #: The input fields that ask for part of a document; `--output` writes it whole.
 _PART_FIELDS: dict[str, tuple[str, ...]] = {
     "context.export": ("packet_from", "packet_sha256"),
     "pursuits.document_file": ("file_from", "file_sha256"),
+    "background.document_file": ("file_from", "file_sha256"),
 }
 
 

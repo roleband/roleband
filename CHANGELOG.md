@@ -13,6 +13,9 @@ Notable changes to RoleBand, newest first. The format follows
 - **Workday scans wait when a careers site limits requests.** RoleBand pauses
   scans and posting reads to that site. Other sites continue updating, and
   jobs already on your Board stay available.
+- **Your assistant no longer asks for a CV you already gave it.** When it makes a
+  first CV for a role, it can read back the CV you stored for Top picks. This works
+  only while you share your profile with assistants, in Settings › AI.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.

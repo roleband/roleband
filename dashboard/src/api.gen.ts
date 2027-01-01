@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/background/document-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Background Document File */
+        get: operations["background_document_file_api_agent_v1_background_document_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/background/documents": {
         parameters: {
             query?: never;
@@ -6062,6 +6079,34 @@ export interface components {
              */
             state: "available" | "unavailable" | "unknown";
         };
+        /** BackgroundFile */
+        BackgroundFile: {
+            /** Content Base64 */
+            content_base64: string;
+            /** Continue With */
+            continue_with?: components["schemas"]["NextAction"][];
+            manifest: components["schemas"]["BackgroundFileManifest"];
+            /** Offset */
+            offset: number;
+        };
+        /** BackgroundFileManifest */
+        BackgroundFileManifest: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Document Id */
+            document_id: number;
+            /** Filename */
+            filename: string;
+            /** Media Type */
+            media_type: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
         /** BackgroundView */
         BackgroundView: {
             /**
@@ -8856,6 +8901,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["ApplicationCalendar"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[BackgroundFile] */
+        Envelope_BackgroundFile_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["BackgroundFile"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -21368,6 +21434,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_BackgroundView_"];
+                };
+            };
+        };
+    };
+    background_document_file_api_agent_v1_background_document_file_get: {
+        parameters: {
+            query?: {
+                /** @description The caller's tool tier, which bounds one part of the file. */
+                tier?: "small" | "standard" | "full";
+                /** @description Read the file from this byte on, as continue_with gives it. */
+                file_from?: number | null;
+                /** @description The manifest's sha256, as continue_with gives it, so parts of two files are never joined. */
+                file_sha256?: string | null;
+                /** @description The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one, or the last file stored when none does. */
+                document_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_BackgroundFile_"];
                 };
             };
         };

@@ -30,8 +30,8 @@ step of its own nor know it again later, and the words it stored were English.
   `nosniff`), marks it sent or not (`PATCH` on the same path, `{"sent": ...}`)
   and discards it (`DELETE` on the same path: the file, then the row). These
   routes are the person's own: no agent operation reads or writes a
-  role's CV. 0030's rule that no route returns a stored file holds for the
-  background documents; a role's CV goes back to the person's dashboard only.
+  role's CV. A role's CV goes back to the person's dashboard only; who reads a
+  background document is [0085](0085-an-assistant-reads-the-cv-you-stored.md)'s.
 - A next step may carry a kind. Its one kind, `tailor_cv`, is the step the
   engine adds the first time a role reaches Researching or Networking, once per
   role (`pursuits.cv_step_added_at`), never for a role that reached Applied or

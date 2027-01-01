@@ -106,6 +106,25 @@ async def document(session: AsyncSession, document_id: int) -> CandidateDocument
     return row if row is not None and row.removed_at is None else None
 
 
+async def standing_document(session: AsyncSession) -> CandidateDocument | None:
+    """The file that stands for the person: the one named by the newest reading
+    that names a file still held, or the last one stored when no reading does.
+    A reading corrected in conversation names no file, and the file it corrects
+    is still the one they agreed to."""
+    named = await session.scalar(
+        select(CandidateDocument)
+        .join(CandidateBackground, CandidateBackground.document_id == CandidateDocument.id)
+        .where(CandidateDocument.removed_at.is_(None))
+        .order_by(CandidateBackground.version.desc()).limit(1)
+    )
+    if named is not None:
+        return named
+    return await session.scalar(
+        select(CandidateDocument).where(CandidateDocument.removed_at.is_(None))
+        .order_by(CandidateDocument.id.desc()).limit(1)
+    )
+
+
 async def save_reading(
     session: AsyncSession,
     reading: Reading,
