@@ -21,7 +21,7 @@ and let `config.LOCATION_GROUPS` substring-match the exact metros downstream.
 Facets served by a capped query can uncover more postings for that same term.
 
 Resolution mirrors Greenhouse/Ashby: a DB-registered company passes its host+site
-in `board_token` ("{host}|{site}"); a built-in falls back to `WORKDAY_TENANTS`.
+in `board_token` ("{host}|{site}").
 The CXS tenant is the host's first label (`nvidia.wd5.myworkdayjobs.com`), except
 on Workday's shared `wd{N}.myworkdaysite.com` hosts, where the host names no
 tenant and the token names it: "{host}|{site}|{tenant}".
@@ -54,13 +54,9 @@ _MAX_FACET_VALUES = 16
 # source share one additional request budget, with retries paced separately.
 _MAX_FACET_REQUESTS = 125
 
-# Built-in Workday companies: slug -> "{host}|{site}". `tenant` (the CXS path
-# segment) is the host's first label. A DB-added company overrides via
-# board_token "{host}|{site}" without a code change.
-WORKDAY_TENANTS: dict[str, str] = {
-    "nvidia": "nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite",
-}
-_TENANTS = TenantMap(WORKDAY_TENANTS)
+# No built-in company is on Workday: every tenant is a `board_token`,
+# "{host}|{site}". `tenant` (the CXS path segment) is the host's first label.
+_TENANTS = TenantMap({})
 
 # Location-group slug -> source-side `searchText` terms. Generic place names, not
 # tenant-specific; the downstream substring matcher validates the real metro.

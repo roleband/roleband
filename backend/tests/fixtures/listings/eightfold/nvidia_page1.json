@@ -1,0 +1,96 @@
+{
+ "status": 200,
+ "data": {
+  "positions": [
+   {
+    "id": 893392197772,
+    "displayJobId": "JR2008001",
+    "name": "Principal Product Manager, AI Frameworks",
+    "locations": [
+     "US, CA, Santa Clara"
+    ],
+    "standardizedLocations": [
+     "Santa Clara, CA, US"
+    ],
+    "postedTs": 1795564800,
+    "solrScore": null,
+    "stars": 0,
+    "department": "Product Management",
+    "creationTs": 1762732800,
+    "isHot": 0,
+    "workLocationOption": "onsite",
+    "locationFlexibility": null,
+    "atsJobId": "JR2008001",
+    "positionUrl": "/careers/job/893392197772"
+   },
+   {
+    "id": 893392248319,
+    "displayJobId": "JR2008501",
+    "name": "Senior Software Architect, AI Systems and Networking",
+    "locations": [
+     "US, CA, Santa Clara",
+     "US, TX, Austin",
+     "US, CA, Remote"
+    ],
+    "standardizedLocations": [
+     "Santa Clara, CA, US",
+     "Austin, TX, US",
+     "CA,US"
+    ],
+    "postedTs": 1795564800,
+    "solrScore": null,
+    "stars": 0,
+    "department": "Architect",
+    "creationTs": 1763424000,
+    "isHot": 0,
+    "workLocationOption": "remote_local",
+    "locationFlexibility": null,
+    "atsJobId": "JR2008501",
+    "positionUrl": "/careers/job/893392248319"
+   },
+   {
+    "id": 893392259212,
+    "displayJobId": "JR2008771",
+    "name": "Formal Verification Engineer - New College Graduate",
+    "locations": [
+     "Hungary, Budapest"
+    ],
+    "standardizedLocations": [
+     "Budapest, HU"
+    ],
+    "postedTs": 1795564800,
+    "solrScore": null,
+    "stars": 0,
+    "department": "Engineer, Verification",
+    "creationTs": 1763942400,
+    "isHot": 0,
+    "workLocationOption": "onsite",
+    "locationFlexibility": null,
+    "atsJobId": "JR2008771",
+    "positionUrl": "/careers/job/893392259212"
+   },
+   {
+    "id": 893392373115,
+    "displayJobId": "JR2009196",
+    "name": "Senior Manager, Finance - Operations and Manufacturing",
+    "locations": [
+     "US, CA, Santa Clara"
+    ],
+    "standardizedLocations": [
+     "Santa Clara, CA, US"
+    ],
+    "postedTs": 1795564800,
+    "solrScore": null,
+    "stars": 0,
+    "department": "Mgmt, Finance (Finance)",
+    "creationTs": 1764633600,
+    "isHot": 0,
+    "workLocationOption": "onsite",
+    "locationFlexibility": null,
+    "atsJobId": "JR2009196",
+    "positionUrl": "/careers/job/893392373115"
+   }
+  ],
+  "count": 4
+ }
+}

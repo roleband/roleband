@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from tracker.api import scan_requests
 from tracker.api.routers import companies as companies_router
+from tracker.company_catalog import CATALOG
 from tracker.company_discovery import build_company_discovery, has_consented
 from tracker.company_store import CompanyError, record_consent
 from tracker.config import Settings
@@ -62,11 +63,11 @@ def started(monkeypatch) -> dict[str, list]:
     return calls
 
 
-def _nvidia(*, enabled: bool, consent: str | None = None, keep: bool = False) -> TrackedCompany:
-    """NVIDIA as a stored row: a built-in on Workday, not on the curated list."""
+def _salesforce(*, enabled: bool, consent: str | None = None, keep: bool = False) -> TrackedCompany:
+    """Salesforce as a stored row: on Workday, not on the curated list."""
     return TrackedCompany(
-        slug="nvidia", display="NVIDIA", adapter="workday", board_token=None, status="active",
-        enabled=enabled, visible=True, source="builtin", consent_fingerprint=consent,
+        slug="salesforce", display="Salesforce", adapter="workday", board_token=CATALOG["salesforce"]["board_token"],
+        status="active", enabled=enabled, visible=True, source="catalog", consent_fingerprint=consent,
         scan_on_schedule=keep,
     )
 
@@ -94,14 +95,14 @@ def _discovered(body: dict, slug: str) -> dict:
 # One rule, every reader
 # --------------------------------------------------------------------------- #
 
-# (provider collected through, company, walled, directed). nvidia through
+# (provider collected through, company, walled, directed). salesforce through
 # `google` is both: its declared provider is Workday and the route it presents
 # is walled, the case a recipe makes.
 SOURCES = [
     ("greenhouse", "stripe", False, False),
     ("google", "google", True, False),
-    ("workday", "nvidia", False, True),
-    ("google", "nvidia", True, True),
+    ("workday", "salesforce", False, True),
+    ("google", "salesforce", True, True),
 ]
 
 
@@ -130,21 +131,21 @@ def test_every_reader_answers_with_the_one_rule(provider, company, walled, direc
 
 
 def test_an_agreement_to_a_directed_source_never_unlocks_a_wall():
-    """nvidia presented through the walled route: an agreement that showed no
+    """salesforce presented through the walled route: an agreement that showed no
     wall leaves the wall, and the wall's fetch tier, shut."""
-    shut = collection_access("google", company="nvidia", consent=AGREED)
+    shut = collection_access("google", company="salesforce", consent=AGREED)
     assert shut.walled and shut.denied
-    opened = collection_access("google", company="nvidia", consent=WALL)
+    opened = collection_access("google", company="salesforce", consent=WALL)
     assert not opened.denied and opened.tier == SOURCE_REVIEWS["google"].fetch_tier
     google = TrackedCompany(slug="google", display="Google", adapter="google", consent_fingerprint=AGREED)
     assert not has_consented("google", google)
 
 
 def test_the_agreement_records_the_rule_shown_and_the_choice():
-    row = _nvidia(enabled=False)
+    row = _salesforce(enabled=False)
     record_consent(row, TEXT, locale="en", scan_on_schedule=False, now=datetime(2026, 11, 9, tzinfo=UTC))
     assert (row.consent_fingerprint, row.scan_on_schedule, row.consent_text) == (AGREED, False, TEXT)
-    assert has_consented("nvidia", row)
+    assert has_consented("salesforce", row)
 
     google = TrackedCompany(slug="google", display="Google", adapter="google", enabled=False)
     with pytest.raises(CompanyError):
@@ -155,9 +156,9 @@ def test_the_agreement_records_the_rule_shown_and_the_choice():
 
 
 def test_discovery_says_a_company_is_directed_and_what_was_chosen():
-    state = build_company_discovery(tracked={"nvidia": _nvidia(enabled=True, consent=AGREED, keep=True)})
-    nvidia = _discovered(state, "nvidia")
-    assert (nvidia["directed"], nvidia["consented"], nvidia["scan_on_schedule"], nvidia["wall"]) == (
+    state = build_company_discovery(tracked={"salesforce": _salesforce(enabled=True, consent=AGREED, keep=True)})
+    salesforce = _discovered(state, "salesforce")
+    assert (salesforce["directed"], salesforce["consented"], salesforce["scan_on_schedule"], salesforce["wall"]) == (
         True, True, True, None,
     )
     adobe = _discovered(state, "adobe")
@@ -171,11 +172,11 @@ def test_discovery_says_a_company_is_directed_and_what_was_chosen():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("slug", ["adobe", "nvidia"], ids=["created-by-the-follow", "stored-unfollowed"])
+@pytest.mark.parametrize("slug", ["adobe", "salesforce"], ids=["created-by-the-follow", "stored-unfollowed"])
 async def test_a_directed_company_is_never_followed_without_the_agreement(db_session, api_client, started, slug):
     """adobe has no row until followed (a catalog company is created already
-    followed); nvidia has a stored, unfollowed one. Both are refused alike."""
-    db_session.add(_nvidia(enabled=False))
+    followed); salesforce has a stored, unfollowed one. Both are refused alike."""
+    db_session.add(_salesforce(enabled=False))
     await db_session.commit()
 
     refused = await api_client.put("/api/companies/selection", json={"follow": [slug]})
@@ -222,9 +223,9 @@ async def test_follow_and_scan_follows_agrees_and_asks_for_the_read_at_once(db_s
 
 @pytest.mark.asyncio
 async def test_a_bulk_follow_needs_every_agreement_and_queues_only_the_directed(db_session, api_client):
-    db_session.add(_nvidia(enabled=False))
+    db_session.add(_salesforce(enabled=False))
     await db_session.commit()
-    follow = ["stripe", "google-deepmind", "nvidia"]
+    follow = ["stripe", "google-deepmind", "salesforce"]
     wall_only = [{"slug": "google-deepmind", "text": "Its careers site limits automated collection."}]
 
     refused = await api_client.put("/api/companies/selection", json={"follow": follow, "consents": wall_only})
@@ -232,47 +233,47 @@ async def test_a_bulk_follow_needs_every_agreement_and_queues_only_the_directed(
     assert refused.json()["detail"]["params"]["kind"] == "directed"
     assert await _row(db_session, "stripe") is None, "nothing of a refused selection is applied"
 
-    agreed = [*wall_only, {"slug": "nvidia", "text": TEXT, "scan_on_schedule": True}]
+    agreed = [*wall_only, {"slug": "salesforce", "text": TEXT, "scan_on_schedule": True}]
     applied = await api_client.put("/api/companies/selection", json={"follow": follow, "consents": agreed})
     assert applied.status_code == 200, applied.text
     assert all(_discovered(applied.json(), slug)["enabled"] for slug in follow)
-    assert await _queued(db_session) == {"nvidia"}, "the others join the first-scan drain on their own"
+    assert await _queued(db_session) == {"salesforce"}, "the others join the first-scan drain on their own"
 
 
 @pytest.mark.asyncio
 async def test_a_company_followed_before_the_dialog_stays_and_waits_until_agreed(db_session, api_client):
-    db_session.add(_nvidia(enabled=True))
+    db_session.add(_salesforce(enabled=True))
     await db_session.commit()
 
     other = await api_client.put("/api/companies/selection", json={"follow": ["stripe"]})
     assert other.status_code == 200, "an unrelated change never fails on it"
-    nvidia = _discovered(other.json(), "nvidia")
-    assert (nvidia["enabled"], nvidia["consented"]) == (True, False)
+    salesforce = _discovered(other.json(), "salesforce")
+    assert (salesforce["enabled"], salesforce["consented"]) == (True, False)
     assert await _queued(db_session) == set()
     target = {"adapter": "workday", "consent": None, "scan_on_schedule": False}
-    assert waits_for_user("nvidia", target, settings=Settings(), manual_requested=False) == USER_DIRECTED
+    assert waits_for_user("salesforce", target, settings=Settings(), manual_requested=False) == USER_DIRECTED
 
     # Its row's Scan opens the dialog; the answer is sent with the follow.
     agreed = await api_client.put("/api/companies/selection", json={
-        "follow": ["nvidia"], "consents": [{"slug": "nvidia", "text": TEXT}],
+        "follow": ["salesforce"], "consents": [{"slug": "salesforce", "text": TEXT}],
     })
     assert agreed.status_code == 200, agreed.text
-    assert _discovered(agreed.json(), "nvidia")["consented"]
-    assert await _queued(db_session) == {"nvidia"}
+    assert _discovered(agreed.json(), "salesforce")["consented"]
+    assert await _queued(db_session) == {"salesforce"}
 
 
 @pytest.mark.asyncio
 async def test_following_again_asks_nothing_and_reads_at_once(db_session, api_client):
-    db_session.add(_nvidia(enabled=True, consent=AGREED, keep=False))
+    db_session.add(_salesforce(enabled=True, consent=AGREED, keep=False))
     await db_session.commit()
-    assert (await api_client.put("/api/companies/selection", json={"unfollow": ["nvidia"]})).status_code == 200
-    row = await _row(db_session, "nvidia")
+    assert (await api_client.put("/api/companies/selection", json={"unfollow": ["salesforce"]})).status_code == 200
+    row = await _row(db_session, "salesforce")
     assert row is not None and row.consent_fingerprint == AGREED, "unfollowing keeps the agreement"
 
-    again = await api_client.put("/api/companies/selection", json={"follow": ["nvidia"]})
+    again = await api_client.put("/api/companies/selection", json={"follow": ["salesforce"]})
 
     assert again.status_code == 200, again.text
-    assert await _queued(db_session) == {"nvidia"}
+    assert await _queued(db_session) == {"salesforce"}
 
 
 @pytest.mark.asyncio
@@ -316,7 +317,7 @@ async def test_adding_a_directed_company_needs_the_agreement(db_session, api_cli
 @pytest.mark.asyncio
 async def test_keep_scanning_is_a_directed_companys_choice_once_agreed(db_session, api_client):
     db_session.add_all([
-        _nvidia(enabled=True),
+        _salesforce(enabled=True),
         TrackedCompany(slug="stripe", display="Stripe", adapter="greenhouse", board_token="stripe",
                        status="active", enabled=True, visible=True, source="catalog"),
     ])
@@ -324,30 +325,30 @@ async def test_keep_scanning_is_a_directed_companys_choice_once_agreed(db_sessio
 
     plain = await api_client.patch("/api/companies/stripe", json={"scan_on_schedule": True})
     assert plain.status_code == 400, "a company not on a user-directed source has no such choice"
-    unagreed = await api_client.patch("/api/companies/nvidia", json={"scan_on_schedule": True})
+    unagreed = await api_client.patch("/api/companies/salesforce", json={"scan_on_schedule": True})
     assert unagreed.status_code == 409, "the choice is part of the agreement"
     assert unagreed.json()["detail"]["params"]["kind"] == "directed"
 
-    row = await _row(db_session, "nvidia")
+    row = await _row(db_session, "salesforce")
     assert row is not None
     row.consent_fingerprint = AGREED
     await db_session.commit()
-    on = await api_client.patch("/api/companies/nvidia", json={"scan_on_schedule": True})
+    on = await api_client.patch("/api/companies/salesforce", json={"scan_on_schedule": True})
     assert on.status_code == 200, on.text
-    row = await _row(db_session, "nvidia")
+    row = await _row(db_session, "salesforce")
     assert row is not None and row.scan_on_schedule is True
-    assert await _queued(db_session) == {"nvidia"}, "turned on, it joins the schedule read, not already stale"
+    assert await _queued(db_session) == {"salesforce"}, "turned on, it joins the schedule read, not already stale"
 
-    off = await api_client.patch("/api/companies/nvidia", json={"scan_on_schedule": False})
+    off = await api_client.patch("/api/companies/salesforce", json={"scan_on_schedule": False})
     assert off.status_code == 200
-    assert (await _row(db_session, "nvidia")).scan_on_schedule is False
+    assert (await _row(db_session, "salesforce")).scan_on_schedule is False
 
 
 @pytest.mark.asyncio
 async def test_the_switch_cannot_follow_a_directed_company_without_the_dialog(db_session, api_client):
-    db_session.add(_nvidia(enabled=False))
+    db_session.add(_salesforce(enabled=False))
     await db_session.commit()
-    response = await api_client.patch("/api/companies/nvidia", json={"enabled": True})
+    response = await api_client.patch("/api/companies/salesforce", json={"enabled": True})
     assert response.status_code == 409
     assert response.json()["detail"]["params"]["kind"] == "directed"
 
@@ -393,10 +394,10 @@ async def test_a_scope_save_queues_a_directed_company_only_when_it_keeps_scannin
     from tracker.workflows.scheduler import queue_promoted_reconciliation
 
     async with scratch_scope() as session:
-        session.add(_nvidia(enabled=True, consent=AGREED, keep=keep))
+        session.add(_salesforce(enabled=True, consent=AGREED, keep=keep))
         await session.commit()
-        queued = await queue_promoted_reconciliation(session, ["nvidia"])
-    assert queued == (["nvidia"] if keep else [])
+        queued = await queue_promoted_reconciliation(session, ["salesforce"])
+    assert queued == (["salesforce"] if keep else [])
 
 
 @pytest.mark.asyncio
@@ -443,11 +444,11 @@ async def test_role_discovery_reads_no_directed_company_before_its_agreement(db_
 
     monkeypatch.setattr(discover_roles, "build_adapter", refusing)
     monkeypatch.setattr(discover_roles, "_YIELD_WINDOW_SECONDS", 0)
-    db_session.add(_nvidia(enabled=True))
+    db_session.add(_salesforce(enabled=True))
     await db_session.commit()
 
-    result = await discover_roles.discover(companies=["nvidia"])
+    result = await discover_roles.discover(companies=["salesforce"])
 
-    skipped = result["companies"]["nvidia"]
+    skipped = result["companies"]["salesforce"]
     assert (skipped["status"], skipped["scanned"], opened) == ("unattempted", 0, [])
     assert "agreement" in skipped["policy_reason"]

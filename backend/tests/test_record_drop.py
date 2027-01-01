@@ -118,7 +118,7 @@ def _workday(pages: dict[int, dict], requests: list[int] | None = None) -> Workd
         seen_offsets.append(offset)
         return httpx.Response(200, json=pages.get(offset, {"total": 0, "jobPostings": []}))
 
-    adapter = _consented(WorkdayAdapter("nvidia"))
+    adapter = _consented(WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite"))
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter._limiter = RateLimiter(0.0)
     return adapter
@@ -174,7 +174,7 @@ async def test_a_non_200_page_still_invalidates_the_whole_listing():
         # owns timing. This test owns lost-page classification.
         return httpx.Response(503, json={}, headers={"Retry-After": "0"})
 
-    adapter = _consented(WorkdayAdapter("nvidia"))
+    adapter = _consented(WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite"))
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter._limiter = RateLimiter(0.0)
 

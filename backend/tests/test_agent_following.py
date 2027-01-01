@@ -60,7 +60,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_escape")]
 
 DASHBOARD = Path(__file__).resolve().parents[2] / "dashboard"
 WALLED = "google-deepmind"
-DIRECTED = "nvidia"
+DIRECTED = "adobe"
 #: A directory company: on no list RoleBand starts with, and on an open board.
 PLAIN = "verkada"
 
@@ -314,9 +314,7 @@ async def test_a_directed_company_keeps_the_persons_scan_choice(engine, api_clie
     error = _refused(response, body, "approval_required")
     assert (error["details"]["walled"], error["details"]["directed"]) == (False, True)
     text = error["details"]["agreement"]
-    stored = await _row(db_session, DIRECTED)
-    assert stored is not None
-    assert text == agreement_text(stored.display, walled=False, directed=True)
+    assert text == agreement_text("Adobe", walled=False, directed=True)
 
     response, body = await _follow(api_client, DIRECTED, agreement=text, scan_on_schedule=False)
     _data(response, body)

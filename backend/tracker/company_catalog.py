@@ -202,7 +202,7 @@ CATALOG: dict[str, dict] = {
     # London, England, United Kingdom").
     "paypal": {"display": "PayPal", "adapter": "eightfold",
                "board_token": "paypal.eightfold.ai|paypal.com|pcsx"},
-    "qualcomm": {"curated": True, "display": "Qualcomm", "adapter": "eightfold",
+    "qualcomm": {"display": "Qualcomm", "adapter": "eightfold",
                  "board_token": "careers.qualcomm.com|qualcomm.com|pcsx"},
     # Micron: the family names no tenant (identity `unstated`); every URL is on
     # careers.micron.com; robots allows `/api/pcsx`. One full sweep fits the
@@ -358,12 +358,12 @@ CATALOG: dict[str, dict] = {
     # are careers.ey.com. Not curated: consulting's three slots go to BCG,
     # Bain and Accenture.
     "ey": {"display": "EY", "adapter": "successfactors", "board_token": "careers.ey.com|ey"},
-    # Shopify's own careers page: the React Router loader data holds every
+    # Shopify's own careers page: the data it carries holds every
     # listed posting; its Ashby board answers 404. One response is the
-    # listing, with no stated total. `location` values are PLACES, many of them
+    # listing. `location` values are PLACES, many of them
     # the region "Americas" (remote), which places as a region; the page names
-    # no tenant (identity `unstated`); URLs are www.shopify.com. The rows carry
-    # hiring-team names and emails, never read.
+    # no tenant (identity `unstated`); URLs are www.shopify.com. Rows that
+    # carry hiring-team names and emails are never read for them.
     "shopify": {"display": "Shopify", "adapter": "shopify", "board_token": "shopify"},
     # TikTok's own careers search API, read against its `data.count`.
     # `location` values are PLACES ("San Jose, California, United States of
@@ -401,7 +401,7 @@ CATALOG: dict[str, dict] = {
     # default: Lever runs separate tenant namespaces per region and a wrong
     # region 404s exactly like a wrong token, so the region has to be carried
     # from the moment we resolve it.
-    "palantir": {"curated": True, "display": "Palantir", "adapter": "lever", "board_token": "palantir", "board_region": "global"},
+    "palantir": {"display": "Palantir", "adapter": "lever", "board_token": "palantir", "board_region": "global"},
     "shield-ai": {"curated": True, "display": "Shield AI", "adapter": "lever", "board_token": "shieldai", "board_region": "global"},
     "zoox": {"display": "Zoox", "adapter": "lever", "board_token": "zoox", "board_region": "global"},
 }

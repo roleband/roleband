@@ -98,7 +98,9 @@ async def test_denied_adapter_never_reaches_http_or_curl(provider, entry, deny):
         requests.append(request)
         return httpx.Response(403, request=request)
 
-    adapter = build_adapter(company, provider)
+    # A Workday slug alone names no host, which its adapter refuses first.
+    token = "example.wd1.myworkdayjobs.com|External" if provider == "workday" else None
+    adapter = build_adapter(company, provider, board_token=token)
     adapter._limiter = RateLimiter(0)
     curl = AsyncMock()
     curl.request.return_value = httpx.Response(403)

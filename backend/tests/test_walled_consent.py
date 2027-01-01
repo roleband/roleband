@@ -100,7 +100,7 @@ def test_only_the_sources_own_walls_are_walls_and_walled_is_never_curated():
     assert company_wall("google-deepmind") is GOOGLE, "the family shares Google's robots verdict"
     assert not is_curated("google")
     assert not is_curated("google-deepmind")
-    assert not is_curated("nvidia"), "a user-directed source is never followed by default"
+    assert not is_curated("adobe"), "a user-directed source is never followed by default"
 
 
 # --------------------------------------------------------------------------- #
@@ -583,16 +583,16 @@ def test_only_workday_is_user_directed_and_it_is_not_a_wall():
     assert directed == ["workday"]
     assert user_directed_source("workday") and not user_directed_source("greenhouse")
     # Resolved through the company's declared provider, exactly as the wall is,
-    # for a catalog company as for a built-in.
-    assert user_directed_source("recipe", company="nvidia")
+    # and a company on another source needs no direction.
+    assert not user_directed_source("recipe", company="nvidia")
     assert user_directed_source("recipe", company="adobe")
 
     assert SOURCE_REVIEWS["workday"].review is ReviewResult.APPROVED
     assert SOURCE_REVIEWS["workday"].reviewer == "owner"
-    assert effective_review("workday", company="nvidia") is ReviewResult.UNREVIEWED
+    assert effective_review("workday", company="adobe") is ReviewResult.UNREVIEWED
     # The approval is not a key either: it approves no employer, and every
     # Workday company still starts off the curated list.
-    assert not is_curated("nvidia") and not is_curated("salesforce")
+    assert not is_curated("adobe") and not is_curated("salesforce")
 
 @pytest.mark.asyncio
 async def test_http_consent_records_the_exact_displayed_text_and_locale(db_session, api_client, dispatched):

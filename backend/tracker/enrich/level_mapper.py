@@ -371,8 +371,8 @@ def level_date(job: RawJob) -> datetime:
     relevel the stored columns, so both reach what `first_posted_at` will hold
     after the write: `earliest_posted` over the same dates. Otherwise a posting
     with no date would read `now` at scan time and its first sight in relevel,
-    and from the first day of a year whose ranges are not measured the two
-    would disagree on every row.
+    and once a range is measured again in a new year the two would disagree on
+    every row it re-graded.
     """
     now = _now()
     facts = job.source_facts
@@ -502,8 +502,8 @@ def full_read_can_state(job: RawJob, family: str | None) -> bool:
     company prints rungs we band and none is held yet, or the title leaves the
     decision to a stated range (no rung word, no early-stage marker, no
     company rule naming the rung, the same precedence as `read_level`) and
-    the company's ranges for this family and year are measured. Anywhere
-    else a read changes nothing a level is read from.
+    the company has measured ranges for this family that stand in the
+    posting's year. Anywhere else a read changes nothing a level is read from.
 
     A printed rung is read the way `read_level` reads it: below director it
     never pulls a director title down, so a director title at a

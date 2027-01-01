@@ -189,7 +189,9 @@ def test_a_rung_word_outranks_the_range():
 
 
 @pytest.mark.parametrize(("change", "why"), [
-    ({"posted": datetime(2027, 3, 1, tzinfo=UTC)}, "a later year's range is unmeasured"),
+    ({"posted": datetime(2025, 3, 1, tzinfo=UTC)}, "a range stands for later years, never for an earlier one"),
+    ({"posted": datetime(2027, 3, 1, tzinfo=UTC), "pay": (138_000, 196_000)},
+     "a shared bound is evidence only in the year it was measured"),
     ({"currency": "EUR"}, "the measured ranges are US base"),
     # Neither bound is measured: 197_000 and 198_000 both are, and a shared
     # bound is the grade with its other end revised.
@@ -198,7 +200,7 @@ def test_a_rung_word_outranks_the_range():
 ])
 def test_the_range_reads_only_where_it_was_measured(change, why, monkeypatch):
     if "posted" in change:
-        # A later year's posting is read in that year: a date ahead of the
+        # The posting is read in the year it was posted: a date ahead of the
         # clock is not a posting date at all (`plausible_posted`).
         monkeypatch.setattr(level_mapper, "_now", lambda: change["posted"])
     args = {"pay": (138_000, 197_000), "company": "google", **change}

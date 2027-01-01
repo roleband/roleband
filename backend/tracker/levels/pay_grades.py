@@ -6,12 +6,14 @@ on the rung where they name one. A posting whose title names no rung ("Product M
 by its range instead.
 
 Each row is keyed by (company, taxonomy family, range, year): one range may be
-two rungs in two families, and the company revises its ranges each year, so a
-range seen in a later year is unknown until it is measured again. Each row
-names the anchor: a title read by that family's own rules (`levels.titles`)
-that states the rung, and how many of the range's postings anchored it. A row
-exists only where at least two anchors agree on four of every five; the
-dissenting postings are never guessed into agreement.
+two rungs in two families, and a company revises its ranges from year to year. A
+measured range stands for every later year until that same range is measured
+again (`standing_ranges`), and for no earlier one: a company that has revised
+its ranges posts figures that match almost no row, so an old row goes quiet
+rather than wrong. Each row names the anchor: a title read by that family's own
+rules (`levels.titles`) that states the rung, and how many of the range's
+postings anchored it. A row exists only where at least two anchors agree on
+four of every five; the dissenting postings are never guessed into agreement.
 
 Every other company that posts repeating ranges has
 band-level rows in `atlas/pay_bands.csv`, written by `scripts.bench_level_bands
@@ -23,7 +25,9 @@ An exact (company, family, range) places a band. So does a range that is a
 measured range with ONE bound REVISED and names no other grade: a company moves
 one end of a grade's range a little between postings, which is why
 $207,000-$300,000 and $207,000-$301,000 are separate measured rows above.
-`REVISED_BOUND` is how far the free bound may have moved, and it is the rule,
+That read takes only ranges measured in the posting's own year: a company that
+revises its ranges can open one grade this year at the figure another opened at
+before. `REVISED_BOUND` is how far the free bound may have moved, and it is the rule,
 not a tuning knob: a bound two grades share identifies neither of them, so a
 band floor or cap a company reuses across grades must not hand a posting the
 grade of whichever range the tables happen to hold.
@@ -94,27 +98,37 @@ def _load_bands() -> tuple[PayGrade, ...]:
 #: Band-level rows for every other company that posts repeating ranges.
 PAY_BANDS: tuple[PayGrade, ...] = _load_bands()
 
-_INDEX = {(g.company, g.family, g.base_min, g.base_max, g.year): g for g in (*PAY_GRADES, *PAY_BANDS)}
-_MEASURED = frozenset((g.company, g.family, g.year) for g in (*PAY_GRADES, *PAY_BANDS))
 
-
-def _by_year(grades: Iterable[PayGrade]) -> dict[tuple[str, str, int], tuple[PayGrade, ...]]:
-    """Every measured row of one company's family in one year, for the
-    shared-bound read, which needs the company's other ranges and not just this
-    one."""
-    found: dict[tuple[str, str, int], list[PayGrade]] = defaultdict(list)
-    for grade in grades:
-        found[(grade.company, grade.family, grade.year)].append(grade)
+def _by_cell(grades: Iterable[PayGrade]) -> dict[tuple[str, str], tuple[PayGrade, ...]]:
+    """Every measured row of one company's family, the newest year first."""
+    found: dict[tuple[str, str], list[PayGrade]] = defaultdict(list)
+    for grade in sorted(grades, key=lambda g: g.year, reverse=True):
+        found[(grade.company, grade.family)].append(grade)
     return {key: tuple(rows) for key, rows in found.items()}
 
 
-_BY_YEAR = _by_year((*PAY_GRADES, *PAY_BANDS))
+_BY_CELL = _by_cell((*PAY_GRADES, *PAY_BANDS))
+
+
+def standing_ranges(company: str, family: str, year: int) -> dict[tuple[int, int], PayGrade]:
+    """The measured ranges of one company's family that hold for a posting of
+    `year`, by range: of each range, its newest row measured in that year or
+    before.
+
+    Ranges stand one by one, never as a whole year. A new year is measured a few
+    ranges at a time, and its first row says nothing of the company's others.
+    """
+    standing: dict[tuple[int, int], PayGrade] = {}
+    for row in _BY_CELL.get((company, family), ()):
+        if row.year <= year:
+            standing.setdefault((row.base_min, row.base_max), row)
+    return standing
 
 
 def has_measured_ranges(company: str, family: str | None, year: int) -> bool:
-    """True when some posted range of this company's family in this year is
-    measured: a stated range can then name the posting's band."""
-    return family is not None and any((slug, family, year) in _MEASURED for slug in lineage(company))
+    """True when some posted range of this company's family stands in this
+    year: a stated range can then name the posting's band."""
+    return family is not None and any(standing_ranges(slug, family, year) for slug in lineage(company))
 
 
 #: How far a grade's free bound may have moved for a range to be that same
@@ -157,8 +171,9 @@ def _shares_a_bound(rows: tuple[PayGrade, ...], base_min: int, base_max: int) ->
 def grade_for_pay(
     company: str, family: str | None, base_min: Amount, base_max: Amount, year: int,
 ) -> PayGrade | None:
-    """The measured grade of this posted range, or None. A child company
-    (google-deepmind) reads its parent's ranges when it has none of its own.
+    """The grade of this posted range among those standing in `year`, or None. A
+    child company (google-deepmind) reads its parent's ranges when it has none
+    of its own.
 
     The exact range answers first, across the whole lineage, so a measured range
     is never passed over for a bound shared with another.
@@ -168,11 +183,11 @@ def grade_for_pay(
     # The measured ranges are kept in whole units.
     base_min, base_max = int(base_min), int(base_max)
     for slug in lineage(company):
-        grade = _INDEX.get((slug, family, base_min, base_max, year))
+        grade = standing_ranges(slug, family, year).get((base_min, base_max))
         if grade is not None:
             return grade
     for slug in lineage(company):
-        rows = _BY_YEAR.get((slug, family, year), ())
+        rows = tuple(row for row in _BY_CELL.get((slug, family), ()) if row.year == year)
         if not _sharing_rows(rows, base_min, base_max):
             continue
         # This company's own ranges name the bound, so its parent's do not

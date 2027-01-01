@@ -248,7 +248,7 @@ def _workday(mode: str) -> BaseAdapter:
     # Walled, like the SmartRecruiters
     # API route: the harness consents so the contract exercises the
     # adapter rather than the gate.
-    adapter = build_adapter("nvidia", "workday")
+    adapter = build_adapter("nvidia", "workday", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")
     adapter.collection_consent = SOURCE_REVIEWS["workday"].wall_fingerprint
     return _wire_httpx(adapter, route, _json_broken, mode)
 
@@ -428,9 +428,9 @@ def _successfactors(mode: str) -> BaseAdapter:
 
 
 def _shopify(mode: str) -> BaseAdapter:
-    # Shopify's careers page as it streams its `roles` list, reduced to that
-    # list; every mode is the one response, the page being the list.
-    page = load_fixture("shopify", "roles.json")["html"]
+    # Shopify's careers page, reduced to its role browser's list; every mode is
+    # the one response, the page being the list.
+    page = load_fixture("shopify", "islands.json")["html"]
 
     def route(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text=page)

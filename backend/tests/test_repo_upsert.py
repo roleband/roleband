@@ -209,7 +209,7 @@ async def _workday_scan(detail: dict, *, read_detail: bool) -> EnrichedJob:
             )
         return httpx.Response(200, json=detail)
 
-    adapter = WorkdayAdapter("nvidia")
+    adapter = WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")
     # The mock transport sends nothing out; this consent is the fixture's.
     adapter.collection_consent = SOURCE_REVIEWS["workday"].wall_fingerprint
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))

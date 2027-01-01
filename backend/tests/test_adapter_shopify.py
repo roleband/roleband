@@ -1,12 +1,13 @@
-"""Shopify's streamed careers listing, in both shapes the page streams.
+"""Shopify's careers listing, in each shape the page carries it.
 
 The contracts, each on what a seeker would get wrong if it broke:
 
-* **The stream is the listing**: every streamed posting is read, including
-  postings absent from the rendered HTML; a page with no stream invalidates.
-* **Either shape is the listing**: a page streaming `roles` summaries is read
-  as completely as one streaming Ashby records, and the posting page fills in
-  the date and employment type a summary does not state.
+* **The page's data is the listing**: every posting in it is read, including
+  postings absent from the rendered HTML; a page with no list invalidates.
+* **Every shape is the listing**: `roles` summaries, streamed or held by the
+  role browser, are read as completely as streamed Ashby records, and the
+  posting page fills in the date and employment type a summary does not state.
+* **The page's own count is held to**: fewer roles than it states close nothing.
 * **Nobody's name or email is kept**: the rows carry the hiring team, and
   nothing of it may reach a stored posting.
 * **Every posting is placed**, with "Americas" read by the region rule, and a
@@ -28,13 +29,20 @@ import pytest
 from tests.contracts.conftest import fixture_dir, load_fixture
 from tracker.connectors import build_adapter
 from tracker.connectors.extract.turbo_stream import decode_turbo_stream, loader_data
-from tracker.connectors.listing.shopify import location_label, role_place
+from tracker.connectors.listing.shopify import (
+    count_postings,
+    location_label,
+    marked_posting,
+    role_place,
+)
 from tracker.enrich.classify import location_groups_for
 from tracker.platform.ratelimit import RateLimiter
 from tracker.schema import EmploymentType, WorkplaceType
 
 PAGE = load_fixture("shopify", "page1.json")["html"]
 ROLES = load_fixture("shopify", "roles.json")["html"]
+BROWSER = load_fixture("shopify", "islands.json")["html"]
+MARKED = (fixture_dir("shopify") / "posting_66cff4f4.html").read_text(encoding="utf-8")
 POSTING = (fixture_dir("shopify") / "posting_ef12f6c3.html").read_text()
 PEOPLE = ("Given", "Family", "person@example.com", "Internal job title", "hiringTeam", "Hiring Manager")
 
@@ -356,3 +364,137 @@ async def test_a_role_list_of_unreadable_rows_is_a_failed_read():
     adapter = _adapter(page=_roles(lambda roles: [r.update(id=None) for r in roles]))
     assert await _jobs(adapter) == []
     assert not adapter.drift.listing_complete and not adapter.drift.empty_proven
+
+
+# --------------------------------------------------------------------------- #
+# The role browser and the marked-up posting page
+# --------------------------------------------------------------------------- #
+
+MARKED_ROLE = "66cff4f4-f588-49b9-be62-ad890597a447"
+
+
+def _browser(roles: list, status: str) -> str:
+    data = json.dumps({"h": {"h1": {"exportName": "RoleBrowser", "props": {"roles": roles}}}})
+    return f'<p role="status">{status}</p><script type="application/json" id="rmx-data">{data}</script>'
+
+
+async def _hydrated(adapter, job, posting: str):
+    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=posting)))
+    try:
+        await adapter.hydrate(job)
+    finally:
+        await adapter._client.aclose()
+    return job
+
+
+@pytest.mark.asyncio
+async def test_the_role_browser_holds_the_whole_listing():
+    adapter = _adapter(page=BROWSER)
+    jobs = await _jobs(adapter)
+    assert len(jobs) == 121 == len({j.req_id for j in jobs}) == count_postings(BROWSER)
+    assert adapter.drift.listing_complete and adapter.drift.alerts == []
+    role = next(j for j in jobs if j.req_id == MARKED_ROLE)
+    assert role.title == "Engineering Manager - ML Platform" and role.department == "Engineering"
+    assert role.url == f"https://www.shopify.com/careers/engineering-manager-ml-platform_{MARKED_ROLE}"
+    assert role.locations == ["Americas"] and role.workplace_type is WorkplaceType.REMOTE
+    assert all(location_groups_for(j.locations) for j in jobs), "every role is placed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("count", "complete"), [
+    ("122 roles", False), ("1,121 roles", False),
+    # A page that no longer counts, or counts in other words, vouches for nothing.
+    ("Open positions", False), ("121 open roles", False), (", roles", False),
+    # Fewer than listed loses nothing, and any space may part the number.
+    ("120 roles", True), ("121&nbsp;roles", True),
+])
+async def test_only_a_list_as_long_as_the_pages_own_count_is_complete(count, complete):
+    adapter = _adapter(page=BROWSER.replace("121 roles", count))
+    assert len(await _jobs(adapter)) == 121
+    assert adapter.drift.listing_complete is complete
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_role_does_not_make_up_the_count():
+    a, b = ({"id": i, "title": i, "location": "Canada"} for i in "ab")
+    adapter = _adapter(page=_browser([a, b, b], "3 roles"))
+    assert [j.req_id for j in await _jobs(adapter)] == ["a", "b"]
+    assert adapter.drift.records_dropped == 1 and not adapter.drift.listing_complete
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_role_is_counted_as_lost_once():
+    adapter = _adapter(page=_browser([{"id": "a", "title": "a"}, "?"], "2 roles"))
+    assert len(await _jobs(adapter)) == 1
+    assert adapter.drift.records_dropped == 1 and not adapter.drift.listing_complete
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page", [
+    '<script type="application/json" id="rmx-data">' + "[" * 200_000 + "</script>",
+    BROWSER.replace("RoleBrowser", "FeaturedRoles"),
+    BROWSER.replace('{"h":', '{"h":['),
+    BROWSER.replace('"roles":[', '"roles":5,"were":['),
+])
+async def test_a_page_without_a_readable_role_browser_invalidates(page):
+    assert page != BROWSER
+    adapter = _adapter(page=page)
+    assert await _jobs(adapter) == []
+    assert adapter.drift.listing_invalidated and not adapter.drift.empty_proven
+
+
+@pytest.mark.asyncio
+async def test_hydrate_reads_a_marked_up_posting_page():
+    adapter = _adapter(page=BROWSER)
+    job = next(j for j in await _jobs(adapter) if j.req_id == MARKED_ROLE)
+    await _hydrated(adapter, job, MARKED)
+    assert job.description_complete
+    assert job.description_html.startswith("<h2>About the role</h2><p>Search, Sidekick,")
+    assert "that other teams adopt and depend on.</p></li></ul>" in job.description_html
+    assert "hiringOrganization" not in job.description_html
+    assert job.posted_at.date().isoformat() == "2026-12-01" and job.source_facts.first_published_at == job.posted_at
+    assert job.source_facts.employment_type_normalized is EmploymentType.FULL_TIME
+    assert job.source_facts.source_job_id == "fdbe1f84-87b9-452d-89ba-7bf44c55fd8c"
+
+
+@pytest.mark.asyncio
+async def test_a_role_of_mixed_workplaces_is_not_called_remote_by_its_posting_page():
+    role = {"id": "a", "title": "a", "locations": ["Remote - Ireland", "Hybrid - London"]}
+    adapter = _adapter(page=_browser([role], "1 role"))
+    (job,) = await _jobs(adapter)
+    await _hydrated(adapter, job, MARKED.replace("Remote - Americas", "Remote - Ireland, Hybrid - London"))
+    assert job.description_complete and job.workplace_type is WorkplaceType.UNKNOWN
+
+
+def test_a_description_is_read_through_any_depth_of_wrappers():
+    page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description">'
+            + "<div>" * 1_500 + "<p>Join us.</p>")
+    assert marked_posting(page)["descriptionHtml"] == "<p>Join us.</p>"
+
+
+def test_words_styled_apart_keep_the_space_between_them():
+    page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description"> '
+            "<div><strong>Join</strong> <em>us</em></div> </div></article>")
+    assert marked_posting(page)["descriptionHtml"] == "<strong>Join</strong> <em>us</em>"
+
+
+def test_a_description_of_several_blocks_loses_none():
+    page = ('<article itemtype="https://schema.org/JobPosting"><div itemprop="description">'
+            "Join us. <div><p>One.</p></div> <div><p>Two.</p></div></div></article>")
+    body = marked_posting(page)["descriptionHtml"]
+    assert all(words in body for words in ("Join us.", "One.", "Two."))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page", [
+    "<html><body>Role closed</body></html>",
+    MARKED.replace('itemprop="description"', 'itemprop="summary"'),
+    '<article itemtype="https://schema.org/JobPosting"><div itemprop="description"><div> </div></div></article>',
+    '<article itemtype="https://schema.org/JobPosting"><div itemprop="description"><p></p><!-- c --></div></article>',
+])
+async def test_a_posting_page_without_a_description_completes_nothing(page):
+    adapter = _adapter(page=BROWSER)
+    job = next(j for j in await _jobs(adapter) if j.req_id == MARKED_ROLE)
+    await _hydrated(adapter, job, page)
+    assert not job.description_complete and job.description_html is None
+    assert [alert["req"] for alert in adapter.drift.alerts] == [MARKED_ROLE]

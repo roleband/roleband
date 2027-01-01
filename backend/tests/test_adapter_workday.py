@@ -57,7 +57,7 @@ _TERM_COUNT = len(
 )
 
 
-def _adapter(handler, *, board_token=None) -> WorkdayAdapter:
+def _adapter(handler, *, board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite") -> WorkdayAdapter:
     adapter = _consented(WorkdayAdapter("nvidia", board_token=board_token))
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter._limiter = RateLimiter(0.0)
@@ -65,7 +65,7 @@ def _adapter(handler, *, board_token=None) -> WorkdayAdapter:
 
 
 def test_resolve_from_module_map():
-    host, tenant, site = WorkdayAdapter("nvidia")._resolve()
+    host, tenant, site = WorkdayAdapter("nvidia", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")._resolve()
     assert host == "nvidia.wd5.myworkdayjobs.com"
     assert tenant == "nvidia"  # derived from the host's first label
     assert site == "NVIDIAExternalCareerSite"
@@ -83,7 +83,7 @@ def test_resolve_rejects_malformed_board_token():
 
 
 def test_build_adapter_threads_workday():
-    a = build_adapter("nvidia", "workday")
+    a = build_adapter("nvidia", "workday", board_token="nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite")
     assert isinstance(a, WorkdayAdapter)
 
 
@@ -443,7 +443,7 @@ def _listing_handler(paths: list[str]):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("board_token", [None, _SNAP], ids=["tenant-host", "shared-host"])
+@pytest.mark.parametrize("board_token", ["nvidia.wd5.myworkdayjobs.com|NVIDIAExternalCareerSite", _SNAP], ids=["tenant-host", "shared-host"])
 async def test_a_stored_posting_rebuilds_the_address_its_listing_row_carried(board_token):
     """The description backfill must be able to fill a lost description back,
     and a stored posting carries its url and req_id, not the listing's payload. Every

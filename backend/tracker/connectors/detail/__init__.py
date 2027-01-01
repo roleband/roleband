@@ -20,6 +20,7 @@ from tracker.connectors.detail.greenhouse import GreenhouseDetailConnector
 from tracker.connectors.detail.lever import LeverDetailConnector
 from tracker.connectors.detail.microsoft import MicrosoftDetailConnector
 from tracker.connectors.detail.netflix import NetflixDetailConnector
+from tracker.connectors.detail.nvidia import NvidiaDetailConnector
 from tracker.connectors.detail.openai import OpenAIDetailConnector
 from tracker.connectors.detail.structure import label_sections
 from tracker.connectors.detail.tiktok import TikTokDetailConnector
@@ -44,10 +45,9 @@ DETAIL_CONNECTORS: dict[str, HtmlDetailConnector] = {
     "openai": OpenAIDetailConnector(),
     "anthropic": AnthropicDetailConnector(),
     "microsoft": MicrosoftDetailConnector(),
-    # Nvidia is a Workday company; own the registry entry (convention: every
-    # built-in has one) while future Workday companies use SOURCE_CONNECTORS.
-    "nvidia": _workday_connector,
-    # Spotify is a Lever company; same convention as nvidia/workday.
+    "nvidia": NvidiaDetailConnector(),
+    # Spotify is a Lever company; own the registry entry (convention: every
+    # built-in has one) while other Lever companies use SOURCE_CONNECTORS.
     "spotify": _lever_connector,
 }
 SOURCE_CONNECTORS: dict[str, HtmlDetailConnector] = {
