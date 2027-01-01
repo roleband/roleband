@@ -5,6 +5,8 @@ name: hygiene
 # dashboard-only change must not skip the check. The two Python checks use the
 # standard library only, so nothing is installed, and they run inside pytest
 # too. actionlint runs from its image, which carries the shellcheck it uses.
+# The jobs are short, so a draft pull request runs them as well: its `hygiene` check is a
+# full run of its commit, and marking it ready needs no second one.
 on:
   push:
     branches: [main]
@@ -13,6 +15,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   project-name:

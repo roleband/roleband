@@ -37,17 +37,33 @@ carries `verified`, an `area:` label and a priority from `priority:low` to
 Pull requests are squash-merged. A maintainer may ask for changes or close a PR
 that does not fit the project's direction; opening an issue first avoids that.
 
+### Several pull requests on the same files
+
+Pull requests that touch the same files merge one at a time, and each merge can put the
+others in conflict with `main`. Only the next one to merge is ready for review; the others
+stay drafts, which run only the short checks ([docs/testing.md](docs/testing.md#what-ci-runs)).
+
+1. Open each pull request as a draft (`gh pr create --draft`), or convert it
+   (`gh pr ready --undo`), unless it is the next to merge.
+2. When one merges, pick the next: update its branch from `main`, resolve the conflicts,
+   push, and mark it ready (`gh pr ready`).
+3. Let its checks and its review run, answer the review, and merge it. Then repeat.
+
+A conflict on a waiting draft is left until its turn: the next merge would bring it back.
+Update before marking ready, so that the full checks run once. A pull request that shares
+no files with the others does not wait.
+
 ### Automated review
 
 Three reviewers read pull requests against [AGENTS.md](AGENTS.md) and the doc that
 owns each subject, by the same rules; `backend/tests/test_review_configs.py` keeps
-their settings in step. CodeRabbit reviews each pull request when it opens; its
-settings, including the pull requests it skips, are in `.coderabbit.yaml`. cubic and
-Greptile review one only when a maintainer asks (`@cubic-dev-ai`, `@greptileai`);
-their settings are in `cubic.yaml`, read from `main` only, and `.greptile/`. A pull
-request gets one review: when CodeRabbit's limit is reached, a maintainer asks cubic,
-and asks Greptile only when cubic cannot review. Their comments and checks are
-suggestions; only a maintainer's request has to be met.
+their settings in step. CodeRabbit reviews each pull request when it opens, or a draft
+when it is marked ready; its settings, including the pull requests it skips, are in
+`.coderabbit.yaml`. cubic and Greptile review one only when a maintainer asks
+(`@cubic-dev-ai`, `@greptileai`); their settings are in `cubic.yaml`, read from `main`
+only, and `.greptile/`. A pull request gets one review: when CodeRabbit's limit is
+reached, a maintainer asks cubic, and asks Greptile only when cubic cannot review.
+Their comments and checks are suggestions; only a maintainer's request has to be met.
 
 - Check each finding against the code before you act on it. Fix the ones that hold,
   and reply with the reason to the ones that do not.
