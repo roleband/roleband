@@ -728,6 +728,11 @@ applications-documents-history-sent = { $held ->
 applications-documents-history-letter = 求职信
 applications-documents-history-ready = 待发送：{ $file }
 applications-documents-history-review = 待查看：{ $file }
+applications-posting-then = 招聘信息
+applications-posting-then-say = { $day } 当天的招聘信息
+applications-posting-then-none = 这次申请没有保存招聘信息的副本。
+applications-posting-then-no-text = { $day } 当天只知道职位名称。
+applications-posting-then-read-failed = 无法打开招聘信息
 applications-documents-sent-failed = 无法将它们标记为已发送。请重试。
 
 applications-week-loading = 正在加载本周…

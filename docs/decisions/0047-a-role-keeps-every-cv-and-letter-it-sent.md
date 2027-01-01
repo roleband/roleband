@@ -7,6 +7,8 @@ put a CV on a role to wait for the person, which is no draft in the sense below
 until they choose it: it is never sent. Every other write stays the person's.
 [Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the files,
 and keep a copy they made of a draft that is later discarded or replaced.
+[Decision 0087](0087-a-send-keeps-the-posting-as-it-read.md) has each application
+keep the posting as it read when it was recorded as sent.
 
 ## Context
 

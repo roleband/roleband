@@ -17,6 +17,11 @@ Notable changes to RoleBand, newest first. The format follows
   database before, so a lost file could not be brought back. Each backup now copies the
   files beside it and checks that every one is whole. A file you discard or replace keeps
   its copy in the backups folder.
+- **An application keeps the posting as it read then.** Employers edit postings and
+  take them down. When you record a CV or letter as sent, RoleBand now keeps the
+  posting with it. Open what you sent and press Posting. Your assistant can read it
+  too, to prepare you for an interview. Applications recorded before this update have
+  no copy.
 - **Atlassian's roles are read again.** Its old list of jobs went empty, so every scan
   failed. RoleBand now reads its careers page, with each role's full text and pay. A
   role opens on Atlassian's own page.

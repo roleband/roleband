@@ -192,11 +192,12 @@ on its site or in its postings (`employer_published`):
 |---|---|---|---|
 | `company`, `family` | string | yes | |
 | `base_min`, `base_max` | integer | yes | The posted annual US base range, USD. |
-| `year` | integer | yes | The year the range was posted; a range seen in a later year is unknown until measured again. |
+| `year` | integer | yes | The year the range was posted. The row stands for later years too, until that same range is measured again or ends; never for an earlier one. |
 | `rung` (`pay_grades`) | string | yes | The rung code the range pays. |
 | `band` (`pay_bands`) | band | yes | The band the range pays. |
 | `anchor` | string | yes | A title that states the rung or band. |
 | `anchors` | integer | yes | Postings at this range whose title stated it. |
+| `ended` | integer | | The first year whose postings say the range names no one level. From it on the row places no posting; it still places and prices the years before. Empty: it stands. |
 
 A row exists only where at least two anchoring postings agree on four of every five.
 
@@ -222,6 +223,11 @@ what was measured when there was enough. Four things contradict a row:
   many departments post it at one range. Nor does a head of production whose title
   alone names another family ("Head of Production, Compute"): only a department settles
   that title, so the row stays.
+
+The first three speak for the refreshed year alone, and drop that year's row. Where two or
+more postings speak so, the refresh also writes that year in `ended` on the range's newest
+row of an earlier year, which was true of its own. The fourth drops the row it names and
+ends no other.
 
 A build leaves out a range its postings call on-target or total pay, here and in
 `posted_pay`, a salary field nobody names at a role that may be paid commission, and a

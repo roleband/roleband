@@ -761,6 +761,11 @@ applications-documents-history-sent = { $held ->
 applications-documents-history-letter = carta
 applications-documents-history-ready = Por enviar: { $file }
 applications-documents-history-review = Por revisar: { $file }
+applications-posting-then = Oferta
+applications-posting-then-say = La oferta tal como estaba el { $day }
+applications-posting-then-none = No se guardó ninguna copia de la oferta con esta candidatura.
+applications-posting-then-no-text = El { $day } solo se conocía el título.
+applications-posting-then-read-failed = No se pudo abrir la oferta
 applications-documents-sent-failed = No se pudieron marcar como enviados. Inténtalo de nuevo.
 
 applications-week-loading = Cargando esta semana…

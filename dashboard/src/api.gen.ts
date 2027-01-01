@@ -1081,6 +1081,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/pursuits/{opportunity_id}/sent-posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pursuit Sent Posting */
+        get: operations["pursuit_sent_posting_api_agent_v1_pursuits__opportunity_id__sent_posting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/pursuits/{opportunity_id}/steps": {
         parameters: {
             query?: never;
@@ -3222,6 +3239,27 @@ export interface paths {
          *     A role holding a newer draft of a kind it sent refuses (409 `draft-held`).
          */
         delete: operations["take_back_ep_api_jobs__job_id__pursuit_submissions__submission_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sent Posting Ep
+         * @description The posting as it read when this application was recorded as sent,
+         *     whatever the employer changed since. A send that kept none says so.
+         */
+        get: operations["sent_posting_ep_api_jobs__job_id__pursuit_submissions__submission_id__posting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6018,13 +6056,20 @@ export interface components {
         /**
          * ApplicationSubmission
          * @description One application the person sent for the role, and the copies that
-         *     went with it, the CV first. They never change.
+         *     went with it, the CV first. They never change. `posting` says what was
+         *     kept of the posting as it read at `sent_at`, which
+         *     `GET /api/jobs/{job_id}/pursuit/submissions/{id}/posting` answers.
          */
         ApplicationSubmission: {
             /** Documents */
             documents: components["schemas"]["ApplicationDocument"][];
             /** Id */
             id: number;
+            /**
+             * Posting
+             * @enum {string}
+             */
+            posting: "kept" | "no_text" | "not_kept";
             /**
              * Sent At
              * Format: date-time
@@ -10264,6 +10309,27 @@ export interface components {
              */
             contract_version: string;
             data: components["schemas"]["SearchPage"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[SentPosting] */
+        Envelope_SentPosting_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["SentPosting"] | null;
             error: components["schemas"]["EnvelopeError"] | null;
             meta: components["schemas"]["EnvelopeMeta"];
             /** Ok */
@@ -15060,6 +15126,25 @@ export interface components {
             to: string | null;
         };
         /**
+         * OtherSubmission
+         * @description Another application sent for the same role, such as a letter marked as
+         *     sent later. Its posting is read by naming its id as submission_id.
+         */
+        OtherSubmission: {
+            /** Id */
+            id: number;
+            /**
+             * Posting
+             * @enum {string}
+             */
+            posting: "kept" | "no_text" | "not_kept";
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+        };
+        /**
          * OverdueBinding
          * @description A binding with no authoritative reconcile at all: never scheduled, or
          *     scheduled and never reconciled.
@@ -18026,6 +18111,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * Posting
+             * @enum {string}
+             */
+            posting: "kept" | "no_text" | "not_kept";
+            /**
              * Sent At
              * Format: date-time
              */
@@ -19339,6 +19429,62 @@ export interface components {
             prompt_version: string;
             /** Used Sample */
             used_sample: boolean;
+        };
+        /**
+         * SentPosting
+         * @description The posting as it read at sent_at, the moment the application was
+         *     recorded as sent, which can be later than the day the person applied.
+         */
+        SentPosting: {
+            /** Continue With */
+            continue_with?: components["schemas"]["NextAction"][];
+            /** Description */
+            description: string | null;
+            /** Description Chars */
+            description_chars: number;
+            /** Description From */
+            description_from: number;
+            /** Description Sections */
+            description_sections: components["schemas"]["PostingSection"][];
+            /**
+             * Kept
+             * @enum {string}
+             */
+            kept: "kept" | "no_text" | "not_kept";
+            /** Omitted Sections */
+            omitted_sections: number;
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Other Submissions */
+            other_submissions: components["schemas"]["OtherSubmission"][];
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            /** Submission Id */
+            submission_id: number;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * SentPostingResponse
+         * @description `GET /api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting`: the
+         *     posting as it read when the application was recorded as sent. `no_text` has
+         *     its title alone, since its text had not been read; `not_kept` has nothing.
+         */
+        SentPostingResponse: {
+            /** Description Sections */
+            description_sections: components["schemas"]["DescriptionSection"][];
+            /** Description Text */
+            description_text: string | null;
+            /**
+             * Kept
+             * @enum {string}
+             */
+            kept: "kept" | "no_text" | "not_kept";
+            /** Title */
+            title: string | null;
         };
         /** SettingsPayload */
         SettingsPayload: {
@@ -23667,6 +23813,36 @@ export interface operations {
             };
         };
     };
+    pursuit_sent_posting_api_agent_v1_pursuits__opportunity_id__sent_posting_get: {
+        parameters: {
+            query?: {
+                /** @description The application sent, by its id in other_submissions, or under submissions in pursuits.documents. The role's first when left out. */
+                submission_id?: number | null;
+                /** @description The caller's tool tier, which bounds one part of the text. */
+                tier?: "small" | "standard" | "full";
+                /** @description Read the text from this character on, as continue_with gives it. */
+                description_from?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description The opportunity the pursuit is about. */
+                opportunity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SentPosting_"];
+                };
+            };
+        };
+    };
     step_add_api_agent_v1_pursuits__opportunity_id__steps_post: {
         parameters: {
             query?: never;
@@ -27767,6 +27943,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationDocumentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sent_posting_ep_api_jobs__job_id__pursuit_submissions__submission_id__posting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                submission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentPostingResponse"];
                 };
             };
             /** @description Validation Error */

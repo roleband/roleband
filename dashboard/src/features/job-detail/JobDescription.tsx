@@ -9,13 +9,12 @@ import {
   roleJobDescriptionReadingProgress,
   roleJobDescriptionReadingSlow,
 } from "../../copy/gen/role";
-import { ownHeading } from "../../copy/vocab";
+import { PostingText } from "../../patterns/jobs/PostingText";
+import type { DrawnSection } from "../../patterns/jobs/sectionBlocks";
 import { Button } from "../../ui/Button";
-import { Content } from "../../ui/Content";
 import { ExternalLink } from "../../ui/ExternalLink";
 import { ProgressBar } from "../../ui/ProgressBar";
 import type { TextRead } from "./postingText";
-import { sectionBlocks, type DrawnSection, type Item } from "./sectionBlocks";
 import { useStuckHeadings } from "./stuckHeadings";
 
 export function JobDescription({
@@ -57,23 +56,8 @@ export function JobDescription({
   const status = (read || arrived) && <div className="jd-status" role="status">{said}</div>;
 
   let body: ReactNode = null;
-  if (sections?.length) {
-    body = (
-      <div className={`jd-sections${landing}`} ref={list}>
-        {sections.map((section, index) => (
-          <section className={`jd-section jd-section-${section.key}`} key={`${section.key}-${index}`}>
-            <h2>{ownHeading(section.key, section.title) ?? <Content text={section.title} />}</h2>
-            {sectionBlocks(section).map((block, blockIndex) => {
-              if (block.kind === "heading") return <h3 key={blockIndex}><Content text={block.text} /></h3>;
-              if (block.kind === "list") return <Items key={blockIndex} items={block.items} />;
-              return <p key={blockIndex}><Lines lines={block.lines} /></p>;
-            })}
-          </section>
-        ))}
-      </div>
-    );
-  } else if (fallback) {
-    body = <div className={`jd jd-fallback${landing}`}><Content text={fallback} /></div>;
+  if (hasText) {
+    body = <PostingText sections={sections} fallback={fallback} className={landing} listRef={list} />;
   } else if (!read) {
     body = <p className="jd-empty">{roleJobDescriptionNoDescriptionCaptured()}</p>;
   }
@@ -83,30 +67,6 @@ export function JobDescription({
       {status}
     </>
   );
-}
-
-/** A list as the employer nested it: the items of a list inside an item under it. */
-function Items({ items }: { items: Item[] }) {
-  return (
-    <ul>
-      {items.map((item, index) => (
-        <li key={index}>
-          <Lines lines={item.lines} />
-          {item.items.length > 0 && <Items items={item.items} />}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Lines the employer broke, kept apart inside one block. */
-function Lines({ lines }: { lines: string[] }) {
-  return lines.map((line, index) => (
-    <span key={index}>
-      {index > 0 && <br />}
-      <Content text={line} />
-    </span>
-  ));
 }
 
 /** The text's place while it is read: a running line and what is happening,

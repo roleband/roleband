@@ -42,7 +42,7 @@ import stat
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ARRAY, String, any_, literal, select
@@ -304,6 +304,64 @@ def public_document(row: PursuitDocument) -> dict:
     }
 
 
+#: What a send kept of its posting: its words; its title alone, where the
+#: posting's text had not been read; or nothing, on a send that kept none.
+PostingKept = Literal["kept", "no_text", "not_kept"]
+
+
+def _posting_kept(posting: bool, words: bool) -> PostingKept:
+    if not posting:
+        return "not_kept"
+    return "kept" if words else "no_text"
+
+
+class Send(NamedTuple):
+    """One of a role's sends, and what it kept of the posting."""
+
+    submission_id: int
+    sent_at: datetime
+    kept: PostingKept
+
+
+class SentPosting(NamedTuple):
+    """The posting as the engine held it when a send was recorded."""
+
+    send: Send
+    title: str | None
+    text: str | None
+    sections: list[dict[str, Any]]
+    #: The role's other sends, the first one first.
+    others: list[Send]
+
+
+async def sent_posting(session: AsyncSession, job_id: int, submission_id: int | None = None) -> SentPosting:
+    """The posting one of the role's sends kept, the first send's when none is
+    named: the person applied with that one, and a later send, such as a letter
+    marked as sent afterwards, may have kept words they never applied to. A send
+    of another role, or a role that sent nothing, is a `LookupError`. A send
+    that kept none says so: the job's text now is never given in its place."""
+    sends = [
+        Send(one, sent_at, _posting_kept(posting, words))
+        for one, sent_at, posting, words in (await session.execute(
+            select(
+                PursuitSubmission.id, PursuitSubmission.sent_at,
+                PursuitSubmission.posting_title.is_not(None), PursuitSubmission.posting_text.is_not(None),
+            )
+            .join(Pursuit, Pursuit.id == PursuitSubmission.pursuit_id)
+            .where(Pursuit.job_id == job_id)
+            .order_by(PursuitSubmission.sent_at, PursuitSubmission.id)
+        )).all()
+    ]
+    named = next((one for one in sends if submission_id in (None, one.submission_id)), None)
+    row = None if named is None else await session.get(PursuitSubmission, named.submission_id)
+    if named is None or row is None:
+        raise LookupError("submission not found")
+    return SentPosting(
+        send=named, title=row.posting_title, text=row.posting_text, sections=row.posting_sections or [],
+        others=[one for one in sends if one is not named],
+    )
+
+
 async def documents_of(
     session: AsyncSession, pursuit_id: int | None, *, shape: Callable[[PursuitDocument], Any] = public_document,
 ) -> dict:
@@ -316,20 +374,26 @@ async def documents_of(
     # committed between two reads would list a copy as both. A submission
     # always holds a copy, so the documents name every one.
     rows = (await session.execute(
-        select(PursuitDocument, PursuitSubmission.sent_at)
+        select(
+            PursuitDocument, PursuitSubmission.sent_at,
+            PursuitSubmission.posting_title.is_not(None), PursuitSubmission.posting_text.is_not(None),
+        )
         .outerjoin(PursuitSubmission, PursuitDocument.submission_id == PursuitSubmission.id)
         .where(PursuitDocument.pursuit_id == pursuit_id)
         .order_by(PursuitSubmission.sent_at.desc().nulls_first(), PursuitDocument.submission_id.desc(),
                   PursuitDocument.kind)
     )).all()
     submissions: dict[int, dict] = {}
-    for row, sent_at in rows:
+    for row, sent_at, posting, words in rows:
         if row.submission_id is not None:
-            submissions.setdefault(row.submission_id, {"id": row.submission_id, "sent_at": sent_at, "documents": []})
+            submissions.setdefault(row.submission_id, {
+                "id": row.submission_id, "sent_at": sent_at,
+                "posting": _posting_kept(posting, words), "documents": [],
+            })
             submissions[row.submission_id]["documents"].append(shape(row))
     return {
-        "drafts": [shape(row) for row, _ in rows if row.submission_id is None and not row.awaiting_review],
-        "for_review": [shape(row) for row, _ in rows if row.awaiting_review],
+        "drafts": [shape(row) for row, *_ in rows if row.submission_id is None and not row.awaiting_review],
+        "for_review": [shape(row) for row, *_ in rows if row.awaiting_review],
         "submissions": list(submissions.values()),
     }
 

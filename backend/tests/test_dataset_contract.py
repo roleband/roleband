@@ -130,6 +130,19 @@ def test_a_first_phrase_for_a_company_nobody_reviewed_is_refused(root):
         "atlas/rung_titles.csv: 'apple' has phrases and no entry in REVIEWED (dataset_contract/rules.py)"]
 
 
+@pytest.mark.parametrize("file", ["pay_grades.csv", "pay_bands.csv"])
+@pytest.mark.parametrize(("years", "refused"), [(0, True), (1, False)])
+def test_a_range_that_ends_in_the_year_it_was_measured_is_refused_by_line(root, file, years, refused):
+    """A range ended in its own year places nothing at all, which no refresh writes."""
+    path = root / "atlas" / file
+    rows = _table(path)
+    measured = int(rows[1]["year"])
+    rows[1]["ended"] = str(measured + years)
+    _write(path, rows)
+    assert rules.publish_problems(root) == (
+        [f"atlas/{file}:3 ended: {measured} is not after the row's year, {measured}"] if refused else [])
+
+
 # --------------------------------------------------------------------------- #
 # Read by an older version
 # --------------------------------------------------------------------------- #

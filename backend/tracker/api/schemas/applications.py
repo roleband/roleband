@@ -15,8 +15,9 @@ from pydantic import Field
 
 from tracker.agents.cv_notes import Quotes, Standing
 from tracker.agents.pursuits import DocumentAction, DocumentKind, StepAction, StepKind
+from tracker.agents.role_documents import PostingKept
 from tracker.api.schemas.base import Built
-from tracker.api.schemas.jobs import PursuitStage
+from tracker.api.schemas.jobs import DescriptionSection, PursuitStage
 from tracker.api.schemas.text_class import text
 
 InterviewFormat = Literal["video", "phone", "onsite"]
@@ -172,11 +173,25 @@ class ApplicationDocument(Built):
 
 class ApplicationSubmission(Built):
     """One application the person sent for the role, and the copies that
-    went with it, the CV first. They never change."""
+    went with it, the CV first. They never change. `posting` says what was
+    kept of the posting as it read at `sent_at`, which
+    `GET /api/jobs/{job_id}/pursuit/submissions/{id}/posting` answers."""
 
     id: int
     sent_at: datetime
+    posting: PostingKept = Field(json_schema_extra=text("code"))
     documents: list[ApplicationDocument]
+
+
+class SentPostingResponse(Built):
+    """`GET /api/jobs/{job_id}/pursuit/submissions/{submission_id}/posting`: the
+    posting as it read when the application was recorded as sent. `no_text` has
+    its title alone, since its text had not been read; `not_kept` has nothing."""
+
+    kept: PostingKept = Field(json_schema_extra=text("code"))
+    title: str | None = Field(json_schema_extra=text("content"))
+    description_text: str | None = Field(json_schema_extra=text("content"))
+    description_sections: list[DescriptionSection]
 
 
 class ApplicationDocuments(Built):
