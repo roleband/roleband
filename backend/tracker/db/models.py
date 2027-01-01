@@ -2461,7 +2461,8 @@ class CandidateDocument(Base):
 
     The bytes are a file named `stored_name` in the data folder's `documents`
     directory, never a column. A backup copies the file beside its dump
-    (`platform/backup_files.py`). The engine stores the file and never parses it.
+    (`platform/backup_files.py`). The engine stores the file and never parses it;
+    an assistant the person shares their background with reads the bytes back.
     """
 
     __tablename__ = "candidate_document"

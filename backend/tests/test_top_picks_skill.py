@@ -531,6 +531,13 @@ def test_setup_states_that_each_of_those_facts_is_derived_rather_than_merely_lea
     assert "never ask them whether they are changing direction" in setup, "direction"
 
 
+def test_setup_says_the_stored_cv_can_be_read_again_before_the_person_relies_on_it():
+    taken = FILES["setup.md"].split("**A file.**")[1].split("**Their own words.**")[0]
+    words = " ".join(taken.split())
+    assert "read by this assistant's model" in words
+    assert "can read the file again later, to make a CV, while they share their profile" in words
+
+
 def test_the_source_is_the_folder_connect_installs():
     assert Path(FOLDER).name == TOP_PICKS_SKILL.name
 

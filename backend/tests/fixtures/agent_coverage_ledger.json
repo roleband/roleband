@@ -30,6 +30,10 @@
    "why": "The person gives their CV to their assistant, which sends the file as it is; the dashboard has no upload."
   },
   {
+   "operation": "background.document_file",
+   "why": "An assistant reads back the file the person gave, to make a CV from it without asking for it again; the dashboard does not show it."
+  },
+  {
    "operation": "brief.get",
    "why": "The brief is written and read in the assistant's chat; no dashboard route serves it."
   },

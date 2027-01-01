@@ -368,6 +368,16 @@ def test_the_skill_names_its_folder_and_its_version():
     assert SETUP_SKILL.source.name == SETUP_SKILL.name
 
 
+def test_the_message_that_shows_the_reading_says_the_cv_can_be_read_again():
+    taken = " ".join(SKILL.split("- **A CV.**")[1].split("## Saving as you go")[0].split())
+    order = [
+        "Show the reading in at most eight lines", "can read the file again later, to make a CV, while they share "
+        "their profile", '"Anything wrong or out of date?"', '`"confirmed": true`',
+    ]
+    places = [taken.find(part) for part in order]
+    assert -1 not in places and places == sorted(places), places
+
+
 def test_connect_installs_it_beside_the_other_two():
     assert [skill.name for skill in SKILLS] == ["roleband", "roleband-top-picks", "roleband-setup"]
 

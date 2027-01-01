@@ -17,6 +17,9 @@ Notable changes to RoleBand, newest first. The format follows
   database before, so a lost file could not be brought back. Each backup now copies the
   files beside it and checks that every one is whole. A file you discard or replace keeps
   its copy in the backups folder.
+- **Your assistant no longer asks for a CV you already gave it.** When it makes a
+  first CV for a role, it can read back the CV you stored for Top picks. This works
+  only while you share your profile with assistants, in Settings › AI.
 - **An application keeps the posting as it read then.** Employers edit postings and
   take them down. When you record a CV or letter as sent, RoleBand now keeps the
   posting with it. Open what you sent and press Posting. Your assistant can read it

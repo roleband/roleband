@@ -5,7 +5,9 @@ listens, builds a reading (`tracker/picks/background.py`) and saves it with
 `background.set`; `confirmed` is true only once the person agreed to it in the
 chat. `background.add_document` keeps the original file the person gave: the
 client reads it from disk (`--file`) and the engine stores its bytes without
-parsing them.
+parsing them. `background.document_file` reads those bytes back in parts, so a
+CV is made from the file itself and the person is not asked for it twice; the
+CLI's `--output` joins them into a file.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import base64
 import binascii
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -23,6 +26,7 @@ from tracker.agents.activity import Changed, Said
 from tracker.agents.operations.descriptor import (
     CODE,
     CONTENT,
+    EVERY_TIER,
     EngineEffects,
     NoInput,
     OperationDescriptor,
@@ -30,6 +34,12 @@ from tracker.agents.operations.descriptor import (
     ToolTier,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
+from tracker.agents.operations.file_parts import (
+    FilePart,
+    FilePartInput,
+    StoredFileManifest,
+    read_part,
+)
 from tracker.db.models import CandidateBackground, CandidateDocument
 from tracker.picks import background as store
 from tracker.picks.background import MAX_DOCUMENT_BYTES, DocumentError, Reading
@@ -84,6 +94,23 @@ class DocumentAdded(Shape):
     stored: bool
 
 
+class BackgroundFileInput(FilePartInput):
+    document_id: int | None = Field(
+        default=None, ge=1,
+        description="The stored file's id, as background.get gives it. Left out, the file named by the newest "
+        "reading that names one, or the last file stored when none does.",
+    )
+
+
+class BackgroundFileManifest(StoredFileManifest):
+    #: When the person first gave the file; the same file given again keeps this date.
+    added_at: datetime
+
+
+class BackgroundFile(FilePart):
+    manifest: BackgroundFileManifest
+
+
 BACKGROUND_GET = OperationDescriptor(
     id="background.get",
     summary="Read the newest reading of the person's background, and whether they confirmed it.",
@@ -135,7 +162,24 @@ BACKGROUND_ADD_DOCUMENT = OperationDescriptor(
     max_body_bytes=MAX_DOCUMENT_BODY_BYTES,
 )
 
-OPERATIONS: tuple[OperationDescriptor, ...] = (BACKGROUND_GET, BACKGROUND_SET, BACKGROUND_ADD_DOCUMENT)
+BACKGROUND_DOCUMENT_FILE = OperationDescriptor(
+    id="background.document_file",
+    summary="Read back the bytes of the file the person gave about themselves (a CV), in parts, with the file's hash.",
+    input=BackgroundFileInput,
+    result=BackgroundFile,
+    access="read",
+    idempotency="read",
+    engine_effects=EngineEffects(),
+    tool_tiers=EVERY_TIER,
+    data_classes=("candidate",),
+    # The CLI's `--output` writes the whole file.
+    client_effects=("file_write",),
+    examples=({}, {"document_id": 12}),
+)
+
+OPERATIONS: tuple[OperationDescriptor, ...] = (
+    BACKGROUND_GET, BACKGROUND_SET, BACKGROUND_ADD_DOCUMENT, BACKGROUND_DOCUMENT_FILE,
+)
 
 
 def _document(row: CandidateDocument) -> StoredDocument:
@@ -194,6 +238,37 @@ async def add_document(session: AsyncSession, params: AddDocumentInput) -> Docum
     except DocumentError as error:
         raise _refused(error, "filename" if error.code == "unsupported_type" else "content_base64") from None
     return DocumentAdded(document=_document(row), stored=stored)
+
+
+async def document_file(
+    session: AsyncSession, params: BackgroundFileInput, *, directory: Path | None = None,
+) -> BackgroundFile:
+    """One part of the stored file's bytes (`file_parts.read_part`). A later
+    part names the file by its id, so a file stored meanwhile is not joined to it."""
+    if params.document_id is not None:
+        row = await store.document(session, params.document_id)
+    else:
+        row = await store.standing_document(session)
+    if row is None:
+        raise OperationError(
+            "not_found", "There is no stored file by that id." if params.document_id is not None
+            else "The person has stored no file about themselves.",
+            details={"document_id": params.document_id, "reason": "not_stored"},
+        )
+    return read_part(
+        params, path=(directory or store.documents_dir()) / row.stored_name,
+        manifest=BackgroundFileManifest(
+            document_id=row.id, filename=row.filename, media_type=row.media_type, size_bytes=row.size_bytes,
+            sha256=row.sha256, added_at=row.added_at,
+        ),
+        operation=BACKGROUND_DOCUMENT_FILE.id, document={"document_id": row.id}, result=BackgroundFile,
+        gone=OperationError(
+            "not_found",
+            "The stored file is no longer in RoleBand's data folder. Ask the person for it; "
+            "background.add_document stores it again.",
+            details={"document_id": row.id, "reason": "file_missing"},
+        ),
+    )
 
 
 @dataclass(frozen=True)
