@@ -30,7 +30,9 @@ import {
   aiTopPicksCardRemoveFailed,
   aiTopPicksCardRemoveNote,
   aiTopPicksCardRemoveTitle,
+  aiTopPicksCardRemoveTold,
   aiTopPicksCardRemoved,
+  aiTopPicksCardRemovedTold,
   aiTopPicksCardSentence,
   aiTopPicksCardStatus,
 } from "../../copy/gen/ai";
@@ -86,7 +88,13 @@ interface Failure {
 
 const failureText = ({ cause, fallback }: Failure) => errorText(cause, fallback());
 
-export function TopPicksCard() {
+export function TopPicksCard({ mayHaveTold, onToldRemoved }: {
+  /** False only once it is known that the person told their assistants
+   *  nothing: until then Remove offers to delete it too. */
+  mayHaveTold: boolean;
+  /** Remove deleted what the person told their assistants. */
+  onToldRemoved: () => void;
+}) {
   // The hook's generations drop a read that a retry or a remount superseded.
   // A save or Remove only runs once a read has settled, so its answer, put in
   // with `mutate`, is never overwritten by a read still in flight.
@@ -110,10 +118,11 @@ export function TopPicksCard() {
     }
   }, [mutate]);
 
-  const onRemoved = useCallback(() => {
+  const onRemoved = useCallback((withTold: boolean) => {
     setRemoving(false);
     mutate(() => null);
-  }, [mutate]);
+    if (withTold) onToldRemoved();
+  }, [mutate, onToldRemoved]);
 
   if (settings.loading) return <ResourceLoadState error={null} />;
   if (settings.error) {
@@ -180,7 +189,7 @@ export function TopPicksCard() {
 
       {saveError && <CardMessage role="alert">{failureText(saveError)}</CardMessage>}
 
-      {removing && <RemoveDialog onCancel={() => setRemoving(false)} onRemoved={onRemoved} />}
+      {removing && <RemoveDialog mayHaveTold={mayHaveTold} onCancel={() => setRemoving(false)} onRemoved={onRemoved} />}
     </section>
   );
 }
@@ -268,18 +277,26 @@ function DailyLimit({ value, max, saving, onSave }: {
 }
 
 /** Remove, asked first: it deletes what cannot be brought back. The card is
- *  gone once it is done, so a toast says it was. */
-function RemoveDialog({ onCancel, onRemoved }: { onCancel: () => void; onRemoved: () => void }) {
+ *  gone once it is done, so a toast says it was. What the person told their
+ *  assistants serves every role, not Top picks alone, so it stays unless they
+ *  tick it. */
+function RemoveDialog({ mayHaveTold, onCancel, onRemoved }: {
+  mayHaveTold: boolean;
+  onCancel: () => void;
+  onRemoved: (withTold: boolean) => void;
+}) {
   const { toast } = useToast();
+  const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const remove = async () => {
     setBusy(true);
     setError(null);
     try {
-      await api.removePicksSetup();
-      toast({ key: "top-picks", text: aiTopPicksCardRemoved() });
-      onRemoved();
+      const withTold = mayHaveTold && ticked;
+      const { told } = await api.removePicksSetup(withTold);
+      toast({ key: "top-picks", text: withTold && told > 0 ? aiTopPicksCardRemovedTold() : aiTopPicksCardRemoved() });
+      onRemoved(withTold);
     } catch (e) {
       setError({ cause: e, fallback: aiTopPicksCardRemoveFailed });
       setBusy(false);
@@ -297,6 +314,12 @@ function RemoveDialog({ onCancel, onRemoved }: { onCancel: () => void; onRemoved
       <div className="ledger-form ledger-confirm">
         <h3>{aiTopPicksCardRemoveConfirmTitle()}</h3>
         <p>{aiTopPicksCardRemoveConfirm()}</p>
+        {mayHaveTold && (
+          <label className="intel-dialog-check">
+            <input type="checkbox" checked={ticked} disabled={busy} onChange={(event) => setTicked(event.target.checked)} />
+            {aiTopPicksCardRemoveTold()}
+          </label>
+        )}
         {error && <p className="ledger-form-error" role="alert">{failureText(error)}</p>}
         <div className="ledger-form-actions">
           <Button onClick={onCancel} disabled={busy}>{aiAimLineCancel()}</Button>

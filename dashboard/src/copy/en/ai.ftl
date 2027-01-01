@@ -586,14 +586,20 @@ ai-access-dialog-postings = Postings
 ai-access-dialog-market-statistics = Market statistics
 # kind=label note="A kind of data: the roles the person saved and how far each has got, with their notes"
 ai-access-dialog-progress-and-notes = Progress and notes
+# kind=sentence note="Under Progress and notes in What all apps get and What Codex app gets. Profile is the other kind of data this needs (ai-access-dialog-profile)"
+ai-access-dialog-progress-and-notes-note = Includes your comments, your interview notes and what you told your assistant, while Profile is shared too.
 # kind=label note="A kind of data: the offer the person entered"
 ai-access-dialog-offer = Offer
 # kind=label note="A kind of data: the person's profile and aim"
 ai-access-dialog-profile = Profile
+# kind=sentence note="Under Profile in What all apps get and What Codex app gets. Progress and notes is the other kind of data the second part needs (ai-access-dialog-progress-and-notes)"
+ai-access-dialog-profile-note = Includes your background, and what you told your assistant while Progress and notes is shared too.
 # kind=label note="A kind of change: saving roles and moving them along, with notes and next steps"
 ai-access-dialog-tracking-progress = Tracking progress
 # kind=label note="A kind of change: notes an assistant keeps about what it found"
 ai-access-dialog-keeping-findings = Keeping findings
+# kind=sentence note="Under Keeping findings in What all apps get and What Codex app gets"
+ai-access-dialog-keeping-findings-note = Includes keeping what you tell an assistant, and forgetting it when you ask.
 # kind=label note="A kind of change: what the radar looks for"
 ai-access-dialog-tuning-the-radar = Tuning the radar
 # kind=label note="A kind of change: which companies are followed and how their postings are collected"
@@ -803,5 +809,74 @@ ai-top-picks-card-remove-confirm-title = Remove your CV and preferences?
 ai-top-picks-card-remove-confirm = This can't be undone. A backup may keep a copy. The checks stop until you set Top picks up again.
 # kind=error
 ai-top-picks-card-remove-failed = Couldn't remove them. Try again.
+# kind=heading note="A tick in the Remove question, off until the person ticks it; shown only while something they told their assistant is kept"
+ai-top-picks-card-remove-told = Also delete what you told your assistant
 # kind=toast note="Once Remove has deleted them; the card is gone from the screen"
 ai-top-picks-card-removed = Your CV and preferences are removed.
+# kind=toast note="The same, with the tick to delete what the person told their assistant too"
+ai-top-picks-card-removed-told = Your CV, your preferences and what you told your assistant are removed.
+
+## features/intelligence/ToldCard.tsx
+# kind=heading note="Settings › AI: the card that lists what the person said about themselves while an assistant helped them, each kept once for every role"
+ai-told-card-title = What you told your assistant
+# kind=sentence note="Under the card's title. Progress and notes and Profile are the two kinds of data named in What all apps get (ai-access-dialog-progress-and-notes, ai-access-dialog-profile)"
+ai-told-card-intro = Kept for every { -role(num: "one") }, so no assistant asks you twice. They read it, starting with what you pin, while you share Progress and notes and Profile.
+# kind=heading note="Settings › AI when the list couldn't load; Try again follows it"
+ai-told-card-load-failed = What you told your assistant couldn't load
+# kind=status note="When the person said it, for what was kept without its own day; $date is the latest day it can be"
+ai-told-card-or-earlier = { $date } or earlier
+# kind=status note="Who wrote it down: the person, in the app, or the assistant that kept it"
+ai-told-card-by = { $by ->
+    [person] Written by you
+    [claude-code] Kept by Claude Code
+    [codex] Kept by Codex
+   *[other] Kept by an assistant
+}
+# kind=status note="The role the person was talking about when they said it; $title is its title, a link while its posting is there, and $company its company"
+ai-told-card-role = Came up on { $title } at { $company }
+# kind=label note="The person pinned it: assistants read it first, for every role"
+ai-told-card-pinned = Pinned
+# kind=sentence note="Under what the person asked an assistant to forget: it is kept here for the person, and Restore gives it back to assistants"
+ai-told-card-forgotten = Forgotten: no assistant sees it.
+# kind=button note="Gives back to assistants what one was asked to forget"
+ai-told-card-restore = Restore
+# kind=button note="Assistants then read it first, for every role"
+ai-told-card-pin = Pin
+# kind=button
+ai-told-card-unpin = Unpin
+# kind=button note="Opens a field to say it in new words; the old words stay under it as an earlier wording"
+ai-told-card-correct = Correct
+# kind=button
+ai-told-card-delete = Delete
+# kind=link note="Shows or hides what the person said before they corrected it"
+ai-told-card-earlier = { $count ->
+    [one] { $count } earlier wording
+   *[other] { $count } earlier wordings
+}
+# kind=link note="Under the first few; $count is how many there are"
+ai-told-card-show-all = Show all { $count }
+# kind=link note="Puts a list shown whole back to its first few"
+ai-told-card-show-fewer = Show fewer
+# kind=label note="The field that corrects what the person told their assistant"
+ai-told-card-field = In your words
+# kind=error next=none note="Under the field while it holds too much; the message is itself the instruction"
+ai-told-card-too-long = Keep it to { $max } characters.
+# kind=error note="A correction, a pin or a Restore that did not go through"
+ai-told-card-save-failed = Couldn't save that. Try again.
+# kind=heading note="Asked before one thing the person told is deleted; its words follow"
+ai-told-card-delete-title = Delete this?
+# kind=sentence note="Under the words about to be deleted. $earlier is yes when they replaced earlier wordings, which are deleted with them"
+ai-told-card-delete-note = { $earlier ->
+    [yes] This can't be undone, and its earlier wordings go too. A backup made before now may still hold them.
+   *[no] This can't be undone. A backup made before now may still hold it.
+}
+# kind=button note="Deletes the whole list, asked first"
+ai-told-card-delete-all = Delete all
+# kind=heading
+ai-told-card-delete-all-title = Delete everything you told your assistant?
+# kind=sentence
+ai-told-card-delete-all-note = This can't be undone, and assistants will ask you again. A backup made before now may still hold it.
+# kind=error
+ai-told-card-delete-failed = Couldn't delete it. Try again.
+# kind=toast note="Once nothing is left; the card is gone from the screen"
+ai-told-card-deleted = What you told your assistant is deleted.

@@ -31,6 +31,7 @@ import { recipesApi } from "./recipes";
 import { usageApi } from "./usage";
 import { pluginsApi } from "./plugins";
 import { picksApi } from "./picks";
+import { toldApi } from "./told";
 import { startupApi } from "./startup";
 
 export const api = {
@@ -52,6 +53,7 @@ export const api = {
   ...pluginsApi,
   ...agentActivityApi,
   ...picksApi,
+  ...toldApi,
 };
 
 export { ApiError, isNotFound } from "./transport";
@@ -66,6 +68,7 @@ export type {
   PicksScopeView,
   PicksState,
 } from "./picks";
+export type { ToldEverything, ToldItem } from "./told";
 export { DEFAULT_FILTERS } from "./jobs";
 export { PRICE_FEED_KEY_URL } from "./companies";
 export { CLI_GUIDE_URL } from "./intelligence";

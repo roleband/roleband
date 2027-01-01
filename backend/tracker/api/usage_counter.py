@@ -137,6 +137,13 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "where the person's own top picks look, its dry runs included: a new action would re-ask every sharer"),
     ("POST", "/api/picks/opened"): "a visit mark that puts out the rail's dot: opening a screen is not an action",
     ("DELETE", "/api/picks/setup"): "the person taking back their CV and brief must not leave a trace",
+    **{
+        (method, path): "what the person told their assistants is theirs to change without a trace"
+        for method, path in (
+            ("PUT", "/api/told/{entry_id}"), ("PATCH", "/api/told/{entry_id}"), ("DELETE", "/api/told/{entry_id}"),
+            ("DELETE", "/api/told"),
+        )
+    },
     ("POST", "/api/usage/install-id/reset"): "usage sharing's own control: a reset must not leave a trace",
     ("POST", "/api/agent/v1/recipes/validate"): (
         "an agent read that sends its recipe as a body: it changes nothing, and no agent read is counted"),
@@ -150,6 +157,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
             ("PATCH", "/api/agent/v1/pursuits/{opportunity_id}"),
             ("POST", "/api/agent/v1/pursuits/{opportunity_id}/documents/cv-draft"),
             ("PUT", "/api/agent/v1/pursuits/{opportunity_id}/cv-notes"),
+            ("POST", "/api/agent/v1/told"),
+            ("POST", "/api/agent/v1/told/forget"),
             ("POST", "/api/agent/v1/recipes/drafts"),
             ("POST", "/api/agent/v1/duplicates/verdicts"),
             ("POST", "/api/agent/v1/pursuits/{opportunity_id}/steps"),

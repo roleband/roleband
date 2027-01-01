@@ -13,6 +13,15 @@ Notable changes to RoleBand, newest first. The format follows
 - **Workday scans wait when a careers site limits requests.** RoleBand pauses
   scans and posting reads to that site. Other sites continue updating, and
   jobs already on your Board stay available.
+- **Your assistant remembers what you told it.** What you say about yourself while you
+  make one CV is ready for the next one, in any assistant you connect, with the day you
+  said it. Settings › AI lists all of it: read it, correct it, pin what matters for
+  every role, or delete it. Ask an assistant to forget something and no assistant sees
+  it again; only you delete it for good.
+- **Assistants can find what you wrote.** An assistant you connect can now search your
+  notes on roles, your comments and your interview notes, which may name other people.
+  It can only while you share both Progress and notes and your profile, in
+  Settings › AI.
 - **Backups include your CVs, letters and background documents.** They held only the
   database before, so a lost file could not be brought back. Each backup now copies the
   files beside it and checks that every one is whole. A file you discard or replace keeps

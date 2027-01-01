@@ -464,6 +464,15 @@ export type PicksRouteContract = [
   Expect<Equals<Parameters<typeof api.changePicksScope>[0], Sends<"change_picks_scope_api_picks_scope_patch">>>,
 ];
 
+export type ToldRouteContract = [
+  Expect<Equals<Returns<typeof api.told>, Ok<"told_everything_api_told_get">>>,
+  Expect<Equals<Returns<typeof api.correctTold>, Ok<"correct_told_api_told__entry_id__put">>>,
+  Expect<Equals<Returns<typeof api.changeTold>, Ok<"change_told_api_told__entry_id__patch">>>,
+  Expect<Equals<Parameters<typeof api.changeTold>[1], Sends<"change_told_api_told__entry_id__patch">>>,
+  Expect<Equals<Returns<typeof api.deleteTold>, Ok<"delete_told_api_told__entry_id__delete">>>,
+  Expect<Equals<Returns<typeof api.deleteEverythingTold>, Ok<"delete_everything_told_api_told_delete">>>,
+];
+
 export type StatisticsRouteContract = [
   Expect<Equals<Returns<typeof api.stats>, Ok<"stats_api_stats_get">>>,
   Expect<Equals<Returns<typeof api.statisticsOverview>, Ok<"statistics_overview_api_statistics_overview_get">>>,

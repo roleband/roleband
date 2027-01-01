@@ -57,6 +57,7 @@ from tracker.api.routers import (
     skills,
     spa,
     statistics,
+    told,
     usage,
 )
 from tracker.api.usage_counter import UsageCounter
@@ -196,6 +197,7 @@ app.include_router(agent_credentials.router)
 app.include_router(agent_activity.router)
 app.include_router(picks.router)
 app.include_router(setup.router)
+app.include_router(told.router)
 
 # --------------------------------------------------------------------------- #
 # Built dashboard (single-origin). Mounted last so every /api route wins first.

@@ -335,10 +335,9 @@ async def application(session: AsyncSession, job_id: int, *, now: datetime) -> d
 
 
 async def _cv_notes(session: AsyncSession, pursuit_id: int | None) -> dict | None:
-    """An assistant's notes on the role's CV, without what the person told it:
-    that is for its next conversation."""
+    """An assistant's notes on the role's CV."""
     kept = await notes_of(session, pursuit_id)
-    return None if kept is None else {key: value for key, value in public_notes(kept).items() if key != "told"}
+    return None if kept is None else public_notes(kept)
 
 
 # Ids per hydrating read: asyncpg binds at most 32,767 parameters in one

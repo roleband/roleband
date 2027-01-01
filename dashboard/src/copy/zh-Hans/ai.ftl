@@ -332,10 +332,13 @@ ai-access-dialog-off = 关闭
 ai-access-dialog-postings = 招聘信息
 ai-access-dialog-market-statistics = 市场统计
 ai-access-dialog-progress-and-notes = 进度和备注
+ai-access-dialog-progress-and-notes-note = 包括你的评论、面试备注，以及你告诉助手的内容（需同时共享个人资料）。
 ai-access-dialog-offer = 录用条件
 ai-access-dialog-profile = 个人资料
+ai-access-dialog-profile-note = 包括你的背景，以及你告诉助手的内容（需同时共享进度和备注）。
 ai-access-dialog-tracking-progress = 跟踪进度
 ai-access-dialog-keeping-findings = 保存发现
+ai-access-dialog-keeping-findings-note = 包括保留你告诉助手的内容，以及在你要求时忘记它。
 ai-access-dialog-tuning-the-radar = 调整雷达
 ai-access-dialog-controlling-collection = 控制收集
 ai-access-dialog-cell = { $row }：{ $column }
@@ -423,3 +426,40 @@ ai-top-picks-card-remove-confirm-title = 删除你的简历和偏好？
 ai-top-picks-card-remove-confirm = 此操作无法撤销。备份中可能仍有副本。检查会停止，直到你重新设置首选。
 ai-top-picks-card-remove-failed = 无法删除。请重试。
 ai-top-picks-card-removed = 你的简历和偏好已删除。
+ai-top-picks-card-remove-told = 同时删除你告诉助手的内容
+ai-top-picks-card-removed-told = 你的简历、偏好和你告诉助手的内容已删除。
+
+ai-told-card-title = 你告诉助手的内容
+ai-told-card-intro = 为每个{ -role(num: "one") }保留，这样助手不会重复问你。在你共享进度和备注以及个人资料期间，助手会读取这些内容，并从你置顶的开始。
+ai-told-card-load-failed = 无法加载你告诉助手的内容
+ai-told-card-or-earlier = { $date }或更早
+ai-told-card-by = { $by ->
+    [person] 由你填写
+    [claude-code] 由 Claude Code 保留
+    [codex] 由 Codex 保留
+   *[other] 由助手保留
+}
+ai-told-card-role = 谈到 { $company } 的 { $title } 时提及
+ai-told-card-pinned = 已置顶
+ai-told-card-forgotten = 已忘记：没有助手能看到它。
+ai-told-card-restore = 恢复
+ai-told-card-pin = 置顶
+ai-told-card-unpin = 取消置顶
+ai-told-card-correct = 更正
+ai-told-card-delete = 删除
+ai-told-card-earlier = { $count } 个更早的说法
+ai-told-card-show-all = 查看全部 { $count } 条
+ai-told-card-show-fewer = 收起
+ai-told-card-field = 用你自己的话
+ai-told-card-too-long = 请不要超过 { $max } 个字符。
+ai-told-card-save-failed = 无法保存。请重试。
+ai-told-card-delete-title = 删除这条内容？
+ai-told-card-delete-note = { $earlier ->
+    [yes] 此操作无法撤销，更早的说法也会一并删除。此前创建的备份中可能仍保留它们。
+   *[no] 此操作无法撤销。此前创建的备份中可能仍保留它。
+}
+ai-told-card-delete-all = 全部删除
+ai-told-card-delete-all-title = 删除你告诉助手的所有内容？
+ai-told-card-delete-all-note = 此操作无法撤销，助手会再次问你。此前创建的备份中可能仍保留这些内容。
+ai-told-card-delete-failed = 无法删除。请重试。
+ai-told-card-deleted = 你告诉助手的内容已删除。

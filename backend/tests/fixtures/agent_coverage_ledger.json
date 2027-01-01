@@ -116,6 +116,10 @@
   {
    "operation": "pursuits.draft_cv",
    "why": "The dashboard keeps a file the person made and chose (POST /api/jobs/{job_id}/pursuit/documents), which is person_only: an assistant's CV is another act, a draft that waits for the person and is never sent until they choose it."
+  },
+  {
+   "operation": "told.forget",
+   "why": "The person deletes an entry in Settings, or gives back a forgotten one; an assistant can only take one out of every assistant's use, when the person asks it to, and the person still sees it."
   }
  ],
  "rows": [
@@ -233,6 +237,18 @@
    "path": "/api/settings/price-feed",
    "excluded": "app_setting",
    "reason": "The price-feed key is a secret the person saves in the app."
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/told",
+   "excluded": "destructive",
+   "reason": "Deletes everything the person told their assistants about themselves; only the person does, in Settings. An assistant takes an entry out of use with told.forget."
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/told/{entry_id}",
+   "excluded": "destructive",
+   "reason": "Deletes one thing the person told an assistant, with its earlier wordings, for good; only the person does. An assistant takes it out of use with told.forget."
   },
   {
    "method": "GET",
@@ -692,6 +708,11 @@
   },
   {
    "method": "GET",
+   "path": "/api/told",
+   "operation": "told.list"
+  },
+  {
+   "method": "GET",
    "path": "/api/twins/review",
    "operation": "duplicates.queue"
   },
@@ -768,6 +789,12 @@
    "path": "/api/schedule/{binding_id}",
    "excluded": "maintainer",
    "reason": "Moves one connector deadline by hand, a diagnostic control over the dispatcher."
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/told/{entry_id}",
+   "excluded": "person_only",
+   "reason": "Pins an entry or gives back one that was forgotten; an assistant gives one back only by keeping it again, when the person says it again."
   },
   {
    "method": "POST",
@@ -1297,6 +1324,11 @@
    "path": "/api/settings/view-choices/{name}",
    "excluded": "app_setting",
    "reason": "How the person arranges the screens (blocks, columns, folded sections, filters) is a display setting of the app."
+  },
+  {
+   "method": "PUT",
+   "path": "/api/told/{entry_id}",
+   "operation": "told.save"
   },
   {
    "method": "PUT",

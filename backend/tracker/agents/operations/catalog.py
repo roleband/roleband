@@ -39,6 +39,7 @@ from tracker.agents.operations import (
     relations,
     search,
     steps,
+    told,
     vocabulary,
 )
 from tracker.agents.operations.descriptor import UNKNOWN, OperationDescriptor, ToolTier
@@ -57,6 +58,7 @@ REGISTERED: tuple[OperationDescriptor, ...] = (
     *cv_notes.OPERATIONS,
     *proposals.OPERATIONS,
     *steps.OPERATIONS,
+    *told.OPERATIONS,
     *recipes.OPERATIONS,
     *receipts.OPERATIONS,
     *changes.OPERATIONS,
@@ -126,6 +128,7 @@ RESOURCES: dict[str, str] = {
     "sources": "One careers page, fetched.",
     "status": "Which workspace and engine answer.",
     "steps": "A pursuit's next steps.",
+    "told": "What the person said about themselves.",
     "vocabulary": "Values a search filter accepts.",
 }
 

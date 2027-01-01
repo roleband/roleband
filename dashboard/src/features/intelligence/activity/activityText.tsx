@@ -22,6 +22,7 @@ import {
   activityDecidedDuplicates,
   activityDraftedRecipe,
   activityFollowedCompany,
+  activityForgotTold,
   activityFieldAgreement,
   activityFieldDraft,
   activityFieldNextAction,
@@ -34,6 +35,8 @@ import {
   activityGroupKeepingFindings,
   activityGroupTrackingProgress,
   activityGroupTuningTheRadar,
+  activityKeptTold,
+  activityKeptToldNone,
   activityLeftDuplicates,
   activityMadeChange,
   activityMovedRole,
@@ -213,6 +216,12 @@ export function entryText(entry: ActivityEntry, { plain = false }: { plain?: boo
   }
   if (role && topic === "pursuit.moved") {
     return <Msg of={activityMovedRole} elems={role} args={{ stage: stageName(subject.stage) }} />;
+  }
+  if (topic === "told.kept" && typeof subject.count === "number") {
+    return subject.count > 0 ? activityKeptTold({ count: subject.count }) : activityKeptToldNone();
+  }
+  if (topic === "told.forgotten" && typeof subject.count === "number") {
+    return activityForgotTold({ count: subject.count });
   }
   const recipe = text(subject.recipe);
   if (recipe && topic === "recipe.drafted") {

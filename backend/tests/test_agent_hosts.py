@@ -22,6 +22,9 @@ from tracker.cli.errors import ClientError
 from tracker.platform import agent_hosts
 from tracker.platform.agent_hosts import caller, connection, running_host
 
+#: The version each skill's files last changed at, and their digest.
+SKILL_VERSIONS = Path(__file__).parent / "fixtures" / "skill_versions.json"
+
 
 @pytest.fixture
 def home(tmp_path, monkeypatch) -> Path:
@@ -42,6 +45,23 @@ def home(tmp_path, monkeypatch) -> Path:
 
 def _connect(host: str) -> None:
     connect.run(argparse.Namespace(host=host, connect_mode="apply"))
+
+
+def _digest(skill: agent_hosts.Skill) -> str:
+    """The skill's files as one digest, whatever line ends this checkout has."""
+    texts = [(skill.source / name).read_text(encoding="utf-8") for name in skill.files]
+    return hashlib.sha256("\0".join(texts).encode()).hexdigest()
+
+
+@pytest.mark.parametrize("skill", agent_hosts.SKILLS, ids=lambda skill: skill.name)
+def test_changed_instructions_carry_a_new_version(skill):
+    """A host keeps the files it has until it sees a higher version, so a change
+    without one reaches nobody who connected before."""
+    recorded = json.loads(SKILL_VERSIONS.read_text(encoding="utf-8"))[skill.name]
+    assert {"version": skill.version, "sha256": _digest(skill)} == recorded, (
+        f"the {skill.name} skill changed: raise its version in tracker/platform/agent_hosts.py and its SKILL.md above "
+        f"{recorded['version']}, then record both in {SKILL_VERSIONS.name}"
+    )
 
 
 @pytest.mark.parametrize("host", agent_hosts.HOSTS)

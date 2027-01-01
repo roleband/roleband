@@ -1,0 +1,14 @@
+{
+ "roleband": {
+  "version": 15,
+  "sha256": "a8e9919e3e9b673696d7307da1632711917dea32d3047886ecaac1a4d3fcff7b"
+ },
+ "roleband-top-picks": {
+  "version": 15,
+  "sha256": "ef33d0b870e61c073d50fdb603a26038fac20de8a384567897a064c226246949"
+ },
+ "roleband-setup": {
+  "version": 4,
+  "sha256": "f32ddd76fc8fc52fd9ec65112d973f09ecc3eb9447c928cdc5bb642e51aa9dae"
+ }
+}

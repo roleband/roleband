@@ -161,6 +161,30 @@ describe("ActivityScreen: the list", () => {
     expect(row).not.toHaveTextContent("stored sentence the screen never shows");
   });
 
+  it("counts what an app kept of what the person told it, and what it forgot", async () => {
+    const told = (id: number, topic: string, count: number) => entry({
+      id,
+      operation: topic === "told.kept" ? "told.save" : "told.forget",
+      kind: "change",
+      categories: ["private_pursuit", "candidate"],
+      action_group: "keeping_findings",
+      summary: "stored sentence the screen never shows",
+      subject: { topic, count },
+    });
+    vi.mocked(api.agentActivity).mockResolvedValue(page({
+      items: [told(9, "told.kept", 2), told(8, "told.kept", 0), told(7, "told.forgotten", 1)],
+    }));
+    renderScreen();
+    await screen.findAllByText(msg("activity-kept-told", { count: 2 }));
+
+    const [kept, nothingNew, forgot] = rows();
+    expect(kept).toHaveTextContent(msg("activity-kept-told", { count: 2 }));
+    expect(kept).toHaveTextContent(msg("activity-group-keeping-findings"));
+    expect(nothingNew).toHaveTextContent(msg("activity-kept-told-none"));
+    expect(forgot).toHaveTextContent(msg("activity-forgot-told", { count: 1 }));
+    expect(entries()).not.toHaveTextContent("stored sentence the screen never shows");
+  });
+
   it("groups the entries under one heading per day, newest first", async () => {
     renderScreen();
     await screen.findByText(ASKED_OFFER);

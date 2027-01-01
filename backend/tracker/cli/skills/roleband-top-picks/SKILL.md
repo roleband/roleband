@@ -2,7 +2,7 @@
 name: roleband-top-picks
 description: Set up, run and change RoleBand top picks, the few open roles worth the person's attention, chosen against what they want. Use when the person says "set up my top picks" or "update my top picks" in any language (such as "configura mis destacados" or "设置我的首选"), asks why a role was or was not picked, or when a scheduled task says to run the RoleBand top picks check.
 ---
-<!-- roleband-top-picks skill, version 14. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
+<!-- roleband-top-picks skill, version 15. `roleband connect` installed these files and `roleband picks status` keeps unedited ones current; once you edit a file, neither changes it. -->
 
 # RoleBand top picks
 
@@ -97,7 +97,8 @@ the usual result and a good one. Never lower the bar to produce one.
    showed; a scope change shows its dry run first. A routine run never makes
    them: they exit 7 with `needs_the_person`. The Board's own filters are
    `radar filters patch`, which the roleband skill covers; a routine run
-   leaves them as they are.
+   leaves them as they are. It neither saves nor forgets what the person told
+   their assistants (`told save`, `told forget`): nobody is there to say it.
 6. **A setting that refuses a command is final.** Exit 4 names the setting in
    `error.details`. Tell the person; do not work around it.
 7. **You do not apply, write to anyone, or remove anything.** No command does.

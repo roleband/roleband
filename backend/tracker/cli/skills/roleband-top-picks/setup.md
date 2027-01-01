@@ -293,6 +293,15 @@ hides those roles goes unnoticed. So:
 
 ## Opening
 
+### What they told an assistant before
+
+Before your first question, read `roleband told list --source told --json` once: what
+the person told any assistant about themselves, each with its day. Use what bears on a
+step at that step, and ask only whether it still holds when it is old. A wish among it
+(where they would work, what they would not do) goes into the brief like any answer,
+since the checks read only the brief. When the command is not there or exits 4, go on
+without it.
+
 ### Arriving from first setup
 
 When `data.known.first_setup` is set, the person began setting up their radar

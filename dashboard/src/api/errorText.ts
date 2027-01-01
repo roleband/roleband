@@ -86,6 +86,7 @@ import {
   errorOfferHeld,
   errorOfferMoved,
   errorOfferNotFound,
+  errorToldNotFound,
 } from "../copy/gen/errors";
 import { ApiError, type ErrorCode, type ErrorParams } from "./transport";
 
@@ -188,6 +189,7 @@ const BY_CODE: Record<ErrorCode, (params: ErrorParams) => string> = {
   "offer-moved": () => errorOfferMoved(),
   "offer-held": () => errorOfferHeld(),
   "offer-not-found": () => errorOfferNotFound(),
+  "told-not-found": () => errorToldNotFound(),
   aborted: () => errorGeneric(),
   unknown: () => errorGeneric(),
 };

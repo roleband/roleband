@@ -1371,6 +1371,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/v1/told": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Told List */
+        get: operations["told_list_api_agent_v1_told_get"];
+        put?: never;
+        /** Told Save */
+        post: operations["told_save_api_agent_v1_told_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/v1/told/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Told Forget */
+        post: operations["told_forget_api_agent_v1_told_forget_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/v1/vocabulary": {
         parameters: {
             query?: never;
@@ -3763,11 +3798,12 @@ export interface paths {
         post?: never;
         /**
          * Remove Picks Setup
-         * @description Delete the stored CV, every reading of it and the brief, clear what past
-         *     verdicts say, drop the scope top picks read, and with them everything that
-         *     repeats any of it: the receipts of those writes and their rows on the
-         *     Activity screen. The mode returns to never set up. Saved roles, hidden
-         *     roles and the Board stay.
+         * @description Delete the stored CV, every reading of it, the brief and what the person
+         *     said for it during first setup, clear what past verdicts say, drop the scope
+         *     top picks read, and with them everything that repeats any of it: the
+         *     receipts of those writes and their rows on the Activity screen. The mode
+         *     returns to never set up. Saved roles, hidden roles and the Board stay, and
+         *     so does what the person told their assistants, unless `with_told`.
          */
         delete: operations["remove_picks_setup_api_picks_setup_delete"];
         options?: never;
@@ -5079,6 +5115,52 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/told": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Told Everything */
+        get: operations["told_everything_api_told_get"];
+        put?: never;
+        post?: never;
+        /** Delete Everything Told */
+        delete: operations["delete_everything_told_api_told_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/told/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct Told
+         * @description Correct an entry: the new words lead, and the old ones stay behind them.
+         */
+        put: operations["correct_told_api_told__entry_id__put"];
+        post?: never;
+        /**
+         * Delete Told
+         * @description Delete an entry for good, with everything it replaced.
+         */
+        delete: operations["delete_told_api_told__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Told
+         * @description Pin an entry, or give one an assistant forgot back to the assistants.
+         */
+        patch: operations["change_told_api_told__entry_id__patch"];
         trace?: never;
     };
     "/api/twins/links": {
@@ -6674,6 +6756,18 @@ export interface components {
             /** Credential */
             credential: boolean;
         };
+        /**
+         * CameUpOn
+         * @description The role an entry came up on, or the one the text is about.
+         */
+        CameUpOn: {
+            /** Company */
+            company?: string | null;
+            /** Opportunity Id */
+            opportunity_id: number | null;
+            /** Title */
+            title?: string | null;
+        };
         /** CapabilitiesFull */
         CapabilitiesFull: {
             /** Contract Version */
@@ -8027,6 +8121,13 @@ export interface components {
             score?: number | null;
             /** Told */
             told?: string[];
+            /** Told Before */
+            told_before?: components["schemas"]["ToldBefore"][];
+            /**
+             * Told Before Left Out
+             * @default 0
+             */
+            told_before_left_out: number;
             /** Usual Score */
             usual_score?: number | null;
         };
@@ -8826,6 +8927,21 @@ export interface components {
         EgressPayload: {
             /** Enabled */
             enabled: boolean;
+        };
+        /**
+         * Elsewhere
+         * @description Another place that still says something like it. `told:15` can be forgotten too; the person changes the others.
+         */
+        Elsewhere: {
+            /** Opportunity Id */
+            opportunity_id: number | null;
+            /** Ref */
+            ref: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "told" | "role_notes" | "comment" | "interview_notes" | "dismissal" | "brief" | "cv_notes";
         };
         /**
          * EmployerStatedPay
@@ -10493,6 +10609,69 @@ export interface components {
             /** Workspace Id */
             workspace_id: string | null;
         };
+        /** Envelope[ToldForgotten] */
+        Envelope_ToldForgotten_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ToldForgotten"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[ToldList] */
+        Envelope_ToldList_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ToldList"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
+        /** Envelope[ToldSaved] */
+        Envelope_ToldSaved_: {
+            /**
+             * Contract Version
+             * @default 1.0
+             */
+            contract_version: string;
+            data: components["schemas"]["ToldSaved"] | null;
+            error: components["schemas"]["EnvelopeError"] | null;
+            meta: components["schemas"]["EnvelopeMeta"];
+            /** Ok */
+            ok: boolean;
+            /** Operation */
+            operation: string;
+            /** Request Id */
+            request_id: string;
+            /** Warnings */
+            warnings?: components["schemas"]["EnvelopeNotice"][];
+            /** Workspace Id */
+            workspace_id: string | null;
+        };
         /** Envelope[VocabularyPage] */
         Envelope_VocabularyPage_: {
             /**
@@ -10518,7 +10697,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "proposal-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "move-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "proposal-answered" | "proposal-changed" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "moved-since" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
+        ErrorCode: "engine-locked" | "job-not-found" | "company-not-found" | "company-profile-not-found" | "local-model-not-found" | "cloud-model-not-found" | "notification-not-found" | "activity-entry-not-found" | "link-not-found" | "suggestion-not-found" | "recipe-not-found" | "rule-not-found" | "fit-band-not-found" | "schedule-not-found" | "page-not-found" | "application-not-found" | "comment-not-found" | "interview-not-found" | "proposal-not-found" | "step-not-found" | "document-not-found" | "submission-not-found" | "move-not-found" | "told-not-found" | "plugin-not-found" | "credential-not-found" | "invalid-input" | "careers-page-refused" | "careers-page-unreachable" | "company-conflict" | "company-refused" | "consent-required" | "scope-refused" | "schedule-refused" | "scheduling-unavailable" | "discovery-unsupported" | "manual-scan-queued" | "switch-running" | "switch-not-started" | "no-switch-running" | "switch-not-stopped" | "price-key-refused" | "switch-not-managed" | "server-not-managed" | "model-unreachable" | "local-models-off" | "ai-egress-off" | "no-local-model" | "model-profiles-unreadable" | "key-saved-for-another-address" | "plugin-not-runnable" | "plugin-running" | "plugin-approval-stale" | "plugin-still-enabled" | "plugin-confirm-mismatch" | "plugin-estimates-moving" | "field-answered-by-plugin" | "link-to-itself" | "already-linked" | "verdict-decided" | "pair-refused" | "not-a-member" | "suggestion-decided" | "proposal-answered" | "proposal-changed" | "last-world" | "recipe-invalid" | "recipe-conflict" | "usage-catalogue-changed" | "comment-not-yours" | "document-refused" | "document-held" | "document-sent" | "nothing-to-send" | "draft-held" | "moved-since" | "notes-moved" | "picks-scope-moved" | "picks-scope-refused" | "offer-moved" | "offer-held" | "offer-not-found";
         /**
          * ErrorDetail
          * @description The `detail` of every error the API answers on purpose.
@@ -11013,6 +11192,43 @@ export interface components {
             open_roles: number;
             /** Slug */
             slug: string;
+        };
+        /** FoundWords */
+        FoundWords: {
+            /** Asked */
+            asked: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** At Exact */
+            at_exact: boolean;
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "person" | "assistant" | "either";
+            /** Cut */
+            cut: boolean;
+            /** Earlier */
+            earlier: string[];
+            /** Earlier Left Out */
+            earlier_left_out: number;
+            /** Pinned */
+            pinned: boolean;
+            /** Ref */
+            ref: string;
+            role: components["schemas"]["CameUpOn"] | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "told" | "role_notes" | "comment" | "interview_notes" | "dismissal" | "brief";
+            /** Topic */
+            topic: string;
+            /** Words */
+            words: string;
         };
         /** FunnelStage */
         FunnelStage: {
@@ -15751,6 +15967,8 @@ export interface components {
             documents: number;
             /** Readings */
             readings: number;
+            /** Told */
+            told: number;
             /** Verdicts */
             verdicts: number;
         };
@@ -18472,6 +18690,16 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SavedEntry */
+        SavedEntry: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "kept" | "already_kept" | "corrected_since";
+            /** Ref */
+            ref: string;
+        };
         /** SavedRevision */
         SavedRevision: {
             /** Revision Id */
@@ -20493,6 +20721,130 @@ export interface components {
             from: string;
             /** To */
             to: string;
+        };
+        /** ToldBefore */
+        ToldBefore: {
+            /** Pinned */
+            pinned: boolean;
+            /** Ref */
+            ref: string;
+            role: components["schemas"]["CameUpOn"] | null;
+            /**
+             * Told At
+             * Format: date-time
+             */
+            told_at: string;
+            /** Told At Exact */
+            told_at_exact: boolean;
+            /** Topic */
+            topic: string;
+            /** Words */
+            words: string;
+        };
+        /**
+         * ToldChange
+         * @description `PATCH /api/told/{id}`: a field left out stays as it is.
+         */
+        ToldChange: {
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Pinned */
+            pinned?: boolean | null;
+        };
+        /**
+         * ToldCorrection
+         * @description `PUT /api/told/{id}`: the entry in the person's new words.
+         */
+        ToldCorrection: {
+            /** Words */
+            words: string;
+        };
+        /** ToldDeleted */
+        ToldDeleted: {
+            /** Deleted */
+            deleted: number;
+        };
+        /**
+         * ToldEarlier
+         * @description What the person said before they corrected it.
+         */
+        ToldEarlier: {
+            /**
+             * Told At
+             * Format: date-time
+             */
+            told_at: string;
+            /** Words */
+            words: string;
+        };
+        /** ToldForgotten */
+        ToldForgotten: {
+            /** Refs */
+            refs: string[];
+            /** Still In */
+            still_in: components["schemas"]["Elsewhere"][];
+        };
+        /** ToldItem */
+        ToldItem: {
+            /** Earlier */
+            earlier: components["schemas"]["ToldEarlier"][];
+            /** Hidden */
+            hidden: boolean;
+            /** Host */
+            host: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Made By
+             * @enum {string}
+             */
+            made_by: "person" | "assistant";
+            /** Pinned */
+            pinned: boolean;
+            role: components["schemas"]["ToldRole"] | null;
+            /**
+             * Told At
+             * Format: date-time
+             */
+            told_at: string;
+            /** Told At Exact */
+            told_at_exact: boolean;
+            /** Topic */
+            topic: string;
+            /** Words */
+            words: string;
+        };
+        /** ToldList */
+        ToldList: {
+            /** Items */
+            items: components["schemas"]["FoundWords"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ToldResponse
+         * @description `GET /api/told`: everything kept, the newest first, each in its newest words.
+         */
+        ToldResponse: {
+            /** Items */
+            items: components["schemas"]["ToldItem"][];
+        };
+        /**
+         * ToldRole
+         * @description The role an entry came up on, as it was named then.
+         */
+        ToldRole: {
+            /** Company */
+            company: string | null;
+            /** Job Id */
+            job_id: number | null;
+            /** Title */
+            title: string | null;
+        };
+        /** ToldSaved */
+        ToldSaved: {
+            /** Entries */
+            entries: components["schemas"]["SavedEntry"][];
         };
         /**
          * TopSkill
@@ -23644,7 +23996,7 @@ export interface operations {
                     document_id?: number | null;
                     /**
                      * If Revision
-                     * @description The revision pursuits.cv_notes gave; 0 for the first notes.
+                     * @description The revision pursuits.cv_notes gave, also for the first notes.
                      */
                     if_revision: number;
                     /**
@@ -23695,7 +24047,7 @@ export interface operations {
                     score?: number | null;
                     /**
                      * Told
-                     * @description Each fact the person told you that their files do not hold, in their words.
+                     * @description Each fact the person told you that their files do not hold, in their words. It is kept for every role, and leaving one out removes nothing. told.save keeps it with its topic, and corrects one.
                      */
                     told?: string[];
                     /**
@@ -24626,6 +24978,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_StatusResult_"];
+                };
+            };
+        };
+    };
+    told_list_api_agent_v1_told_get: {
+        parameters: {
+            query?: {
+                /** @description What to look for, in a few words. Repeat it for other wordings and other questions: an answer that fits any one of them is found. Leave it out to read everything: the pinned entries first, then the newest. */
+                words?: string[];
+                /** @description Only what stands here: told is what they said to an assistant. Repeat for several; all of them by default. */
+                source?: ("told" | "role_notes" | "comment" | "interview_notes" | "dismissal" | "brief")[];
+                /** @description Only what came up on this opportunity. */
+                opportunity_id?: number | null;
+                /** @description Only what is from this day or later. */
+                since?: string | null;
+                /** @description Entries on one page. */
+                limit?: number;
+                /** @description The next_cursor of the previous page, read with the same words. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ToldList_"];
+                };
+            };
+        };
+    };
+    told_save_api_agent_v1_told_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Entries
+                     * @description One entry for each thing they said.
+                     */
+                    entries: {
+                        /**
+                         * Asked
+                         * @description The question it answers.
+                         * @default
+                         */
+                        asked?: string;
+                        /**
+                         * Opportunity Id
+                         * @description The opportunity it came up on.
+                         */
+                        opportunity_id?: number | null;
+                        /**
+                         * Pinned
+                         * @description True for what matters to nearly every role, which is then handed over first.
+                         */
+                        pinned?: boolean | null;
+                        /**
+                         * Replaces
+                         * @description The ref of each earlier entry these words correct.
+                         */
+                        replaces?: string[];
+                        /**
+                         * Topic
+                         * @description A few words to find it by, in English and in their language.
+                         */
+                        topic: string;
+                        /**
+                         * Words
+                         * @description What they said about themselves, in their words, so that it makes sense alone: name the employer or the project it is about.
+                         */
+                        words: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ToldSaved_"];
+                };
+            };
+        };
+    };
+    told_forget_api_agent_v1_told_forget_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-RoleBand-Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Refs
+                     * @description The ref of each entry to forget, as told.list gave it.
+                     */
+                    refs: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ToldForgotten_"];
                 };
             };
         };
@@ -28768,7 +29249,9 @@ export interface operations {
     };
     remove_picks_setup_api_picks_setup_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                with_told?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -28782,6 +29265,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PicksRemovedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -30728,6 +31220,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncTargetsResponse"];
+                };
+            };
+        };
+    };
+    told_everything_api_told_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToldResponse"];
+                };
+            };
+        };
+    };
+    delete_everything_told_api_told_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToldDeleted"];
+                };
+            };
+        };
+    };
+    correct_told_api_told__entry_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToldCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToldResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_told_api_told__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToldResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_told_api_told__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToldChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToldResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

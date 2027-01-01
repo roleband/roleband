@@ -6,7 +6,8 @@ import { number as copyNumber } from "../../copy/format";
 //   1. Role ranking          (on this computer; the field + the model)
 //   2. Assistant apps        (cloud-connected; the data sheet + one gate)
 //   3. Top picks             (what an assistant judges; drawn once it is set up)
-//   4. Extended capabilities (your own model, the OS built-in model, services)
+//   4. What you told your assistant (drawn while anything is kept)
+//   5. Extended capabilities (your own model, the OS built-in model, services)
 //
 // Material: the shared register material (design/materials/register-material.css),
 // by a body marker so portals inherit it, the same mechanism as Companies.
@@ -30,6 +31,7 @@ import { CapabilitiesCard } from "./CapabilitiesCard";
 import { FitBandKey, FitField } from "./FitField";
 import { MatchingModel } from "./MatchingModel";
 import { OriginBadge } from "./OriginBadge";
+import { ToldCard } from "./ToldCard";
 import { TopPicksCard } from "./TopPicksCard";
 import "../../design/materials/register-material.css";
 import "./IntelligenceSection.css";
@@ -72,6 +74,19 @@ export function IntelligenceTab() {
 
   useBodyAttribute("data-material", "register");
 
+  // Read here, not in its card: Top picks' Remove offers to delete it too.
+  const told = useAsyncResource((signal) => api.told(signal), []);
+  const { mutate: setTold, retry: readTold } = told;
+  const toldUnread = told.data === null;
+  // A new card for each such Remove: the old one's forms and the answers it waits for go with it.
+  const [toldRemovals, setToldRemovals] = useState(0);
+  const onToldRemoved = useCallback(() => {
+    setToldRemovals((count) => count + 1);
+    // A read that failed or is still out may hold what was just deleted.
+    if (toldUnread) readTold();
+    else setTold(() => ({ items: [] }));
+  }, [toldUnread, readTold, setTold]);
+
   useEffect(() => {
     api
       .intelligence()
@@ -111,7 +126,8 @@ export function IntelligenceTab() {
         onTierMutationChange={onTierMutationChange}
       />
       <AssistantsCard />
-      <TopPicksCard />
+      <TopPicksCard mayHaveTold={told.data === null || told.data.items.length > 0} onToldRemoved={onToldRemoved} />
+      <ToldCard key={toldRemovals} told={told} />
       <CapabilitiesCard status={status} setStatus={setStatus} />
       {error && <CardMessage role="alert">{error}</CardMessage>}
     </div>

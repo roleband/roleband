@@ -42,7 +42,7 @@ async function openWith(page: Page, state: PicksState) {
   await mockApi(page, "DELETE", "/api/picks/setup", (route) => {
     writes.push({ method: "DELETE", body: null });
     current = picksStateFixture();
-    return route.fulfill({ json: { briefs: 1, readings: 2, documents: 1, verdicts: 18 } });
+    return route.fulfill({ json: { briefs: 1, readings: 2, documents: 1, verdicts: 18, told: 0 } });
   });
   await page.goto("/settings/intelligence");
   return { writes };

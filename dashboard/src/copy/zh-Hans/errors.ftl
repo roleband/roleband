@@ -88,6 +88,8 @@ error-offer-held = 这个职位已经有一份录用通知。请先移除它，�
 
 error-offer-not-found = 股权标签页已不再保存录用通知。
 
+error-told-not-found = 这条内容已在别处更正或删除。
+
 error-scheduling-unavailable-unnamed = 这家公司的扫描已暂停或关闭。
 
 error-try-again = 请重试。

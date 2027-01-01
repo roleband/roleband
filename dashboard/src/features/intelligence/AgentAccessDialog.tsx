@@ -5,7 +5,7 @@
 // (docs/decisions/0033). Each choice is a column heading said once, and each
 // row a radio group, so a choice is never repeated row after row. A click is
 // stored at once, as Settings switches are, so the dialogs have no Save.
-import type { ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import type { AgentAccessChoices, AgentAccessState, AppAccessChoices } from "../../api";
 import { Button, Dialog, Icon, InfoTip } from "../../ui";
 import {
@@ -25,6 +25,7 @@ import {
   aiAccessDialogControllingCollection,
   aiAccessDialogData,
   aiAccessDialogKeepingFindings,
+  aiAccessDialogKeepingFindingsNote,
   aiAccessDialogLocalOnly,
   aiAccessDialogLocalOnlyTip,
   aiAccessDialogMarketStatistics,
@@ -34,7 +35,9 @@ import {
   aiAccessDialogOn,
   aiAccessDialogPostings,
   aiAccessDialogProfile,
+  aiAccessDialogProfileNote,
   aiAccessDialogProgressAndNotes,
+  aiAccessDialogProgressAndNotesNote,
   aiAccessDialogShareEverything,
   aiAccessDialogTitle,
   aiAccessDialogTrackingProgress,
@@ -49,20 +52,28 @@ export type GroupChoice = "on" | "off";
 export type AppCategoryChoice = "shared" | "not_shared";
 type AppState = AgentAccessState["apps"][number];
 
+/** A row of a grid. Its `note` says what the name alone would not lead a
+ *  person to expect it covers. */
+interface Row<R extends string> {
+  id: R;
+  name: () => string;
+  note?: () => string;
+}
+
 /** Every data category, in the order the engine declares them
  *  (`DataClass` in `backend/tracker/agents/operations/descriptor.py`). */
-export const CATEGORIES: readonly { id: Category; name: () => string }[] = [
+export const CATEGORIES: readonly Row<Category>[] = [
   { id: "public_posting", name: aiAccessDialogPostings },
   { id: "market_statistic", name: aiAccessDialogMarketStatistics },
-  { id: "private_pursuit", name: aiAccessDialogProgressAndNotes },
+  { id: "private_pursuit", name: aiAccessDialogProgressAndNotes, note: aiAccessDialogProgressAndNotesNote },
   { id: "offer", name: aiAccessDialogOffer },
-  { id: "candidate", name: aiAccessDialogProfile },
+  { id: "candidate", name: aiAccessDialogProfile, note: aiAccessDialogProfileNote },
 ];
 
 /** Every action group, in the engine's order (`ActionGroup`). */
-export const GROUPS: readonly { id: Group; name: () => string }[] = [
+export const GROUPS: readonly Row<Group>[] = [
   { id: "tracking_progress", name: aiAccessDialogTrackingProgress },
-  { id: "keeping_findings", name: aiAccessDialogKeepingFindings },
+  { id: "keeping_findings", name: aiAccessDialogKeepingFindings, note: aiAccessDialogKeepingFindingsNote },
   { id: "tuning_radar", name: aiAccessDialogTuningTheRadar },
   { id: "controlling_collection", name: aiAccessDialogControllingCollection },
 ];
@@ -313,7 +324,7 @@ function ChoiceGrid<R extends string, C extends string>({
 }: {
   span: number;
   caption: string;
-  rows: readonly { id: R; name: () => string }[];
+  rows: readonly Row<R>[];
   choices: readonly { id: C; name: () => string; tip?: () => string }[];
   value: (id: R) => C;
   /** A locked row cannot change: its taken choice stays, disabled, and every
@@ -322,6 +333,7 @@ function ChoiceGrid<R extends string, C extends string>({
   onPick: (id: R, choice: C) => void;
   disabled: boolean;
 }) {
+  const notes = useId();
   return (
     <table className="intel-access-grid">
       <caption>{caption}</caption>
@@ -342,30 +354,39 @@ function ChoiceGrid<R extends string, C extends string>({
           const name = row.name();
           const fixed = locked?.(row.id) ?? false;
           const taken = value(row.id);
+          const noteId = row.note ? `${notes}-${row.id}` : undefined;
           return (
-            <tr key={row.id}>
-              <th scope="row">{name}</th>
-              {choices.map((choice) => (
-                <td key={choice.id}>
-                  {fixed && taken !== choice.id ? (
-                    <span className="intel-access-lock" role="img" aria-label={aiAccessDialogLockedCell({ row: name })}>
-                      <Icon name="lock" size={15} />
-                    </span>
-                  ) : (
-                    <input
-                      type="radio"
-                      className="intel-access-cell"
-                      name={`access-${row.id}`}
-                      checked={taken === choice.id}
-                      disabled={disabled || fixed}
-                      aria-label={aiAccessDialogCell({ row: name, column: choice.name() })}
-                      onChange={() => onPick(row.id, choice.id)}
-                    />
-                  )}
-                </td>
-              ))}
-              {pad(span - choices.length)}
-            </tr>
+            <Fragment key={row.id}>
+              <tr>
+                <th scope="row">{name}</th>
+                {choices.map((choice) => (
+                  <td key={choice.id}>
+                    {fixed && taken !== choice.id ? (
+                      <span className="intel-access-lock" role="img" aria-label={aiAccessDialogLockedCell({ row: name })}>
+                        <Icon name="lock" size={15} />
+                      </span>
+                    ) : (
+                      <input
+                        type="radio"
+                        className="intel-access-cell"
+                        name={`access-${row.id}`}
+                        checked={taken === choice.id}
+                        disabled={disabled || fixed}
+                        aria-label={aiAccessDialogCell({ row: name, column: choice.name() })}
+                        aria-describedby={noteId}
+                        onChange={() => onPick(row.id, choice.id)}
+                      />
+                    )}
+                  </td>
+                ))}
+                {pad(span - choices.length)}
+              </tr>
+              {row.note && (
+                <tr>
+                  <td colSpan={span + 1} className="intel-access-note" id={noteId}>{row.note()}</td>
+                </tr>
+              )}
+            </Fragment>
           );
         })}
       </tbody>

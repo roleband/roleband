@@ -190,3 +190,5 @@ error-offer-moved = This offer was changed elsewhere since it was opened.
 error-offer-held = This role has an offer already. Remove it first, then try again.
 # kind=error next=none note="The Stock tab's offer was asked for after it was removed"
 error-offer-not-found = The Stock tab holds no offer anymore.
+# kind=error next=none note="Settings › AI, What you told your assistant: the line the person changed is not there any more, or an assistant corrected it since; the list is read again and shows what is"
+error-told-not-found = That was corrected or deleted elsewhere.

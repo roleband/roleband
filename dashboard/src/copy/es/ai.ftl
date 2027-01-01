@@ -368,10 +368,13 @@ ai-access-dialog-off = Desactivado
 ai-access-dialog-postings = Anuncios
 ai-access-dialog-market-statistics = Estadísticas de mercado
 ai-access-dialog-progress-and-notes = Progreso y notas
+ai-access-dialog-progress-and-notes-note = Incluye tus comentarios, tus notas de entrevistas y lo que le contaste a tu asistente, mientras también se comparta Perfil.
 ai-access-dialog-offer = Oferta
 ai-access-dialog-profile = Perfil
+ai-access-dialog-profile-note = Incluye tu trayectoria, y lo que le contaste a tu asistente mientras también se comparta Progreso y notas.
 ai-access-dialog-tracking-progress = Seguimiento del progreso
 ai-access-dialog-keeping-findings = Guardar hallazgos
+ai-access-dialog-keeping-findings-note = Incluye guardar lo que le cuentas a un asistente y olvidarlo cuando se lo pides.
 ai-access-dialog-tuning-the-radar = Ajustar el radar
 ai-access-dialog-controlling-collection = Controlar la recopilación
 ai-access-dialog-cell = { $row }: { $column }
@@ -459,3 +462,44 @@ ai-top-picks-card-remove-confirm-title = ¿Eliminar tu CV y tus preferencias?
 ai-top-picks-card-remove-confirm = No se puede deshacer. Una copia de seguridad puede conservarlos. Las revisiones se detienen hasta que vuelvas a configurar Destacados.
 ai-top-picks-card-remove-failed = No se pudieron eliminar. Inténtalo de nuevo.
 ai-top-picks-card-removed = Tu CV y tus preferencias se han eliminado.
+ai-top-picks-card-remove-told = Eliminar también lo que le contaste a tu asistente
+ai-top-picks-card-removed-told = Tu CV, tus preferencias y lo que le contaste a tu asistente se han eliminado.
+
+ai-told-card-title = Lo que le contaste a tu asistente
+ai-told-card-intro = Se guarda para todos los { -role(num: "other") }, así ningún asistente te pregunta dos veces. Lo leen, empezando por lo que fijas, mientras compartes Progreso y notas y Perfil.
+ai-told-card-load-failed = No se pudo cargar lo que le contaste a tu asistente
+ai-told-card-or-earlier = { $date } o antes
+ai-told-card-by = { $by ->
+    [person] Lo escribiste tú
+    [claude-code] Lo guardó Claude Code
+    [codex] Lo guardó Codex
+   *[other] Lo guardó un asistente
+}
+ai-told-card-role = Surgió con { $title } en { $company }
+ai-told-card-pinned = Fijado
+ai-told-card-forgotten = Olvidado: ningún asistente lo ve.
+ai-told-card-restore = Restaurar
+ai-told-card-pin = Fijar
+ai-told-card-unpin = Dejar de fijar
+ai-told-card-correct = Corregir
+ai-told-card-delete = Eliminar
+ai-told-card-earlier = { $count ->
+    [one] { $count } versión anterior
+    [many] { $count } de versiones anteriores
+   *[other] { $count } versiones anteriores
+}
+ai-told-card-show-all = Ver los { $count }
+ai-told-card-show-fewer = Ver menos
+ai-told-card-field = Con tus palabras
+ai-told-card-too-long = No pases de { $max } caracteres.
+ai-told-card-save-failed = No se pudo guardar. Inténtalo de nuevo.
+ai-told-card-delete-title = ¿Eliminar esto?
+ai-told-card-delete-note = { $earlier ->
+    [yes] No se puede deshacer, y sus versiones anteriores también se eliminan. Una copia de seguridad hecha antes de ahora puede conservarlas.
+   *[no] No se puede deshacer. Una copia de seguridad hecha antes de ahora puede conservarlo.
+}
+ai-told-card-delete-all = Eliminar todo
+ai-told-card-delete-all-title = ¿Eliminar todo lo que le contaste a tu asistente?
+ai-told-card-delete-all-note = No se puede deshacer, y los asistentes te volverán a preguntar. Una copia de seguridad hecha antes de ahora puede conservarlo.
+ai-told-card-delete-failed = No se pudo eliminar. Inténtalo de nuevo.
+ai-told-card-deleted = Se ha eliminado lo que le contaste a tu asistente.

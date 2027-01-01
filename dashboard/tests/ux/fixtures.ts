@@ -141,6 +141,12 @@ export const test = base.extend<{ apiGuard: void }>({
       route.request().method() === "GET"
         ? route.fulfill({ json: agentAccessFixture })
         : route.fallback());
+    /* What the person told their assistants, which the AI tab lists: nothing,
+       so the tab has no card for it. A spec about the card routes its own. */
+    await context.route("/api/told", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: { items: [] } })
+        : route.fallback());
     /* First setup's two doors read the assistant's draft: nothing saved, and
        Claude Code found. A spec about the doors or the assistant routes its
        own. */

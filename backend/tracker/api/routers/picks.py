@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tracker.agents import receipts
+from tracker.agents import receipts, told
 from tracker.agents.activity import last_call_in
 from tracker.agents.forgetting import forget_writes
 from tracker.agents.operations import picks_scope
@@ -36,6 +36,7 @@ from tracker.notifications import reconcile_picks_stalled
 from tracker.picks import brief as briefs
 from tracker.picks import mode, queue, runs, setup, verdicts
 from tracker.platform import agent_hosts
+from tracker.scope import first_setup
 from tracker.settings_store import DAILY_CAP_MAX, get_enabled_locations, get_top_picks_settings
 from tracker.taxonomy.locations import LOCATION_GROUPS, tracked_city_nodes
 from tracker.taxonomy.role_rows import named_pairs
@@ -212,13 +213,16 @@ async def picks_opened(session: SessionDep) -> PicksStateResponse:
 
 
 @router.delete("/api/picks/setup", response_model=PicksRemovedResponse)
-async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
-    """Delete the stored CV, every reading of it and the brief, clear what past
-    verdicts say, drop the scope top picks read, and with them everything that
-    repeats any of it: the receipts of those writes and their rows on the
-    Activity screen. The mode returns to never set up. Saved roles, hidden
-    roles and the Board stay."""
+async def remove_picks_setup(session: SessionDep, with_told: bool = False) -> PicksRemovedResponse:
+    """Delete the stored CV, every reading of it, the brief and what the person
+    said for it during first setup, clear what past verdicts say, drop the scope
+    top picks read, and with them everything that repeats any of it: the
+    receipts of those writes and their rows on the Activity screen. The mode
+    returns to never set up. Saved roles, hidden roles and the Board stay, and
+    so does what the person told their assistants, unless `with_told`."""
     removed = await mode.remove(session, datetime.now(UTC))
+    await first_setup.forget_remarks(session)
+    told_entries = await told.remove_all(session) if with_told else 0
     await reconcile_picks_stalled(session)
     # The receipts of the writes that saved these hold them too, and so do
     # their rows on the Activity screen.
@@ -226,4 +230,5 @@ async def remove_picks_setup(session: SessionDep) -> PicksRemovedResponse:
     await session.commit()
     return PicksRemovedResponse(
         briefs=removed.briefs, readings=removed.readings, documents=removed.documents, verdicts=removed.verdicts,
+        told=told_entries,
     )
