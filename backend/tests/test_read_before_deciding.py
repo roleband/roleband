@@ -397,7 +397,9 @@ class _WorkplaceSource(_Source):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("work_modes", "kept"), [
     ({"remote"}, {"remote"}),
-    ({"remote", "unknown"}, {"remote", "silent", "both"}),
+    # The blank field admits every one of them, so each is stored with its text:
+    # the feed's gate leaves out "hybrid" (`test_pipeline_lifecycle`).
+    ({"remote", "unknown"}, {"remote", "hybrid", "silent", "both"}),
     ({"hybrid"}, {"hybrid"}),
 ])
 async def test_top_picks_work_modes_are_decided_on_the_postings_own_words(monkeypatch, work_modes, kept):

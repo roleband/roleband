@@ -53,6 +53,7 @@ from tracker.db.models import (
     ScrapeSourceRun,
 )
 from tracker.health import REFRESHED_STATUSES
+from tracker.picks import scope as picks_scope
 from tracker.platform.locks import advisory_lock_held
 from tracker.schema import RawJob, WorkplaceType
 from tracker.settings_store import update_top_picks_settings
@@ -245,6 +246,39 @@ async def test_a_wider_picks_search_collects_without_expanding_the_board(api_cli
     await pipeline.run_pipeline(companies=["apple"])
     assert board.locations_asked[-1] == frozenset({"silicon_valley"})
     assert await db_session.scalar(select(Job.id).where(Job.company == "apple", Job.req_id == "after-pause")) is None
+
+
+async def test_a_posting_its_words_put_out_of_top_picks_never_returns_from_the_inventory(
+    api_client, db_session, board, monkeypatch,
+):
+    """Top picks for remote only, and a careers site that calls office jobs remote.
+    The inventory holds that field and no text, so what the page said must be stored."""
+    await seed_roles(api_client, db_session)
+    ok_data(*await patch_scope(
+        api_client, if_revision=0, add_levels=["senior"], add_places=["pacific_northwest"],
+        remove_work_modes=["onsite", "hybrid", "unknown"],
+    ))
+    monkeypatch.setattr(post_passes, "POST_PASSES", tuple(
+        p for p in _EVERY_PASS if p.name in ("search_vectors", "inventory_promotion")
+    ))
+    about = "You will work with the design team, and you are the person who owns the service."
+    for key, line in {"office": "You will be in the office three days a week.", "home": "This is a remote role."}.items():
+        board.facts[key] = {
+            "title": f"Senior Product Manager, {key}", "locations": ["Seattle, WA, USA"],
+            "workplace_type": WorkplaceType.REMOTE, "description_html": f"<p>{about}</p><p>{line}</p>",
+        }
+    board.plans["apple"] = (["office", "home"], "complete")
+
+    for _scan in range(2):
+        await pipeline.run_pipeline(companies=["apple"])
+        rows = {job.req_id: job for job in await db_session.scalars(
+            select(Job).where(Job.company == "apple", Job.req_id.in_(["office", "home"]))
+            .execution_options(populate_existing=True)
+        )}
+        assert (rows["office"].workplace_type, rows["office"].listed_workplace_type) == ("hybrid", "remote")
+        assert "three days a week" in rows["office"].description_text
+        gate = picks_scope.gate(await picks_scope.read(db_session), ())
+        assert set(await db_session.scalars(select(Job.req_id).where(Job.company == "apple", gate))) == {"home"}
 
 
 # --------------------------------------------------------------------------- #

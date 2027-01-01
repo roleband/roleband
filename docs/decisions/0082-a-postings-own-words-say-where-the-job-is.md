@@ -33,7 +33,8 @@ The rules are in [field-authority.md](../field-authority.md#workplace).
 - The Remote filter leaves out a posting that says both remote and hybrid. It is
   found under Unclear.
 - The posting inventory holds no text, so it holds the site's field. A posting is
-  decided on its words when a scan reads it.
+  decided on its words when a scan reads it, and one top picks would admit on the
+  field alone is stored with its text, so nothing later decides without it.
 
 ## Alternatives considered
 

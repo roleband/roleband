@@ -3,6 +3,7 @@ pass that reads stored postings again, and the migration back. Real Postgres."""
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.barriers import until_waiting
 from tests.factories import make_enriched, make_job
 from tracker.config import get_settings
 from tracker.db.models import Job
@@ -147,28 +149,62 @@ async def test_a_killed_pass_keeps_what_it_saved_and_runs_again(db_session, monk
     assert set((await _stored(db_session)).values()) == {("hybrid", "onsite")}
 
 
-async def test_going_back_restores_the_careers_sites_field(db_session):
+async def _migrate(session: AsyncSession, step: str) -> None:
     spec = importlib.util.spec_from_file_location("listed_workplace_migration", MIGRATION)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+
+    def apply(connection) -> None:
+        with Operations.context(MigrationContext.configure(connection)):
+            getattr(module, step)()
+
+    await (await session.connection()).run_sync(apply)
+    await session.commit()
+
+
+async def test_going_back_restores_the_careers_sites_field(db_session):
     db_session.add_all([
         make_job("read", workplace_type="unclear", listed_workplace_type="remote"),
         make_job("unread", workplace_type="hybrid"),
     ])
     await db_session.commit()
 
-    async def run(step: str) -> None:
-        def apply(connection) -> None:
-            with Operations.context(MigrationContext.configure(connection)):
-                getattr(module, step)()
-
-        await (await db_session.connection()).run_sync(apply)
-        await db_session.commit()
-
-    await run("downgrade")
-    await run("upgrade")
+    await _migrate(db_session, "downgrade")
+    await _migrate(db_session, "upgrade")
     assert await _stored(db_session) == {"read": ("remote", None), "unread": ("hybrid", None)}
+
+
+async def test_going_back_and_updating_again_reads_the_postings_again(db_session):
+    db_session.add(make_job("words", description_text=OFFICE_DAYS))
+    await db_session.commit()
+    await _run(db_session)
+
+    await _migrate(db_session, "downgrade")
+    await _migrate(db_session, "upgrade")
+    assert await _stored(db_session) == {"words": ("onsite", None)}
+
+    await _run(db_session)
+    assert await _stored(db_session) == {"words": ("hybrid", "onsite")}
+
+
+async def test_the_pass_waits_for_a_text_being_stored(db_session):
+    """A text stored on open while the pass runs is read, never overwritten by
+    the answer of the row as it was before."""
+    job = make_job("opening", workplace_type="unknown", description_text=None)
+    db_session.add(job)
+    await db_session.commit()
+    job_id = job.id
+    raw = RawJob(company=job.company, req_id=job.req_id, title="Engineer", url=job.url)
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False, class_=AsyncSession)
+    async with factory() as opening:
+        assert await fill_blank_description(opening, job_id, raw, OFFICE_DAYS)
+        running = asyncio.create_task(_run(db_session))
+        await until_waiting(db_session.bind, running)
+        assert not running.done(), "the pass reads the row while its text is being stored"
+        await opening.commit()
+    assert (await running)["workplaces"]["read"] == 1
+    assert await _stored(db_session) == {"opening": ("hybrid", "unknown")}
 
 
 async def test_the_radar_filters_by_unclear_and_remote_leaves_it_out(api_client, db_session):

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
 
 from scripts import backfill_severed_pay_sections as severed
 from scripts import refetch_descriptions
@@ -72,7 +73,8 @@ def test_an_empty_pay_section_is_not_severed():
 
 SEVERED = "e pay range for this role across the U.S. is USD $155,800 - $277,200 per year."
 FRESH_HTML = (
-    "<div><h3>Qualifications</h3><p>5+ years.</p><h3>Compensation</h3>"
+    "<div><h3>Qualifications</h3><p>5+ years.</p>"
+    "<p>You will work with the team that owns the service, in the office three days a week.</p><h3>Compensation</h3>"
     "<p>The typical base pay range for this role is USD $155,800 - $277,200 per year.</p></div>"
 )
 
@@ -147,4 +149,8 @@ async def test_the_re_read_shares_one_paced_adapter_per_company_and_skips_what_p
     assert by_slug["google"]["consent"] == "yes"
     assert sorted(calls) == ["r1", "r2", "r3"], "the refused company's row is never fetched"
     assert result["denied"] == ["walled"]
+    rows = (await db_session.scalars(select(Job).execution_options(populate_existing=True))).all()
+    assert {job.req_id: job.workplace_type for job in rows} == {
+        "r1": "hybrid", "r2": "hybrid", "r3": "hybrid", "r4": "unknown",
+    }, "a repaired text says where the job is done"
     assert result["found"] == {"google": 2, "acme": 1, "walled": 1}

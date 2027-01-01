@@ -85,7 +85,7 @@ means `workplace_type` is that field, unread.
 | Not read | A posting whose text does not read as English, and one with no text: both keep the site's field. |
 | Writers | `repo.settle_workplace`, wherever a write moves the text, title, places or field (`_apply_fields`, `refresh_held_reads`, `fill_blank_description`, the two description repair scripts). `post_passes.reread_workplaces` reads the whole table once after the reader changes, in committed chunks. |
 | Readers | The Radar filter offers `unclear` beside the three answers. Top picks treats it as `unknown`: a scope that admits postings with no stated work mode admits it, and no rule excludes it. |
-| Inventory | Holds the site's field only, as it holds no text. |
+| Inventory | Holds the site's field only, as it holds no text. So a scan stores a posting top picks would admit on that field even when its words put it out; the row keeps the text, and the feed's gate leaves it out. |
 
 Why: [0082](decisions/0082-a-postings-own-words-say-where-the-job-is.md).
 

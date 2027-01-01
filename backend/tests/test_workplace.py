@@ -45,6 +45,10 @@ def read(line: str = "", *, title: str = "Software Engineer", places: tuple[str,
     ("We ask everyone to spend 3 days per week in our Austin office.", HYBRID),
     ("We work from the office five days a week.", ONSITE),
     ("You will work on-site, Monday to Friday.", ONSITE),
+    ("Monday through Friday in the office.", ONSITE),
+    ("Monday through Thursday in the office.", HYBRID),
+    ("You come to the office 3x a week.", HYBRID),
+    ("You will spend 40% of your working time in the office.", HYBRID),
     ("Location: Chicago, IL (Hybrid, 3 days/week in office)", HYBRID),
 ])
 def test_a_posting_that_says_it_in_words_is_read(line, answer):
@@ -54,6 +58,8 @@ def test_a_posting_that_says_it_in_words_is_read(line, answer):
 @pytest.mark.parametrize(("title", "places", "answer"), [
     ("Software Engineer (Remote)", ("Austin, TX",), REMOTE),
     ("Software Engineer - Hybrid", ("Austin, TX",), HYBRID),
+    ("Account Director (Remote US or Chicago, IL)", ("Austin, TX",), REMOTE),
+    ("Account Director - Remote in Spain", ("Austin, TX",), REMOTE),
     ("Software Engineer", ("Remote - US",), REMOTE),
     ("Software Engineer", ("Berlin", "Hybrid, Munich"), HYBRID),
 ])
@@ -71,10 +77,35 @@ def test_the_title_and_the_places_say_it_too(title, places, answer):
     "The interview takes 2 days at our office.",
     "You may work abroad for three weeks a year, away from the office.",
     "We raised $4.5 million for the new office.",
+    "Location: Austin, TX (not remote)",
+    "Location: Austin, TX. This is not a remote position.",
+    "Work arrangement: Not eligible for remote work",
+    "Work location: This is not a hybrid position",
+    "Four volunteer days\nBeautiful office in the heart of Soho",
+    "We grew 3x last year and opened new offices in London and Paris.",
+    "We ship four times faster than others, from our office in Berlin.",
+    "Use 20% of your working time for your own projects.",
+    "Travel up to 25% on-site with customers.",
+    "Location: Remote or Hybrid",
+    "This role is remote or hybrid.",
+    "If this role is remote, the pay range is $100,000 to $120,000.",
+    "This is a remote sensing role in our imaging team.",
 ])
 def test_words_about_something_else_say_nothing(line):
     assert read(line) is UNKNOWN
     assert read(line, listed=ONSITE) is ONSITE, "the careers site's field stands"
+
+
+@pytest.mark.parametrize("title", [
+    "Senior Scientist, Remote Sensing", "Software Engineer, Remote Desktop", "Product Manager, Hybrid Cloud",
+    "Engineer - Hybrid Bonding", "Account Executive (Non-Remote)",
+])
+def test_a_title_about_something_remote_or_hybrid_says_nothing_about_the_place(title):
+    assert read(title=title, listed=ONSITE) is ONSITE
+
+
+def test_a_team_meeting_a_quarter_leaves_a_remote_role_remote():
+    assert read("This is a fully remote role. We meet on-site 3 days every quarter.") is REMOTE
 
 
 def test_a_city_alone_never_decides():
@@ -130,7 +161,6 @@ def test_a_posting_with_no_text_keeps_the_careers_sites_field(text):
                  id="an interview step under a label"),
     pytest.param("This is a hybrid role spanning growth marketing, strategy and operations.", ("Austin, TX",), UNKNOWN,
                  id="a role of mixed duties"),
-    pytest.param("Location: Remote or Hybrid", ("Austin, TX",), UNCLEAR, id="a label with a choice of two"),
     pytest.param("This role is onsite four days per week and requires travel about 5 times per year.",
                  ("Austin, TX",), HYBRID, id="office days in a sentence that also counts trips"),
     pytest.param("You will visit patients in their homes every day.", ("US Remote",), ONSITE,

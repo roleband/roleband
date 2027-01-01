@@ -28,3 +28,6 @@ def downgrade() -> None:
         "WHERE listed_workplace_type IS NOT NULL AND listed_workplace_type <> workplace_type"
     )
     op.drop_column("jobs", "listed_workplace_type")
+    # The note of the reader that read them, or an update after this would take
+    # the postings as read.
+    op.execute("UPDATE app_settings SET value = value - 'workplaces' WHERE key = 'jobs_classified_with'")

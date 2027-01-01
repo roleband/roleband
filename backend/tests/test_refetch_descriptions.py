@@ -153,6 +153,21 @@ async def test_apply_saves_the_new_parse_and_leaves_unselected_rows_alone(scoped
     assert all(entry["description_text"] == GLUED for entry in saved)
 
 
+async def test_a_new_text_that_says_where_the_job_is_decides_it(scoped, monkeypatch):
+    monkeypatch.setattr(f"{__name__}.FRESH_HTML", (
+        "<div><h3>About the job</h3><p>You will work with the team that owns the service.</p>"
+        "<p>You are in the office three days a week.</p></div>"
+    ))
+    scoped.session.add(_job(1))
+    await scoped.session.commit()
+    _serve(scoped)
+
+    await _run(apply=True)
+
+    row = (await _rows(scoped))["r1"]
+    assert (row.workplace_type, row.listed_workplace_type) == ("hybrid", "unknown")
+
+
 async def test_a_killed_run_keeps_its_batches_and_a_rerun_finishes_the_rest(scoped):
     scoped.session.add_all([_job(1), _job(2), _job(3)])
     await scoped.session.commit()

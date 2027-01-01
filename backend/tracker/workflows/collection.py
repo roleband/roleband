@@ -283,6 +283,16 @@ async def collect_source(
             text = sections_to_text(raw.description_sections) or html_to_text(raw.description_html)
             return effective_workplace(raw.title, raw.locations, text, raw.workplace_type)
 
+        def for_picks() -> bool:
+            """Whether top picks keeps the posting: on its words, or on the
+            careers site's field. One whose words put it out is stored too, with
+            its text, and the feed leaves it out (`picks.scope.gate`). Dropped, it
+            would stay in the inventory under the field alone, and promotion would
+            admit it from there with no text to say otherwise."""
+            return picks is not None and (
+                picks.admits(ann, raw.workplace_type) or picks.admits(ann, work_mode())
+            )
+
         if raw.sighting_only and held is not None:
             # What is stored came from the posting's own board and decided its
             # scope. A row that may state less than the board does changes neither.
@@ -306,8 +316,7 @@ async def collect_source(
                 catalog_unplaced += 1
         excluded = rule_excluded(raw, scope.company_exclusions)
         in_scope = passes_filters(ann, scope) and not excluded
-        mode = work_mode()
-        in_picks = picks is not None and not excluded and picks.admits(ann, mode)
+        in_picks = not excluded and for_picks()
         # A tracked role its company's last board left behind, listed again:
         # stored whatever the scope and its exclusions say, for the lineage
         # pass to judge. Its scope flag stays what the scope says.
@@ -326,7 +335,7 @@ async def collect_source(
         board_needs_level = may_move_level and passes_filters_but_level(ann, scope)
         picks_needs_detail = not (in_scope or in_picks or relisted) and picks is not None and (
             (may_move_level and passes_filters_but_level(ann, picks.scope))
-            or (mode == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
+            or (work_mode() == WorkplaceType.UNKNOWN and passes_filters(ann, picks.scope))
         )
         read_for_scope = False
         if (
@@ -342,7 +351,7 @@ async def collect_source(
                 ann = reread_level(raw, ann)
                 note_inventory()
                 in_scope = passes_filters(ann, scope)
-                in_picks = picks is not None and picks.admits(ann, work_mode())
+                in_picks = for_picks()
         scope_by_key[key] = in_scope
         if not (in_scope or in_picks or relisted):
             if held is not None or lookups.held_dates is None:
@@ -377,7 +386,7 @@ async def collect_source(
             note_inventory()
             in_scope = passes_filters(ann, scope) and not excluded
             scope_by_key[key] = in_scope
-            if not (in_scope or relisted) and not (picks is not None and picks.admits(ann, work_mode())):
+            if not (in_scope or relisted or for_picks()):
                 stats["kept"] -= 1
                 if held is not None or lookups.held_dates is None:
                     held_reads[key] = inventory_row(raw, ann)
