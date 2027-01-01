@@ -8,8 +8,8 @@
       "title": "Creative Commons Attribution 4.0"
     }
   ],
-  "edition": "2026.12.31",
-  "schema_version": "4.0.0",
+  "edition": "2027.01.01",
+  "schema_version": "4.1.0",
   "profile": "tabular-data-package",
   "resources": [
     {
@@ -564,6 +564,11 @@
             "constraints": {
               "required": true
             }
+          },
+          {
+            "name": "ended",
+            "type": "integer",
+            "description": "The first year whose postings say the range names no one level: from it on the row places none. Empty = it stands."
           }
         ],
         "primaryKey": [
@@ -648,6 +653,11 @@
             "constraints": {
               "required": true
             }
+          },
+          {
+            "name": "ended",
+            "type": "integer",
+            "description": "The first year whose postings say the range names no one level: from it on the row places none. Empty = it stands."
           }
         ],
         "primaryKey": [

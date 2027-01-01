@@ -62,7 +62,7 @@ from tracker.schema import LevelBand
 DATASET = "atlas"
 DESCRIPTOR = "datapackage.json"
 #: Semver of the table shapes: a breaking change ships a converter.
-SCHEMA_VERSION = "4.0.0"
+SCHEMA_VERSION = "4.1.0"
 #: The data's licence, as a Frictionless `licenses` entry. A name without a `path`:
 #: no atlas file carries a URL (`tests/test_level_atlas.py`).
 LICENSES = ({"name": "CC-BY-4.0", "title": "Creative Commons Attribution 4.0"},)
@@ -181,6 +181,8 @@ FACTS = Table(
     ),
     ("company", "fact"),
 )
+_ENDED = Field("ended", "integer", description="The first year whose postings say the range names no one level: "
+               "from it on the row places none. Empty = it stands.")
 PAY_GRADES = Table(
     "pay_grades",
     "Posted annual US base ranges a company pays at one rung.",
@@ -193,6 +195,7 @@ PAY_GRADES = Table(
         Field("rung", required=True),
         Field("anchor", required=True, description="A title that states the rung, as the company's rules read it."),
         Field("anchors", "integer", required=True, description="Postings at this range whose title stated it."),
+        _ENDED,
     ),
     ("company", "family", "base_min", "base_max", "year"),
 )
@@ -208,6 +211,7 @@ PAY_BANDS = Table(
         Field("band", required=True, enum=_BANDS),
         Field("anchor", required=True),
         Field("anchors", "integer", required=True),
+        _ENDED,
     ),
     ("company", "family", "base_min", "base_max", "year"),
 )
@@ -816,6 +820,13 @@ def read_problems(directory: Path) -> list[str]:
     return []
 
 
+def _ended_problems(table: Table) -> list[str]:
+    """A range ended in its own year or before places nothing: a slip, as a range that
+    names no level in the year it is measured has no row."""
+    return [f"{table.file}:{line} ended: {row['ended']} is not after the row's year, {row['year']}"
+            for line, row in enumerate(read_rows(table), start=2) if row["ended"] and int(row["ended"]) <= int(row["year"])]
+
+
 def problems(directory: Path) -> list[str]:
     """Every break in the atlas copy at `directory`, one line each: a file
     the atlas does not state, each table's cells, the rules across rows the
@@ -831,6 +842,7 @@ def problems(directory: Path) -> list[str]:
             out += tables.problems(table, table.path)
         if out:
             return out
+        out += _ended_problems(PAY_GRADES) + _ended_problems(PAY_BANDS)
         try:
             texts = current_texts()
             load_rung_titles()

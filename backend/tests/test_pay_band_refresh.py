@@ -26,6 +26,10 @@ from scripts.bench_level_bands import (
     refiled_rows,
 )
 from tracker.db.models import Job
+from tracker.enrich.level_pay import measured_grades, posted_bases
+from tracker.levels import pay_grades
+from tracker.levels.atlas import pay_bands_text
+from tracker.platform import datasets
 
 COLUMNS = ("company", "family", "base_min", "base_max", "year", "band", "anchor", "anchors")
 
@@ -178,14 +182,20 @@ def test_silence_and_disagreement_are_told_apart():
     assert merged == [unseen]
 
 
-def test_a_rejection_does_not_reach_another_year():
-    """The rejected key carries the year the run measured, so disagreement in
-    one year cannot delete a range measured in another."""
-    held = [row(year=2025, band="principal")]
+def test_a_rejection_does_not_delete_another_years_row():
+    """The rejected key carries the year the run measured, so what an earlier year
+    measured stays measured: at most it ends."""
+    held, key = [row(year=2025, band="principal")], band_key(row(year=2026))
 
-    merged = merge_rows(held, [], [band_key(row(year=2026))])
+    assert merge_rows(held, [], [key]) == held
+    assert merge_rows(held, [], [key], [key]) == [{**held[0], "ended": 2026}]
 
-    assert merged == held
+
+def test_a_rejection_reaches_no_later_year():
+    """Measuring 2026 again says nothing of a range 2027 has measured since."""
+    held, key = [row(year=2027)], band_key(row(year=2026))
+
+    assert merge_rows(held, [], [key], [key]) == held
 
 
 def test_band_rows_names_the_range_its_anchors_disagree_on(stored):
@@ -318,7 +328,7 @@ def test_a_range_given_for_one_of_several_levels_anchors_none(stored):
     measured, _, rejected = band_rows(jobs, 2026)
 
     assert measured == []
-    assert rejected == {band_key(row()): "its postings give a range per level"}
+    assert rejected == {band_key(row()): ("its postings give a range per level", 2)}
     alone = [stored("Staff Engineer, Data"), stored("Staff Engineer, Search")]
     measured, _, rejected = band_rows([*jobs, *alone], 2026)
     assert ([r["anchors"] for r in measured], rejected) == ([2], {})
@@ -481,3 +491,185 @@ def test_a_refresh_writes_the_table_without_contradicted_rows_and_says_why(store
         "no posting calls the range base pay",
     ]
     assert "1 band rows measured for 2026, 1 carried forward, 3 dropped, 2 in the table" in said
+
+
+# --- a new year ends an older range --------------------------------------------- #
+
+ENDED_BY = {
+    "its anchors disagree": [
+        {"title": "Senior Software Engineer"}, {"title": "Senior Software Engineer, Core"},
+        {"title": "Staff Software Engineer"}, {"title": "Staff Software Engineer, Core"}],
+    "no posting calls the range base pay": [
+        {"title": "Senior Software Engineer", "basis": "total"},
+        {"title": "Senior Software Engineer, Core", "pay_text": ON_TARGET}],
+    "its postings give a range per level": [
+        {"title": "Senior Software Engineer", "pay_text": PER_LEVEL},
+        {"title": "Senior Software Engineer, Core", "pay_text": PER_LEVEL}],
+}
+SENIOR_2026 = row(band="senior", anchor="Senior Software Engineer")
+
+
+@pytest.fixture
+def table(tmp_path, monkeypatch):
+    """A pay-band file of our own: refreshed through the command, and read back as the
+    app reads its own."""
+    target = tmp_path / "atlas" / "pay_bands.csv"
+    target.parent.mkdir()
+
+    class Table:
+        rows: tuple[pay_grades.PayGrade, ...] = ()
+
+        def write(self, rows: list[dict]) -> None:
+            target.write_text(pay_bands_text(rows), encoding="utf-8", newline="\n")
+            self.load()
+
+        def load(self) -> None:
+            with datasets.reading("atlas", target.parent):
+                self.rows = pay_grades._load_bands()
+            monkeypatch.setattr(pay_grades, "_BY_CELL", pay_grades._by_cell(self.rows))
+
+        def refresh(self, year: int, jobs: list) -> None:
+            async def corpus(*, pay_words: bool) -> tuple[list, list]:
+                return jobs, []
+
+            monkeypatch.setattr(bench_level_bands, "_corpus", corpus)
+            assert cmd_pay_bands(year, write=True, out=tmp_path) == 0
+            self.load()
+
+        def band(self, year: int) -> str | None:
+            grade = pay_grades.grade_for_pay("acme", "software_engineering", 200_000, 300_000, year)
+            return grade.band.value if grade else None
+
+    return Table()
+
+
+@pytest.mark.parametrize("why", ENDED_BY)
+def test_a_new_year_that_refuses_a_range_ends_the_older_row(stored, table, capsys, why):
+    """The older row goes on placing its own year's postings, places none from the new
+    year on, and prices what it priced: an ended range adds no row to read as pay."""
+    table.write([SENIOR_2026])
+    assert (table.band(2026), table.band(2027)) == ("senior", "senior")
+    priced = posted_bases(measured_grades(table.rows))
+
+    table.refresh(2027, [stored(year=2027, **posting) for posting in ENDED_BY[why]])
+
+    assert [table.band(year) for year in (2025, 2026, 2027, 2028)] == [None, "senior", None, None]
+    assert not pay_grades.has_measured_ranges("acme", "software_engineering", 2027)
+    assert [(r.year, r.ended) for r in table.rows] == [(2026, 2027)]
+    assert posted_bases(measured_grades(table.rows)) == priced
+    (said,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("ENDED")]
+    assert said.startswith("ENDED ('acme', 'software_engineering', 200000, 300000, 2026) "
+                           f"'Senior Software Engineer' from 2027: {why}")
+
+
+@pytest.mark.parametrize("postings", [
+    [], [{"title": "Staff Software Engineer"}],
+    [{"title": "Senior Software Engineer", "basis": "total"}],
+    [{"title": "Senior Software Engineer", "pay_text": ON_TARGET}],
+    [{"title": "Senior Software Engineer", "pay_text": PER_LEVEL}],
+    # Two speak against it as base pay, and one still calls it that.
+    [*ENDED_BY["no posting calls the range base pay"], {"title": "Software Engineer"}],
+], ids=["silent", "one-anchor", "one-total", "one-on-target", "one-per-level", "one-base"])
+def test_a_new_year_with_too_little_evidence_ends_nothing(stored, table, postings):
+    """One posting measures no range, so one ends none: its wording may be its own."""
+    table.write([SENIOR_2026])
+
+    table.refresh(2027, [stored(year=2027, **posting) for posting in postings])
+
+    assert (table.band(2027), [r.ended for r in table.rows]) == ("senior", [None])
+
+
+def test_an_ended_range_stays_ended_through_later_refreshes(stored, table):
+    """The postings that refused it close too, and its own year may be measured again."""
+    table.write([{**SENIOR_2026, "ended": 2027}])
+
+    table.refresh(2027, [])
+    assert (table.band(2026), table.band(2027)) == ("senior", None)
+
+    table.refresh(2026, [stored("Staff Software Engineer"), stored("Staff Software Engineer, Core")])
+    assert (table.band(2026), table.band(2027)) == ("staff", None)
+
+
+def test_an_ended_range_measured_again_places_postings_from_that_year(stored, table):
+    """Measured in the year it ended, it never ended; in a later one, the years between
+    still read no level."""
+    agree = ("Staff Software Engineer", "Staff Software Engineer, Core")
+    table.write([{**SENIOR_2026, "ended": 2027}])
+    table.refresh(2028, [stored(title, year=2028) for title in agree])
+    assert [table.band(year) for year in (2026, 2027, 2028)] == ["senior", None, "staff"]
+
+    table.refresh(2027, [stored(title, year=2027) for title in agree])
+    assert [table.band(year) for year in (2026, 2027, 2028)] == ["senior", "staff", "staff"]
+    assert [r.ended for r in table.rows] == [None, None, None]
+
+
+def test_a_year_measured_and_then_refused_does_not_hand_back_the_year_before(stored, table):
+    """The new year's own row leaves the table, and the older one must not answer for it."""
+    table.write([SENIOR_2026, row(year=2027, band="staff")])
+
+    table.refresh(2027, [stored(year=2027, **posting) for posting in ENDED_BY["its anchors disagree"]])
+
+    assert [table.band(year) for year in (2026, 2027)] == ["senior", None]
+    assert [(r.year, r.ended) for r in table.rows] == [(2026, 2027)]
+
+
+def test_only_the_newest_row_before_the_refusal_is_ended(stored, table):
+    table.write([row(year=2025, band="principal"), SENIOR_2026])
+
+    table.refresh(2027, [stored(year=2027, **posting) for posting in ENDED_BY["its anchors disagree"]])
+
+    assert [table.band(year) for year in (2025, 2026, 2027)] == ["principal", "senior", None]
+    assert [(r.year, r.ended) for r in table.rows] == [(2025, None), (2026, 2027)]
+
+
+def test_a_row_dropped_for_its_title_ends_no_older_row(table):
+    """Its title was another family's, which says nothing of what the range names."""
+    table.write([SENIOR_2026, row(year=2027, band="director_plus", anchor="Director, Product Marketing")])
+
+    table.refresh(2027, [])
+
+    assert [(r.year, r.ended) for r in table.rows] == [(2026, None)]
+    assert table.band(2027) == "senior"
+
+
+@pytest.mark.parametrize(("postings", "later", "said"), [
+    *[(postings, 1, True) for postings in ENDED_BY.values()],
+    *[(postings[:1], 1, False) for postings in ENDED_BY.values()],
+    ([{"title": "Senior Software Engineer"}, {"title": "Senior Software Engineer, Ads"}], 1, False),
+    ([*ENDED_BY["no posting calls the range base pay"], {"title": "Software Engineer"}], 1, False),
+    # Its own year's postings disagree: the row is wrong, not ended.
+    (ENDED_BY["its anchors disagree"], 0, False),
+], ids=[*ENDED_BY, *(f"{why}: one posting" for why in ENDED_BY), "agree", "one calls it base", "its own year"])
+def test_the_rung_table_s_report_names_the_older_row_to_end(stored, monkeypatch, capsys, postings, later, said):
+    """`pay_grades` is kept by hand, so the report says which row to write the year in."""
+    held = pay_grades.PayGrade("google", "software_engineering", 200_000, 300_000, 2026, "L5", "senior software engineer", 3)
+    monkeypatch.setattr(pay_grades, "_BY_CELL", pay_grades._by_cell([held]))
+    jobs = [stored(company="google", year=held.year + later, **posting) for posting in postings]
+
+    async def corpus(*, pay_words: bool) -> tuple[list, list]:
+        assert pay_words, "without the postings' words no range is ever called on-target"
+        return jobs, []
+
+    monkeypatch.setattr(bench_level_bands, "_corpus", corpus)
+    assert bench_level_bands.cmd_pay_grades("google", held.year + later) == 0
+
+    line = (f"ENDS ('software_engineering', {held.base_min}, {held.base_max}): its {held.year} row reads {held.rung}; "
+            f"write {held.year + 1} in that row's `ended`")
+    assert [x for x in capsys.readouterr().out.splitlines() if x.startswith("ENDS")] == ([line] if said else [])
+
+
+def test_an_end_written_by_hand_in_the_rung_table_is_read(tmp_path, monkeypatch):
+    header = "company,family,base_min,base_max,year,rung,anchor,anchors,ended\n"
+    (tmp_path / "pay_grades.csv").write_text(
+        header + "google,software_engineering,200000,300000,2026,L6,staff software engineer,3,2027\n"
+        "google,software_engineering,150000,200000,2026,L5,senior software engineer,3,\n", encoding="utf-8")
+    with datasets.reading("atlas", tmp_path):
+        rows = pay_grades._load_grades()
+    monkeypatch.setattr(pay_grades, "_BY_CELL", pay_grades._by_cell(rows))
+
+    def rung(pay: tuple[int, int], year: int) -> str | None:
+        grade = pay_grades.grade_for_pay("google", "software_engineering", *pay, year)
+        return grade.rung if grade else None
+
+    assert [rung((200_000, 300_000), year) for year in (2026, 2027)] == ["L6", None]
+    assert rung((150_000, 200_000), 2027) == "L5"
