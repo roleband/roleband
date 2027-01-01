@@ -10,7 +10,8 @@ Until the persist loop starts, ``ScrapeRun.jobs_seen``/``per_source`` are zero,
 so a run that is minutes deep into hydration looks identical to a stalled one.
 ``RunProgress`` closes that gap: collectors report starts and completions into
 this object in memory, and the caller publishes snapshots (heartbeat during
-collect, inline during persist) into the run's ``sync_started`` notification.
+collect, and as companies finish, a few times a minute at most) into the run's
+``sync_started`` notification.
 
 **Every aggregate is derived from the per-company map**, never incremented.
 That is load-bearing, not stylistic: a company is reported by the collector hook

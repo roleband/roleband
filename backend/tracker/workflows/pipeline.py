@@ -178,8 +178,8 @@ def _heartbeat_task(
     The beat also carries live progress. The collect phase holds no DB session
     by design, so this detached beat is the only writer able to publish progress
     while sources are still being fetched — without it the UI shows zeros for
-    the whole (longest) phase. The persist loop publishes inline instead, so its
-    counters advance per company rather than per beat.
+    the whole (longest) phase. The run's writer also publishes as companies
+    finish, at most every `_PROGRESS_EVERY_SECONDS`.
     """
 
     async def _bump() -> None:
@@ -275,6 +275,11 @@ async def _load_lookups(
 
 #: How often the run's writer looks for companies asked for during the run.
 _ASKED_EVERY_SECONDS = 5.0
+#: How often a finished company may publish the run's live progress. The snapshot
+#: lists every company the run has finished and is stored whole, so its size grows
+#: with the run. The dashboard's progress panel reads it every 15 seconds; an open
+#: launcher panel reads its counts every 3, so they move in steps of this.
+_PROGRESS_EVERY_SECONDS = 10.0
 
 
 class _RunWriter:
@@ -329,6 +334,8 @@ class _RunWriter:
         # Rows before this index in `touched_ids` have had a refresh.
         self._refreshed = 0
         self._refreshed_at = time.monotonic()
+        # When this writer last published the progress; the first company may.
+        self._published_at = float("-inf")
         self._session = session
         self._run = run
         self._targets = targets
@@ -605,8 +612,19 @@ class _RunWriter:
         # and the run is stuck in `running`. Keep these two statements in
         # this order.
         await self._session.flush()
-        await update_sync_progress(self._session, run.id, self._progress.snapshot())
+        if self._progress_due():
+            self._published_at = time.monotonic()
+            await update_sync_progress(self._session, run.id, self._progress.snapshot())
         await self._commit()
+
+    def _progress_due(self) -> bool:
+        """At most every `_PROGRESS_EVERY_SECONDS`, and always for the last
+        company: the passes after it take minutes, with no company left to
+        publish. What is skipped here the heartbeat publishes."""
+        return (
+            time.monotonic() - self._published_at >= _PROGRESS_EVERY_SECONDS
+            or self._progress.companies_recorded >= self._progress.companies_total
+        )
 
 
 async def _collect_into(writer: _RunWriter, collect) -> dict[str, SourceCollection]:
