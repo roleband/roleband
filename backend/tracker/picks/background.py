@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.db.models import CandidateBackground, CandidateDocument
 from tracker.picks.lock import lock_picks
 from tracker.platform.paths import DATA_DIR
-from tracker.platform.stored_files import unlink_unless_committed, write_new
+from tracker.platform.stored_files import DOCUMENTS, unlink_unless_committed, write_new
 
 Source = Literal["document", "spoken", "minimal"]
 #: The largest file the engine stores.
@@ -91,7 +91,7 @@ class DocumentError(Exception):
 
 
 def documents_dir() -> Path:
-    return DATA_DIR / "documents"
+    return DATA_DIR / DOCUMENTS
 
 
 async def newest(session: AsyncSession) -> CandidateBackground | None:

@@ -2991,7 +2991,8 @@ export interface paths {
         post?: never;
         /**
          * Discard Draft Ep
-         * @description Delete a draft for good. A copy that was sent stays (409 `document-sent`).
+         * @description Delete a draft and its file. A backup may keep a copy of the file. A document that was sent stays
+         *     (409 `document-sent`).
          */
         delete: operations["discard_draft_ep_api_jobs__job_id__pursuit_documents__document_id__delete"];
         options?: never;
@@ -21593,7 +21594,7 @@ export interface operations {
                 file_from?: number | null;
                 /** @description The manifest's sha256, as continue_with gives it, so parts of two files are never joined. */
                 file_sha256?: string | null;
-                /** @description The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one, or the last file stored when none does. */
+                /** @description The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one still held, or the last file stored when none does. */
                 document_id?: number | null;
             };
             header?: never;

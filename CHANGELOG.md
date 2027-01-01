@@ -13,6 +13,10 @@ Notable changes to RoleBand, newest first. The format follows
 - **Workday scans wait when a careers site limits requests.** RoleBand pauses
   scans and posting reads to that site. Other sites continue updating, and
   jobs already on your Board stay available.
+- **Backups include your CVs, letters and background documents.** They held only the
+  database before, so a lost file could not be brought back. Each backup now copies the
+  files beside it and checks that every one is whole. A file you discard or replace keeps
+  its copy in the backups folder.
 - **Your assistant no longer asks for a CV you already gave it.** When it makes a
   first CV for a role, it can read back the CV you stored for Top picks. This works
   only while you share your profile with assistants, in Settings › AI.

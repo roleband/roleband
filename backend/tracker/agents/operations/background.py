@@ -98,7 +98,7 @@ class BackgroundFileInput(FilePartInput):
     document_id: int | None = Field(
         default=None, ge=1,
         description="The stored file's id, as background.get gives it. Left out, the file named by the newest "
-        "reading that names one, or the last file stored when none does.",
+        "reading that names one still held, or the last file stored when none does.",
     )
 
 

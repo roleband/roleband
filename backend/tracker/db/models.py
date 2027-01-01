@@ -1829,8 +1829,8 @@ class PursuitDocument(Base):
     """A file the person keeps with one role: a CV or a cover letter.
 
     The bytes are a file named `stored_name` in the data folder's
-    `role-documents` directory, never a column, so a dump of the database
-    holds no CV. A document with no `submission_id` is the role's draft of
+    `role-documents` directory, never a column. A backup copies the file
+    beside its dump (`platform/backup_files.py`). A document with no `submission_id` is the role's draft of
     its kind, at most one each; one with a submission is the copy that went
     with that application, at most one of each kind per submission.
     `awaiting_review` marks a draft the person's assistant made and the person
@@ -2460,9 +2460,9 @@ class CandidateDocument(Base):
     """A file the person gave about themselves (a CV), as its facts.
 
     The bytes are a file named `stored_name` in the data folder's `documents`
-    directory, never a column, so a dump of the database holds no CV. The
-    engine stores the file and never parses it; an assistant the person shares
-    their background with reads the bytes back.
+    directory, never a column. A backup copies the file beside its dump
+    (`platform/backup_files.py`). The engine stores the file and never parses it;
+    an assistant the person shares their background with reads the bytes back.
     """
 
     __tablename__ = "candidate_document"

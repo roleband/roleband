@@ -441,7 +441,7 @@ supervision has no git activation, source preflight or dashboard build; schema
 compatibility still gates database jobs. Startup only checks that `pg_trgm` is
 available.
 
-Every logical backup is one function (`backend/tracker/platform/backups.py`): the
+Every logical backup is one function (`back_up` in `backend/tracker/platform/backups.py`): the
 nightly `backup` job, `deploy/backup_db.sh` by hand, and the one the packaged Mac
 engine takes before a migration (Windows takes a
 [checkpoint](decisions/0008-windows-pre-migration-checkpoints.md) instead). It uses
@@ -453,6 +453,14 @@ none yet is backed up like any other. The backup before a migration is never
 refused, and of an emptied database it removes nothing, so an update can always go
 through. Each run clears the partial files an interrupted one left, once they are older than
 any backup still running could be (an hour).
+
+A dump names the CVs, letters and background documents and does not hold them, so each
+backup also copies the `documents` and `role-documents` folders into `backups/files`
+(`backend/tracker/platform/backup_files.py`). In a source installation,
+`python -m scripts.restore_files` puts back the missing ones; `deploy/restore_db.sh` runs it
+after a restore, and on Windows a person runs it by hand.
+[0086](decisions/0086-backups-carry-the-files-and-keep-them.md) holds the rules: what is
+kept, what fails a run, and how a person puts a file back in an installed app.
 
 The app and a source installation share `~/.roleband/db`, so a cluster names its
 maker: before creating one, packaged mode writes `db.owner.json` containing
@@ -767,7 +775,9 @@ dispatching twice.
   (`job_runs.log_rotated`). A log that cannot be rotated, on a full disk for
   example, stays as it is and is tried again; it never ends the supervisor. The
   backup job reports by exit code alone; the health job raises the backup alert
-  from the failed run.
+  from a failed run that left no new dump. A run that failed only because a CV, letter or
+  document is damaged or has no copy leaves one, so it raises no alert: its log and its
+  failed run are the only signs.
 - **Liveness.** The supervisor is a single point of failure, so it stays thin (no
   models, no web server of its own): the service manager restarts it, a stall
   thread ends it when a task stops beating, and `/api/status.jobs` reports
@@ -1119,6 +1129,8 @@ puts the first rename back if the second fails. The displaced database stays
 until you drop it, because a wrong dump is recoverable only while it exists.
 The CV and letter files only the displaced database names are held for 30 days
 (see the role's documents), so putting it back within that time keeps them. A
+live restore then puts back the files its rows name that are missing, and a drill
+fails when the copy of one is damaged or missing. A
 dump older than the live schema applies, and a passed drill means the dump will
 apply: `backend/tests/test_restore_drill.py` holds both paths to the same
 statements up to the swap. The script's header, printed by `-h`, is the
@@ -1742,7 +1754,7 @@ saved verdicts stay. On needs an active brief (`brief_required`). The
 assistant uses `picks.switch` to change the mode and daily limit. The app
 uses `PUT /api/picks/mode`.
 `DELETE /api/picks/setup`, the app's Remove, has no operation: under the picks
-lock it deletes every file in the `documents` directory, every reading and
+lock it deletes every file in the `documents` directory (backups keep their copies), every reading and
 document row and every version of the brief; clears the reasons and notes of
 past verdicts and runs, ending the verdicts that stand, since a reason quotes
 the person's own facts; closes a run still open as abandoned; drops the stored

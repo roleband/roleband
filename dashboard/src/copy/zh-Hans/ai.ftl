@@ -420,6 +420,6 @@ ai-top-picks-card-remove-title = 删除你的简历和偏好
 ai-top-picks-card-remove-note = 删除简历、从中读取的内容、你要找的内容，以及以往首选的理由。你保存的{ -role }仍然保留。
 ai-top-picks-card-remove = 删除
 ai-top-picks-card-remove-confirm-title = 删除你的简历和偏好？
-ai-top-picks-card-remove-confirm = 此操作无法撤销。检查会停止，直到你重新设置首选。
+ai-top-picks-card-remove-confirm = 此操作无法撤销。备份中可能仍有副本。检查会停止，直到你重新设置首选。
 ai-top-picks-card-remove-failed = 无法删除。请重试。
 ai-top-picks-card-removed = 你的简历和偏好已删除。

@@ -1,5 +1,7 @@
 # 0030: An operation may read a file the person names
 
+[Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the stored
+file, and keep a copy they made after Remove.
 [Decision 0085](0085-an-assistant-reads-the-cv-you-stored.md) replaces the rule
 that no operation returns the stored bytes: an assistant reads the file back while
 the person shares their background.
@@ -46,8 +48,7 @@ names.
 
 ## Consequences
 
-- The person's CV is on disk beside the database, not in it: a database
-  backup does not hold it, and a copy of the data folder does.
+- The person's CV is on disk beside the database, not in it.
   [SECURITY.md](../../SECURITY.md#the-security-model) says where it is kept.
 - A write that adds a new document and then rolls back deletes the file it
   made, and a failed write leaves no part of one. A file written back for a

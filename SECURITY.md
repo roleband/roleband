@@ -61,16 +61,15 @@ RoleBand is a single-user application that runs on your own computer.
   the file back, to make a CV from it without asking you for it again, only while
   you share your background with assistants
   ([decision 0085](docs/decisions/0085-an-assistant-reads-the-cv-you-stored.md)). The
-  database backups RoleBand makes (`deploy/backup_db.sh`) hold the reading and
-  the brief but not the file
+  backups RoleBand makes hold the reading, the brief and a copy of the file
   ([decision 0030](docs/decisions/0030-an-operation-may-read-a-file-the-person-names.md)).
   RoleBand sends none of this anywhere: your assistant reads the file, the reading
   and the brief through the `roleband` command, like any data it reads, and sends
   them to its own model provider under your sign-in, unless you keep the
   candidate profile from assistants. Removing Top picks
   (`DELETE /api/picks/setup`) deletes every file in that folder, every reading
-  and the brief, and clears what past picks say about you; a database backup
-  made before keeps its copy of the rows
+  and the brief, and clears what past picks say about you; a backup
+  made before keeps its copy of the rows and of the file
   ([Top picks](docs/architecture.md#top-picks)).
 - A CV or cover letter you keep with a role in the pipeline, and each copy
   sent with an application, is stored as the file came, in the
@@ -89,11 +88,16 @@ RoleBand is a single-user application that runs on your own computer.
   background each was made from. Both need your pipeline and your background
   shared with assistants
   ([decision 0053](docs/decisions/0053-an-assistant-reads-what-a-role-sent.md)).
-  Discard deletes a draft's file; a copy that
-  went with an application stays until you take that send back and discard it.
-  Like the `documents` folder, the folder is not in the database backups
+  Discard deletes a draft's file from the role; a copy that
+  went with an application stays until you take that send back and discard it
   ([decision 0034](docs/decisions/0034-a-role-keeps-the-cv-sent-with-it.md),
   [decision 0047](docs/decisions/0047-a-role-keeps-every-cv-and-letter-it-sent.md)).
+- Each backup also copies the files of both folders into `backups/files` in the
+  data folder, readable by your account only and not encrypted. RoleBand never
+  deletes those copies: a CV or letter you discard or replace, and the CV Remove
+  deletes, stay there. To erase one for good, delete it there too. The backups are
+  on the same disk as your data, so they do not help if the disk is lost
+  ([decision 0086](docs/decisions/0086-backups-carry-the-files-and-keep-them.md)).
 - The Mac app installs an update only when its release files are signed with one
   of the app's two release keys and the new app meets the signing rule the installed
   app carries. A candidate that fails is discarded. The app sends the person to a

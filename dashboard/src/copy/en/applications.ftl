@@ -786,8 +786,8 @@ applications-cv-draft-open = Open the CV draft
 applications-cv-use = Use this CV
 # kind=sentence note="Asked in the reader before a drafted CV takes the place of one the person chose earlier, whose file is then deleted; $file is that file's name. $since is yes when it was chosen in another window after the person was last asked, so the question is asked again about another file"
 applications-cv-use-confirm = { $since ->
-        [yes] Your CV for this role is now { $file }. Use this in its place? That one is deleted for good.
-       *[no] Use this in place of { $file }? That one is deleted for good.
+        [yes] Your CV for this role is now { $file }. Use this in its place? That one is deleted. A backup may keep a copy.
+       *[no] Use this in place of { $file }? That one is deleted. A backup may keep a copy.
     }
 # kind=error note="A toast when choosing a drafted CV failed and the API said nothing more"
 applications-cv-use-failed = Couldn't use this CV. Try again.
@@ -858,8 +858,8 @@ applications-documents-mark-sent = { $held ->
 applications-cv-mark-sent-undo = Undo
 # kind=aria note="The bin in the CV reader's head: asks before deleting the file"
 applications-cv-discard-label = Discard the CV
-# kind=sentence note="Asked in the CV reader before the file is deleted from this computer"
-applications-cv-discard-confirm = Discard this CV for good?
+# kind=sentence note="Asked in the CV reader before the file is deleted from the role; its copy in the backups stays"
+applications-cv-discard-confirm = Discard this CV? A backup may keep a copy.
 # kind=button note="Confirms deleting the CV file"
 applications-cv-discard = Discard
 # kind=aria note="Closes the CV reader"
@@ -888,8 +888,8 @@ applications-letter-open = Open the cover letter
 applications-letter-download-label = Download the cover letter
 # kind=aria note="The bin in the cover letter reader's head: asks before deleting the file"
 applications-letter-discard-label = Discard the cover letter
-# kind=sentence note="Asked in the cover letter reader before the file is deleted from this computer"
-applications-letter-discard-confirm = Discard this cover letter for good?
+# kind=sentence note="Asked in the cover letter reader before the file is deleted from the role; its copy in the backups stays"
+applications-letter-discard-confirm = Discard this cover letter? A backup may keep a copy.
 # kind=aria note="Closes the cover letter reader"
 applications-letter-close = Close the cover letter
 # kind=heading note="In the cover letter reader when the file could not be read from this computer; Try again follows"

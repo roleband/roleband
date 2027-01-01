@@ -304,7 +304,7 @@ Operation `background.document_file`. Reads **Profile**.
 roleband background document-file [options]
 ```
 
-- `--document-id DOCUMENT_ID`: The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one, or the last file stored when none does.
+- `--document-id DOCUMENT_ID`: The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one still held, or the last file stored when none does.
 - `--file-from FILE_FROM`: Read the file from this byte on, as continue_with gives it.
 - `--file-sha256 FILE_SHA256`: The manifest's sha256, as continue_with gives it, so parts of two files are never joined.
 - `--tier VALUE`: The caller's tool tier, which bounds one part of the file. Default small. One of `small`, `standard`, `full`.

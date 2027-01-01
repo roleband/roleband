@@ -28,6 +28,7 @@ throwaway cluster, and HOME is the scratch root, so nothing can reach
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -85,6 +86,10 @@ class Run:
 
 #: `python -m scripts.db_uri ...`, answered from the environment.
 _DB_URI_STUB = """#!/bin/sh
+if [ "$1" = "-m" ] && [ "$2" = "scripts.restore_files" ]; then
+  echo "restore_files $*" >> "$CALLS"
+  exit "${FILES_RC:-0}"
+fi
 [ "$1" = "-m" ] && [ "$2" = "scripts.db_uri" ] || { echo "unexpected: $*" >&2; exit 97; }
 case "$3" in
   dsn) if [ "$4" = "--database" ]; then db="$5"; else db="$APP_DB"; fi
@@ -344,6 +349,50 @@ class TestTargets:
         live = stubbed(stdin="roleband\n")
         assert drill.rc == 0 and live.rc == 0
         assert shape(drill) == shape(live), "the drill and the live restore diverge before the swap"
+
+
+class TestKeptFiles:
+    """The CVs, letters and documents the dump's rows name, copied beside the dumps."""
+
+    def test_a_live_restore_puts_the_files_back_once_its_database_is_in_place(self, stubbed):
+        run = stubbed(stdin="roleband\n")
+        assert run.rc == 0, run.err
+        (files,) = run.called("restore_files")
+        assert "--check" not in files and "--database" not in files, "the live database's rows, written for real"
+        assert run.calls.index(files) > max(i for i, call in enumerate(run.calls) if "RENAME TO" in call)
+
+    def test_a_drill_only_looks_and_reads_the_restored_copy_s_rows(self, stubbed):
+        run = stubbed("--check")
+        assert run.rc == 0, run.err
+        (files,) = run.called("restore_files")
+        assert f"--check --database {CHECK_DB}" in files
+        assert run.calls.index(files) < _drops(run, CHECK_DB)[-1]
+
+    def test_files_that_cannot_be_put_back_fail_the_drill_and_are_told_after_a_restore(self, stubbed):
+        drill = stubbed("--check", env={"FILES_RC": "1"})
+        assert drill.rc == 1 and "drill passed" not in drill.out
+        assert "the database restores, but a CV" in drill.err
+        assert _drops(drill, CHECK_DB)[-1] == len(drill.calls) - 1
+        live = stubbed(stdin="roleband\n", env={"FILES_RC": "1"})
+        assert live.rc == 1
+        assert "roleband restored; revision rev_a" in live.out
+        assert "the database is restored, but a CV" in live.err
+
+    def test_a_copy_kept_beside_the_live_database_touches_no_file(self, stubbed):
+        run = stubbed("--into", "drill_a")
+        assert run.rc == 0, run.err
+        assert not run.called("restore_files")
+
+    @pytest.mark.parametrize("folder", ["", "monthly"])
+    def test_a_dump_from_another_folder_brings_the_files_copied_with_it(self, stubbed, tmp_path, folder):
+        moved = tmp_path / "from the old computer"
+        (moved / "files").mkdir(parents=True)
+        dump = moved / folder / "roleband_20260901_063000.dump"
+        dump.parent.mkdir(exist_ok=True)
+        dump.write_bytes(b"stub archive")
+        run = stubbed("--check", str(dump))
+        assert run.rc == 0, run.err
+        assert f"--backups {moved} " in run.called("restore_files")[0]
 
 
 class TestKeptCopies:
@@ -677,6 +726,32 @@ class TestRealBackupAndDrill:
 
 
 class TestRealLiveRestore:
+    def test_a_backup_restored_over_live_brings_back_the_file_its_row_names(self, real):
+        content = b"%PDF-1.7 Robin Castellan"
+        digest = hashlib.sha256(content).hexdigest()
+        name = f"{digest[:16]}-01234567.pdf"
+        _sql(real.srv, real.live, "CREATE TABLE pursuit_documents (id serial, stored_name text, sha256 text);"
+                                  f"INSERT INTO pursuit_documents (stored_name, sha256) VALUES ('{name}', '{digest}')")
+        kept = real.root / "data" / "role-documents" / name
+        kept.parent.mkdir(parents=True)
+        kept.write_bytes(content)
+        backup = real.run("backup_db.sh")
+        assert backup.rc == 0, backup.err
+        copy = real.root / "data" / "backups" / "files" / "role-documents" / name
+        for spoil in (lambda: copy.write_bytes(content[:5]), copy.unlink):
+            spoil()
+            drill = real.run("restore_db.sh", "--check")
+            assert drill.rc == 1 and "drill passed" not in drill.out, "the file is in place and its copy is not good"
+            assert name in drill.err
+            assert real.run("backup_db.sh").rc == 0, "the next backup makes the copy again"
+        kept.unlink()
+        drill = real.run("restore_db.sh", "--check")
+        assert drill.rc == 0, drill.err
+        assert "1 to put back" in drill.out and not kept.exists()
+        run = real.run("restore_db.sh", "--yes")
+        assert run.rc == 0, run.err
+        assert kept.read_bytes() == content
+
     def test_check_into_the_live_database_is_refused(self, real, tmp_path):
         dump = _dump(real.srv, real.live, tmp_path / "good.dump")
         _sql(real.srv, real.live, "UPDATE alembic_version SET version_num = 'rev_live'")

@@ -271,7 +271,8 @@ supervisor that:
 - every 10 minutes syncs the companies that are due, one per provider at a time;
 - reads the wider company directory, only while you follow it;
 - fetches stock prices when you save a key and as the price service's limits allow;
-- dumps the database to `data/backups/` daily;
+- backs up the database, and the CVs and letters you keep, to `data/backups/` daily
+  ([what the backups hold](SECURITY.md#the-security-model));
 - picks up an update after `git pull` by itself; when an update needs
   `./setup.sh` (a migration or a new dependency), the app says so and waits.
 

@@ -161,3 +161,45 @@ def test_first_open_refuses_a_foreign_database_without_writing_progress(tmp_path
     assert not (data / "launcher").exists()
     assert not (data / "db.owner.json").exists()
     assert not (data.parent / ".config").exists()
+
+
+def test_a_kept_file_that_cannot_be_copied_holds_up_no_migration(tmp_path, monkeypatch, caplog):
+    """The migration's own backup copies the CVs too; a damaged one is a warning that names it."""
+    from types import SimpleNamespace
+
+    from alembic import command
+    from tests.embedded_utils import account_folder
+    from tracker.platform import backups
+    from tracker.supervisor import prepare
+    from tracker.workflows import arrival_backfill, posting_facts_backfill
+
+    state = account_folder(tmp_path / "state")
+    damaged = state / "role-documents" / "0123456789abcdef-01234567.pdf"
+    damaged.parent.mkdir()
+    damaged.write_bytes(b"not what the name says")
+    done: list[str] = []
+
+    def dump(_server, directory, *, before_migration, **_kwargs):
+        assert before_migration
+        done.append("backup")
+        return directory / "roleband_20261001_063000.dump"
+
+    async def repaired():
+        done.append("repair")
+
+    settings = SimpleNamespace(sync_database_url="postgresql+psycopg2://unused", ensure_embedded_server=lambda: None)
+    monkeypatch.setattr(prepare, "get_settings", lambda: settings)
+    monkeypatch.setattr(prepare, "DATA_DIR", state)
+    monkeypatch.setattr(prepare, "_alembic_config", lambda: None)
+    monkeypatch.setattr(prepare, "_heads", lambda *_: ({"before"}, {"after"}))
+    # Windows takes a checkpoint instead; this branch is the one that copies the files.
+    monkeypatch.setattr(prepare, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(backups, "dump_database", dump)
+    monkeypatch.setattr(command, "upgrade", lambda _config, to: done.append(f"upgrade {to}"))
+    monkeypatch.setattr(arrival_backfill, "backfill_arrivals", repaired)
+    monkeypatch.setattr(posting_facts_backfill, "repair_posting_facts", repaired)
+
+    prepare.migrate()
+
+    assert done == ["backup", "upgrade head", "repair", "repair"]
+    assert any(damaged.name in record.getMessage() and record.levelname == "WARNING" for record in caplog.records)
