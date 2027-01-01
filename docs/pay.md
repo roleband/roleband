@@ -230,6 +230,12 @@ one kind of evidence, never mixed:
    nothing (`level_pay.measured_grades`). An anchor that is plain software, names
    no family, or is a head of production, whom a department can overrule, keeps the
    stored one, since the row holds no department to settle it. Reading a posting's level from its range still uses every row.
+   The newest year is read first, then a year at a time back until five postings are
+   behind the figure (`POSTINGS_TO_LEAVE_OLDER_YEARS`), so a year that has just begun
+   joins the one before it instead of replacing it; on a tie a newest year with at least half the postings decides
+   ([0084](decisions/0084-a-thin-new-year-joins-the-one-before-it.md)). For a year both
+   sources hold, `posted_pay.csv` answers, since its postings include the measured
+   ranges' anchors.
 3. **estimated**: collected aggregate points (`estimated_pay.csv`), placed on a
    rung by the atlas alone (`enrich/estimated_pay.py`).
 
@@ -241,8 +247,8 @@ range rests on three postings or more (`POSTINGS_TO_REFUTE_FILED`) and is no old
 than the filings
 ([0079](decisions/0079-filings-outside-the-posted-range-yield-to-it.md)). Fewer
 filings still price a key with no posted range, and a collected aggregate fills
-the keys left. No fallback to another family, year or parent company: a key
-with no evidence is absent. The published `level_base.csv` contains company,
+the keys left. Filings read their latest year alone. No fallback to another family
+or parent company: a key with no evidence is absent. The published `level_base.csv` contains company,
 family, band, base and stock amounts only; the company API adds policy-based
 bonus and a total only where all components are known. It carries no source
 labels, original-rung references, collection dates or evidence counts.

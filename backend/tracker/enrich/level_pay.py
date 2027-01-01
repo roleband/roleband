@@ -24,16 +24,19 @@ Three kinds of evidence, kept apart because they measure different things:
   history. A filing states the offered base FROM, which sits at or below the posted
   range's middle.
 - **posted**: ranges the company posts at one rung or band (`pay_grades.csv`,
-  `pay_bands.csv`), latest year; each end is the median of the
-  ranges' ends weighted by their anchoring postings, so the range most
-  postings carry decides over a range a few postings carry. A range whose
+  `pay_bands.csv`), newest year first, going back a year at a time until
+  `POSTINGS_TO_LEAVE_OLDER_YEARS` postings are behind the figure, so a year that has
+  just begun joins the one before it instead of replacing it. Each end is the median of
+  the ranges' ends weighted by their anchoring postings, so the range most
+  postings carry decides over a range a few postings carry, and on an exact tie a
+  newest year with at least half the postings decides. A range whose
   anchor title names another family's job is left out (`measured_grades`).
   Direct stored US annual USD base cells (`posted_pay.csv`) retain title,
   department, team and printed code, read at use time without the range.
   Confirmed independently stated levels price pay even with one
   posting; unplaced/dual titles price nothing. Direct evidence replaces the
-  same key's mapping anchors to avoid counting postings twice; newer mapping
-  evidence survives an older direct cell. Range-to-level mapping stays under
+  same key's mapping anchors of the same year to avoid counting postings twice; another
+  year's anchors are other postings, and stay. Range-to-level mapping stays under
   the two-anchor rule (`levels.pay_grades`). Each figure carries ranges and posting count.
 - **estimated**: estimated pay points (`estimated_pay.csv`). The atlas alone places
   each original rung label, in its family ladder. Filed or posted evidence wins;
@@ -45,8 +48,8 @@ Three kinds of evidence, kept apart because they measure different things:
 A filed figure leads a posted one only from `FILINGS_TO_LEAD_POSTED` filings up, and
 only inside the range that `POSTINGS_TO_REFUTE_FILED` postings or more, no older than
 the filings, state (`LevelBase.evidence`). No n floor otherwise: thin evidence still prices a key
-nothing better answers, and every figure carries its count. No fallback to another family,
-year or parent company, and no live source lookup: a key with no captured
+nothing better answers, and every figure carries its count. No fallback to another family
+or parent company, and no live source lookup: a key with no captured
 evidence is absent.
 
 Filed or posted, an engineer of a discipline the reader can only call software or
@@ -87,7 +90,7 @@ class FiledBase:
 
 @dataclass(frozen=True)
 class PostedBase:
-    year: int
+    year: int  # at least half the postings are from this year or a later one
     ranges: int  # distinct posted ranges behind the figure
     base_min: int  # anchor-weighted median of the ranges' lower ends
     base_max: int  # anchor-weighted median of the ranges' upper ends
@@ -104,6 +107,10 @@ class PostedBase:
 FILINGS_TO_LEAD_POSTED = 5
 #: Postings a range needs to say what the company pays now, against enough filings.
 POSTINGS_TO_REFUTE_FILED = 3
+#: Postings that price a level without the years before them. Ranges move little from one
+#: year to the next, and one posting often states another range than its level's usual one,
+#: so below this an older year tells more about the level than it misleads.
+POSTINGS_TO_LEAVE_OLDER_YEARS = 5
 
 
 @dataclass(frozen=True)
@@ -345,23 +352,37 @@ def measured_grades(grades: Iterable[PayGrade]) -> list[PayGrade]:
             and not _only_the_word_engineer(grade.family, grade.anchor)]
 
 
-def posted_bases(grades: Iterable[PayGrade]) -> dict[Key, PostedBase]:
-    """Measured posted ranges -> the posted figure per key."""
-    ranges: dict[Key, list[PayGrade]] = defaultdict(list)
-    for grade in grades:
-        band = _grade_band(grade)
-        if band is not None:
-            ranges[(grade.company, grade.family, band)].append(grade)
+def posted_bases(*sources: Iterable[PayGrade]) -> dict[Key, PostedBase]:
+    """Posted ranges -> the posted figure per key. The sources hold the same postings,
+    the one to trust first: a later one answers only for a key's years no earlier one has."""
+    ranges: dict[Key, dict[int, list[PayGrade]]] = defaultdict(dict)
+    for source in sources:
+        held: dict[tuple[Key, int], list[PayGrade]] = defaultdict(list)
+        for grade in source:
+            band = _grade_band(grade)
+            if band is not None:
+                held[(grade.company, grade.family, band), grade.year].append(grade)
+        for (key, year), grades in held.items():
+            ranges[key].setdefault(year, grades)
     found: dict[Key, PostedBase] = {}
-    for key, measured in ranges.items():
-        year = max(g.year for g in measured)
-        latest = [g for g in measured if g.year == year]
+    for key, years in ranges.items():
+        read: list[PayGrade] = []
+        for year in sorted(years, reverse=True):
+            read += years[year]
+            if sum(g.anchors for g in read) >= POSTINGS_TO_LEAVE_OLDER_YEARS:
+                break
+        # A newest year with at least half the postings weighs a hair more, too little to
+        # matter but on an exact tie. Both ends read the same weights, so the lower one
+        # never passes the upper.
+        newest, total = max(years), sum(g.anchors for g in read)
+        leans = 2 * sum(g.anchors for g in years[newest]) >= total
+        weighed = [(g.anchors * (total + 1 + (leans and g.year == newest)), g) for g in read]
         found[key] = PostedBase(
-            year=year,
-            ranges=len({(g.base_min, g.base_max) for g in latest}),
-            base_min=weighted_median((g.anchors, g.base_min) for g in latest),
-            base_max=weighted_median((g.anchors, g.base_max) for g in latest),
-            postings=sum(g.anchors for g in latest),
+            year=-weighted_median((g.anchors, -g.year) for g in read),
+            ranges=len({(g.base_min, g.base_max) for g in read}),
+            base_min=weighted_median((weight, g.base_min) for weight, g in weighed),
+            base_max=weighted_median((weight, g.base_max) for weight, g in weighed),
+            postings=total,
         )
     return found
 
@@ -393,12 +414,10 @@ def posted_title_grades(rows: Iterable[dict[str, str]]) -> list[PayGrade]:
 def level_bases() -> dict[Key, LevelBase]:
     """Every key our dataset answers: filed, posted or estimated."""
     filed = filed_bases(read_rows(TITLE_PAY))
-    posted = posted_bases(measured_grades((*PAY_GRADES, *PAY_BANDS)))
-    # The direct corpus contains the mapping table's anchors too: replace per
-    # key rather than double-count the same postings in both sources. An older
-    # direct year never displaces newer measured ranges.
-    direct = posted_bases(posted_title_grades(read_rows(POSTED_PAY)))
-    posted.update({k: v for k, v in direct.items() if k not in posted or v.year >= posted[k].year})
+    # The direct corpus contains the mapping table's anchors too, so the first answers
+    # for a year both hold rather than count the same postings twice.
+    posted = posted_bases(posted_title_grades(read_rows(POSTED_PAY)),
+                          measured_grades((*PAY_GRADES, *PAY_BANDS)))
     estimated = estimated_bases(read_rows(ESTIMATED_PAY))
     return {
         key: LevelBase(*key, filed=filed.get(key), posted=posted.get(key), estimated=estimated.get(key))

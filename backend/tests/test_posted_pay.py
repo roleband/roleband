@@ -124,16 +124,16 @@ def test_non_base_foreign_incomplete_and_invalid_pay_is_counted_and_excluded(cha
     assert built.dropped == {reason: 1}
 
 
-def test_deduplicated_postings_weight_the_range_and_latest_year_wins():
+def test_deduplicated_postings_weight_the_range_and_five_price_the_year_alone():
     older = _posting(5, first_posted_at=datetime(2025, 1, 1, tzinfo=UTC),
                      disclosed_base_min=1_000_000, disclosed_base_max=2_000_000)
     rows = [_posting(1), _posting(1), _posting(2), _posting(3),
-            _posting(4, disclosed_base_min=350_000, disclosed_base_max=850_000), older]
+            _posting(4, disclosed_base_min=350_000, disclosed_base_max=850_000), _posting(6), older]
     built = _rows(rows)
-    assert sum(r["n"] for r in built) == 5
+    assert sum(r["n"] for r in built) == 6
     pay = posted_bases(_grades(rows))[("anthropic", "software_engineering", LevelBand.PRINCIPAL)]
     assert (pay.year, pay.base_min, pay.base_max, pay.ranges) == (2026, 405_000, 485_000, 2)
-    assert pay.postings == 4
+    assert pay.postings == 5
 
 
 def test_context_and_exact_ranges_remain_separate_cells():
