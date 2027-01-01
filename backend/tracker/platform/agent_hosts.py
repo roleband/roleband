@@ -67,7 +67,7 @@ class Skill:
 
 ROLEBAND_SKILL = Skill("roleband", 15, ("SKILL.md", "cv.md", "cv-conventions.md"))
 TOP_PICKS_SKILL = Skill("roleband-top-picks", 15, ("SKILL.md", "setup.md", "judging.md"))
-SETUP_SKILL = Skill("roleband-setup", 3, ("SKILL.md",))
+SETUP_SKILL = Skill("roleband-setup", 4, ("SKILL.md",))
 #: Every skill `connect` installs. The first is the one a connected host
 #: always has: without it the host was never connected.
 SKILLS: tuple[Skill, ...] = (ROLEBAND_SKILL, TOP_PICKS_SKILL, SETUP_SKILL)

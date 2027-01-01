@@ -49,6 +49,7 @@ from tracker.agents.operations import (
 )
 from tracker.agents.operations.catalog import CATALOG, resources
 from tracker.agents.operations.envelope import Envelope, EnvelopeNotice, NextAction, OperationError
+from tracker.agents.operations.file_parts import FilePart
 from tracker.agents.operations.index import capabilities_summary, describe_view
 from tracker.agents.operations.meta import (
     CAPABILITIES,
@@ -87,6 +88,16 @@ from tracker.notifications.coverage import generate_coverage_notifications
 from tracker.platform.paths import DATA_DIR
 
 router = APIRouter(route_class=AgentRoute, tags=["agent"])
+
+
+def _file_part(op: OperationContext, part: FilePart) -> Envelope[Any]:
+    """The answer to a read of one part of a file, saying so when more follows."""
+    if part.continue_with:
+        return op.ok(part, warnings=[EnvelopeNotice(
+            code="page_shortened",
+            message="The file is larger than the tool tier's budget; continue_with reads the next part.",
+        )])
+    return op.ok(part)
 
 
 @router.get(f"{PREFIX}/status", response_model=Envelope[StatusResult], openapi_extra=operation_route(STATUS))
@@ -528,13 +539,7 @@ async def pursuit_document_file(
     session: SessionDep,
     op: Annotated[OperationContext, Depends(admitted(documents.PURSUITS_DOCUMENT_FILE))],
 ) -> Envelope[Any]:
-    part = await documents.document_file(session, op.input_as(documents.DocumentFileInput))
-    if part.continue_with:
-        return op.ok(part, warnings=[EnvelopeNotice(
-            code="page_shortened",
-            message="The file is larger than the tool tier's budget; continue_with reads the next part.",
-        )])
-    return op.ok(part)
+    return _file_part(op, await documents.document_file(session, op.input_as(documents.DocumentFileInput)))
 
 
 @router.put(
@@ -1390,6 +1395,17 @@ async def background_add_document(
     return await op.write(
         lambda: background.add_document(op.session, params), described=background.BackgroundActivity(),
     )
+
+
+@router.get(
+    f"{PREFIX}/background/document-file",
+    response_model=Envelope[background.BackgroundFile],
+    openapi_extra=operation_route(background.BACKGROUND_DOCUMENT_FILE),
+)
+async def background_document_file(
+    op: Annotated[OperationContext, Depends(admitted(background.BACKGROUND_DOCUMENT_FILE))],
+) -> Envelope[Any]:
+    return _file_part(op, await background.document_file(op.session, op.input_as(background.BackgroundFileInput)))
 
 
 # Before `/brief`, so no later path under it is taken for the brief itself.

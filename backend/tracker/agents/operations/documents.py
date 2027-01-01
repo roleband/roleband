@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,7 +41,6 @@ from tracker.agents.operations.descriptor import (
     CODE,
     CONTENT,
     EVERY_TIER,
-    IDENTIFIER,
     EngineEffects,
     OperationDescriptor,
     Shape,
@@ -49,6 +48,12 @@ from tracker.agents.operations.descriptor import (
     json_size,
 )
 from tracker.agents.operations.envelope import NextAction, OperationError
+from tracker.agents.operations.file_parts import (
+    FilePart,
+    FilePartInput,
+    StoredFileManifest,
+    read_part,
+)
 from tracker.agents.operations.opportunities import DETAIL_BUDGET_BYTES, PostingSection, cut_at_word
 from tracker.agents.operations.pursuits import VIA, pursuit_not_found
 from tracker.agents.role_documents import PostingKept
@@ -160,43 +165,17 @@ class DocumentsInput(Shape):
     opportunity_id: int = Field(ge=1, description="The opportunity the pursuit is about.")
 
 
-class DocumentFileInput(Shape):
+class DocumentFileInput(FilePartInput):
     opportunity_id: int = Field(ge=1, description="The opportunity the pursuit is about.")
     document_id: int = Field(ge=1, description="The document's id, as pursuits.documents gives it.")
-    tier: ToolTier = Field(default="small", description="The caller's tool tier, which bounds one part of the file.")
-    file_from: int | None = Field(
-        default=None, ge=0, description="Read the file from this byte on, as continue_with gives it.",
-    )
-    file_sha256: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{64}$", json_schema_extra=IDENTIFIER,
-        description="The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
-    )
-
-    @model_validator(mode="after")
-    def _later_part_names_its_file(self) -> DocumentFileInput:
-        if self.file_from and self.file_sha256 is None:
-            raise ValueError("file_from past the start needs the file_sha256 continue_with gives")
-        return self
 
 
-class FileManifest(Shape):
-    document_id: int
+class FileManifest(StoredFileManifest):
     kind: Literal["cv", "letter"] = Field(json_schema_extra=CODE)
-    filename: str = Field(json_schema_extra=CONTENT)
-    media_type: str = Field(json_schema_extra=CODE)
-    size_bytes: int = Field(ge=0)
-    #: SHA-256 of the whole file's bytes.
-    sha256: str = Field(json_schema_extra=IDENTIFIER)
 
 
-class DocumentFile(Shape):
+class DocumentFile(FilePart):
     manifest: FileManifest
-    #: The byte of the file this part starts at.
-    offset: int = Field(ge=0)
-    #: The file's bytes from `offset`, in base64: the whole file when
-    #: `continue_with` is empty and the offset is 0.
-    content_base64: str = Field(json_schema_extra=CONTENT)
-    continue_with: list[NextAction] = Field(default_factory=list)
 
 
 PURSUITS_DOCUMENTS = OperationDescriptor(
@@ -431,59 +410,21 @@ def _rest_of_posting(params: SentPostingInput, submission_id: int, *, start: int
 async def document_file(
     session: AsyncSession, params: DocumentFileInput, *, directory: Path | None = None,
 ) -> DocumentFile:
-    """The part of the document's bytes from `file_from` that fits the tier's
-    budget, with the call that reads the next one. A part holds at least one
-    byte of a file that has any."""
+    """One part of the document's bytes (`file_parts.read_part`)."""
     try:
         row = await role_documents.document_on(session, params.opportunity_id, params.document_id)
     except LookupError:
         raise _no_document(params.opportunity_id, params.document_id) from None
-    if params.file_sha256 is not None and params.file_sha256 != row.sha256:
-        raise OperationError(
-            "revision_conflict",
-            "The document is not the file its earlier parts came from. Read it again from the start.",
-            details={"expected_sha256": params.file_sha256, "current_sha256": row.sha256},
-            next_actions=[NextAction(operation=PURSUITS_DOCUMENT_FILE.id, arguments={
-                "opportunity_id": params.opportunity_id, "document_id": params.document_id, "tier": params.tier,
-            })],
-        )
-    manifest = FileManifest(
-        document_id=row.id, kind=row.kind,  # type: ignore[arg-type]
-        filename=row.filename, media_type=row.media_type, size_bytes=row.size_bytes, sha256=row.sha256,
+    return read_part(
+        params, path=role_documents.stored_file(directory or role_documents.role_documents_dir(), row.stored_name),
+        manifest=FileManifest(
+            document_id=row.id, kind=row.kind,  # type: ignore[arg-type]
+            filename=row.filename, media_type=row.media_type, size_bytes=row.size_bytes, sha256=row.sha256,
+        ),
+        operation=PURSUITS_DOCUMENT_FILE.id,
+        document={"opportunity_id": params.opportunity_id, "document_id": params.document_id},
+        result=DocumentFile, gone=_no_document(params.opportunity_id, params.document_id),
     )
-    start = min(params.file_from or 0, row.size_bytes)
-    shell = DocumentFile(manifest=manifest, offset=start, content_base64="", continue_with=[
-        _next_part(params, manifest, start=row.size_bytes)
-    ])
-    room = DETAIL_BUDGET_BYTES[params.tier] - json_size(shell.model_dump(mode="json"))
-    # Four base64 characters carry three bytes; no part reads past the size kept.
-    length = min(max(3, room // 4 * 3), row.size_bytes - start)
-    path = role_documents.stored_file(directory or role_documents.role_documents_dir(), row.stored_name)
-    try:
-        with path.open("rb") as handle:
-            handle.seek(start)
-            content = handle.read(length)
-    except FileNotFoundError:
-        raise _no_document(params.opportunity_id, params.document_id) from None
-    end = start + len(content)
-    if len(content) < length:
-        # The file on disk is shorter than the one kept: a next part would
-        # name the same offset for ever.
-        raise OperationError(
-            "internal_error", "The document's file is not the size it was kept at, so it cannot be read whole.",
-            details={"opportunity_id": params.opportunity_id, "document_id": params.document_id},
-        )
-    rest = [] if end >= row.size_bytes else [_next_part(params, manifest, start=end)]
-    return DocumentFile(
-        manifest=manifest, offset=start, content_base64=base64.b64encode(content).decode("ascii"), continue_with=rest,
-    )
-
-
-def _next_part(params: DocumentFileInput, manifest: FileManifest, *, start: int) -> NextAction:
-    return NextAction(operation=PURSUITS_DOCUMENT_FILE.id, arguments={
-        "opportunity_id": params.opportunity_id, "document_id": params.document_id, "tier": params.tier,
-        "file_from": start, "file_sha256": manifest.sha256,
-    })
 
 
 async def draft_cv(session: AsyncSession, params: DraftCvInput, *, directory: Path | None = None) -> CvDrafted:

@@ -354,7 +354,8 @@ and keep `data.document.id`. Read it yourself. Convert a Word file to text
 first (on a Mac: `textutil -convert txt FILE`). For a Pages file, ask for a PDF
 export. If a PDF is a scan you cannot read, say so and ask for another file or
 their own words. Say once that the CV is read by this assistant's model, as
-the roles are.
+the roles are, and that an assistant they connect can read the file again
+later, to make a CV, while they share their profile with assistants.
 
 **Their own words.** Invite a long answer and do not interrupt: "Tell me about
 your work then. What you do now, what you did before, and what you are

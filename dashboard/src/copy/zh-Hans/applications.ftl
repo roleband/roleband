@@ -648,8 +648,8 @@ applications-cv-draft-waits = 等你查看
 applications-cv-draft-open = 打开简历草稿
 applications-cv-use = 使用这份简历
 applications-cv-use-confirm = { $since ->
-        [yes] 这个职位的简历现在是 { $file }。用这份替换它？那一份会被永久删除。
-       *[no] 用这份替换 { $file }？那一份会被永久删除。
+        [yes] 这个职位的简历现在是 { $file }。用这份替换它？那一份会被删除。备份中可能仍有副本。
+       *[no] 用这份替换 { $file }？那一份会被删除。备份中可能仍有副本。
     }
 applications-cv-use-failed = 无法使用这份简历，请重试。
 applications-cv-ask-changes = 要求修改
@@ -689,7 +689,7 @@ applications-documents-mark-sent = { $held ->
     }
 applications-cv-mark-sent-undo = 撤销
 applications-cv-discard-label = 丢弃简历
-applications-cv-discard-confirm = 永久丢弃这份简历？
+applications-cv-discard-confirm = 丢弃这份简历？备份中可能仍有副本。
 applications-cv-discard = 丢弃
 applications-cv-close = 关闭简历
 applications-cv-no-preview = 这类文件需在制作它的应用中打开。下载后即可阅读。
@@ -704,7 +704,7 @@ applications-letter-empty = 拖入你的求职信
 applications-letter-open = 打开求职信
 applications-letter-download-label = 下载求职信
 applications-letter-discard-label = 丢弃求职信
-applications-letter-discard-confirm = 永久丢弃这封求职信？
+applications-letter-discard-confirm = 丢弃这封求职信？备份中可能仍有副本。
 applications-letter-close = 关闭求职信
 applications-letter-read-failed = 无法打开求职信
 applications-letter-download-failed = 无法下载求职信。请重试。

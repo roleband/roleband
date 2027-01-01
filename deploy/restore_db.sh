@@ -20,6 +20,12 @@
 # same path as a live restore minus the swap: "drill passed" means this dump
 # will apply.
 #
+# A dump holds the rows that name the CVs, letters and background documents, and the backups
+# folder a copy of each file. A live restore puts back the ones missing from the data folder,
+# and never writes over or deletes one that is there. The drill opens the copy of every file
+# the dump names, and fails if one is damaged or missing, or if the file itself is damaged.
+# `python -m scripts.restore_files`, from backend/, does this step alone.
+#
 # --check is the drill: it proves a backup is restorable without touching live
 # data. A backup that has never been restored is a hypothesis, not a backup.
 # --check and --into name a SCRATCH database; neither can name the live one.
@@ -51,7 +57,7 @@ while [ $# -gt 0 ]; do
       INTO="$2"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --check) CHECK_MODE=1; shift ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     -*) echo "restore_db: unknown flag $1" >&2; exit 2 ;;
     *) DUMP="$1"; shift ;;
   esac
@@ -69,6 +75,13 @@ if [ ! -f "$DUMP" ]; then
   echo "restore_db: no such dump: $DUMP" >&2
   exit 1
 fi
+
+# The copies of the files the dump's rows name: beside it (a month's dump is one folder
+# further in), or where the backup job writes them.
+BACKUPS="$(cd "$(dirname "$DUMP")" && pwd)"
+if [ "$(basename "$BACKUPS")" = "monthly" ]; then BACKUPS="$(dirname "$BACKUPS")"; fi
+if [ ! -d "$BACKUPS/files" ]; then BACKUPS="$OUT_DIR"; fi
+kept_files() { (cd "$ROOT/backend" && "$PY" -m scripts.restore_files --backups "$BACKUPS" "$@"); }
 
 # Resolving the DSN starts the embedded server if it is not already up.
 cd "$ROOT/backend"
@@ -326,9 +339,16 @@ if [ "$SWAP" -eq 1 ]; then
   echo "restore_db: the database it replaced is kept as $PREVIOUS_DB"
   echo "restore_db: drop it when you are satisfied:"
   echo "restore_db:   $BIN/psql '$MAINT_DSN' -c 'DROP DATABASE \"$PREVIOUS_DB\"'"
+
+  kept_files || {
+    echo "restore_db: the database is restored, but a CV, letter or document it names is damaged or could not be put back (named above)" >&2
+    echo "restore_db: move a damaged file out of the data folder, then run: (cd backend && .venv/bin/python -m scripts.restore_files --backups '$BACKUPS')" >&2
+    exit 1; }
 fi
 
 if [ "$CHECK_MODE" -eq 1 ]; then
+  kept_files --check --database "$TARGET_DB" \
+    || fail "the database restores, but a CV, letter or document it names is damaged or has no good copy (named above)"
   drop_scratch "$TARGET_DB" || {
     echo "restore_db: the dump verified, but scratch database $TARGET_DB could not be dropped" >&2
     exit 1; }

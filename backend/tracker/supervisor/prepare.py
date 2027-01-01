@@ -179,7 +179,7 @@ def migrate() -> None:
     from sqlalchemy import create_engine
 
     from alembic import command
-    from tracker.platform.backups import dump_database
+    from tracker.platform.backups import back_up
 
     settings = get_settings()
     config = _alembic_config()
@@ -196,7 +196,9 @@ def migrate() -> None:
 
                 checkpoint_before_migration(server, DATA_DIR, current, target)
             else:
-                dump_database(server, DATA_DIR / "backups", before_migration=True)
+                # No migration touches a kept file, so one that is damaged or has no copy holds up no update.
+                for name, why in back_up(server, DATA_DIR, before_migration=True).failed.items():
+                    logger.warning("in the backup before the migration, %s: %s", name, why)
         if current != target:
             command.upgrade(config, "head")
     finally:

@@ -75,7 +75,13 @@ from tracker.picks.background import DOCUMENT_TYPES, MAX_DOCUMENT_BYTES
 from tracker.picks.background import newest as newest_reading
 from tracker.picks.lock import lock_picks
 from tracker.platform.paths import DATA_DIR
-from tracker.platform.stored_files import unlink_once_committed, unlink_unless_committed, write_new
+from tracker.platform.stored_files import (
+    HELD,
+    ROLE_DOCUMENTS,
+    unlink_once_committed,
+    unlink_unless_committed,
+    write_new,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -91,9 +97,6 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 #: A file is written before the row that names it commits, so a younger one may
 #: still be waiting for its row.
 SWEEP_GRACE = timedelta(hours=1)
-#: The subfolder a file no row names waits in before it is deleted. A database
-#: restored back, or a write that commits late, can name it again in that time.
-HELD = "unnamed"
 #: How long a file is held. A restore keeps the database it displaced until the
 #: person drops it, so a held file outlives the usual time to notice a wrong dump.
 HOLD_FOR = timedelta(days=30)
@@ -149,7 +152,7 @@ class NothingToSend(Exception):
 
 
 def role_documents_dir() -> Path:
-    return DATA_DIR / "role-documents"
+    return DATA_DIR / ROLE_DOCUMENTS
 
 
 class Swept(NamedTuple):

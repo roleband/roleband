@@ -14,6 +14,14 @@ from sqlalchemy.orm import SessionTransaction
 
 logger = logging.getLogger(__name__)
 
+#: The data folder's directory of the files behind the person's background.
+DOCUMENTS = "documents"
+#: The data folder's directory of the CVs and letters roles keep.
+ROLE_DOCUMENTS = "role-documents"
+#: The subfolder a file no row names waits in before it is deleted. A database
+#: restored back, or a write that commits late, can name it again in that time.
+HELD = "unnamed"
+
 
 def _inside(folder: Path, name: str) -> Path:
     """`name` as a file in `folder`, refused if it would reach out of it. The

@@ -806,7 +806,7 @@ ai-top-picks-card-remove = Remove
 # kind=heading note="The confirmation's title"
 ai-top-picks-card-remove-confirm-title = Remove your CV and preferences?
 # kind=sentence note="The confirmation's text, under its title"
-ai-top-picks-card-remove-confirm = This can't be undone. The checks stop until you set Top picks up again.
+ai-top-picks-card-remove-confirm = This can't be undone. A backup may keep a copy. The checks stop until you set Top picks up again.
 # kind=error
 ai-top-picks-card-remove-failed = Couldn't remove them. Try again.
 # kind=heading note="A tick in the Remove question, off until the person ticks it; shown only while something they told their assistant is kept"

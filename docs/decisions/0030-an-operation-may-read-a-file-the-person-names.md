@@ -1,5 +1,11 @@
 # 0030: An operation may read a file the person names
 
+[Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the stored
+file, and keep a copy they made after Remove.
+[Decision 0085](0085-an-assistant-reads-the-cv-you-stored.md) replaces the rule
+that no operation returns the stored bytes: an assistant reads the file back while
+the person shares their background.
+
 ## Context
 
 Top picks starts from the person's background. Their assistant reads the CV
@@ -32,8 +38,8 @@ names.
   takes a CV's kinds of file by extension (PDF, Word, OpenDocument, RTF, plain
   text, Markdown). The same bytes given again answer the document already
   stored.
-- No operation and no route returns the stored bytes. An assistant reads the
-  reading, and the Activity entry names the document by id, not by its name.
+- The Activity entry of a stored file names the document by id, not by its name.
+  Who may read the bytes back is 0085's.
 - Remove deletes every file in that directory, before the rows, with the
   readings, the brief and the receipts of the writes that saved them
   (`DELETE /api/picks/setup`). A Remove that fails keeps every row, and any
@@ -42,8 +48,7 @@ names.
 
 ## Consequences
 
-- The person's CV is on disk beside the database, not in it: a database
-  backup does not hold it, and a copy of the data folder does.
+- The person's CV is on disk beside the database, not in it.
   [SECURITY.md](../../SECURITY.md#the-security-model) says where it is kept.
 - A write that adds a new document and then rolls back deletes the file it
   made, and a failed write leaves no part of one. A file written back for a

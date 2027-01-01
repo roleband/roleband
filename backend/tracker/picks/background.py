@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tracker.db.models import CandidateBackground, CandidateDocument
 from tracker.picks.lock import lock_picks
 from tracker.platform.paths import DATA_DIR
-from tracker.platform.stored_files import unlink_unless_committed, write_new
+from tracker.platform.stored_files import DOCUMENTS, unlink_unless_committed, write_new
 
 Source = Literal["document", "spoken", "minimal"]
 #: The largest file the engine stores.
@@ -91,7 +91,7 @@ class DocumentError(Exception):
 
 
 def documents_dir() -> Path:
-    return DATA_DIR / "documents"
+    return DATA_DIR / DOCUMENTS
 
 
 async def newest(session: AsyncSession) -> CandidateBackground | None:
@@ -104,6 +104,25 @@ async def newest(session: AsyncSession) -> CandidateBackground | None:
 async def document(session: AsyncSession, document_id: int) -> CandidateDocument | None:
     row = await session.get(CandidateDocument, document_id)
     return row if row is not None and row.removed_at is None else None
+
+
+async def standing_document(session: AsyncSession) -> CandidateDocument | None:
+    """The file that stands for the person: the one named by the newest reading
+    that names a file still held, or the last one stored when no reading does.
+    A reading corrected in conversation names no file, and the file it corrects
+    is still the one they agreed to."""
+    named = await session.scalar(
+        select(CandidateDocument)
+        .join(CandidateBackground, CandidateBackground.document_id == CandidateDocument.id)
+        .where(CandidateDocument.removed_at.is_(None))
+        .order_by(CandidateBackground.version.desc()).limit(1)
+    )
+    if named is not None:
+        return named
+    return await session.scalar(
+        select(CandidateDocument).where(CandidateDocument.removed_at.is_(None))
+        .order_by(CandidateDocument.id.desc()).limit(1)
+    )
 
 
 async def save_reading(

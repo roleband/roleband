@@ -7,6 +7,8 @@ a role keeps a draft CV and cover letter and every copy it sent.
 read them while the person shares their pipeline and their background.
 [Decision 0080](0080-an-undo-takes-back-a-whole-move.md) lets the Undo of a move
 take back the CV step that move added or went past.
+[Decision 0086](0086-backups-carry-the-files-and-keep-them.md) has backups copy the files,
+and keep a copy they made of one that is later discarded.
 
 ## Context
 
@@ -30,8 +32,8 @@ step of its own nor know it again later, and the words it stored were English.
   `nosniff`), marks it sent or not (`PATCH` on the same path, `{"sent": ...}`)
   and discards it (`DELETE` on the same path: the file, then the row). These
   routes are the person's own: no agent operation reads or writes a
-  role's CV. 0030's rule that no route returns a stored file holds for the
-  background documents; a role's CV goes back to the person's dashboard only.
+  role's CV. A role's CV goes back to the person's dashboard only; who reads a
+  background document is [0085](0085-an-assistant-reads-the-cv-you-stored.md)'s.
 - A next step may carry a kind. Its one kind, `tailor_cv`, is the step the
   engine adds the first time a role reaches Researching or Networking, once per
   role (`pursuits.cv_step_added_at`), never for a role that reached Applied or
@@ -61,12 +63,11 @@ step of its own nor know it again later, and the words it stored were English.
 
 ## Consequences
 
-- Discard deletes the CV for good; the step stays ticked, since the CV was
+- Discard deletes the CV from the role. The step stays ticked, since the CV was
   made. No path deletes a pursuit that holds a file, so a role's file leaves
   only by Discard. A write that adds a CV and then rolls back deletes the file
   it made.
-- The CV is on disk beside the database: a database backup does not hold it,
-  a copy of the data folder does. [SECURITY.md](../../SECURITY.md) says where
+- The CV is on disk beside the database. [SECURITY.md](../../SECURITY.md) says where
   it is kept.
 - The step's event names its kind, and so do `steps` in `pursuits.get`,
   `applications.board` and `applications.calendar` (`step_kind`), so an
@@ -81,7 +82,7 @@ step of its own nor know it again later, and the words it stored were English.
 
 ## Alternatives considered
 
-- **Store the CV in the database.** One backup would hold it, but every read of
+- **Store the CV in the database.** A dump would hold it, but every read of
   the role's row would carry megabytes it does not need, and a background
   document already lives on disk under the same rules.
 - **Several CVs per role, as versions.** A person sends one CV with an

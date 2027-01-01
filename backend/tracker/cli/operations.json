@@ -970,6 +970,207 @@
     "reason": "offline",
     "state": "unknown"
    },
+   "client_effects": [
+    "file_write"
+   ],
+   "contract_version": "1.0",
+   "data_classes": [
+    "candidate"
+   ],
+   "engine_effects": {
+    "external_action": false,
+    "model_egress": false,
+    "outbound_network": false,
+    "state_write": false
+   },
+   "examples": [
+    {},
+    {
+     "document_id": 12
+    }
+   ],
+   "idempotency": "read",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "document_id": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The stored file's id, as background.get gives it. Left out, the file named by the newest reading that names one still held, or the last file stored when none does.",
+      "title": "Document Id"
+     },
+     "file_from": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Read the file from this byte on, as continue_with gives it.",
+      "title": "File From"
+     },
+     "file_sha256": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The manifest's sha256, as continue_with gives it, so parts of two files are never joined.",
+      "title": "File Sha256",
+      "x-text": "identifier"
+     },
+     "tier": {
+      "default": "small",
+      "description": "The caller's tool tier, which bounds one part of the file.",
+      "enum": [
+       "small",
+       "standard",
+       "full"
+      ],
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "title": "BackgroundFileInput",
+    "type": "object"
+   },
+   "introduced": "1.0",
+   "metadata_source": "bundled",
+   "operation": "background.document_file",
+   "output_schema": {
+    "$defs": {
+     "BackgroundFileManifest": {
+      "additionalProperties": false,
+      "properties": {
+       "added_at": {
+        "format": "date-time",
+        "title": "Added At",
+        "type": "string"
+       },
+       "document_id": {
+        "title": "Document Id",
+        "type": "integer"
+       },
+       "filename": {
+        "title": "Filename",
+        "type": "string",
+        "x-text": "content"
+       },
+       "media_type": {
+        "title": "Media Type",
+        "type": "string",
+        "x-text": "code"
+       },
+       "sha256": {
+        "title": "Sha256",
+        "type": "string",
+        "x-text": "identifier"
+       },
+       "size_bytes": {
+        "minimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "document_id",
+       "filename",
+       "media_type",
+       "size_bytes",
+       "sha256",
+       "added_at"
+      ],
+      "title": "BackgroundFileManifest",
+      "type": "object"
+     },
+     "NextAction": {
+      "additionalProperties": false,
+      "description": "A typed suggestion of an operation to call next. Never a shell string,\nand never a permission the caller did not already have.",
+      "properties": {
+       "arguments": {
+        "additionalProperties": true,
+        "title": "Arguments",
+        "type": "object"
+       },
+       "operation": {
+        "title": "Operation",
+        "type": "string",
+        "x-text": "identifier"
+       }
+      },
+      "required": [
+       "operation"
+      ],
+      "title": "NextAction",
+      "type": "object"
+     }
+    },
+    "additionalProperties": false,
+    "properties": {
+     "content_base64": {
+      "title": "Content Base64",
+      "type": "string",
+      "x-text": "content"
+     },
+     "continue_with": {
+      "items": {
+       "$ref": "#/$defs/NextAction"
+      },
+      "title": "Continue With",
+      "type": "array"
+     },
+     "manifest": {
+      "$ref": "#/$defs/BackgroundFileManifest"
+     },
+     "offset": {
+      "minimum": 0,
+      "title": "Offset",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "offset",
+     "content_base64",
+     "manifest"
+    ],
+    "title": "BackgroundFile",
+    "type": "object"
+   },
+   "output_schema_ref": "#/output_schema",
+   "required_scopes": [
+    "agent_access.enabled"
+   ],
+   "summary": "Read back the bytes of the file the person gave about themselves (a CV), in parts, with the file's hash.",
+   "supports_dry_run": false,
+   "tool_tiers": [
+    "small",
+    "standard",
+    "full"
+   ]
+  },
+  {
+   "access": "read",
+   "availability": {
+    "reason": "offline",
+    "state": "unknown"
+   },
    "client_effects": [],
    "contract_version": "1.0",
    "data_classes": [
@@ -25384,11 +25585,11 @@
       },
       "required": [
        "document_id",
-       "kind",
        "filename",
        "media_type",
        "size_bytes",
-       "sha256"
+       "sha256",
+       "kind"
       ],
       "title": "FileManifest",
       "type": "object"
@@ -25439,9 +25640,9 @@
      }
     },
     "required": [
-     "manifest",
      "offset",
-     "content_base64"
+     "content_base64",
+     "manifest"
     ],
     "title": "DocumentFile",
     "type": "object"
@@ -34315,6 +34516,10 @@
   "background.add_document": {
    "method": "POST",
    "path": "/api/agent/v1/background/documents"
+  },
+  "background.document_file": {
+   "method": "GET",
+   "path": "/api/agent/v1/background/document-file"
   },
   "background.get": {
    "method": "GET",
