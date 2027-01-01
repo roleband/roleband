@@ -77,6 +77,10 @@ def enable_shared_pacing(directory: Path | None) -> None:
     _shared_dir = directory
 
 
+def shared_pacing_directory() -> Path | None:
+    return _shared_dir
+
+
 #: The most of a provider's instants the watch lane can take while a scan is
 #: waiting. The mechanism cannot give more: a scan leaves at most one free
 #: instant per claim, so no declared share above this is honoured.
