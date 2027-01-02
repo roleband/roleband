@@ -197,10 +197,16 @@ class EncoderProcess:
 
 def _popen_options() -> dict[str, Any]:
     """This code's own `tracker` first on the import path, wherever the caller
-    runs from, and on Windows no console window and no venv redirector between
-    this process and the child it has to be able to end."""
+    runs from, no cache of freed memory in the child on macOS, and on Windows no
+    console window and no venv redirector between this process and the child it
+    has to be able to end."""
     path = os.environ.get("PYTHONPATH", "")
     env = {**os.environ, "PYTHONPATH": f"{BACKEND_DIR}{os.pathsep}{path}" if path else str(BACKEND_DIR)}
+    # macOS's allocator can keep large freed blocks for reuse. In the Python the Mac
+    # app ships it keeps all of them, so the memory the runtime frees after each text
+    # (`encoder.py`) stays here and the next long text adds to it. The switch is not
+    # documented by Apple; where nothing reads it, it changes nothing.
+    env["MallocLargeCache"] = "0"
     if sys.platform != "win32":
         return {"env": env}
     import psutil
