@@ -31,8 +31,8 @@ memory back: the runtime and the allocator keep much of it.
 - The first search after a quiet spell waits for the model to load, about a second on a
   recent Mac.
 - The peak on a long posting stays, for as long as the posting takes. The runtime returns
-  each text's working memory after it (`encoder.py`), which lowers the peak of a run of
-  long ones.
+  a text's working memory after it (`encoder.py`), so the short texts that follow a long
+  one do not hold it.
 - While a scan encodes and the API's model is loaded, the weights are in memory twice.
 - The re-embed's memory figure is the model process's own peak, not the job's.
 - `backend/tests/test_encoder_process.py` holds the life cycle with real processes, and

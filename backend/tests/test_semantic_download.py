@@ -159,6 +159,7 @@ async def test_packaged_warmup_retries_offline_without_restarting_the_api(downlo
 
     from tracker.platform import preparation
     from tracker.semantic import embed
+    from tracker.semantic.encoder_process import EncoderFailed
 
     spec, payloads, requests, mode = downloads
     mode["value"] = "offline"
@@ -169,7 +170,15 @@ async def test_packaged_warmup_retries_offline_without_restarting_the_api(downlo
     monkeypatch.setattr(embed, "DATA_DIR", data)
     monkeypatch.setattr(embed, "get_settings", lambda: SimpleNamespace(embedding_model="fixture"))
     monkeypatch.setattr(embed, "spec_for", lambda name: spec)
-    monkeypatch.setattr(embed, "get_model", lambda: SimpleNamespace(open=lambda: None))
+    loads = []
+
+    def load():
+        # The first load of a verified download fails; the next one works.
+        loads.append(True)
+        if len(loads) == 1:
+            raise EncoderFailed("out of memory")
+
+    monkeypatch.setattr(embed, "get_model", lambda: SimpleNamespace(open=load))
 
     async def database_boundary():
         return "fp32"
@@ -186,12 +195,14 @@ async def test_packaged_warmup_retries_offline_without_restarting_the_api(downlo
             return
         pauses.append(seconds)
         state = preparation.read(data)
-        assert state.ready and state.model == "waiting" and state.reason == "offline"
+        # The engine serves throughout. A download is not a model until it has loaded.
+        expected = ("waiting", "offline") if len(pauses) == 1 else ("failed", "model_failed")
+        assert state.ready and (state.model, state.reason) == expected
         mode["value"] = "normal"
 
     monkeypatch.setattr(embed.asyncio, "sleep", wait_for_connection)
     await embed.warm_model()
     state = preparation.read(data)
-    assert pauses == [30]
+    assert pauses == [30, 30] and len(loads) == 2
     assert state.ready and state.model == "ready" and state.reason is None
     assert state.downloaded_bytes == state.total_bytes == sum(map(len, payloads.values()))

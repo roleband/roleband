@@ -477,7 +477,8 @@ driving a route that would really start a scrape or spend money also takes
 `no_escape`, which refuses subprocesses, signals and outbound HTTP.
 `backend/tests/test_process_tripwire.py` fails a module that can start or signal
 a process unless it is named there, and a test module that can reach one without
-`no_escape`.
+`no_escape`. The embedding model's process is named apart, as contained: it runs only
+this code and ends with its owner, so a test module that reaches it needs no `no_escape`.
 
 **Skips.** With no reachable server, database tests skip locally. CI sets
 `ROLEBAND_REQUIRE_INTEGRATION=1`, which turns every skip into a failure unless

@@ -228,6 +228,31 @@ def test_weights_that_do_not_load_say_so(tmp_path):
     assert encoder.pid is None
 
 
+def test_another_checkouts_code_in_the_current_folder_is_not_the_one_that_runs(tmp_path, monkeypatch):
+    elsewhere = tmp_path / "tracker"
+    elsewhere.mkdir()
+    (elsewhere / "__init__.py").write_text("raise RuntimeError('the wrong tracker')\n")
+    monkeypatch.chdir(tmp_path)
+    encoder = EncoderProcess(
+        worker_command(spec_for("all-MiniLM-L6-v2"), TIER_FP32, "absent.onnx", "absent.json"),
+        tier=TIER_FP32, idle_seconds=30,
+    )
+    with pytest.raises(EncoderFailed) as failed:
+        encoder.open()
+    # Its own code ran and said why it could not load, instead of dying on import.
+    assert "ended twice" not in str(failed.value)
+
+
+def test_a_re_embed_records_the_models_own_memory(start, monkeypatch):
+    from tracker.semantic import backfill
+
+    encoder = start()
+    monkeypatch.setattr(embed, "_model", encoder)
+    encoder.peak_rss_bytes = 3 * 2**30
+    _pid(encoder)
+    assert backfill._peak_rss_bytes() == 3 * 2**30
+
+
 @pytest.mark.asyncio
 async def test_a_search_goes_on_by_words_when_the_model_fails(start, monkeypatch):
     monkeypatch.setattr(embed, "_model", start())
@@ -256,22 +281,48 @@ async def test_the_engine_keeps_the_model_between_searches_and_ends_it_on_quit(d
     monkeypatch.setattr(composition, "get_session_factory",
                         lambda: async_sessionmaker(db_session.bind, expire_on_commit=False))
     monkeypatch.setattr(embed, "_idle_seconds", embed.IDLE_SECONDS)
+    monkeypatch.setattr(embed, "_model", None)
+    monkeypatch.setattr(provision, "resolve_tier", lambda: TIER_INT8)
+    monkeypatch.setattr(provision, "require_ready", lambda *_: None)
     async with composition._engine_lifespan(composition.app):
-        assert embed._idle_seconds >= 300
+        assert embed.get_model()._idle_seconds >= 300
         model = start()
         monkeypatch.setattr(embed, "_model", model)
         running = _pid(model)
     assert _gone(running)
 
 
-def test_the_process_gives_exactly_the_encoders_vectors():
+@pytest.fixture
+def weights() -> tuple[str, str]:
+    """The small real model's files."""
     spec = spec_for("all-MiniLM-L6-v2")
     if not provision.is_ready(spec, TIER_FP32):
         pytest.skip("MiniLM ONNX artifacts not provisioned locally")
+    return (str(provision.artifact_path(spec, spec.tiers[TIER_FP32])),
+            str(provision.artifact_path(spec, spec.tokenizer)))
+
+
+def test_every_text_asks_the_runtime_for_its_working_memory_back(weights):
+    """Asked per run, so an option built and not passed would do nothing."""
     from tracker.semantic.encoder import OnnxEncoder
 
-    paths = (str(provision.artifact_path(spec, spec.tiers[TIER_FP32])),
-             str(provision.artifact_path(spec, spec.tokenizer)))
+    encoder = OnnxEncoder(spec_for("all-MiniLM-L6-v2"), TIER_FP32, *weights)
+    session, asked = encoder._session, []
+
+    class Recorded:
+        def run(self, outputs, feeds, options=None):
+            asked.append(options and options.get_run_config_entry("memory.enable_memory_arena_shrinkage"))
+            return session.run(outputs, feeds, options)
+
+    encoder._session = Recorded()
+    encoder.encode(["one", "two"])
+    assert asked == ["cpu:0", "cpu:0"]
+
+
+def test_the_process_gives_exactly_the_encoders_vectors(weights):
+    from tracker.semantic.encoder import OnnxEncoder
+
+    spec, paths = spec_for("all-MiniLM-L6-v2"), weights
     texts = ["Staff engineer\nDistributed systems", "Diseñadora de producto, 设计师", ""]
     encoder = EncoderProcess(worker_command(spec, TIER_FP32, *paths), tier=TIER_FP32, idle_seconds=30)
     try:

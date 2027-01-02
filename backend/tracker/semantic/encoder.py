@@ -19,8 +19,7 @@ choice here was measured, not assumed:
   raise.
 - The runtime gives a text's working memory back after it
   (`enable_memory_arena_shrinkage`). By default it keeps the most any text has
-  needed, which for a long posting is several times the weights, and a run of
-  them adds to it. This lowers the peak and costs no speed.
+  needed, which for a long posting is several times the weights.
 """
 
 from __future__ import annotations

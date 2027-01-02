@@ -50,7 +50,9 @@ class _Died(Exception):
 
 
 def worker_command(spec: ModelSpec, tier: str, graph: str, tokenizer: str) -> list[str]:
-    return [sys.executable, "-X", "utf8", "-m", "tracker.semantic.encoder_worker",
+    # -P: `-m` would put the current folder ahead of the import path set below,
+    # and another checkout's `tracker` in it would be the one that runs.
+    return [sys.executable, "-P", "-X", "utf8", "-m", "tracker.semantic.encoder_worker",
             "--model", spec.name, "--tier", tier, "--graph", graph, "--tokenizer", tokenizer]
 
 
