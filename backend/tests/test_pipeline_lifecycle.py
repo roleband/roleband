@@ -36,7 +36,7 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from tests.barriers import until_waiting
+from tests.barriers import lock_holders, until_waiting
 from tests.picks_scope_contract_seed import ok_data, patch_scope, seed_roles
 from tracker import osnotify
 from tracker.config import COMPANIES, get_settings
@@ -316,6 +316,23 @@ async def test_a_finished_run_releases_everything_it_took(db_session, board, mon
         assert "demand rollup exploded" in run.notes
     else:
         assert (outcome is SourceOutcome.OK) is (ending == "ok")
+
+
+async def test_a_run_in_progress_holds_back_no_vacuum(db_session, board):
+    """The run lock is held for an hour or more on a large roster. With its
+    transaction open, every row version replaced since the run began would stay,
+    in every table, and vacuum would read the tables again each minute for
+    nothing."""
+    board.plans["apple"] = (["one"], "hang")
+    run_task = asyncio.create_task(pipeline.run_pipeline(companies=["apple"], hydrate=False))
+    try:
+        await asyncio.wait_for(board.hanging.wait(), timeout=PLANTED_POINT_WAIT)
+        assert await lock_holders(db_session.bind, get_settings().advisory_lock_key) == [("idle", None)]
+    finally:
+        run_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run_task
+    assert await _run_lock_is_free(db_session), "ending the lock's transaction lost the lock"
 
 
 async def test_a_cancelled_run_releases_its_lock_and_heartbeat_and_writes_no_terminal_status(

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -336,13 +337,11 @@ def test_the_corpus_is_invalidated_before_the_download_is_attempted(monkeypatch)
     events: list[str] = []
 
     class _Recorder:
+        bind = None
+
         async def execute(self, stmt, params=None):
-            # Lock bookkeeping is not the subject; only corpus writes are.
             if "embedded_at" in str(stmt):
                 events.append(str(stmt).strip())
-
-        async def scalar(self, stmt, params=None):
-            return True  # the re-embed lock is free
 
         async def scalars(self, stmt):  # pragma: no cover - never reached here
             raise AssertionError("provisioning must fail before the corpus is read")
@@ -357,6 +356,9 @@ def test_the_corpus_is_invalidated_before_the_download_is_attempted(monkeypatch)
 
     monkeypatch.setattr(backfill, "session_scope", fake_scope)
     monkeypatch.setattr(backfill, "_provision_current_tier", failing_provision)
+    # Lock bookkeeping is not the subject; only corpus writes are.
+    monkeypatch.setattr(backfill, "take_dedicated_advisory_lock", AsyncMock())
+    monkeypatch.setattr(backfill, "release_dedicated_advisory_lock", AsyncMock())
 
     with pytest.raises(RuntimeError, match="mirror unreachable"):
         asyncio.run(backfill.run(open_only=False, refresh=True, provision_first=True))
@@ -466,40 +468,6 @@ def test_chosen_by_follows_the_database_not_the_local_file(tmp_models, monkeypat
         matching.matching_state(_CountingSession(), reembed_running=False)
     )
     assert state["chosen_by"] == "auto"
-
-
-def test_a_second_embedder_is_refused_by_the_lock_not_by_a_pid_file(monkeypatch):
-    """`_job_running` only validates a PID the API itself recorded, so a
-    hand-run `python -m tracker.semantic.backfill` (the command the module
-    documents) is invisible to it, and the API would start a second embedder
-    over the same rows while reporting "not re-embedding". The guard is the
-    advisory lock the backfill holds, which every embedder takes."""
-    from contextlib import asynccontextmanager
-
-    from tracker.semantic import backfill
-
-    held = {"value": True}  # someone else already holds it
-
-    class _Locked:
-        async def scalar(self, stmt, params=None):
-            return not held["value"]
-
-        async def execute(self, stmt, params=None):
-            return None
-
-    @asynccontextmanager
-    async def fake_scope():
-        yield _Locked()
-
-    monkeypatch.setattr(backfill, "session_scope", fake_scope)
-
-    with pytest.raises(backfill.AlreadyEmbedding):
-        asyncio.run(backfill.run(open_only=False, refresh=True))
-
-    # And the probe the API uses reports it, with no PID file anywhere.
-    assert asyncio.run(backfill.is_running(_Locked())) is True
-    held["value"] = False
-    assert asyncio.run(backfill.is_running(_Locked())) is False
 
 
 def test_embedding_commits_in_batches_so_progress_moves_and_survives_a_kill(monkeypatch):

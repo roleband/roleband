@@ -10,6 +10,10 @@ Notable changes to RoleBand, newest first. The format follows
   it is needed and closes afterwards. A scan gives back up to about 3 GB once its new
   postings are read, and the app holds about half a gigabyte less between searches.
   The first search after a quiet spell can take about a second longer.
+- **Scans write less to your disk.** A scan that reads a posting again within 12 hours
+  no longer writes it when nothing changed, and a role's search entry is rebuilt only
+  when its text changes. Space a scan frees can be used again while it runs, so a long
+  scan no longer makes the database swell.
 
 ## [0.5.5]
 

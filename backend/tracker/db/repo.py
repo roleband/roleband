@@ -1350,10 +1350,16 @@ SEARCH_VECTOR_SQL = (
 
 
 async def refresh_search_vectors(session: AsyncSession, job_ids: list[int]) -> None:
-    """Rebuild the weighted FTS tsvector for touched jobs."""
+    """Rebuild the weighted FTS tsvector for touched jobs whose text moved.
+
+    Postgres compares stored bytes, so writing a posting's vector again counts as a
+    change though it is equal, and adds the row to every index on `jobs`."""
     if not job_ids:
         return
     await session.execute(
-        text(f"UPDATE jobs SET search_vector = {SEARCH_VECTOR_SQL} WHERE id = ANY(:ids)"),
+        text(
+            f"UPDATE jobs SET search_vector = {SEARCH_VECTOR_SQL} "
+            f"WHERE id = ANY(:ids) AND search_vector IS DISTINCT FROM ({SEARCH_VECTOR_SQL})"
+        ),
         {"ids": job_ids},
     )

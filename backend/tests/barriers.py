@@ -6,6 +6,9 @@ lock, or already finished. A fixed sleep only guesses. On a loaded host the
 second may not have reached its read when the window ends, so it reads the
 first's committed row and the test passes with the lock removed. These wait on
 Postgres's own lock queue instead.
+
+`lock_holders` reads the other side: who holds an advisory lock, and whether the
+way they hold it costs the rest of the database anything.
 """
 
 from __future__ import annotations
@@ -45,3 +48,21 @@ async def until_waiting(
             if waiting:
                 return
             await asyncio.sleep(0.01)
+
+
+#: Advisory locks belong to a database, and `objsubid` 1 is the single-int form
+#: the run locks take (`tracker.platform.locks`).
+_HOLDERS = text(
+    "SELECT a.state, a.backend_xmin::text FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+    " WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1"
+    " AND ((l.classid::bigint << 32) | l.objid::bigint) = :key"
+    " AND a.datname = current_database()"
+)
+
+
+async def lock_holders(engine: AsyncEngine, key: int) -> list[tuple[str, str | None]]:
+    """Each backend holding the advisory lock `key`: its state, and the oldest row
+    version it makes Postgres keep, None when it keeps none. Vacuum removes
+    nothing newer than the oldest version any backend names."""
+    async with engine.connect() as conn:
+        return [(state, oldest) for state, oldest in await conn.execute(_HOLDERS, {"key": key})]

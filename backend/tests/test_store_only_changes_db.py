@@ -1,20 +1,30 @@
 """What a scan writes when it has nothing new to say.
 
-Most companies read the same as the day before. Their catalog rows stay as they are, and
+Most companies read the same as the day before. Their catalog rows stay as they are, their
+stored postings are not even locked, the roles whose text stands keep their search entry, and
 their scan records leave out the fields that say nothing happened, without losing any."""
 
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import func, literal_column, select, update
 
-from tests.factories import make_company
+from tests.factories import make_company, make_job
+from tests.test_posting_inventory import T0, _rows, _run, _write
 from tests.test_role_catalog import _ann, _raw
-from tracker.db.models import RoleCatalog, ScrapeRun, ScrapeSourceRun, SourceBinding
+from tracker.db.models import (
+    Job,
+    PostingInventory,
+    RoleCatalog,
+    ScrapeRun,
+    ScrapeSourceRun,
+    SourceBinding,
+)
 from tracker.db.queries.runs import committed_per_source
+from tracker.db.repo import refresh_search_vectors
 from tracker.db.source_record import OMITS, stored_record
 from tracker.schema import LevelBand
 from tracker.scope.catalog_store import persist_company_catalog
@@ -78,6 +88,66 @@ async def test_only_the_role_groups_that_changed_are_written(db_session):
     assert after["software_engineering"] == before["software_engineering"]
     examples = await db_session.scalar(select(RoleCatalog.examples).where(RoleCatalog.role_group == "product_management"))
     assert len(examples) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_board_read_again_leaves_its_unchanged_postings_unlocked(db_session):
+    """`xmax` names the last transaction that locked or replaced a row. Postgres
+    writes the row's page for a lock as it does for an update, so a count of the
+    rows written says nothing here: it is 0 either way."""
+    async def versions() -> dict[str, tuple[str, str]]:
+        rows = await db_session.execute(select(
+            PostingInventory.req_id,
+            literal_column("posting_inventory.xmin::text"), literal_column("posting_inventory.xmax::text"),
+        ))
+        return {req: (xmin, xmax) for req, xmin, xmax in rows}
+
+    run = await _run(db_session)
+    await _write(db_session, _rows("same", "unreadable", "retitled"), run_id=run, now=T0)
+    await db_session.commit()
+    before = await versions()
+    assert {xmax for _, xmax in before.values()} == {"0"}
+
+    again = {**_rows("same"), **_rows("retitled", title="Principal Software Engineer")}
+    result = await _write(
+        db_session, again, run_id=run, now=T0 + timedelta(hours=1),
+        seen={*again, *_rows("unreadable")},
+    )
+    await db_session.commit()
+
+    after = await versions()
+    assert (result.rows, result.gone) == (1, 0)
+    assert after["retitled"] != before["retitled"], "the changed posting is written in the same read"
+    assert (after["same"], after["unreadable"]) == (before["same"], before["unreadable"])
+
+
+@pytest.mark.asyncio
+async def test_a_role_whose_text_stands_keeps_its_search_entry(db_session):
+    async def refreshed() -> dict[str, tuple[str, bool]]:
+        """Each role's row version after a refresh, and whether a search for "principal" finds it."""
+        await refresh_search_vectors(db_session, ids)
+        await db_session.commit()
+        rows = await db_session.execute(select(
+            Job.req_id, literal_column("jobs.xmin::text"),
+            Job.search_vector.op("@@")(func.to_tsquery("english", "principal")),
+        ))
+        return {req: (version, found) for req, version, found in rows}
+
+    text = " ".join(f"Run service number {number} for customers." for number in range(900))
+    jobs = [make_job(req, title="Staff Engineer", description_text=text) for req in ("same", "retitled")]
+    db_session.add(make_company("google", "Google"))
+    db_session.add_all(jobs)
+    await db_session.commit()
+    ids = [job.id for job in jobs]
+    first = await refreshed()
+    assert [found for _, found in first.values()] == [False, False]
+
+    assert await refreshed() == first, "a second refresh wrote a row whose text had not moved"
+
+    await db_session.execute(update(Job).where(Job.req_id == "retitled").values(title="Principal Engineer"))
+    last = await refreshed()
+    assert last["same"] == first["same"]
+    assert last["retitled"][1], "the new title is not searchable"
 
 
 #: A company's record as a quiet scan builds it, with every field a listing read sets.

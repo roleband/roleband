@@ -15,8 +15,9 @@ Transaction map. One `session_scope` session owns every write below but two:
 the heartbeat writes through its own short-lived sessions, and a refresh between
 companies (4c) through one of its own. Collection holds no session.
 
-1. Advisory run lock on a connection of its own, wait-retrying briefly. Not
-   acquired: return `skipped`, no run row.
+1. Advisory run lock on a connection of its own, wait-retrying briefly. Its
+   transaction ends once the lock is taken, so a long run holds back no vacuum.
+   Not acquired: return `skipped`, no run row.
 2. COMMIT the stale-run reconciliation and the `running` marker. `run_pk` is read
    here, while loaded, so no later rollback can turn reading it into
    MissingGreenlet. The heartbeat starts once the row has an id.
