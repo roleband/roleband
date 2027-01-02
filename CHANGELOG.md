@@ -17,11 +17,13 @@ RoleBand gives memory back when it is not using it, and scans write far less to 
   quiet spell can take about a second longer.
 - **Scans write far less to your disk.** In a test over 5,500 companies, the first scan of
   the day wrote about a third of what it did before, and a second one less than a tenth.
-  A posting read again within 12 hours is no longer written when nothing changed, a role's
-  search entry is rebuilt only when its text changes, and the database keeps a smaller
-  log. The counts of a running scan now move about every ten seconds.
+  In the record of everything a company lists, a posting read again within 12 hours is no
+  longer written when nothing changed. A role's search entry is rebuilt only when its text
+  changes, and the database keeps a smaller log. In the app's panel, the counts of a
+  running scan move in steps of about ten seconds.
 - **The database stops swelling during a scan.** Space a scan frees can be used again while
-  it runs. Space the database already takes is reused, not given back.
+  it runs. The update also removes an index nothing used, which frees some space. The rest
+  is reused, not given back.
 
 ## [0.5.5]
 
