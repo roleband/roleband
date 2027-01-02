@@ -13,6 +13,10 @@ Real Postgres.
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -67,6 +71,25 @@ async def test_an_embedder_keeps_its_lock_to_its_end_and_holds_back_no_vacuum(db
 
     assert held == [("idle", None)]
     assert not await advisory_lock_held(db_session, KEY), "the embedder is gone, its lock is not"
+
+
+async def test_an_embedder_cancelled_as_its_session_closes_leaves_no_lock(db_session, scratch_scope, monkeypatch):
+    """Closing a session awaits, so a cancel can land there. A lock whose release
+    starts only after that is left held, and every later embedder is refused."""
+    @asynccontextmanager
+    async def cancelled_as_it_closes():
+        async with scratch_scope() as session:
+            yield session
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(backfill, "session_scope", cancelled_as_it_closes)
+    monkeypatch.setattr(backfill, "_run_locked", AsyncMock(return_value={}))
+    # Kept to the end: the error's traceback holds the frame, and with it the
+    # connection, which would otherwise be collected and take its lock along.
+    with pytest.raises(asyncio.CancelledError) as cancelled:
+        await backfill.run(open_only=False, refresh=False)
+    assert not await advisory_lock_held(db_session, KEY), "the embedder is gone, its lock is not"
+    del cancelled
 
 
 async def test_a_second_embedder_is_refused_by_the_lock_not_by_a_pid_file(db_session, scratch_scope, monkeypatch):

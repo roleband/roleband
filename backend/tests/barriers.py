@@ -54,7 +54,8 @@ async def until_waiting(
 #: the run locks take (`tracker.platform.locks`).
 _HOLDERS = text(
     "SELECT a.state, a.backend_xmin::text FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
-    " WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 AND l.classid = 0 AND l.objid = :key"
+    " WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1"
+    " AND ((l.classid::bigint << 32) | l.objid::bigint) = :key"
     " AND a.datname = current_database()"
 )
 

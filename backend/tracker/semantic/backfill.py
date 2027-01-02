@@ -89,21 +89,23 @@ async def run(
     The lock is taken on a connection of its own because a Postgres advisory
     lock lives on the connection that took it: taken inside one of the short
     scopes below, it would go back to the pool with that scope's connection.
+    The session that names the engine is never used, so it holds no connection;
+    it stays open so that no cancel can fall between the lock and its release.
     """
     key = get_settings().reembed_lock_key
     async with session_scope() as session:
         lock = await take_dedicated_advisory_lock(session.bind, key)
-    if lock is None:
-        raise AlreadyEmbedding(
-            "another embedder is already running; two would rewrite the same vectors"
-        )
-    try:
-        return await _run_locked(
-            open_only=open_only, refresh=refresh, embed=embed,
-            provision_first=provision_first,
-        )
-    finally:
-        await release_dedicated_advisory_lock(lock, key)
+        if lock is None:
+            raise AlreadyEmbedding(
+                "another embedder is already running; two would rewrite the same vectors"
+            )
+        try:
+            return await _run_locked(
+                open_only=open_only, refresh=refresh, embed=embed,
+                provision_first=provision_first,
+            )
+        finally:
+            await release_dedicated_advisory_lock(lock, key)
 
 
 async def _run_locked(
