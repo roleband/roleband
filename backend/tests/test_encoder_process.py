@@ -3,8 +3,8 @@ crash costs one restart.
 
 The life-cycle tests run a real child through the real pipe protocol, with a
 small model of its own in place of the weights: each answer is the child's own
-PID, so a test reads which process encoded a text. The parity test runs the real
-runtime.
+PID, so a test reads which process encoded a text, and the number the text named,
+if any. The parity test runs the real runtime.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class Model:
         if word == "print":
             print("a library talks")
             os.write(1, b"and so does its native half\\n")
-        return [[float(os.getpid())]]
+        return [[float(os.getpid()), float(rest) if word == "number" else 0.0]]
 
 sys.exit(serve(Model))
 '''
@@ -174,13 +174,17 @@ def test_closing_waits_for_the_text_in_progress(start):
 def test_texts_from_many_threads_get_their_own_answers(start):
     encoder = start()
     first = _pid(encoder)
-    answers: list[int] = []
-    threads = [threading.Thread(target=lambda: answers.append(_pid(encoder))) for _ in range(8)]
+    answers: dict[int, list[list[float]]] = {}
+
+    def ask(number: int) -> None:
+        answers[number] = encoder.encode([f"number {number}"] * 20)
+
+    threads = [threading.Thread(target=ask, args=(number,)) for number in range(8)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join(timeout=20)
-    assert answers == [first] * 8
+    assert answers == {number: [[first, number]] * 20 for number in range(8)}
 
 
 def test_the_model_does_not_outlive_a_killed_owner(tmp_path):

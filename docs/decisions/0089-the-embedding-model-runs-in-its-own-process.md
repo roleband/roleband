@@ -4,9 +4,9 @@
 
 The embedding model's weights take about half a gigabyte, and a long posting takes
 several times that in working memory, because attention grows with the square of the
-length. Loaded inside the API it stayed for as long as the app ran, and inside a scan
-for the rest of the scan, though a scan encodes for seconds and then reads job boards
-for the better part of an hour. Dropping the model inside a process does not give the
+length. A model loaded inside a process stays for as long as the process: in the API
+while the app runs, and in a scan to its end, though a scan encodes for seconds and then
+reads job boards for the better part of an hour. Dropping the model inside a process does not give the
 memory back: the runtime and the allocator keep much of it.
 
 ## Decision
