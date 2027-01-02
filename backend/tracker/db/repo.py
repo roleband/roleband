@@ -1352,8 +1352,8 @@ SEARCH_VECTOR_SQL = (
 async def refresh_search_vectors(session: AsyncSession, job_ids: list[int]) -> None:
     """Rebuild the weighted FTS tsvector for touched jobs whose text moved.
 
-    The column has a GIN index, so writing it, even with the value it holds,
-    adds the row to every index on `jobs`."""
+    Postgres compares stored bytes, so writing a posting's vector again counts as a
+    change though it is equal, and adds the row to every index on `jobs`."""
     if not job_ids:
         return
     await session.execute(
