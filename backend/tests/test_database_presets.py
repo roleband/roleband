@@ -67,6 +67,12 @@ def test_every_preset_prices_a_disk_read_for_an_ssd():
     assert {preset.settings["random_page_cost"] for preset in PRESETS.values()} == {"1.1"}
 
 
+def test_every_preset_copies_fewer_and_smaller_pages_into_the_log():
+    assert {
+        (preset.settings["checkpoint_timeout"], preset.settings["wal_compression"]) for preset in PRESETS.values()
+    } == {("30min", "pglz")}
+
+
 def test_the_server_is_told_its_preset_and_the_memory_that_picked_it():
     told = STANDARD.server_settings(24 * GiB)
     assert told["roleband.preset"] == "standard"
