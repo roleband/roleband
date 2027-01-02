@@ -3,10 +3,10 @@ import { RefObject, useLayoutEffect } from "react";
 /* A box the browser places for us can land on a fraction of a pixel: half
  * the free space around a centred window is rarely whole, its own height is
  * not either, and a distance in window units is a fraction too. The page
- * behind stands on whole pixels. On a screen that does not draw a pixel as a
- * whole number of its own dots, a box off that grid has every line and letter
- * spread over two of them while the page stays sharp. So the box is measured
- * where layout put it and shifted by the missing fraction.
+ * itself is laid out on whole pixels. On a screen that does not draw a pixel
+ * as a whole number of its own dots, a box off that grid has every line and
+ * letter spread over two of them. So the box is measured where layout put it
+ * and shifted by the missing fraction.
  *
  * The shift is written to `left` and `top`, never a transform: a transform
  * would put the box on a layer of its own, drawn from a fraction again. */

@@ -46,8 +46,8 @@ export function Dialog({
   className,
   closeOnScrim = true,
 }: DialogProps) {
-  // The browser works out where the window stands, which is rarely on whole
-  // pixels; the page behind it is, and only what stands on them is drawn sharp.
+  // The page is laid out on whole pixels; the browser works out where the
+  // window stands, which is rarely on them.
   const content = useRef<HTMLDivElement | null>(null);
   useWholePixels(content, isOpen);
   const classes = [
