@@ -14,7 +14,12 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from tests.embedded_utils import destroy, psql
-from tracker.platform.embedded_db import EmbeddedDbError, ensure_server, stop_server
+from tracker.platform.embedded_db import (
+    START_TIMEOUT_SECONDS,
+    EmbeddedDbError,
+    ensure_server,
+    stop_server,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows embedded database requires Windows")
 
@@ -24,6 +29,28 @@ def server(tmp_path):
     server = ensure_server(tmp_path / "account data" / "db", database="probe")
     try:
         yield server
+    finally:
+        destroy(server.pgdata)
+
+
+def test_a_start_waits_as_long_for_crash_recovery_as_on_every_other_system(tmp_path, monkeypatch):
+    """A start that gives up while the server still replays its log is reported as
+    a broken database, though nothing is lost and the server is about to answer."""
+    from tracker.platform import windows_db
+
+    starts: list[tuple[str, ...]] = []
+    real = windows_db._run
+
+    def run(bin_dir, tool, *args):
+        if tool == "pg_ctl" and args[-1] == "start":
+            starts.append(args)
+        real(bin_dir, tool, *args)
+
+    monkeypatch.setattr(windows_db, "_run", run)
+    server = ensure_server(tmp_path / "account data" / "db", database="probe")
+    try:
+        (start,) = starts
+        assert start[start.index("-t") + 1] == str(START_TIMEOUT_SECONDS)
     finally:
         destroy(server.pgdata)
 

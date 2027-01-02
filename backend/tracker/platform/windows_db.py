@@ -16,6 +16,7 @@ from pathlib import Path
 
 import psutil
 
+from tracker.platform.embedded_db import START_TIMEOUT_SECONDS
 from tracker.platform.windows_leases import lease
 from tracker.platform.windows_private import native_path, private_directory, require_private
 from tracker.platform.windows_process import CANCELLABLE_ENV
@@ -249,7 +250,10 @@ def ensure_cluster(
         log = auth / "postgres.log"
         if log.exists():
             require_private(log)
-        _run(bin_dir, "pg_ctl", "-D", native_pgdata, "-w", "-t", "30", "-l", native_path(auth) + "/postgres.log", "start")
+        _run(
+            bin_dir, "pg_ctl", "-D", native_pgdata, "-w", "-t", str(START_TIMEOUT_SECONDS),
+            "-l", native_path(auth) + "/postgres.log", "start",
+        )
         return verified_port(pgdata, bin_dir), Path(native_path(auth / "pgpass.conf"))
 
 
