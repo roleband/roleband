@@ -15,6 +15,7 @@ import {
   syncStartedFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
+import { offWholePixels, WHOLE } from "./geometry";
 import { expectOnTop, pointAndClick } from "./paint";
 
 const emptyDemand = {
@@ -92,6 +93,34 @@ test("cmd-k opens the palette and arrow+enter navigates to a route", async ({ pa
   await expect(palette).toBeHidden();
   // Insights opens on its Overview sub-tab, whose hero names it.
   await expect(page.locator(".insight-hero .eyebrow")).toHaveText("Overview");
+});
+
+/* A window on the standard opens a share of the browser window's height from
+   its top and is drawn magnified: both are fractions of a pixel, and so is
+   half the free space beside it on a browser window of odd width. */
+test("a window on the standard stands on whole pixels, magnified as it is", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a phone draws the window at its plain size, against its own edges");
+  await mockGet(page, "/api/applications", (route) => route.fulfill({ json: { applications: [] } }));
+  await page.setViewportSize({ width: 1601, height: 1001 });
+  await page.goto("/statistics/velocity");
+  await expect(page.getByRole("tab", { name: msg("shell-tab-insights-pace") }))
+    .toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: msg("shell-palette-aria") });
+  await page.keyboard.type(msg("shell-palette-capture-step"));
+  await expect(palette.getByRole("option", { name: msg("shell-palette-capture-step"), exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  const capture = page.getByRole("dialog", { name: msg("applications-capture-step-title") });
+  await expect(capture).toBeVisible();
+
+  for (const size of [{ width: 1601, height: 1001 }, { width: 1777, height: 1093 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const at = await offWholePixels(capture);
+      return Math.max(at.x, at.y);
+    }, { message: `at ${size.width} by ${size.height}` }).toBeLessThan(WHOLE);
+  }
+  expect((await offWholePixels(capture)).shifted, "the browser's own place was between pixels").toBe(true);
 });
 
 /* Quick capture: a next step added to a role from a tab that is not the

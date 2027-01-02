@@ -37,6 +37,44 @@ describe("Dialog", () => {
   });
 });
 
+describe("Dialog on whole pixels", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Gives every box a drawn place, as a browser's layout would: `left` and
+   *  `top` move it, as they move a positioned element. */
+  function placeAt(left: number, top: number) {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(420);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const x = left + (parseFloat(this.style.left) || 0);
+      const y = top + (parseFloat(this.style.top) || 0);
+      return { left: x, top: y, x, y, width: 420, height: 300.5, right: x + 420, bottom: y + 300.5, toJSON: () => ({}) } as DOMRect;
+    });
+  }
+
+  it("shifts a window the browser centred between pixels onto them, and keeps its width", () => {
+    placeAt(590.5, 210.75);
+    render(
+      <Dialog isOpen onClose={vi.fn()} label="centred" width={420}>
+        <p>Body</p>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "centred" });
+    expect(dialog.style.left).toBe("0.5px");
+    expect(dialog.style.top).toBe("0.25px");
+    expect(dialog).toHaveStyle({ width: "420px" });
+  });
+
+  it("leaves a window that stands on whole pixels as it is", () => {
+    placeAt(590, 210);
+    render(
+      <Dialog isOpen onClose={vi.fn()} label="whole" size="small">
+        <DialogBody><p>Body</p></DialogBody>
+      </Dialog>,
+    );
+    expect(screen.getByRole("dialog", { name: "whole" }).getAttribute("style")).toBeNull();
+  });
+});
+
 describe("Dialog on the window standard", () => {
   it.each([["small", "ui-dialog-small"], ["medium", "ui-dialog-medium"], ["large", "ui-dialog-large"]] as const)(
     "draws the %s width by name, never by a width of its own",

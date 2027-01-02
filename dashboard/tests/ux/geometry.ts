@@ -175,3 +175,21 @@ export function overlapping(boxes: Laid[]): string[] {
   }
   return out;
 }
+
+/** As near a whole pixel as layout can put an edge: it keeps a length in
+ *  64ths of the element's own pixel, and a magnified element's is larger. */
+export const WHOLE = 0.02;
+
+/** How far the element's top left corner stands from a whole pixel on each
+ *  axis, once its own animations have ended, and whether it was shifted there
+ *  (`left` or `top` written on it). Off the pixels the page stands on, a box
+ *  is drawn soft on a screen that is not a whole multiple of them. */
+export async function offWholePixels(locator: Locator): Promise<{ x: number; y: number; shifted: boolean }> {
+  return locator.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+    const box = el.getBoundingClientRect();
+    const off = (at: number) => Math.abs(at - Math.round(at));
+    const style = (el as HTMLElement).style;
+    return { x: off(box.left), y: off(box.top), shifted: style.left !== "" || style.top !== "" };
+  });
+}
