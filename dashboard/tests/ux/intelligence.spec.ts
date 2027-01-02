@@ -17,7 +17,7 @@ import {
 import { installSettingsRoutes, intelligence, intelligenceFit, otherLocalModelProfile } from "./settingsHarness";
 import { msg } from "../../src/test/msg";
 import { bootPseudo } from "./pseudoScan";
-import { expectFullyVisible, hiddenEdges, laidOut, overlapping } from "./geometry";
+import { edgesWhileGrowing, expectFullyVisible, hiddenEdges, laidOut, offWholePixels, overlapping, WHOLE } from "./geometry";
 
 test.beforeEach(async ({ page }) => {
   await installSettingsRoutes(page);
@@ -907,6 +907,48 @@ test("an information tip near a dialog's edge is shown whole, and goes when the 
   await expectFullyVisible(tip, "the Local only tip on focus");
   await customize.getByRole("button", { name: "Done" }).focus();
   await expect(tip).toBeHidden();
+});
+
+/* The browser centres this window: half the free space beside it, which is a
+   half pixel on a browser window of odd width, and half the free space above
+   it, a fraction whenever the window's own height has one. The page behind
+   stands on whole pixels, and a window off them has its lines and letters
+   spread over two on a screen that does not draw a pixel as a whole number
+   of its dots. */
+test("a centred window stands on whole pixels, whatever the size of the browser window", async ({ page, isMobile }) => {
+  await mockGet(page, "/api/intelligence/agents", (route) => route.fulfill({
+    json: { ...agentAccessFixture, enabled: true, allow_writes: true },
+  }));
+  const sizes = isMobile ? [page.viewportSize()!] : [
+    { width: 1601, height: 1001 },
+    { width: 1498, height: 977 },
+    { width: 2561, height: 1329 },
+  ];
+  await page.setViewportSize(sizes[0]);
+  await page.goto("/settings/intelligence");
+  await page.getByRole("button", { name: msg("ai-access-dialog-title") }).click();
+  const customize = page.getByRole("dialog", { name: msg("ai-access-dialog-title") });
+  await expect(customize).toBeVisible();
+
+  let shifted = false;
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const at = await offWholePixels(customize);
+      return Math.max(at.x, at.y);
+    }, { message: `at ${size.width} by ${size.height}` }).toBeLessThan(WHOLE);
+    shifted ||= (await offWholePixels(customize)).shifted;
+  }
+  // The control: at one of these sizes the browser's own place was between pixels.
+  if (!isMobile) expect(shifted, "a size that needed the shift").toBe(true);
+
+  // Content that grows moves a centred window's top, which is measured anew,
+  // but never its left edge: on an odd width that edge is half a pixel from
+  // either neighbour, and a new measure must not pick the other one.
+  const edges = await edgesWhileGrowing(customize);
+  const [left] = edges[0].split(", ");
+  expect(edges.map((edge) => edge.split(", ")[0]), "the left edge holds").toEqual([left, left, left, left]);
+  for (const edge of edges) for (const at of edge.split(", ")) expect(Math.abs(+at - Math.round(+at)), `whole at ${edge}`).toBeLessThan(WHOLE);
 });
 
 test("the clipping check sees a box that cuts a child off, and what escapes it", async ({ page }) => {

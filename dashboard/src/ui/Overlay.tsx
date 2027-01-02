@@ -1,5 +1,5 @@
 import { uiCloseLabel } from "../copy/gen/ui";
-import { CSSProperties, ReactNode, useEffect, useRef } from "react";
+import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useEscapeLayer } from "./escapeLayer";
 import "./Overlay.css";
@@ -97,6 +97,8 @@ export interface OverlayProps {
   style?: CSSProperties;
   /** Extra class for the fixed full-viewport wrapper (Dialog centers with it). */
   wrapperClassName?: string;
+  /** The content element, for a shell that measures it (Dialog). */
+  contentRef?: RefObject<HTMLDivElement | null>;
   /** Take focus on open and hand it back on close. Default true. A shell that
       opens on HOVER passes false: moving the pointer must never move the
       keyboard's focus — the opener opens it again by key with focus. */
@@ -139,11 +141,19 @@ export function Overlay({
   className,
   style,
   wrapperClassName,
+  contentRef: givenRef,
   takeFocus = true,
   quietReturn = false,
   layer = "dialog",
 }: OverlayProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const setContent = useCallback(
+    (node: HTMLDivElement | null) => {
+      contentRef.current = node;
+      if (givenRef) givenRef.current = node;
+    },
+    [givenRef],
+  );
   const restoreRef = useRef<HTMLElement | null>(null);
 
   // Capture focus on open; restore it to the opener on close/unmount. A modal
@@ -296,7 +306,7 @@ export function Overlay({
         scrim && <div className="ui-overlay-scrim ui-overlay-scrim-dim" aria-hidden="true" />
       )}
       <div
-        ref={contentRef}
+        ref={setContent}
         className={`ui-overlay-content${className ? ` ${className}` : ""}`}
         role={role}
         aria-modal={modal || undefined}

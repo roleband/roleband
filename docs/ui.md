@@ -1265,6 +1265,14 @@ Until then the others keep their own `width` and markup.
   frame. A window on the standard opens at a fixed distance from the top of
   the screen, not in its middle, so a step that changes its height keeps its
   width and its top edge.
+- **On whole pixels.** The browser works out a window's place, half the free
+  space beside it and either half the free space or a share of the screen
+  above it, and that is rarely a whole number of pixels. A window between
+  pixels has its lines and letters spread over two on a screen that does not
+  draw a pixel as a whole number of its dots. The page itself is laid out on
+  whole pixels, so only the window suffers. So `Dialog` shifts its window onto
+  them (`ui/wholePixels.ts`), and again when the window or the screen changes
+  size.
 - **Choosing one record from many** uses the palette's kind of list,
   `ui/PickList`: unframed rows, one highlighted row worn with the ring inside,
   the arrows move it and Enter or a click chooses. The field above it is the

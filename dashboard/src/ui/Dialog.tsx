@@ -1,5 +1,6 @@
 import { ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Overlay } from "./Overlay";
+import { useWholePixels } from "./wholePixels";
 import "./Dialog.css";
 
 // Modal, centered overlay shell: dim scrim, focus trap, Escape/scrim close.
@@ -45,6 +46,10 @@ export function Dialog({
   className,
   closeOnScrim = true,
 }: DialogProps) {
+  // The page is laid out on whole pixels; the browser works out where the
+  // window stands, which is rarely on them.
+  const content = useRef<HTMLDivElement | null>(null);
+  useWholePixels(content, isOpen);
   const classes = [
     "ui-dialog",
     size && `ui-dialog-standard ${SIZE_CLASS[size]}`,
@@ -60,6 +65,7 @@ export function Dialog({
       scrim
       closeOnScrim={closeOnScrim}
       wrapperClassName={`ui-dialog-wrap${size ? " ui-dialog-wrap-standard" : ""}`}
+      contentRef={content}
       className={classes}
       style={!size && width != null ? { width } : undefined}
     >

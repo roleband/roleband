@@ -175,3 +175,44 @@ export function overlapping(boxes: Laid[]): string[] {
   }
   return out;
 }
+
+/** As near a whole pixel as layout can put an edge: it keeps a length in
+ *  64ths of the element's own pixel, and a magnified element's is larger. */
+export const WHOLE = 0.02;
+
+/** How far the element's top left corner stands from a whole pixel on each
+ *  axis, once its own animations have ended, and whether it was shifted there
+ *  (`left` or `top` written on it). Off the pixels the page stands on, a box
+ *  is drawn soft on a screen that is not a whole multiple of them. */
+export async function offWholePixels(locator: Locator): Promise<{ x: number; y: number; shifted: boolean }> {
+  return locator.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+    const box = el.getBoundingClientRect();
+    const off = (at: number) => Math.abs(at - Math.round(at));
+    const style = (el as HTMLElement).style;
+    return { x: off(box.left), y: off(box.top), shifted: style.left !== "" || style.top !== "" };
+  });
+}
+
+/** The element's left and top edges after each of three growths of its
+ *  content, first the edges before any. A box that holds its place answers
+ *  the same pair four times, each on whole pixels. */
+export async function edgesWhileGrowing(locator: Locator): Promise<string[]> {
+  const read = () =>
+    locator.evaluate(async (el) => {
+      // Two frames: the size change is observed in the first and answered before the second.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = el.getBoundingClientRect();
+      return `${box.left}, ${box.top}`;
+    });
+  const edges = [await read()];
+  for (let step = 0; step < 3; step++) {
+    await locator.evaluate((el) => {
+      const more = document.createElement("div");
+      more.style.height = "20px";
+      el.append(more);
+    });
+    edges.push(await read());
+  }
+  return edges;
+}
