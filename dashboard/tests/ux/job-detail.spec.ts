@@ -1179,6 +1179,9 @@ test("a window resized far down a posting leaves the columns no taller than the 
   await panel.getByRole("tab", { name: msg("role-job-detail-tab-posting") }).click();
   const grid = panel.locator(".jd-grid");
   const minHeight = () => grid.evaluate((el) => Number.parseFloat(el.style.minHeight));
+  // The click returns before the posting is drawn: scrolled any sooner, the
+  // short Workspace would still stand and the page could not go down.
+  await expect(panel.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
   await scrollPosting(scroll, 3000);
   // Fail-first: the columns start far above the held tabs.
   const scrolledPast = (await panel.locator(".jd-tabs").boundingBox())!.y - (await grid.boundingBox())!.y;
