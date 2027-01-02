@@ -365,7 +365,8 @@ class AgentAppState(Built):
 
 class AgentAccessResponse(Built):
     """Both gates as saved, the choice for every data category and action
-    group, the command that connects each agent host, and each app's state.
+    group, the command that connects each agent host, the one an assistant runs
+    to connect itself, and each app's state.
 
     `categories` and `groups` name every category and group, a missing choice
     filled in as open. A group reads as off while the connection is on and
@@ -376,6 +377,8 @@ class AgentAccessResponse(Built):
     categories: dict[DataClass, CategoryChoice]
     groups: dict[ActionGroup, GroupChoice]
     connect: list[AgentConnectCommand]
+    #: The command an assistant runs to connect itself, with no host named.
+    connect_self: str = Field(json_schema_extra=text("code"))
     apps: list[AgentAppState]
 
 

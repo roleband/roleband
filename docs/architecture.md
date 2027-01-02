@@ -425,7 +425,9 @@ Python with `-I -B` on that mode, so the command writes no bytecode into the app
 and reads no project `.env`. The script names the bundle's own path, and is
 written only for an app in `/Applications` or `~/Applications`, never from a disk
 image or a translocated copy. Once the app has moved away, it prints one line
-asking the person to open the app and exits 3. Nothing edits a shell profile, and
+asking the person to open the app and exits 3. No start of the app edits a shell
+profile; `roleband connect --apply`, which the person runs, adds the folder to
+`PATH` there ([cli.md](cli.md#the-command-on-your-path)), and
 a `roleband` the app did not write is left alone. After it claims its database,
 the same start names its engine as the command's `app` context in the context
 file ([where it lives and what is kept](cli.md#connecting-an-agent),
@@ -2046,7 +2048,8 @@ writes what a host needs to run the command without a prompt per call: for
 Claude Code the sandbox exclusion `roleband *` and the rule `Bash(roleband *)`,
 and on Windows `PowerShell(roleband *)` for its PowerShell tool,
 for Codex `network_access` in workspace-write mode. It merges into the person's
-file, keeps a backup, changes nothing on a second run, and installs the skills
+file, keeps a backup, changes nothing on a second run, puts the command's folder on
+`PATH` in the person's shell profile where it is missing, and installs the skills
 in `backend/tracker/cli/skills/` file by file, never over a file the person
 edited. Any other host is refused as `unsupported_host`. How the host is found
 when none is named, and how the skills are kept current, is in

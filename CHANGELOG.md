@@ -6,6 +6,13 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **Connecting an assistant works on every Mac.** On a Mac whose terminal did not already
+  look in the folder the `roleband` command lives in, the command to connect Claude Code
+  or Codex answered "command not found". The app now shows it in a form that runs in any
+  terminal, and connecting adds that folder to your shell profile, so `roleband` is enough
+  from then on. It shows you the lines it added and keeps a backup of the file. Add
+  `--no-shell-profile` to leave the file alone.
+
 ## [0.5.6]
 
 RoleBand gives memory back when it is not using it, and scans write far less to your disk.

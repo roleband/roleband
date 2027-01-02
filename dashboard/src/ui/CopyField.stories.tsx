@@ -37,7 +37,7 @@ export const Unbroken: Story = {
 /** A sentence for an assistant, led by the marks of the apps it is said in. */
 export const ForAssistants: Story = {
   args: {
-    text: "Run `roleband connect --apply`, then set up my top picks.",
+    text: "Run `~/.local/bin/roleband connect --apply`, then set up my top picks.",
     lead: {
       mark: [
         <AssistantMark key="claude-code" app="claude-code" display="Claude Code" size={16} />,
@@ -51,7 +51,7 @@ export const ForAssistants: Story = {
 /** A command for Terminal, led by Terminal's glyph. */
 export const ForTerminal: Story = {
   args: {
-    text: "roleband connect claude-code --apply",
+    text: "~/.local/bin/roleband connect claude-code --apply",
     lead: {
       mark: <SquareTerminal width={16} height={16} strokeWidth={2} aria-hidden="true" />,
       label: "In Terminal, for Claude Code",

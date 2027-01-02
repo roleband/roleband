@@ -13,7 +13,7 @@ import { expect, mockApi, mockGet, test } from "./fixtures";
 import { expectFullyVisible, laidOut, overlapping } from "./geometry";
 import { healthyState, installTopPicksRoutes } from "./topPicksHarness";
 
-const SENTENCE = msg("picks-onboard-sentence");
+const SENTENCE = msg("picks-onboard-sentence", { command: "~/.local/bin/roleband connect --apply" });
 const copyField = (page: Page, text: string) =>
   page.getByRole("button", { name: msg("shared-copy-text", { text }) });
 const onboarding = (page: Page) => page.locator("section.onboard");
@@ -62,7 +62,7 @@ test("the assistants it works with lead the sentence inside its field: a matched
   test.skip(testInfo.project.name === "mobile", "the colour comes under a pointer");
   await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });
   await page.goto("/top-picks");
-  const field = page.getByRole("button", { name: msg("shared-copy-text", { text: msg("picks-onboard-sentence") }) });
+  const field = page.getByRole("button", { name: msg("shared-copy-text", { text: msg("picks-onboard-sentence", { command: "~/.local/bin/roleband connect --apply" }) }) });
   await expect(field).toBeVisible();
   await expect(field).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
   const marks = field.locator(".ui-copy-field-lead .ui-company-icon");
@@ -119,7 +119,7 @@ test.describe("before the setup conversation saves anything", () => {
     await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });
     await page.goto("/top-picks");
     const field = copyField(page, SENTENCE);
-    await expect(field).toContainText("roleband connect --apply");
+    await expect(field).toContainText("~/.local/bin/roleband connect --apply");
     await field.click();
     await expect(field).toContainText(msg("shared-copied"));
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SENTENCE);
@@ -187,14 +187,14 @@ test.describe("before the setup conversation saves anything", () => {
     await installOnboarding(page, { picks: picksStateFixture(), access: { ...agentAccessFixture, enabled: true } });
     await page.goto("/top-picks");
     await page.getByRole("button", { name: msg("picks-onboard-terminal") }).click();
-    await expect(copyField(page, "roleband connect claude-code --apply")).toBeVisible();
+    await expect(copyField(page, "~/.local/bin/roleband connect claude-code --apply")).toBeVisible();
     await page.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }).selectOption("codex");
-    await expect(copyField(page, "roleband connect codex --apply")).toBeVisible();
+    await expect(copyField(page, "~/.local/bin/roleband connect codex --apply")).toBeVisible();
     const inCodex = msg("picks-onboard-in-host", { host: msg("picks-host", { host: "codex" }) });
     await expect(page.locator(".invite-terminal-label", { hasText: inCodex })).toBeVisible();
     // Each field carries the app it is pasted into: Terminal's glyph on the
     // command, the chosen assistant's mark alone on the sentence.
-    const command = copyField(page, "roleband connect codex --apply");
+    const command = copyField(page, "~/.local/bin/roleband connect codex --apply");
     await expect(command.locator(".ui-copy-field-lead svg.lucide-square-terminal")).toHaveCount(1);
     await expect(command.locator(".ui-copy-field-lead .ui-company-icon")).toHaveCount(0);
     await expect(command).toHaveAccessibleDescription(

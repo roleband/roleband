@@ -439,7 +439,7 @@
    },
    "AgentAccessResponse": {
     "additionalProperties": false,
-    "description": "Both gates as saved, the choice for every data category and action\ngroup, the command that connects each agent host, and each app's state.\n\n`categories` and `groups` name every category and group, a missing choice\nfilled in as open. A group reads as off while the connection is on and\n`allow_writes` is off, since no change is allowed then whatever it says.",
+    "description": "Both gates as saved, the choice for every data category and action\ngroup, the command that connects each agent host, the one an assistant runs\nto connect itself, and each app's state.\n\n`categories` and `groups` name every category and group, a missing choice\nfilled in as open. A group reads as off while the connection is on and\n`allow_writes` is off, since no change is allowed then whatever it says.",
     "properties": {
      "allow_writes": {
       "title": "Allow Writes",
@@ -480,6 +480,11 @@
       "title": "Connect",
       "type": "array"
      },
+     "connect_self": {
+      "title": "Connect Self",
+      "type": "string",
+      "x-text": "code"
+     },
      "enabled": {
       "title": "Enabled",
       "type": "boolean"
@@ -510,6 +515,7 @@
      "categories",
      "groups",
      "connect",
+     "connect_self",
      "apps"
     ],
     "title": "AgentAccessResponse",

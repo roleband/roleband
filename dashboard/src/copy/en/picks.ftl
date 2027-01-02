@@ -190,8 +190,8 @@ picks-onboard-step-arrive = Picks arrive here
 picks-onboard-say = Say this in your assistant
 # kind=aria note="Names the marks of the assistants Top picks runs in"
 picks-onboard-works-with = Works with Claude Code and Codex
-# kind=sentence note="Said to the assistant, which runs the command in backticks: keep the command exactly as written, backticks included"
-picks-onboard-sentence = Run `roleband connect --apply`, then set up my top picks.
+# kind=sentence note="Said to the assistant, which runs the command in backticks: keep the backticks around $command, the command to run"
+picks-onboard-sentence = Run `{ $command }`, then set up my top picks.
 # kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
 picks-onboard-sentence-connected = set up my top picks in RoleBand
 # kind=status note="Live: setup has not begun in an assistant yet"

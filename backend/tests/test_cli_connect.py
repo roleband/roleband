@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from tracker.platform import agent_hosts
+from tracker.platform import agent_hosts, command_shim
 
 BACKEND = Path(__file__).resolve().parents[1]
 SKILLS_SOURCE = BACKEND / "tracker" / "cli" / "skills"
@@ -814,7 +814,8 @@ def test_connect_with_no_host_connects_the_assistant_it_runs_in(home, variable, 
 def test_connect_with_no_host_outside_an_assistant_is_refused_and_writes_nothing(home, env, mode):
     status, envelope = home.connect(None, mode, env=env)
     assert status == 2 and envelope["error"]["code"] == "invalid_arguments", envelope
-    assert "roleband connect claude-code --apply" in envelope["error"]["message"]
+    # By a name that runs where the person is reading it, whatever their PATH holds.
+    assert f"such as {command_shim.shown()} connect claude-code --apply" in envelope["error"]["message"]
     assert envelope["error"]["details"]["supported"] == ["claude-code", "codex"]
     assert home.files() == {}
 
@@ -845,6 +846,151 @@ def test_connect_reports_whether_the_command_is_on_path(home):
     _, on = home.connect("codex", "print", path=f"/usr/bin:{folder}")
     assert on["data"]["command"]["on_path"] is True
     assert not any("PATH" in note for note in on["data"]["command"]["notes"])
+
+
+ZSH = {"SHELL": "/bin/zsh"}
+
+
+def _shim(home: Home) -> None:
+    """The command as the Mac app writes it."""
+    app = home.root / "Applications" / "RoleBand.app"
+    python = app / "Contents/Resources/python/bin/python3.12"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    assert command_shim.install(app, python, home.root) == command_shim.WRITTEN
+
+
+def _profile_of(envelope: dict, path: Path) -> dict | None:
+    return next((item for item in envelope["data"]["files"] if item["path"] == str(path)), None)
+
+
+@pytest.mark.parametrize("host", ["claude-code", "codex"])
+def test_connect_puts_the_command_on_path_in_the_persons_profile(home, host):
+    _shim(home)
+    zshrc = home.root / ".zshrc"
+    zshrc.write_text("alias ll='ls -l'\n")
+    zshrc.chmod(0o644)
+    before = home.files()
+    _, printed = home.connect(host, "print", env=ZSH)
+    assert home.files() == before, "--print writes nothing"
+    _, applied = home.connect(host, "apply", env=ZSH)
+    entry = _profile_of(applied, zshrc)
+    assert entry is not None and entry["action"] == "update"
+    assert entry["diff"] == _profile_of(printed, zshrc)["diff"]
+    assert zshrc.read_text() == f"alias ll='ls -l'\n\n{command_shim.PATH_COMMENT}\n{command_shim.PATH_LINE}\n"
+    assert zshrc.stat().st_mode & 0o777 == 0o644
+    assert Path(entry["backup"]).read_text() == "alias ll='ls -l'\n"
+    assert any("new terminal window" in note for note in entry["notes"])
+    # It was added, so the person is not asked to add it.
+    assert not any("not on your PATH" in note for note in applied["data"]["command"]["notes"])
+
+
+def test_a_second_connect_before_a_new_terminal_adds_no_second_line(home):
+    _shim(home)
+    home.connect("claude-code", "apply", env=ZSH)
+    before = home.files()
+    _, envelope = home.connect("claude-code", "apply", env=ZSH)
+    assert home.files() == before
+    assert envelope["data"]["changed"] is False
+    entry = _profile_of(envelope, home.root / ".zshrc")
+    assert entry["action"] == "unchanged"
+    # The line has not helped this terminal, so the answer promises nothing and says what may be in the way.
+    assert any("sets PATH again" in note for note in entry["notes"])
+    assert "profile" not in envelope["data"]["command"]
+
+
+def test_an_assistant_that_connects_itself_is_told_to_stop_until_it_is_opened_again(home):
+    """Its session keeps the PATH it started with, and its rule does not match the full path."""
+    _shim(home)
+    def notes(mode: str, env: dict[str, str], path: str | None = None) -> str:
+        _, envelope = home.connect(None if "CLAUDECODE" in env else "claude-code", mode, env={**ZSH, **env}, path=path)
+        entry = _profile_of(envelope, home.root / ".zshrc")
+        return " ".join(entry["notes"]) if entry else ""
+
+    inside = {"CLAUDECODE": "1"}
+    assert "Stop here" not in notes("print", inside)
+    assert "Stop here" in notes("apply", inside)
+    # Again in the same session: still not found there.
+    assert "Stop here" in notes("apply", inside)
+    # The controls: a person's own terminal, and a session that finds the command.
+    assert "Stop here" not in notes("apply", {})
+    assert notes("apply", inside, path=f"/usr/bin:{home.root / '.local' / 'bin'}") == ""
+
+
+@pytest.mark.parametrize("end", ["\n", ""])
+def test_the_answer_never_shows_what_else_the_profile_holds(home, end):
+    """An assistant may read the answer, and a profile is where people keep keys."""
+    _shim(home)
+    (home.root / ".zshrc").write_text(f"export FIRST_KEY=sk-first\nexport LAST_KEY=sk-last{end}")
+    for mode in ("print", "apply"):
+        _, envelope = home.connect("claude-code", mode, env=ZSH)
+        said = json.dumps(envelope)
+        assert command_shim.PATH_COMMENT in said, "the control: the added lines are shown"
+        assert "sk-first" not in said and "sk-last" not in said and "_KEY" not in said
+
+
+def test_human_output_says_the_command_is_found_in_a_new_terminal_window(home):
+    _shim(home)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home.root), "PYTHONPATH": str(BACKEND), "LANG": "en_US.UTF-8",
+           "ROLEBAND_CLI_CONFIG": str(home.root / "no-contexts.json"), **ZSH}
+
+    def connect(mode: str) -> str:
+        process = subprocess.run([sys.executable, "-m", "tracker.cli", "connect", "claude-code", mode,
+                                  "--format", "human"], cwd=home.root, env=env, capture_output=True, text=True,
+                                 timeout=30)
+        assert process.returncode == 0, process.stderr
+        return process.stdout
+
+    assert "roleband: present, not on PATH\n" in connect("--print")
+    assert "roleband: present, on PATH in a new terminal window\n" in connect("--apply")
+
+
+def _shows_the_line(envelope: dict) -> bool:
+    return any(command_shim.PATH_LINE in note for note in envelope["data"]["command"]["notes"])
+
+
+def test_the_profile_is_left_alone_when_the_person_says_so(home):
+    _shim(home)
+    status, envelope = home.run("connect", "claude-code", "--apply", "--no-shell-profile", env=ZSH)
+    assert status == 0 and home.claude.exists()
+    assert not (home.root / ".zshrc").exists()
+    assert _shows_the_line(envelope)
+
+
+@pytest.mark.parametrize("case", ["on_path", "no_command", "other_shell"])
+def test_the_profile_is_left_alone_when_the_line_would_not_help(home, case):
+    if case != "no_command":
+        _shim(home)
+    path = f"/usr/bin:{home.root / '.local' / 'bin'}" if case == "on_path" else None
+    env = {"SHELL": "/opt/homebrew/bin/fish"} if case == "other_shell" else ZSH
+    status, envelope = home.connect("claude-code", "apply", path=path, env=env)
+    assert status == 0
+    assert len(envelope["data"]["files"]) == 1
+    assert not [name for name in home.files() if name.startswith((".zshrc", ".bash", ".profile"))]
+    assert _shows_the_line(envelope) is (case != "on_path")
+
+
+@pytest.mark.parametrize("case", ["not_text", pytest.param("locked", marks=pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes through permissions"))])
+def test_a_profile_it_cannot_change_still_connects_and_shows_the_line(home, tmp_path, case):
+    _shim(home)
+    zshrc = home.root / ".zshrc"
+    held = tmp_path / "dotfiles"
+    held.mkdir()
+    content = b"\xff\xfe" if case == "not_text" else b"alias ll='ls -l'\n"
+    (held / "zshrc").write_bytes(content)
+    zshrc.symlink_to(held / "zshrc")
+    if case == "locked":
+        held.chmod(0o500)
+    try:
+        status, envelope = home.connect("claude-code", "apply", env=ZSH)
+    finally:
+        held.chmod(0o755)
+    assert status == 0 and envelope["ok"], envelope
+    assert json.loads(home.claude.read_text())["permissions"]["allow"] == ["Bash(roleband *)"]
+    assert (held / "zshrc").read_bytes() == content and zshrc.is_symlink()
+    assert _profile_of(envelope, zshrc) is None
+    assert _shows_the_line(envelope)
 
 
 def test_human_output_shows_the_diff_and_the_cost(home):

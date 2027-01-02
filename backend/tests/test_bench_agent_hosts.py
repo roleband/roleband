@@ -52,6 +52,7 @@ from scripts.bench_agent_tasks import (
     verify_cli_calls,
 )
 from tests.test_bench_agent_tasks import EXPECTATIONS, TASKS, _state
+from tracker.platform import command_shim
 
 # The trial's `roleband` is a POSIX shell script and the hosts' commands are POSIX
 # shell lines; the bench refuses to run on Windows.
@@ -495,13 +496,18 @@ def test_connect_writes_to_the_trial_s_folders_whatever_the_host_sets(tmp_path):
     cli = _cli(tmp_path)
     home, elsewhere = tmp_path / "home", tmp_path / "elsewhere"
     home.mkdir()
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "CODEX_HOME": str(elsewhere),
+    # The app's command is there and its folder is not on PATH, so connect would change the shell's profile.
+    shim = command_shim.shim_path(home)
+    shim.parent.mkdir(parents=True)
+    shim.write_text(f"#!/bin/sh\n{command_shim.MARKER}\n")
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "SHELL": "/bin/zsh", "CODEX_HOME": str(elsewhere),
            "CLAUDE_CONFIG_DIR": str(elsewhere)}
     for host in ("codex", "claude-code"):
         result = subprocess.run([str(cli.roleband), "connect", host, "--apply", "--json"], env=env,
                                 capture_output=True, text=True, timeout=60)
         assert result.returncode == 0, result.stdout[-400:]
     assert not elsewhere.exists() and not (home / ".codex").exists() and not (home / ".claude").exists()
+    assert not (home / ".zshrc").exists()
     connect = cli.roleband.parent.parent / "connect"
     assert any((connect / "codex").iterdir()) and any((connect / "claude").iterdir())
 

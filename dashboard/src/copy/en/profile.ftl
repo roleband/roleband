@@ -757,8 +757,8 @@ profile-setup-assistant-headline = Your assistant sets up your radar
 profile-setup-assistant-line = Tell it what you are looking for. It asks a few questions, sets your radar and starts the first scan.
 # kind=status note="The second of two steps: the first scan"
 profile-setup-assistant-step-scan = Your radar starts scanning
-# kind=sentence note="Said to the assistant, which runs the command in backticks: keep the command exactly as written, backticks included. 'set up my radar' is the phrase the assistant's setup skill answers to"
-profile-setup-assistant-sentence = Run `roleband connect --apply`, then set up my radar.
+# kind=sentence note="Said to the assistant, which runs the command in backticks: keep the backticks around $command, the command to run. 'set up my radar' is the phrase the assistant's setup skill answers to"
+profile-setup-assistant-sentence = Run `{ $command }`, then set up my radar.
 # kind=status note="Said to an assistant that is already connected; lower case, as typed in a chat. It names the app so a fresh chat knows what it is about: keep RoleBand as written"
 profile-setup-assistant-sentence-connected = set up my radar in RoleBand
 # kind=sentence note="Under the switch that lets assistant apps connect"

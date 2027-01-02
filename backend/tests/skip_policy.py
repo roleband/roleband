@@ -73,6 +73,11 @@ OPTIONAL_SKIPS: tuple[tuple[re.Pattern[str], str], ...] = (
         "only an ordinary macOS account initializes the database this way; Linux and Windows CI "
         "initialize theirs in the tests beside it (tests/test_embedded_teardown.py)",
     ),
+    (
+        re.compile(r"zsh is not installed"),
+        "the PATH line `roleband connect` writes, read by the Mac's own shell; a Linux runner has no zsh, and "
+        "bash reads the same line in the cases beside it (tests/test_command_shim.py)",
+    ),
 )
 
 

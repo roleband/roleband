@@ -808,9 +808,10 @@ export const agentAccessFixture: AgentAccessState = {
     controlling_collection: "on",
   },
   connect: [
-    { host: "claude-code", command: "roleband connect claude-code --apply" },
-    { host: "codex", command: "roleband connect codex --apply" },
+    { host: "claude-code", command: "~/.local/bin/roleband connect claude-code --apply" },
+    { host: "codex", command: "~/.local/bin/roleband connect codex --apply" },
   ],
+  connect_self: "~/.local/bin/roleband connect --apply",
   // Never connected and never called: every tile offers Connect.
   apps: [agentAppFixture("claude-code"), agentAppFixture("codex"), agentAppFixture("other")],
 };

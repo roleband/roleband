@@ -26,6 +26,7 @@ a real re-embed, and the self-test would reach a real model.
 
 from __future__ import annotations
 
+import sys
 from datetime import timedelta
 from typing import get_args
 
@@ -646,6 +647,8 @@ async def test_agent_access_is_off_until_saved_and_names_each_hosts_connect_comm
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     body = await _call(api_client, "GET", "/api/intelligence/agents")
+    # A Mac names the command's own path, which runs before its folder is on PATH.
+    program = "~/.local/bin/roleband" if sys.platform == "darwin" else "roleband"
     assert list(body) == _fields(contract.AgentAccessResponse)
     assert body == {
         "enabled": False,
@@ -660,9 +663,10 @@ async def test_agent_access_is_off_until_saved_and_names_each_hosts_connect_comm
             "controlling_collection": "on",
         },
         "connect": [
-            {"host": "claude-code", "command": "roleband connect claude-code --apply"},
-            {"host": "codex", "command": "roleband connect codex --apply"},
+            {"host": "claude-code", "command": f"{program} connect claude-code --apply"},
+            {"host": "codex", "command": f"{program} connect codex --apply"},
         ],
+        "connect_self": f"{program} connect --apply",
         # No host's files say it is connected, no app has called yet or holds
         # a credential, and no app holds back more than all apps.
         "apps": [

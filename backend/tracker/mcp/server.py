@@ -16,13 +16,16 @@ import sys
 #: Not zero, so a host reports that the server did not start.
 EXIT_STATUS = 2
 
-MESSAGE = """\
+#: The command by its full path on a Mac, whose terminal may not search the folder it is in.
+PROGRAM = "~/.local/bin/roleband" if sys.platform == "darwin" else "roleband"
+
+MESSAGE = f"""\
 RoleBand no longer runs an MCP server. Agents use the `roleband` command instead.
 
 Remove the `roleband` server from this app's MCP settings, then set the app up with one of:
 
-    roleband connect claude-code --apply
-    roleband connect codex --apply
+    {PROGRAM} connect claude-code --apply
+    {PROGRAM} connect codex --apply
 
 RoleBand's Settings > AI shows the same commands.
 """

@@ -34,6 +34,7 @@ import {
   AccessLine,
   DotField,
   Glow,
+  connectSelf,
   Invitation,
   PictureArrow,
   SayField,
@@ -159,7 +160,7 @@ export function TopPicksOnboarding({ picks, onPicksChange }: {
         access={access}
         kind={kind}
         onAccess={saved}
-        sentence={picksOnboardSentence()}
+        sentence={picksOnboardSentence({ command: connectSelf(access) })}
         connected={picksOnboardSentenceConnected()}
         accessLine={picksOnboardAccess()}
       />
