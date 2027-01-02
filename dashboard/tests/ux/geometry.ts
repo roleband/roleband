@@ -193,3 +193,26 @@ export async function offWholePixels(locator: Locator): Promise<{ x: number; y: 
     return { x: off(box.left), y: off(box.top), shifted: style.left !== "" || style.top !== "" };
   });
 }
+
+/** The element's left and top edges after each of three growths of its
+ *  content, first the edges before any. A box that holds its place answers
+ *  the same pair four times, each on whole pixels. */
+export async function edgesWhileGrowing(locator: Locator): Promise<string[]> {
+  const read = () =>
+    locator.evaluate(async (el) => {
+      // Two frames: the size change is observed in the first and answered before the second.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = el.getBoundingClientRect();
+      return `${box.left}, ${box.top}`;
+    });
+  const edges = [await read()];
+  for (let step = 0; step < 3; step++) {
+    await locator.evaluate((el) => {
+      const more = document.createElement("div");
+      more.style.height = "20px";
+      el.append(more);
+    });
+    edges.push(await read());
+  }
+  return edges;
+}

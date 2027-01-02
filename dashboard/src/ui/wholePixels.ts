@@ -20,6 +20,17 @@ export function wholePixelShift(laidOut: number, zoom: number): number {
   return Math.round(((Math.round(laidOut) - laidOut) / zoom) * 64) / 64 || 0;
 }
 
+/** The shift to give an edge that already has `now`: the same one while it
+ *  still lands the edge on a whole pixel, a new one otherwise. An edge half a
+ *  pixel from both neighbours is the common case (a box of even width centred
+ *  in a window of odd width), and no two measures of it agree to the last
+ *  digit, so asking anew each time would move the box a pixel back and forth. */
+export function heldShift(laidOut: number, now: number, zoom: number): number {
+  const drawn = laidOut + now * zoom;
+  const holds = Math.abs(drawn - Math.round(drawn)) < 1 / 32 && Math.abs(now * zoom) < 0.5 + 1 / 32;
+  return now !== 0 && holds ? now : wholePixelShift(laidOut, zoom);
+}
+
 /** Where layout alone puts an edge, in screen pixels: the edge as drawn,
  *  with what the element's own transform and the shift already on it add
  *  taken back out. A transform that scales by `scale` about `origin` (from
@@ -75,8 +86,8 @@ export function useWholePixels(ref: RefObject<HTMLElement | null>, on: boolean):
     const place = () => {
       const at = laidOut(element, shift);
       if (!at) return;
-      const left = wholePixelShift(at.left, at.zoom);
-      const top = wholePixelShift(at.top, at.zoom);
+      const left = heldShift(at.left, shift.left, at.zoom);
+      const top = heldShift(at.top, shift.top, at.zoom);
       if (left === shift.left && top === shift.top) return;
       shift.left = left;
       shift.top = top;

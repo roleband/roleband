@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { laidOutEdge, useWholePixels, wholePixelShift } from "./wholePixels";
+import { heldShift, laidOutEdge, useWholePixels, wholePixelShift } from "./wholePixels";
 
 describe("wholePixelShift", () => {
   it("moves an edge to the nearest whole pixel, either way", () => {
@@ -28,6 +28,25 @@ describe("wholePixelShift", () => {
     expect(shift).toBe(Math.round((0.5 / 1.15) * 64) / 64);
     // As near the whole pixel as a 64th of the element's pixel reaches.
     expect(Math.abs(455.5 + shift * 1.15 - 456)).toBeLessThanOrEqual(1.15 / 128);
+  });
+});
+
+describe("heldShift", () => {
+  it("keeps the side it chose for an edge half a pixel from both, whichever way the next measure leans", () => {
+    expect(wholePixelShift(440.5 - 0.00002, 1)).toBe(-0.5);
+    expect(heldShift(440.5 - 0.00002, 0.5, 1)).toBe(0.5);
+    expect(heldShift(440.5 + 0.00002, -0.5, 1)).toBe(-0.5);
+  });
+
+  it("keeps it for a magnified element, whose shift reaches the pixel only to a 64th of its own", () => {
+    const first = wholePixelShift(543.5, 1.15);
+    expect(heldShift(543.5 - 0.004, first, 1.15)).toBe(first);
+  });
+
+  it("asks anew once the edge has moved off the pixel, or has no shift yet", () => {
+    expect(heldShift(120.75, 0.5, 1)).toBe(0.25);
+    expect(heldShift(390, 0.5, 1)).toBe(0);
+    expect(heldShift(440.5, 0, 1)).toBe(0.5);
   });
 });
 
@@ -100,6 +119,37 @@ describe("useWholePixels", () => {
     window.dispatchEvent(new Event("resize"));
     expect(box.style.left).toBe("");
     expect(box.style.top).toBe("0.25px");
+  });
+
+  it("holds its place when the box is measured again a hair away from half a pixel", () => {
+    placeAt(440.5, 147.25);
+    render(<Held on />);
+    const box = screen.getByTestId("box");
+    vi.restoreAllMocks();
+    placeAt(440.5 - 0.00002, 157.25);
+    window.dispatchEvent(new Event("resize"));
+    expect(box.style.left).toBe("0.5px");
+    expect(box.style.top).toBe("-0.25px");
+  });
+
+  it("measures again when the box itself changes size", () => {
+    const observed: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly changed: () => void) {}
+      observe() { observed.push(this.changed); }
+      disconnect() { observed.length = 0; }
+    });
+    placeAt(440, 147.25);
+    const { unmount } = render(<Held on />);
+    const box = screen.getByTestId("box");
+    expect(observed).toHaveLength(1);
+    vi.restoreAllMocks();
+    placeAt(440, 137.5);
+    observed[0]();
+    expect(box.style.top).toBe("0.5px");
+    unmount();
+    expect(observed).toHaveLength(0);
+    vi.unstubAllGlobals();
   });
 
   it("writes nothing while off, and takes its shift back when turned off", () => {

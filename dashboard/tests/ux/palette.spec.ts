@@ -15,7 +15,7 @@ import {
   syncStartedFixture,
 } from "../../src/test/fixtures";
 import { msg } from "../../src/test/msg";
-import { offWholePixels, WHOLE } from "./geometry";
+import { edgesWhileGrowing, offWholePixels, WHOLE } from "./geometry";
 import { expectOnTop, pointAndClick } from "./paint";
 
 const emptyDemand = {
@@ -121,6 +121,11 @@ test("a window on the standard stands on whole pixels, magnified as it is", asyn
     }, { message: `at ${size.width} by ${size.height}` }).toBeLessThan(WHOLE);
   }
   expect((await offWholePixels(capture)).shifted, "the browser's own place was between pixels").toBe(true);
+
+  // A step that changes the window's height keeps its top edge and its left:
+  // half a pixel from either neighbour, a new measure must not pick the other.
+  const edges = await edgesWhileGrowing(capture);
+  expect(edges, "both edges hold").toEqual([edges[0], edges[0], edges[0], edges[0]]);
 });
 
 /* Quick capture: a next step added to a role from a tab that is not the

@@ -17,7 +17,7 @@ import {
 import { installSettingsRoutes, intelligence, intelligenceFit, otherLocalModelProfile } from "./settingsHarness";
 import { msg } from "../../src/test/msg";
 import { bootPseudo } from "./pseudoScan";
-import { expectFullyVisible, hiddenEdges, laidOut, offWholePixels, overlapping, WHOLE } from "./geometry";
+import { edgesWhileGrowing, expectFullyVisible, hiddenEdges, laidOut, offWholePixels, overlapping, WHOLE } from "./geometry";
 
 test.beforeEach(async ({ page }) => {
   await installSettingsRoutes(page);
@@ -941,6 +941,14 @@ test("a centred window stands on whole pixels, whatever the size of the browser 
   }
   // The control: at one of these sizes the browser's own place was between pixels.
   if (!isMobile) expect(shifted, "a size that needed the shift").toBe(true);
+
+  // Content that grows moves a centred window's top, which is measured anew,
+  // but never its left edge: on an odd width that edge is half a pixel from
+  // either neighbour, and a new measure must not pick the other one.
+  const edges = await edgesWhileGrowing(customize);
+  const [left] = edges[0].split(", ");
+  expect(edges.map((edge) => edge.split(", ")[0]), "the left edge holds").toEqual([left, left, left, left]);
+  for (const edge of edges) for (const at of edge.split(", ")) expect(Math.abs(+at - Math.round(+at)), `whole at ${edge}`).toBeLessThan(WHOLE);
 });
 
 test("the clipping check sees a box that cuts a child off, and what escapes it", async ({ page }) => {
