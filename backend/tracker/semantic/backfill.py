@@ -40,7 +40,12 @@ from tracker.content import fingerprint_content
 from tracker.db.models import Job
 from tracker.db.session import commit_in_batches, session_scope
 from tracker.osnotify import banner, notify
-from tracker.platform.locks import advisory_unlock, try_advisory_lock
+from tracker.platform.locks import (
+    advisory_unlock,
+    release_dedicated_advisory_lock,
+    take_dedicated_advisory_lock,
+    try_advisory_lock,
+)
 from tracker.semantic import provision
 from tracker.semantic.aim import refresh_aim_vector
 from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs, get_model
@@ -81,24 +86,24 @@ async def run(
 ) -> dict:
     """Hold the re-embed lock for the whole pass, then do the work.
 
-    The lock is taken on its own long-lived session because a Postgres advisory
-    lock lives on the connection that took it — taking it inside one of the
-    short scopes below would release it the moment that scope closed, which is
-    most of the run.
+    The lock is taken on a connection of its own because a Postgres advisory
+    lock lives on the connection that took it: taken inside one of the short
+    scopes below, it would go back to the pool with that scope's connection.
     """
     key = get_settings().reembed_lock_key
-    async with session_scope() as holder:
-        if not await try_advisory_lock(holder, key):
-            raise AlreadyEmbedding(
-                "another embedder is already running; two would rewrite the same vectors"
-            )
-        try:
-            return await _run_locked(
-                open_only=open_only, refresh=refresh, embed=embed,
-                provision_first=provision_first,
-            )
-        finally:
-            await advisory_unlock(holder, key)
+    async with session_scope() as session:
+        lock = await take_dedicated_advisory_lock(session.bind, key)
+    if lock is None:
+        raise AlreadyEmbedding(
+            "another embedder is already running; two would rewrite the same vectors"
+        )
+    try:
+        return await _run_locked(
+            open_only=open_only, refresh=refresh, embed=embed,
+            provision_first=provision_first,
+        )
+    finally:
+        await release_dedicated_advisory_lock(lock, key)
 
 
 async def _run_locked(

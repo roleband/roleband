@@ -6,8 +6,10 @@ scan read is upserted, a listed key the source could not build
 the rest gone. Current state, never history: `first_seen_at` is set once,
 `gone_at` clears on reappearance.
 
-A steady board costs no row churn: an upsert rewrites a row only when its
-content changed, it was gone, or its last touch is older than the touch window.
+A steady board costs no writes: a row is upserted only when its content
+changed, it was gone, or its last touch is older than the touch window. The
+rest are left out of the statement (`_settled`), because Postgres locks every
+row an upsert conflicts with, and a lock writes the row's page as an update does.
 Commits nothing; the caller holds the company's transaction. The one writer
 that commits is `reclassify_inventory`, which rewrites the whole table after a
 classifier change and so saves chunk by chunk.
@@ -123,6 +125,21 @@ def _needs_touch(stale_before: datetime, incoming_run):
     )
 
 
+async def _settled(
+    session, batch: Sequence[InventoryRow], *, stale_before: datetime, run_id: int | None
+) -> Set[str]:
+    """The keys in `batch` whose stored row an upsert would leave as it is: the
+    same content, and nothing `_needs_touch` asks for."""
+    content = {row.dedupe_key: row.content_hash for row in batch}
+    stored = await session.execute(
+        select(PostingInventory.dedupe_key, PostingInventory.content_hash).where(
+            PostingInventory.dedupe_key == any_(literal(list(content), ARRAY(Text))),
+            not_(_needs_touch(stale_before, literal(run_id, Integer))),
+        )
+    )
+    return {key for key, content_hash in stored if content_hash == content[key]}
+
+
 async def write_inventory(
     session,
     *,
@@ -149,9 +166,13 @@ async def write_inventory(
     written = 0
     items = list(rows.values())
     for start in range(0, len(items), _BATCH):
+        batch = items[start:start + _BATCH]
+        settled = await _settled(session, batch, stale_before=stale_before, run_id=run_id)
+        due = [row for row in batch if row.dedupe_key not in settled]
+        if not due:
+            continue
         stmt = insert(PostingInventory).values([
-            _values(row, company=company, binding_id=binding_id, run_id=run_id, now=now)
-            for row in items[start:start + _BATCH]
+            _values(row, company=company, binding_id=binding_id, run_id=run_id, now=now) for row in due
         ])
         stmt = stmt.on_conflict_do_update(
             index_elements=[PostingInventory.dedupe_key],

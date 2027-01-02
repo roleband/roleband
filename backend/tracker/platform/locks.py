@@ -92,12 +92,18 @@ async def take_dedicated_advisory_lock(
     is held; and a cancellation can catch the connection mid-query, so the
     unlock fails. Either way the next run cannot take the lock. A connection
     that runs nothing else has neither problem. Release it with
-    :func:`release_dedicated_advisory_lock`."""
+    :func:`release_dedicated_advisory_lock`.
+
+    The transaction that took the lock is ended here, and the lock stays with
+    the connection. Left open, it would keep every row version replaced since,
+    in every table, for as long as the lock is held: vacuum could remove none of
+    them and the tables would grow."""
     connection = await engine.connect()
     try:
         if await try_advisory_lock(
             connection, key, wait_seconds=wait_seconds, retry_seconds=retry_seconds
         ):
+            await connection.commit()
             return connection
     except BaseException:
         await connection.invalidate()
