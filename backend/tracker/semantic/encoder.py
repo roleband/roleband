@@ -1,5 +1,8 @@
 """ONNX embedding encoder — the whole inference runtime, no torch anywhere.
 
+Runs in a process of its own (`encoder_worker.py`); everything else reaches it
+through `embed.get_model`.
+
 Drives the pinned graph with `onnxruntime` + `tokenizers` only. Every runtime
 choice here was measured, not assumed:
 
@@ -14,6 +17,9 @@ choice here was measured, not assumed:
   memory growth and runs an 8 GB machine out of memory. This is a memory cliff,
   not a slope: never expose batch size as a setting or a default someone can
   raise.
+- The runtime gives a text's working memory back after it
+  (`enable_memory_arena_shrinkage`). By default it keeps the most any text has
+  needed, which for a long posting is several times the weights.
 """
 
 from __future__ import annotations
@@ -47,6 +53,8 @@ class OnnxEncoder:
         self._session = ort.InferenceSession(
             model_path, sess_options=options, providers=["CPUExecutionProvider"]
         )
+        self._run_options = ort.RunOptions()
+        self._run_options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
         self._input_names = {i.name for i in self._session.get_inputs()}
         logger.info(
             "loaded %s (%s): dim=%d window=%d pooling=%s",
@@ -76,7 +84,7 @@ class OnnxEncoder:
             feeds["attention_mask"] = mask
         if "token_type_ids" in self._input_names:
             feeds["token_type_ids"] = np.zeros_like(ids)
-        hidden = self._session.run(None, feeds)[0]  # [1, tokens, dim]
+        hidden = self._session.run(None, feeds, self._run_options)[0]  # [1, tokens, dim]
 
         if self.spec.pooling == "cls":
             vec = hidden[0, 0].astype(np.float64)

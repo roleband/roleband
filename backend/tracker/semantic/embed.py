@@ -13,7 +13,9 @@ API paths return no vector and the board falls back to lexical + first_seen —
 never an error dialog. The pipeline embed pass, by contrast, fails honestly
 (`ModelNotReady` -> fatal pass) so missing coverage is visible, not silent.
 
-The encoder is a heavy singleton loaded lazily on first use.
+The model runs in a process of its own (`encoder_process.py`), started on first
+use and closed when idle, so neither the API nor a scan holds its memory between
+uses. Each of them has its own, and a scan never delays a search.
 
 Encoding never runs on the caller's event loop. A document takes long enough
 that a corpus-sized batch would hold the loop for the better part of an hour,
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Collection
 
 from sqlalchemy import func, or_, select
@@ -36,12 +39,19 @@ from tracker.db.models import Job
 from tracker.platform import preparation
 from tracker.platform.paths import DATA_DIR, PACKAGED
 from tracker.semantic import provision
-from tracker.semantic.encoder import OnnxEncoder
+from tracker.semantic.encoder_process import EncoderFailed, EncoderProcess, worker_command
 from tracker.semantic.manifest import spec_for
 
 logger = logging.getLogger(__name__)
 
-_model: OnnxEncoder | None = None
+#: How long the model stays loaded after its last text. Short for work that
+#: encodes in bursts and moves on: a scan, a backfill, a script.
+IDLE_SECONDS = 10.0
+#: In the API, where the next search may be minutes away and would wait for a load.
+API_IDLE_SECONDS = 300.0
+
+_idle_seconds = IDLE_SECONDS
+_model: EncoderProcess | None = None
 _warming = False
 
 
@@ -59,8 +69,15 @@ PROVENANCE_KEY = "embedding_provision"
 EMBED_COMMIT_BATCH = 200
 
 
-def get_model() -> OnnxEncoder:
-    """Lazily load and cache the ONNX encoder for the configured model.
+def keep_loaded_for(seconds: float) -> None:
+    """How long this process keeps an idle model. Set before the first use."""
+    global _idle_seconds
+    _idle_seconds = seconds
+
+
+def get_model() -> EncoderProcess:
+    """The configured model's encoder, one per process. Cheap: the model loads
+    when a text needs it.
 
     Raises `provision.ModelNotReady` when artifacts are absent or fail
     verification — provisioning belongs to `warm_model`/install pre-warm,
@@ -71,25 +88,34 @@ def get_model() -> OnnxEncoder:
         spec = spec_for(get_settings().embedding_model)
         tier = provision.resolve_tier()
         provision.require_ready(spec, tier)
-        _model = OnnxEncoder(
-            spec,
-            tier,
-            str(provision.artifact_path(spec, spec.tiers[tier])),
-            str(provision.artifact_path(spec, spec.tokenizer)),
+        _model = EncoderProcess(
+            worker_command(
+                spec,
+                tier,
+                str(provision.artifact_path(spec, spec.tiers[tier])),
+                str(provision.artifact_path(spec, spec.tokenizer)),
+            ),
+            tier=tier,
+            idle_seconds=_idle_seconds,
         )
     return _model
 
 
 def reset_model() -> None:
-    """Drop the cached encoder so the next call reloads at the current tier.
+    """Drop the cached encoder so the next call loads at the current tier.
 
     A tier switch changes which graph `get_model` should open, and the API
     process outlives the switch — without this the user would keep querying
     through the old artifact until the next restart, against a corpus being
     re-embedded through the new one.
+
+    The old one closes on a thread of its own: it may be on a long text, and
+    callers are on the event loop.
     """
     global _model
-    _model = None
+    dropped, _model = _model, None
+    if dropped is not None:
+        threading.Thread(target=dropped.close, name="close-embedding-model", daemon=True).start()
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
@@ -105,8 +131,8 @@ async def embed_query(text: str) -> list[float]:
     Query and document embeddings must come from the same model (one space for
     every consumer); the spec decides whether a query prefix applies. Blocking
     CPU work runs in a threadpool to avoid stalling FastAPI's loop. If weights
-    are not provisioned yet this returns [] — search degrades to lexical, the
-    board never blanks. Tests patch this to avoid loading the model.
+    are not provisioned yet, or the model fails, this returns [] — search
+    degrades to lexical, the board never blanks. Tests patch this to avoid loading the model.
     """
     return (await embed_query_with_tier(text))[0]
 
@@ -126,6 +152,9 @@ async def embed_query_with_tier(text: str) -> tuple[list[float], str | None]:
             return model.encode([text], kind="query")[0], model.tier
         except provision.ModelNotReady:
             logger.warning("embedding model not provisioned; query runs lexical-only")
+            return [], None
+        except EncoderFailed:
+            logger.warning("embedding model failed; query runs lexical-only", exc_info=True)
             return [], None
 
     return await run_in_threadpool(_encode)
@@ -173,7 +202,7 @@ async def _warm_model() -> None:
             provision.ensure_artifacts(spec, tier, progress=progress)
         else:
             provision.ensure_artifacts(spec, tier)
-        get_model()
+        get_model().open()
         if PACKAGED:
             state = provision.progress_state(spec, tier)
             preparation.update(DATA_DIR, model="ready", downloaded_bytes=state.total_bytes,

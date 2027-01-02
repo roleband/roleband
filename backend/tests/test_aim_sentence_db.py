@@ -36,6 +36,9 @@ class _Model:
             raise provision.ModelNotReady("not downloaded")
         return self
 
+    def open(self):
+        pass
+
     def encode(self, texts, *, kind):
         assert kind == "query"
         self.encoded.extend(texts)

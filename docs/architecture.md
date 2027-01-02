@@ -1495,6 +1495,13 @@ CPU), downloaded once from a pinned revision and checked against our sha256 per
 file (`backend/tracker/semantic/manifest.py`). Vectors live in pgvector;
 embeddings and similarity are post-passes.
 
+The model runs in a process of its own, started by whichever process needs a
+vector and closed when idle: after five minutes for the API, ten seconds for a
+scan or any other job (`backend/tracker/semantic/encoder_process.py`,
+[0089](decisions/0089-the-embedding-model-runs-in-its-own-process.md)). The API
+and a scan each start their own, so a scan never delays a search. A search ranks
+by words alone when the model fails.
+
 **The aim sentence** (Settings > Intelligence) and the vector that ranks by it
 have one reader and writer, `backend/tracker/semantic/aim.py`. The sentence is
 kept with the person's levels whether or not the model is ready; the vector is

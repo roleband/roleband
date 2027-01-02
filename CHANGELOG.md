@@ -6,6 +6,11 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+- **Much less memory in use.** The model that matches postings to you now opens when
+  it is needed and closes afterwards. A scan gives back up to about 3 GB once its new
+  postings are read, and the app holds about half a gigabyte less between searches.
+  The first search after a quiet spell can take about a second longer.
+
 ## [0.5.5]
 
 What you tell your assistant is kept for the next CV, and what you sent is kept with

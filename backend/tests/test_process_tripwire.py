@@ -86,6 +86,17 @@ SPAWNS = frozenset(
     }
 )
 
+#: Frozen too, but no escape surface: a module whose child is its own code over
+#: its own pipes, ends with the process that started it, and touches nothing of
+#: the person's. A test that reaches one does what it would have done in process.
+#: `no_escape` refuses these children like any other.
+CONTAINED = frozenset(
+    {
+        # The embedding model, which encodes the text it is sent.
+        "tracker.semantic.encoder_process",
+    }
+)
+
 #: Not a process, but the other irreversible act: a request here is billed to the
 #: user's account (the egress switch stands in front of it).
 BILLS = frozenset({"tracker.cloud_llm.client"})
@@ -437,7 +448,7 @@ def _offenders(directory: Path, routes: dict[str, set[str]]) -> dict[str, list[s
 
 
 def test_every_module_that_can_spawn_a_process_is_named():
-    assert _spawning_modules() == set(SPAWNS), (
+    assert _spawning_modules() == SPAWNS | CONTAINED, (
         "a module gained or lost a process primitive; classify it (and mark the "
         "suites that reach it) rather than editing SPAWNS blind"
     )
