@@ -8,6 +8,7 @@ prints the arguments it was given, so a case sees exactly what the shim runs.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -129,6 +130,57 @@ def test_a_tilde_in_path_is_not_the_home_folder(home, monkeypatch):
     folder = home / ".local" / "bin"
     folder.mkdir(parents=True)
     assert not command_shim.directory_on_path(folder, "/usr/bin:~/.local/bin")
+
+
+@pytest.mark.parametrize(("shell", "present", "expected"), [
+    ("/bin/zsh", [], ".zshrc"),
+    ("/opt/homebrew/bin/bash", [], ".bash_profile"),
+    # A login bash reads the first of these alone, so a new .bash_profile would turn a .profile off.
+    ("/bin/bash", [".profile"], ".profile"),
+    ("/bin/bash", [".profile", ".bash_login"], ".bash_login"),
+    ("/opt/homebrew/bin/fish", [".zshrc"], None),
+    ("", [".zshrc"], None),
+])
+def test_the_profile_is_the_one_the_persons_shell_reads(home, shell, present, expected):
+    for name in present:
+        (home / name).write_text("")
+    assert command_shim.profile_path(home, {"SHELL": shell}) == (home / expected if expected else None)
+
+
+def test_zsh_reads_its_profile_where_zdotdir_says(home, tmp_path):
+    environ = {"SHELL": "/bin/zsh", "ZDOTDIR": str(tmp_path / "zsh")}
+    assert command_shim.profile_path(home, environ) == tmp_path / "zsh" / ".zshrc"
+
+
+@pytest.mark.parametrize("before", ["", "alias ll='ls -l'\n", "alias ll='ls -l'", f"# {command_shim.PATH_LINE}\n"])
+@pytest.mark.parametrize("shell", ["zsh", "bash"])
+def test_a_shell_that_reads_the_line_finds_the_command(home, before, shell):
+    program = shutil.which(shell)
+    if program is None:
+        pytest.skip(f"{shell} is not installed")
+    shim = command_shim.shim_path(home)
+    shim.parent.mkdir(parents=True)
+    shim.write_text("#!/bin/sh\necho found\n")
+    shim.chmod(0o755)
+    profile = home / "profile"
+    profile.write_text(before)
+
+    def run() -> subprocess.CompletedProcess[str]:
+        return subprocess.run([program, "-c", '. "$HOME/profile"; roleband'], capture_output=True, text=True,
+                              timeout=10, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+
+    assert run().returncode == 127, "the control: without the line the command is not found"
+    after = command_shim.with_path_line(before)
+    assert after.startswith(before) and command_shim.PATH_COMMENT in after
+    profile.write_text(after)
+    result = run()
+    assert (result.returncode, result.stdout) == (0, "found\n"), result.stderr
+    assert command_shim.with_path_line(after) == after
+
+
+def test_the_path_the_app_shows_is_the_one_it_writes(home, monkeypatch):
+    monkeypatch.setenv("HOME", str(home))
+    assert Path(command_shim.SHOWN).expanduser() == command_shim.shim_path(home)
 
 
 # --------------------------------------------------------------------------- #

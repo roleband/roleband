@@ -5494,7 +5494,8 @@ export interface components {
         /**
          * AgentAccessResponse
          * @description Both gates as saved, the choice for every data category and action
-         *     group, the command that connects each agent host, and each app's state.
+         *     group, the command that connects each agent host, the one an assistant runs
+         *     to connect itself, and each app's state.
          *
          *     `categories` and `groups` name every category and group, a missing choice
          *     filled in as open. A group reads as off while the connection is on and
@@ -5511,6 +5512,8 @@ export interface components {
             };
             /** Connect */
             connect: components["schemas"]["AgentConnectCommand"][];
+            /** Connect Self */
+            connect_self: string;
             /** Enabled */
             enabled: boolean;
             /** Groups */

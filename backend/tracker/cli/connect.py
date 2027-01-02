@@ -16,6 +16,12 @@ removes nothing, keeps a dated backup beside it before the first change, and cha
 on a second run. A value the person set the other way, or a layout this command cannot edit
 safely, is theirs to change: the command stops with `approval_required` and touches nothing.
 
+A host runs the command by its name, and macOS does not search the folder the app writes it to
+(`command_shim`). Where that folder is not on PATH, `--apply` also adds the line that puts it there
+to the person's shell profile, last of all: a profile it cannot read or write costs the rest of the
+connection nothing, and the person is shown the line instead. `--no-shell-profile` leaves the
+profile alone and shows the line too.
+
 HOST may be left out when the command runs inside a host: each host names itself in a variable
 it sets in every command it runs (`running_host`), so the person can ask the assistant to connect
 itself. In a plain terminal no host is named that way, and HOST is required.
@@ -116,6 +122,8 @@ def register(command: Callable[[str, str], argparse.ArgumentParser]) -> None:
                       help="show what would change; change nothing")
     mode.add_argument("--apply", dest="connect_mode", action="store_const", const="apply",
                       help="make those changes, keeping a backup of each changed file")
+    sub.add_argument("--no-shell-profile", action="store_true",
+                     help="leave your shell profile alone; show the line that puts roleband on your PATH instead")
     # Asks no engine: the client answers it as it answers --offline.
     sub.set_defaults(offline=True)
 
@@ -133,6 +141,8 @@ class FileChange:
     #: The bytes read, so a write can tell that someone else changed the file meanwhile.
     raw: bytes | None
     notes: list[str] = field(default_factory=list)
+    #: The unchanged lines the diff shows around each change.
+    context: int = 3
 
     @property
     def action(self) -> str:
@@ -510,12 +520,13 @@ def _diff(change: FileChange) -> list[str]:
 
     if change.action == "unchanged":
         return []
-    before = (change.before or "").splitlines(keepends=True)
-    after = change.after.splitlines(keepends=True)
+    # Without their line ends, a last line that had none is not shown as changed.
+    before = (change.before or "").splitlines()
+    after = change.after.splitlines()
     label = str(change.path)
     lines = difflib.unified_diff(before, after, fromfile=label if change.before is not None else "/dev/null",
-                                 tofile=label)
-    return [line.rstrip("\n") for line in lines]
+                                 tofile=label, n=change.context, lineterm="")
+    return list(lines)
 
 
 # --------------------------------------------------------------------------- #
@@ -543,13 +554,37 @@ def _shim() -> dict[str, Any]:
     notes = []
     if not present:
         notes.append(f"{path} is not there yet: open the RoleBand app once and it writes the command.")
-    if not on_path:
-        notes.append(
-            f"{path.parent} is not on your PATH, so a host finds `roleband` only by its full path, which the "
-            "rule above does not match. Add it to PATH in your shell profile, for example: "
-            'export PATH="$HOME/.local/bin:$PATH"'
-        )
     return {"path": str(path), "present": present, "on_path": on_path, "notes": notes}
+
+
+def _path_note(command: Mapping[str, Any]) -> str:
+    return (
+        f"{Path(command['path']).parent} is not on your PATH, so a host finds `roleband` only by its full path, "
+        "which the rule above does not match. Add it to PATH in your shell profile, for example: "
+        f"{command_shim.PATH_LINE}"
+    )
+
+
+def _shell_profile(command: Mapping[str, Any], environ: Mapping[str, str], mode: str) -> FileChange | None:
+    """The change that puts the command's folder on PATH, or None where the person is shown the
+    line instead: no command there to find, a shell this line is not for, or a profile that
+    cannot be read as text."""
+    if sys.platform == "win32" or not command["present"]:
+        return None
+    path = command_shim.profile_path(_home(), environ)
+    if path is None:
+        return None
+    try:
+        before, raw = _read(path)
+    except ClientError:
+        return None
+    notes = ["Open a new terminal window, and restart the assistant, for this to take effect. Until then the "
+             f"command runs as {command_shim.SHOWN}."]
+    if mode == "print":
+        notes.append("--no-shell-profile leaves this file as it is.")
+    # A profile often holds keys and tokens, and an assistant may read this answer: the diff shows
+    # the added lines alone.
+    return FileChange(path, before, command_shim.with_path_line(before or ""), raw, notes, context=0)
 
 
 def _host(named: str | None, environ: Mapping[str, str]) -> tuple[str, bool]:
@@ -571,7 +606,8 @@ def _host(named: str | None, environ: Mapping[str, str]) -> tuple[str, bool]:
 def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     if _trial():
         raise ClientError("invalid_arguments", "Trial commands use explicit synthetic contexts and do not configure assistant hosts.")
-    host, detected = _host(args.host, os.environ if environ is None else environ)
+    environ = os.environ if environ is None else environ
+    host, detected = _host(args.host, environ)
     if host not in HOSTS:
         untested = host in UNTESTED
         raise ClientError(
@@ -582,7 +618,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
         )
     if host == "claude-code":
         base = claude_dir()
-        changes = [_claude_settings(base / "settings.json", os.environ if environ is None else environ)]
+        changes = [_claude_settings(base / "settings.json", environ)]
     else:
         base = codex_dir()
         changes = [_codex_config(base / "config.toml")]
@@ -591,6 +627,10 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
     except OSError as error:
         raise ClientError("internal_error", f"This client's skill files cannot be read ({error.strerror or error}).",
                           details={"path": error.filename}) from None
+    command = _shim()
+    profile = None
+    if not command["on_path"] and not getattr(args, "no_shell_profile", False):
+        profile = _shell_profile(command, environ, args.connect_mode)
     apply = args.connect_mode == "apply"
     backups: dict[str, str | None] = {}
     applied: list[str] = []
@@ -611,6 +651,17 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
                 details={"path": error.filename, "applied": applied,
                          "backups": [backup for backup in backups.values() if backup]},
             ) from None
+        if profile is not None:
+            try:
+                backups[str(profile.path)] = _write(profile)
+            except (OSError, ClientError):
+                profile = None
+    if profile is not None:
+        changes.append(profile)
+        # The profile that puts the command on PATH from the next terminal window on.
+        command["profile"] = str(profile.path)
+    elif not command["on_path"] and sys.platform != "win32":
+        command["notes"].append(_path_note(command))
     changed = (any(change.action != "unchanged" for change in changes)
                or any(skill.action in ("install", "update") for skill in skills))
     credential = _credential(args, host) if apply else None
@@ -634,7 +685,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
             for change in changes
         ],
         "skills": [_skill_view(skill) for skill in skills],
-        "command": _shim(),
+        "command": command,
         # With --apply: the app's credential for the context's engine (decision 0048).
         "credential": credential,
     }
@@ -697,7 +748,10 @@ def human_lines(data: dict[str, Any], escape: Callable[[object], str]) -> list[s
     lines.extend(f"  {escape(skill['path'])}: {escape(skill['summary'])}" for skill in data["skills"])
     command = data["command"]
     state = "present" if command["present"] else "missing"
-    lines.append(f"  {escape(command['path'])}: {state}, {'on' if command['on_path'] else 'not on'} PATH")
+    reached = "on PATH" if command["on_path"] else "not on PATH"
+    if data["applied"] and command.get("profile"):
+        reached = "on PATH in a new terminal window"
+    lines.append(f"  {escape(command['path'])}: {state}, {reached}")
     lines.extend(f"    note: {escape(note)}" for note in command["notes"])
     credential = data.get("credential")
     if credential is not None:

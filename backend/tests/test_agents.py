@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import shlex
 from datetime import UTC, datetime
 
 import pytest
@@ -77,19 +76,24 @@ def test_agent_access_defaults_off_and_round_trips_both_gates():
     }
 
 
-def test_settings_offers_the_connect_command_for_exactly_the_hosts_connect_sets_up():
+@pytest.mark.parametrize(("platform", "program"), [
+    ("darwin", "~/.local/bin/roleband"), ("linux", "roleband"), ("win32", "roleband")])
+def test_settings_offers_the_connect_command_for_exactly_the_hosts_connect_sets_up(monkeypatch, platform, program):
     """The card's commands are what `roleband connect` accepts: a host the
     command does not set up would hand the person a command that refuses, and a
-    host it sets up without a tile would be unreachable from Settings."""
+    host it sets up without a tile would be unreachable from Settings. On a Mac
+    each names the command's own path, unquoted so the shell reads its `~`."""
+    monkeypatch.setattr("tracker.api.routers.intelligence.sys.platform", platform)
     state = _agent_connection_state(AgentAccessConfig(enabled=True, allow_writes=False), [])
 
     assert (state["enabled"], state["allow_writes"]) == (True, False)
     assert [item["host"] for item in state["connect"]] == list(connect.HOSTS)
     for item in state["connect"]:
-        assert shlex.split(item["command"]) == ["roleband", "connect", item["host"], "--apply"]
+        assert item["command"] == f"{program} connect {item['host']} --apply"
+    assert state["connect_self"] == f"{program} connect --apply"
     # The control: a host `connect` refuses as unmeasured is never offered.
     assert connect.UNTESTED and not set(connect.UNTESTED) & {item["host"] for item in state["connect"]}
-    assert set(state) == {"enabled", "allow_writes", "categories", "groups", "connect", "apps"}
+    assert set(state) == {"enabled", "allow_writes", "categories", "groups", "connect", "connect_self", "apps"}
     assert "api_key" not in str(state).lower() and "token" not in str(state).lower()
 
 

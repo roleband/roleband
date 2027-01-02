@@ -1019,7 +1019,7 @@ describe("assistants card", () => {
       await waitFor(() => expect(connected).toBeEnabled());
       await userEvent.click(connected);
       let dialog = screen.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
-      expect(within(dialog).getByText("roleband connect claude-code --apply")).toBeInTheDocument();
+      expect(within(dialog).getByText("~/.local/bin/roleband connect claude-code --apply")).toBeInTheDocument();
       expect(within(dialog).queryByRole("radio")).toBeNull();
       await userEvent.click(within(dialog).getByRole("button", { name: msg("ai-assistants-card-done") }));
 

@@ -428,7 +428,8 @@ def test_the_sentences_first_setup_hands_the_person_carry_a_phrase_the_skill_ans
     connected = _message(locale, "profile.ftl", "profile-setup-assistant-sentence-connected")
     assert "RoleBand" in connected and radar in connected, connected
     whole = _message(locale, "profile.ftl", "profile-setup-assistant-sentence")
-    assert "`roleband connect --apply`" in whole and radar in whole, whole
+    # The engine names the command, by its full path on a Mac.
+    assert "`{ $command }`" in whole and radar in whole, whole
 
 
 # --------------------------------------------------------------------------- #

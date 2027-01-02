@@ -51,6 +51,7 @@ import {
   AccessLine,
   DotField,
   Glow,
+  connectSelf,
   Invitation,
   PictureArrow,
   SayField,
@@ -418,7 +419,7 @@ export function AssistantSetup() {
             access={access}
             kind={kind}
             onAccess={saved}
-            sentence={profileSetupAssistantSentence()}
+            sentence={profileSetupAssistantSentence({ command: connectSelf(access) })}
             connected={profileSetupAssistantSentenceConnected()}
             accessLine={profileSetupAssistantAccess()}
           />

@@ -24,7 +24,7 @@ vi.mock("../../api", async (importOriginal) => ({
 let stats: Pick<Stats, "new_today"> | null = null;
 vi.mock("../../context/MissionState", () => ({ useMissionStats: () => stats }));
 
-const SENTENCE = msg("picks-onboard-sentence");
+const SENTENCE = msg("picks-onboard-sentence", { command: "~/.local/bin/roleband connect --apply" });
 const SHORT = msg("picks-onboard-sentence-connected");
 const copyField = (text: string) => screen.getByRole("button", { name: msg("shared-copy-text", { text }) });
 const queryCopyField = (text: string) => screen.queryByRole("button", { name: msg("shared-copy-text", { text }) });
@@ -73,7 +73,7 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     await settle();
     expect(screen.getByRole("heading", { level: 2, name: msg("picks-onboard-headline") })).toBeVisible();
     expect(screen.getByText(msg("picks-onboard-line"))).toBeVisible();
-    expect(copyField(SENTENCE)).toHaveTextContent("roleband connect --apply");
+    expect(copyField(SENTENCE)).toHaveTextContent("~/.local/bin/roleband connect --apply");
     expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
     expect(screen.getByText(msg("picks-onboard-footnote"))).toBeVisible();
     const steps = screen.getByRole("list", { name: msg("shared-onboard-steps") });
@@ -324,12 +324,12 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     expect(screen.queryByRole("checkbox", { name: msg("ai-access-dialog-tuning-the-radar") })).toBeNull();
   });
 
-  it("shows no switch while access is unknown", async () => {
+  it("shows no switch, and the command by its bare name, while access is unknown", async () => {
     agentAccess.mockRejectedValue(new Error("engine away"));
     renderOnboarding();
     await settle();
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(copyField(SENTENCE)).toBeVisible();
+    expect(copyField(msg("picks-onboard-sentence", { command: "roleband connect --apply" }))).toBeVisible();
   });
 
   it("shows the switch on when the screen opens with assistant apps already allowed, as after a reload", async () => {
@@ -350,42 +350,42 @@ describe("TopPicksOnboarding before the conversation saves anything", () => {
     agentAccess.mockResolvedValue({
       ...access(),
       connect: [
-        { host: "claude-code", command: "roleband connect claude-code --apply" },
-        { host: "codex", command: "roleband connect codex --apply" },
+        { host: "claude-code", command: "~/.local/bin/roleband connect claude-code --apply" },
+        { host: "codex", command: "~/.local/bin/roleband connect codex --apply" },
       ],
     });
     renderOnboarding();
     await settle();
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-terminal") }));
     expect(queryCopyField(SENTENCE)).toBeNull();
-    expect(copyField("roleband connect claude-code --apply")).toBeVisible();
+    expect(copyField("~/.local/bin/roleband connect claude-code --apply")).toBeVisible();
     expect(screen.getByText(msg("picks-onboard-in-host", { host: "Claude Code" }), { selector: ".invite-terminal-label" })).toBeVisible();
     expect(copyField(SHORT)).toBeVisible();
     // Each field carries the app it is pasted into: Terminal for the command,
     // the chosen assistant for the sentence.
-    expect(terminalIn(copyField("roleband connect claude-code --apply"))).not.toBeNull();
-    expect(marksIn(copyField("roleband connect claude-code --apply"))).toEqual([]);
+    expect(terminalIn(copyField("~/.local/bin/roleband connect claude-code --apply"))).not.toBeNull();
+    expect(marksIn(copyField("~/.local/bin/roleband connect claude-code --apply"))).toEqual([]);
     expect(marksIn(copyField(SHORT))).toEqual(["claude-code"]);
     expect(terminalIn(copyField(SHORT))).toBeNull();
     // A screen reader hears where each goes: the marks are for the eye.
-    expect(copyField("roleband connect claude-code --apply")).toHaveAccessibleDescription(
+    expect(copyField("~/.local/bin/roleband connect claude-code --apply")).toHaveAccessibleDescription(
       msg("picks-onboard-in-terminal-host", { host: "Claude Code" }),
     );
     expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Claude Code" }));
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: msg("picks-onboard-terminal-host") }), "codex");
-    expect(copyField("roleband connect codex --apply")).toBeVisible();
+    expect(copyField("~/.local/bin/roleband connect codex --apply")).toBeVisible();
     expect(screen.getByText(msg("picks-onboard-in-host", { host: "Codex" }), { selector: ".invite-terminal-label" })).toBeVisible();
-    expect(terminalIn(copyField("roleband connect codex --apply"))).not.toBeNull();
+    expect(terminalIn(copyField("~/.local/bin/roleband connect codex --apply"))).not.toBeNull();
     expect(marksIn(copyField(SHORT))).toEqual(["codex"]);
-    expect(copyField("roleband connect codex --apply")).toHaveAccessibleDescription(
+    expect(copyField("~/.local/bin/roleband connect codex --apply")).toHaveAccessibleDescription(
       msg("picks-onboard-in-terminal-host", { host: "Codex" }),
     );
     expect(copyField(SHORT)).toHaveAccessibleDescription(msg("picks-onboard-in-host", { host: "Codex" }));
 
     await userEvent.click(screen.getByRole("button", { name: msg("picks-onboard-back") }));
     expect(copyField(SENTENCE)).toBeVisible();
-    expect(queryCopyField("roleband connect codex --apply")).toBeNull();
+    expect(queryCopyField("~/.local/bin/roleband connect codex --apply")).toBeNull();
   });
 });
 

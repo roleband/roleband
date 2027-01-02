@@ -393,10 +393,10 @@ describe("setup in the assistant", () => {
     expect(screen.getByRole("list", { name: msg("shared-onboard-steps") })).toHaveTextContent(
       `1${msg("picks-onboard-step-say")}2${msg("profile-setup-assistant-step-scan")}`,
     );
-    expect(copyField(msg("profile-setup-assistant-sentence"))).toBeVisible();
+    expect(copyField(msg("profile-setup-assistant-sentence", { command: agentAccessFixture.connect_self }))).toBeVisible();
     // Both assistants' marks lead the sentence inside its field.
-    expect(copyField(msg("profile-setup-assistant-sentence"))!.querySelectorAll(".ui-copy-field-lead .ui-company-icon")).toHaveLength(2);
-    expect(copyField(msg("profile-setup-assistant-sentence"))).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
+    expect(copyField(msg("profile-setup-assistant-sentence", { command: agentAccessFixture.connect_self }))!.querySelectorAll(".ui-copy-field-lead .ui-company-icon")).toHaveLength(2);
+    expect(copyField(msg("profile-setup-assistant-sentence", { command: agentAccessFixture.connect_self }))).toHaveAccessibleDescription(msg("picks-onboard-works-with"));
     expect(screen.getByText(msg("picks-onboard-waiting"))).toHaveAttribute("role", "status");
     expect(screen.getByRole("button", { name: msg("picks-onboard-terminal") })).toBeVisible();
     expect(screen.getByText(msg("profile-setup-assistant-footnote"))).toBeVisible();
@@ -416,7 +416,7 @@ describe("setup in the assistant", () => {
     renderAt(ASSISTANT_SETUP_PATH);
     await settle();
     expect(copyField(msg("profile-setup-assistant-sentence-connected"))).toBeVisible();
-    expect(copyField(msg("profile-setup-assistant-sentence"))).toBeNull();
+    expect(copyField(msg("profile-setup-assistant-sentence", { command: agentAccessFixture.connect_self }))).toBeNull();
     expect(screen.queryByRole("button", { name: msg("picks-onboard-terminal") })).toBeNull();
   });
 

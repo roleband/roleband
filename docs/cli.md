@@ -16,15 +16,17 @@ contributors.
    once, in a terminal:
 
    ```bash
-   roleband connect claude-code --apply
+   ~/.local/bin/roleband connect claude-code --apply
    ```
 
-   or `roleband connect codex --apply`. Then restart the assistant. You can
-   also let the assistant run commands and ask it to run `roleband connect
+   or the same with `codex`. Then restart the assistant. You can also let the
+   assistant run commands and ask it to run `~/.local/bin/roleband connect
    --apply` itself: inside an assistant, the command knows which one it is.
-   On a Mac the command lives in `~/.local/bin`, which must be on your `PATH`;
-   `connect` prints the line to add when it is not. On Windows, `roleband` runs
-   in PowerShell or Command Prompt with nothing else to install.
+   That is the command's full path on a Mac, which does not search
+   `~/.local/bin` by itself. `connect` adds the folder to your shell profile
+   ([what it writes](#the-command-on-your-path)), so in a new terminal window
+   `roleband` is enough. On Windows, type `roleband` from the start: it runs in
+   PowerShell or Command Prompt with nothing else to install.
 3. Ask your assistant about your search, such as "what's new on my radar?" It
    runs `roleband` for you. To try the command yourself:
 
@@ -230,6 +232,7 @@ roleband connect [HOST] [options]
 - `[HOST]`: claude-code or codex; left out inside a host, the host it runs in.
 - `--print`: show what would change; change nothing.
 - `--apply`: make those changes, keeping a backup of each changed file.
+- `--no-shell-profile`: leave your shell profile alone; show the line that puts roleband on your PATH instead.
 
 #### `roleband tools export`
 
@@ -1618,10 +1621,11 @@ How the operations and the command are built is in
    [Claude Code, Codex and your own scripts](#claude-code-codex-and-your-own-scripts).
 
    ```bash
-   roleband connect claude-code --apply
+   ~/.local/bin/roleband connect claude-code --apply
    ```
 
-   or `roleband connect codex --apply`. `--print` shows the change, and these
+   or the same with `codex`; on Windows and in a source checkout on Linux the
+   command is plain `roleband`. `--print` shows the change, and these
    costs, without making it. Any other host is refused as `unsupported_host`.
    The person can also ask the assistant itself to run `roleband connect
    --apply`: with no host named, the command connects the host it runs in,
@@ -1700,11 +1704,30 @@ under its key after a failure that left it unsent or its reply lost
 time remains after the pause before a resend; otherwise it answers the failure
 that happened. A natural-key write is not resent this way.
 
+### The command on your PATH
+
 The Mac app writes the `roleband` command to `~/.local/bin` each time it starts
 its engine. That folder must be on `PATH`, since the host runs the command by
-name and Claude Code's permission rule matches only `roleband `; `connect` says
-so when it is not, with the line to add to the shell profile
-(`export PATH="$HOME/.local/bin:$PATH"`). From a source checkout, `.venv/bin/python -m tracker.cli` in
+name and Claude Code's permission rule matches only `roleband `. macOS does not
+put it there, so the app shows the command by its full path, and when the folder
+is missing from `PATH`, `connect --apply` adds two lines to the end of the shell
+profile:
+
+```bash
+# Added by RoleBand: lets the terminal find the roleband command
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+For zsh the profile is `.zshrc` (in `ZDOTDIR` when that is set); for bash it is
+the first of `.bash_profile`, `.bash_login` and `.profile` that exists, else a
+new `.bash_profile`. The answer names the file and the backup kept beside it,
+and shows the added lines only, never the rest of the file. A terminal window
+or assistant that was already open finds `roleband` once it is opened again. To
+take it back, delete the two lines. With `--no-shell-profile`, for another shell
+such as fish, or where the profile cannot be changed, `connect` leaves the file
+as it is and shows the line to add.
+
+From a source checkout, `.venv/bin/python -m tracker.cli` in
 `backend/` runs the same client. The engine must be running: a command that
 cannot reach it fails with exit status 3, never with a stale answer.
 

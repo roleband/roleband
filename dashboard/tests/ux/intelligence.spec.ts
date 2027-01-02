@@ -457,7 +457,7 @@ test("assistants: one switch lets apps connect, its gear holds back from all app
   await setup.first().click();
   const dialog = page.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("roleband connect claude-code --apply", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("~/.local/bin/roleband connect claude-code --apply", { exact: true })).toBeVisible();
   await expect(dialog.getByText(msg("ai-assistants-card-run-this-once-in-a"), { exact: false })).toBeVisible();
   await expect(dialog.getByText(/mcpServers|codex mcp add/)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -545,7 +545,7 @@ test("assistants: each app is one row, its connection button and gear in line wi
   // Connected reopens the command, for a reconnect; the gear opens what the app gets.
   await claude.getByRole("button", { name: msg("ai-assistants-card-connected") }).click();
   const dialog = page.getByRole("dialog", { name: msg("ai-assistants-card-connect-claude-code") });
-  await expect(dialog.getByText("roleband connect claude-code --apply", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("~/.local/bin/roleband connect claude-code --apply", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
 });

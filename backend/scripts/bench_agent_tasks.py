@@ -1262,7 +1262,7 @@ def _strip_front_matter(text: str) -> str:
 def prepare_connect(run_dir: Path) -> dict:
     """What `roleband connect HOST --apply` writes for each host, applied to a
     folder of this run's own, and the skill it installs. The person's
-    `~/.claude` and `~/.codex` are never named."""
+    `~/.claude`, `~/.codex` and shell profile are never named."""
     record: dict[str, Any] = {}
     homes = {"claude-code": ("CLAUDE_CONFIG_DIR", run_dir / "connect" / "claude-code"),
              "codex": ("CODEX_HOME", run_dir / "connect" / "codex")}
@@ -1270,7 +1270,7 @@ def prepare_connect(run_dir: Path) -> dict:
         home.mkdir(parents=True, exist_ok=True)
         env = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "TMPDIR") if key in os.environ}
         env[variable] = str(home)
-        result = subprocess.run(_client_command("connect", host, "--apply", "--json"),
+        result = subprocess.run(_client_command("connect", host, "--apply", "--no-shell-profile", "--json"),
                                 capture_output=True, text=True, env=env, check=False)
         envelope = json.loads(result.stdout or "{}")
         if result.returncode != 0 or not envelope.get("ok"):

@@ -44,6 +44,13 @@ function connectedHosts(access: AgentAccessState | null): Host[] {
   return HOSTS.filter((host) => access?.apps.some((app: App) => app.app === host && app.connection === "connected"));
 }
 
+/** The command an assistant runs to connect itself, as the engine serves it:
+ *  on a Mac by its full path, which works before connecting has put it on
+ *  PATH. The bare name stands in until access is read. */
+export function connectSelf(access: AgentAccessState | null): string {
+  return access?.connect_self ?? /* not copy */ "roleband connect --apply";
+}
+
 /** A setup conversation saves through changes in the "Tuning the radar"
  *  group: the engine refuses them unless assistant apps may connect, may make
  *  changes, and that group is on (a group left out is on). */

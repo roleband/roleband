@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -109,7 +110,7 @@ from tracker.local_llm.client import LocalLLMClient, LocalLLMError
 from tracker.local_llm.models import LocalLLMProfileInput
 from tracker.local_llm.server import binary_path as omlx_binary_path
 from tracker.local_llm.server import control as control_omlx_server
-from tracker.platform import agent_hosts
+from tracker.platform import agent_hosts, command_shim
 from tracker.platform.os_process import shell_join
 from tracker.search.fit import (
     BAND_KEYS,
@@ -585,6 +586,14 @@ def _own_choices(config: AgentAccessConfig, app: str) -> dict:
     }
 
 
+def _connect_command(*host: str) -> str:
+    """The command that connects `host`, or with none the assistant that runs it, as a person pastes
+    it. On a Mac it names the command's own path: until it has run once, the folder the app writes
+    the command to may not be on PATH. The path is left unquoted, so the shell reads its `~`."""
+    program = command_shim.SHOWN if sys.platform == "darwin" else "roleband"
+    return f"{program} {shell_join(['connect', *host, '--apply'])}"
+
+
 def _agent_connection_state(config: AgentAccessConfig, apps: list[dict]) -> dict:
     read_only = config.enabled and not config.allow_writes
     return {
@@ -595,9 +604,10 @@ def _agent_connection_state(config: AgentAccessConfig, apps: list[dict]) -> dict
             name: "off" if read_only else config.groups.get(name, "on") for name in get_args(ActionGroup)
         },
         "connect": [
-            {"host": host, "command": shell_join(["roleband", "connect", host, "--apply"])}
+            {"host": host, "command": _connect_command(host)}
             for host in CONNECT_HOSTS
         ],
+        "connect_self": _connect_command(),
         "apps": [{**app, **_own_choices(config, app["app"])} for app in apps],
     }
 

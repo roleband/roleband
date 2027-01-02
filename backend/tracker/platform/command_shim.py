@@ -7,15 +7,18 @@ working directory, `PYTHONPATH` or a project `.env` is read. Once the app is gon
 the script prints one line asking the person to open the app, and exits with the
 engine-unavailable status.
 
-Nothing here edits a shell profile or needs an administrator: a person whose PATH lacks
-`~/.local/bin` is told so by `roleband connect`. A file at the shim's path that this module did not
-write, or a link, is left alone. Standard library only.
+Nothing here needs an administrator, and no start of the app edits a shell profile. macOS does not
+search `~/.local/bin` by itself, so the app shows the command by its full path (`SHOWN`), and
+`roleband connect --apply`, which the person runs, adds the folder to their shell profile
+(`profile_path`, `with_path_line`). A file at the shim's path that this module did not write, or a
+link, is left alone. Standard library only.
 """
 
 from __future__ import annotations
 
 import os
 import shlex
+from collections.abc import Mapping
 from pathlib import Path
 
 #: The second line of every shim this module writes. A file without it is the person's own.
@@ -24,6 +27,13 @@ MARKER = "# roleband command shim, format 1"
 STALE_EXIT = 3
 #: Where an app's engine entry point sits inside its bundle.
 ENTRY = Path("Contents/Resources/engine/packaged.py")
+
+#: The shim as a person types it in any terminal, whatever their PATH holds.
+SHOWN = "~/.local/bin/roleband"
+#: The line that puts the shim's folder on PATH, in zsh and bash alike.
+PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"'
+#: Written above `PATH_LINE`, so the person knows whose line it is.
+PATH_COMMENT = "# Added by RoleBand: lets the terminal find the roleband command"
 
 WRITTEN = "written"
 UNCHANGED = "unchanged"
@@ -119,3 +129,27 @@ def directory_on_path(directory: Path, search_path: str | None) -> bool:
         if entry and os.path.realpath(entry) == wanted:
             return True
     return False
+
+
+def profile_path(home: Path, environ: Mapping[str, str]) -> Path | None:
+    """The file a new terminal window reads for the person's shell, or None for a shell whose
+    profile `PATH_LINE` is not written in (fish, say) and where none is named.
+
+    macOS opens bash as a login shell, which reads only the first of its three profiles that
+    exists: a new `.bash_profile` beside a `.profile` would turn the person's own off."""
+    shell = os.path.basename(environ.get("SHELL", ""))
+    if shell == "zsh":
+        folder = environ.get("ZDOTDIR", "")
+        return (Path(folder) if os.path.isabs(folder) else home) / ".zshrc"
+    if shell == "bash":
+        profiles = [home / name for name in (".bash_profile", ".bash_login", ".profile")]
+        return next((path for path in profiles if os.path.lexists(path)), profiles[0])
+    return None
+
+
+def with_path_line(text: str) -> str:
+    """The profile `text` with `PATH_LINE` at its end, or as it is when it already has the line."""
+    if any(line.strip() == PATH_LINE for line in text.splitlines()):
+        return text
+    separator = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
+    return f"{text}{separator}{PATH_COMMENT}\n{PATH_LINE}\n"

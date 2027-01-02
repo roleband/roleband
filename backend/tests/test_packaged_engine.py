@@ -277,8 +277,9 @@ assert any(str(REPO_ROOT / 'plugin-wheels') in arg for step in steps for arg in 
 assert not any('/sdk/python' in arg or '/robots/python' in arg for step in steps for arg in step)
 assert _python() == sys.executable
 agent = _agent_connection_state(AgentAccessConfig(), [])
+program = '~/.local/bin/roleband' if sys.platform == 'darwin' else 'roleband'
 assert [item['command'] for item in agent['connect']] == [
-    'roleband connect claude-code --apply', 'roleband connect codex --apply']
+    f'{program} connect claude-code --apply', f'{program} connect codex --apply']
 install.REPO_ROOT = Path.home() / 'missing-resources'
 try:
     pip_steps(Path('/scratch/python'), Path('/scratch/plugin'))
