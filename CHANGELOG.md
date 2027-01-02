@@ -6,14 +6,24 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
-- **Much less memory in use.** The model that matches postings to you now opens when
-  it is needed and closes afterwards. A scan gives back up to about 3 GB once its new
-  postings are read, and the app holds about half a gigabyte less between searches.
-  The first search after a quiet spell can take about a second longer.
-- **Scans write less to your disk.** A scan that reads a posting again within 12 hours
-  no longer writes it when nothing changed, and a role's search entry is rebuilt only
-  when its text changes. Space a scan frees can be used again while it runs, so a long
-  scan no longer makes the database swell.
+## [0.5.6]
+
+RoleBand gives memory back when it is not using it, and scans write far less to your disk.
+
+- **Much less memory held.** The model that matches postings to you now opens when it is
+  needed and closes afterwards. A scan gives back up to about 3 GB once its new postings
+  are read, and the app holds about half a gigabyte less between searches. On a Mac,
+  reading long postings takes less too. The first search after a quiet spell can take
+  about a second longer.
+- **Scans write far less to your disk.** In a test over 5,500 companies, the first scan of
+  the day wrote about a third of what it did before, and a second one less than a tenth.
+  In the record of everything a company lists, a posting read again within 12 hours is no
+  longer written when nothing changed. A role's search entry is rebuilt only when its text
+  changes, and the database keeps a smaller log. In the app's panel, the counts of a
+  running scan move in steps of about ten seconds.
+- **The database stops swelling during a scan.** Space a scan frees can be used again while
+  it runs. The update also removes an index nothing used, which frees some space. The rest
+  is reused, not given back.
 
 ## [0.5.5]
 
