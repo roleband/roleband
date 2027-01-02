@@ -946,6 +946,11 @@ migrations.
   never chooses it; `ROLEBAND_DB_PRESET` names one for support.
   `SHOW roleband.preset` and `SHOW roleband.memory_bytes` report the running
   server's preset and the memory that picked it.
+- Every preset spaces checkpoints 30 minutes apart (`checkpoint_timeout`) and
+  compresses the page copies in the write-ahead log (`wal_compression`), because
+  a scan changes the same pages for an hour or more and Postgres copies each whole
+  page again after every checkpoint. `max_wal_size` stays at 1 GB, which bounds
+  the log a start replays after a crash.
 - Logical backups carry no runtime settings. A start without a preset runs
   Postgres's defaults. A process that attaches to a running server leaves its
   settings alone. An outside server (`ROLEBAND_DATABASE_URL`) keeps its own

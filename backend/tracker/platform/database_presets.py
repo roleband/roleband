@@ -1,10 +1,12 @@
-"""The embedded database's memory presets, picked from the computer's memory.
+"""The embedded database's presets, picked from the computer's memory.
 
 Postgres's stock sizes suit a small shared server. A person's computer gives the
 database more memory and an SSD, and a scan sorts and rewrites far more than the
-stock sizes hold. Each start selects a preset through `embedded_db.ensure_server`.
-POSIX passes it on the server command line. Windows regenerates a runtime include
-file before starting. A start without a preset returns the stock values.
+stock sizes hold. Every preset also shares what does not depend on memory: how a
+read is priced and how the write-ahead log is kept. Each start selects a preset
+through `embedded_db.ensure_server`. POSIX passes it on the server command line.
+Windows regenerates a runtime include file before starting. A start without a
+preset returns the stock values.
 
 Each preset also names itself and the memory it was picked from as `roleband.*`
 settings, so the running server reports which preset it started with:
@@ -27,6 +29,15 @@ LARGE_FROM = 32 * 2**30
 #: Every preset: disk reads cost little more than cached ones on an SSD.
 _PLANNER = {"random_page_cost": "1.1"}
 
+#: Every preset: the first change to a page after a checkpoint copies the whole
+#: page into the write-ahead log, and a scan changes the same pages for an hour
+#: or more. Checkpoints further apart make fewer copies, and compression makes
+#: each smaller. Neither changes how durable a commit is. After a crash the server
+#: replays about `max_wal_size` of log at most (1GB, the stock value), which starts
+#: a checkpoint early when a scan writes that much. Postgres always has `pglz`;
+#: its other methods need a library a build may lack.
+_LOG = {"checkpoint_timeout": "30min", "wal_compression": "pglz"}
+
 
 @dataclass(frozen=True)
 class DatabasePreset:
@@ -48,7 +59,7 @@ class DatabasePreset:
 
 
 def _preset(name: PresetName, **sizes: str) -> DatabasePreset:
-    return DatabasePreset(name, MappingProxyType({**sizes, **_PLANNER}))
+    return DatabasePreset(name, MappingProxyType({**sizes, **_PLANNER, **_LOG}))
 
 
 SMALL = _preset(
