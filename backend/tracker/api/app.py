@@ -71,7 +71,7 @@ from tracker.platform.local_http import ENGINE_SESSION_ENV, Authority, origin, r
 from tracker.platform.paths import DASHBOARD_DIST, DATA_DIR, PACING_DIR, PACKAGED
 from tracker.platform.ratelimit import enable_shared_pacing
 from tracker.profiles.seed import ensure_company_profiles
-from tracker.semantic.embed import warm_model
+from tracker.semantic.embed import API_IDLE_SECONDS, keep_loaded_for, reset_model, warm_model
 from tracker.usage_stats import tally as usage_tally
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,7 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.info("document files no row names: %d held, %d put back, %d deleted", *swept)
     settings = get_settings()
     warm = None
+    keep_loaded_for(API_IDLE_SECONDS)
     if settings.search_semantic_enabled and settings.search_warm_model_on_startup:
         warm = asyncio.create_task(warm_model())
     elif PACKAGED or os.environ.get(PORT_SESSION_ENV):
@@ -126,6 +127,7 @@ async def _engine_lifespan(app: FastAPI) -> AsyncIterator[None]:
             warm.cancel()
             with suppress(asyncio.CancelledError):
                 await warm
+        reset_model()
 
 
 @asynccontextmanager

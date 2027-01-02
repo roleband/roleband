@@ -169,7 +169,7 @@ async def test_packaged_warmup_retries_offline_without_restarting_the_api(downlo
     monkeypatch.setattr(embed, "DATA_DIR", data)
     monkeypatch.setattr(embed, "get_settings", lambda: SimpleNamespace(embedding_model="fixture"))
     monkeypatch.setattr(embed, "spec_for", lambda name: spec)
-    monkeypatch.setattr(embed, "get_model", lambda: object())
+    monkeypatch.setattr(embed, "get_model", lambda: SimpleNamespace(open=lambda: None))
 
     async def database_boundary():
         return "fp32"

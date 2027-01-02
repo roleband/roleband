@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-import sys
 import time
 
 from sqlalchemy import select, text
@@ -44,7 +43,7 @@ from tracker.osnotify import banner, notify
 from tracker.platform.locks import advisory_unlock, try_advisory_lock
 from tracker.semantic import provision
 from tracker.semantic.aim import refresh_aim_vector
-from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs
+from tracker.semantic.embed import EMBED_COMMIT_BATCH, embed_jobs, get_model
 from tracker.semantic.tier_store import reconcile_tier
 from tracker.settings_store import (
     record_embed_measurement,
@@ -148,8 +147,8 @@ async def _run_locked(
 
     # What this computer actually managed, so the screen can quote a real
     # figure instead of a constant someone measured once on another machine.
-    # Peak RSS rides along because it is free here (the interpreter already
-    # tracks it) and it is the number a user genuinely wants when choosing
+    # Peak RSS rides along because it is free here (the model's process reports
+    # it with every vector) and it is the number a user genuinely wants when choosing
     # between the two models.
     if embedded:
         async with session_scope() as session:
@@ -224,20 +223,9 @@ async def _provision_current_tier() -> None:
 _MIN_NOTIFY_ROWS = 200
 
 def _peak_rss_bytes() -> int | None:
-    """Peak resident memory of this process, or None where unavailable.
-
-    `ru_maxrss` is bytes on macOS and kilobytes on Linux — the one portability
-    trap in this call — so the unit is normalised here rather than at every
-    reader. Standard library only; measuring this must never cost a dependency.
-    """
-    try:
-        import resource
-    except ImportError:  # pragma: no cover - non-POSIX
-        return None
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if not peak:
-        return None
-    return int(peak) if sys.platform == "darwin" else int(peak) * 1024
+    """The most memory the model's process held, or None where unavailable:
+    the model runs outside this process, which stays small beside it."""
+    return get_model().peak_rss_bytes
 
 
 def main() -> None:

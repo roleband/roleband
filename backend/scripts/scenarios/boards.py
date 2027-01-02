@@ -109,7 +109,7 @@ class RememberedModel:
     """The real embedding model, asked once for each text. The postings are the
     same words in every build, and encoding them is most of a build's time."""
 
-    def __init__(self, model: embed.OnnxEncoder, kept: Path) -> None:
+    def __init__(self, model: embed.EncoderProcess, kept: Path) -> None:
         self.tier = model.tier
         self._model, self._kept = model, kept
         try:
