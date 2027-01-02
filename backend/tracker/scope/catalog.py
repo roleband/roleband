@@ -482,9 +482,8 @@ def _count_entries(
     )
 
 
-#: Moves with any write to `role_catalog`: replacing a company's catalog
-#: deletes its rows and inserts new ones (the count, the newest id), and an
-#: update in place gives a row a new `xmin`.
+#: Moves with any write to `role_catalog`: a changed role group gives its row a
+#: new `xmin`, a new group raises the newest id, and a removed one lowers the count.
 _CATALOG_VERSION = text("SELECT count(*), max(id), sum(xmin::text::bigint) FROM role_catalog")
 
 _reused: tuple[tuple, _CatalogCounts] | None = None

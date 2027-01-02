@@ -16,9 +16,9 @@ needs. Nothing here replaces the pipeline itself. Four claims:
 3. **Per-source commits survive a later failure.** A fatal post-pass after two
    sources persisted leaves both sources' jobs and source-run rows committed and
    records both on the failed run.
-4. **The audit dicts keep their shape.** `scrape_runs.per_source[company]`,
-   `scrape_source_runs.stats` and the summary `run_pipeline` returns carry exactly
-   these keys and value types, per outcome, so a typed rewrite cannot rename,
+4. **The audit dicts keep their shape.** `scrape_runs.per_source[company]`, the
+   record read back from `scrape_source_runs` and the summary `run_pipeline` returns
+   carry exactly these keys and value types, per outcome, so a typed rewrite cannot rename,
    drop or retype a field that stored rows and readers already depend on.
 """
 
@@ -52,6 +52,7 @@ from tracker.db.models import (
     ScrapeRun,
     ScrapeSourceRun,
 )
+from tracker.db.queries.runs import committed_per_source
 from tracker.health import REFRESHED_STATUSES
 from tracker.picks import scope as picks_scope
 from tracker.platform.locks import advisory_lock_held
@@ -466,7 +467,8 @@ async def test_a_recorded_source_keeps_its_audit_shape(
     assert set(summary["per_source"][company]) == set(stored)
 
     source_run = (await db_session.scalars(select(ScrapeSourceRun))).one()
-    assert source_run.stats == stored
+    assert await committed_per_source(db_session, run.id) == {company: stored}
+    assert len(source_run.stats) < len(stored) / 2, "the fields that say nothing happened are left out"
     assert run.drift_alerts == stored["drift"] == source_run.drift
 
 
@@ -556,8 +558,6 @@ async def test_a_finished_company_is_recorded_while_another_is_still_read(db_ses
         )
         assert [row.company_slug for row in recorded] == ["amazon"]
         assert recorded[0].outcome == "ok"
-        from tracker.db.queries.runs import committed_per_source
-
         (run,) = await _poll(db_session, select(ScrapeRun), until=lambda rows: bool(rows))
         assert (run.status, run.per_source) == ("running", {}), "per_source is written once, at the end"
         assert set(await committed_per_source(db_session, run.id)) == {"amazon"}

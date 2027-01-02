@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import UTC, datetime
 
-from sqlalchemy import delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import RoleCatalog, TrackedCompany
@@ -105,7 +105,11 @@ async def persist_company_catalog(
     unplaced: int | None = None,
     unsorted: int | None = None,
 ) -> str:
-    """Persist one company's snapshot without letting partial/error data clobber ready data."""
+    """Persist one company's snapshot without letting partial/error data clobber ready data.
+
+    Writes only the role groups whose row differs from the stored one: most boards
+    list the same roles scan after scan.
+    """
     tracked = await session.get(TrackedCompany, company)
     if tracked is None:
         return "missing"
@@ -118,10 +122,25 @@ async def persist_company_catalog(
     if not complete and tracked.role_catalog_status == "ready":
         return "ready"
 
-    await session.execute(delete(RoleCatalog).where(RoleCatalog.company == company))
     now = datetime.now(UTC)
-    for row in catalog_rows(tallies):
-        session.add(RoleCatalog(company=company, updated_at=now, **row))
+    stored = {
+        row.role_group: row
+        for row in await session.scalars(
+            select(RoleCatalog).where(RoleCatalog.company == company).execution_options(populate_existing=True)
+        )
+    }
+    for fresh in catalog_rows(tallies):
+        row = stored.pop(fresh["role_group"], None)
+        if row is None:
+            session.add(RoleCatalog(company=company, updated_at=now, **fresh))
+            continue
+        changed = {name: value for name, value in fresh.items() if getattr(row, name) != value}
+        for name, value in changed.items():
+            setattr(row, name, value)
+        if changed:
+            row.updated_at = now
+    for row in stored.values():
+        await session.delete(row)
     tracked.role_catalog_status = "ready" if complete else "partial"
     tracked.role_catalog_scanned_at = now
     tracked.role_catalog_places = places

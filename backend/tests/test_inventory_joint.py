@@ -24,7 +24,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 
 from tracker.config import get_settings
 from tracker.db.inventory_store import write_inventory
@@ -36,6 +36,7 @@ from tracker.db.models import (
     SourceBinding,
     TrackedCompany,
 )
+from tracker.db.source_record import OMITS, stored_record
 from tracker.enrich.enricher import annotate
 from tracker.enrich.inventory import inventory_row
 from tracker.schema import RawJob
@@ -43,8 +44,9 @@ from tracker.scope import catalog as scope_catalog
 from tracker.scope import inventory_joint
 from tracker.scope.catalog import build_scope_catalog
 from tracker.scope.catalog_store import catalog_rows
-from tracker.scope.inventory_joint import inventory_counts
+from tracker.scope.inventory_joint import complete_reads, inventory_counts
 from tracker.taxonomy.role_catalog import CatalogTallies, add_to_catalog
+from tracker.workflows.collection_types import empty_stats
 
 NOW = datetime.now(UTC)
 COMPANY = "anthropic"
@@ -91,15 +93,17 @@ async def _store(db_session, raws: list[RawJob], *, company: str = COMPANY, seen
 
 
 async def _read(db_session, company: str = COMPANY, *, scan_mode="reconcile", capped=False,
-                complete=True, errors=(), inventory_written=True, at: datetime = NOW) -> None:
+                complete=True, errors=(), inventory_written=True, at: datetime = NOW,
+                stats: dict | None = None) -> None:
     """One source run as `run_persistence._finish_source` records it."""
     binding = SourceBinding(company_slug=company, connector_kind="greenhouse", connector_id=company)
     run = ScrapeRun(status="ok")
     db_session.add_all([binding, run])
     await db_session.flush()
-    stats = {"capped": capped, "errors": list(errors)}
-    if inventory_written:
-        stats["inventory_rows"] = 1
+    if stats is None:
+        stats = {"capped": capped, "errors": list(errors)}
+        if inventory_written:
+            stats["inventory_rows"] = 1
     db_session.add(ScrapeSourceRun(
         run_id=run.id, binding_id=binding.id, company_slug=company, provider_key=company,
         scan_mode=scan_mode, outcome="ok", started_at=at, finished_at=at,
@@ -110,6 +114,24 @@ async def _read(db_session, company: str = COMPANY, *, scan_mode="reconcile", ca
 
 def _comparable(rows: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda row: row["role_group"])
+
+
+@pytest.mark.asyncio
+async def test_a_complete_read_that_had_no_row_to_write_still_counts(db_session):
+    """A board read again within the touch window is listed in full and writes no
+    inventory row. The stored record leaves out what did not happen, never that."""
+    db_session.add(_company())
+    await db_session.commit()
+    await _read(db_session, stats=stored_record({
+        **empty_stats(), "inventory_rows": 0, "inventory_gone": 0, "absence_open": 0, "absence_missed": 0,
+        "absence_missing_share": 0.0, "absence_second_miss": 0, "closure_one_miss": 0, "drift": [],
+        "records_dropped": 0, "listing_invalidated": False, "empty_proven": False, "board_missing": False,
+        "queries": [], "requests": 1, "retries": 0, "bytes_received": 9, "retry_after_until": None,
+    }))
+
+    stored = await db_session.scalar(select(ScrapeSourceRun.stats))
+    assert stored[OMITS] == "listing"
+    assert await complete_reads(db_session, [COMPANY]) == {COMPANY: NOW}
 
 
 @pytest.mark.asyncio

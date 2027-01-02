@@ -50,9 +50,10 @@ class StructureCount(TypedDict):
 
 
 class SourceStats(TypedDict):
-    """One source's record, stored as built: `scrape_runs.per_source[company]`
-    and `scrape_source_runs.stats` (JSONB), read back by health, retry, tuning
-    and the sync diagnostics.
+    """One source's record: stored as built in `scrape_runs.per_source[company]`,
+    and without the fields at their usual value in `scrape_source_runs.stats`
+    (`db/source_record.py`); read back by health, retry, tuning and the sync
+    diagnostics.
 
     A plain dict at runtime, so nothing stands between what is typed here and
     what is stored. Keys arrive in three stages; the later ones are
