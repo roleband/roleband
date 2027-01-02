@@ -35,6 +35,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tracker.db.models import ScrapeRun, ScrapeSourceRun
+from tracker.db.source_record import whole_record
 
 
 def stale_run_where(
@@ -72,7 +73,7 @@ def committed_per_source_expr(run_id):
     A run writes `per_source` once, at its terminal record; until then, and for
     a run that never reaches one, this is what it reported."""
     return func.coalesce(
-        select(func.jsonb_object_agg(ScrapeSourceRun.company_slug, ScrapeSourceRun.stats))
+        select(func.jsonb_object_agg(ScrapeSourceRun.company_slug, whole_record(ScrapeSourceRun.stats)))
         .where(ScrapeSourceRun.run_id == run_id)
         .scalar_subquery(),
         func.jsonb_build_object(),

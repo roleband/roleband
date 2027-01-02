@@ -35,7 +35,7 @@ from tracker.taxonomy.locations import (  # noqa: F401
 )
 
 # Extensions the schema cannot start without: `vector` backs the embedding
-# column and its HNSW index, `pg_trgm` backs the two fuzzy-search indexes in
+# column, `pg_trgm` backs the two fuzzy-search indexes in
 # the schema baseline. Asserted at server start so a missing one is a
 # clear error rather than a half-applied migration.
 REQUIRED_EXTENSIONS = ("vector", "pg_trgm")

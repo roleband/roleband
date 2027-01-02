@@ -68,8 +68,9 @@ class _Session:
         assert model is TrackedCompany
         return self.tracked
 
-    async def execute(self, stmt):
+    async def scalars(self, stmt):
         self.executed.append(stmt)
+        return []
 
     def add(self, row):
         assert isinstance(row, RoleCatalog)

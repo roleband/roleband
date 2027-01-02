@@ -360,6 +360,12 @@ class Job(Base):
         back_populates="job", cascade="all, delete-orphan"
     )
 
+    # `embedding` has no index, because no query could read one: the ranked list
+    # orders by the placed level first, search ranks only the rows its words
+    # admitted, repost and twin detection compare within one company, and similar
+    # roles (`semantic/similarity.py`) compare with a joined row's vector.
+    # Stored with fillfactor 70, set by its migration (`c4d8e1f7a2b9`): SQLAlchemy
+    # declares no table storage parameters, so `create_all` leaves the default.
     __table_args__ = (
         CheckConstraint(
             "arrival IN ('new', 'already_listed', 'first_read')", name="ck_jobs_arrival"
@@ -384,13 +390,6 @@ class Job(Base):
             "ix_jobs_open_listed_since",
             text("least(first_posted_at, first_seen)"),
             postgresql_where=text("status = 'open'"),
-        ),
-        # ANN index for semantic similarity (pgvector cosine).
-        Index(
-            "ix_jobs_embedding_hnsw",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
         # Trigram indexes power typo-tolerant fuzzy search (pg_trgm `%`/similarity).
         Index(

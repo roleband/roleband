@@ -907,7 +907,9 @@ migrations.
   counts, errors and outcome) and `drift_alerts`, the audit surface for adapter
   failures and drift. `per_source` is written once, when the run ends; a run
   still going, stopped or orphaned reads the sources it committed from
-  `scrape_source_runs`. A run whose process ended first is closed as a stopped
+  `scrape_source_runs`, whose `stats` leaves out the fields that say nothing
+  happened: `db/source_record.py` gives the whole record back, and a query on the
+  column itself reads a missing field as its usual value. A run whose process ended first is closed as a stopped
   one is, by the next scheduler tick that holds the run lock: its status is the
   projection of what it committed, capped at `partial`, and it claims no full
   refresh. Keep both intact when changing an adapter or the pipeline.
@@ -958,7 +960,8 @@ migrations.
   PostgreSQL logs to its private per-cluster authentication directory outside
   PGDATA so crash recovery can sync the data directory without sharing violations.
 - `posting_inventory` keeps 15% of each page free (`fillfactor` 85), so marking a
-  role seen again updates the row in place and leaves its indexes alone. The
+  role seen again updates the row in place and leaves its indexes alone; `jobs`,
+  whose rows are wider, keeps 30%. The
   free space arrives as scans rewrite pages, at that much more disk, never
   through a locking `VACUUM FULL`.
 

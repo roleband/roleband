@@ -393,7 +393,8 @@ class TestRepoSchemaOnEmbedded:
     def test_the_app_starts_its_cluster_with_a_preset_and_inventory_page_room(self, tmp_path):
         """The app's own start (`Settings.ensure_embedded_server`, reached by
         Alembic here) passes the preset, and the migration leaves free space on
-        `posting_inventory`'s pages; its downgrade takes the space back."""
+        `posting_inventory`'s and `jobs`' pages; a downgrade takes it back, and
+        returns the vector index the `jobs` one drops."""
         pgdata = tmp_path / "migrated"
         env = {
             **os.environ,
@@ -404,6 +405,8 @@ class TestRepoSchemaOnEmbedded:
         backend = Path(__file__).resolve().parents[1]
         alembic = [sys.executable, "-m", "alembic"]
         room = "SELECT coalesce(array_to_string(reloptions, ','), '') FROM pg_class WHERE relname = 'posting_inventory'"
+        roles_room = room.replace("posting_inventory", "jobs")
+        vector_index = "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_jobs_embedding_hnsw'"
 
         def migrate(*target: str) -> None:
             run = subprocess.run([*alembic, *target], cwd=backend, env=env, capture_output=True, text=True)
@@ -415,6 +418,10 @@ class TestRepoSchemaOnEmbedded:
             assert sql(server, "SHOW roleband.preset") == "standard"
             assert sql(server, "SHOW shared_buffers") == STANDARD.settings["shared_buffers"]
             assert sql(server, room) == "fillfactor=85"
+            assert (sql(server, roles_room), sql(server, vector_index)) == ("fillfactor=70", "0")
+
+            migrate("downgrade", "c4d8e1f7a2b9-1")
+            assert (sql(server, roles_room), sql(server, vector_index)) == ("", "1")
 
             migrate("downgrade", "544950844911-1")
             assert sql(server, room) == ""

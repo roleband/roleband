@@ -268,8 +268,8 @@ async def fetch_candidates(
 
     Gates are pushed into SQL (same company, older, same family + level_band,
     location-group overlap or both empty). The vector order is exact within the
-    company — HNSW is not used under these filters, and exact beats approximate for
-    a decision this consequential. `place_sets` holds the place-set rule's
+    company: `embedding` has no index, and exact beats approximate for a decision
+    this consequential. `place_sets` holds the place-set rule's
     reads across the jobs of one pass (`PlaceSetReads`).
     """
     rows = (

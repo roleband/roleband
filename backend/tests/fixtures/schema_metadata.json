@@ -1603,7 +1603,6 @@
     "CREATE INDEX ix_jobs_company_trgm ON jobs USING gin (company gin_trgm_ops)",
     "CREATE UNIQUE INDEX ix_jobs_dedupe_key ON jobs (dedupe_key)",
     "CREATE INDEX ix_jobs_effective_age ON jobs (COALESCE(lineage_first_seen, first_seen))",
-    "CREATE INDEX ix_jobs_embedding_hnsw ON jobs USING hnsw (embedding vector_cosine_ops)",
     "CREATE INDEX ix_jobs_family ON jobs (family)",
     "CREATE INDEX ix_jobs_first_seen ON jobs (first_seen)",
     "CREATE INDEX ix_jobs_in_scope ON jobs (in_scope)",

@@ -47,6 +47,7 @@ from tracker.db.repo import (
     reset_absence,
     upsert_job,
 )
+from tracker.db.source_record import stored_record
 from tracker.notifications import generate_notifications
 from tracker.notifications.failing_steps import reconcile_failing_steps
 from tracker.platform.util import describe_exception
@@ -465,7 +466,7 @@ async def _finish_source(
             ),
             errors=list(stats.get("errors") or []),
             drift=list(collection.drift),
-            stats=dict(stats),
+            stats=stored_record(stats),
         )
     )
     return outcome
