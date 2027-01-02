@@ -43,6 +43,8 @@ class Model:
             time.sleep(60)
         if word == "slow":
             time.sleep(1.2)
+        if word == "allocator":
+            return [[float(os.environ.get("MallocLargeCache", -1))]]
         if word == "print":
             print("a library talks")
             os.write(1, b"and so does its native half\\n")
@@ -156,6 +158,13 @@ def test_what_a_library_prints_never_reaches_the_answers(start):
     first = _pid(encoder)
     assert _pid(encoder, "print") == first
     assert _pid(encoder) == first
+
+
+def test_the_model_runs_without_macos_cache_of_freed_blocks(start, monkeypatch):
+    """The cache keeps a long text's memory in the process in the Python the Mac app ships,
+    though not in every Python, so the setting is what a test can hold on each of them."""
+    monkeypatch.delenv("MallocLargeCache", raising=False)
+    assert start().encode(["allocator"]) == [[0.0]]
 
 
 def test_closing_waits_for_the_text_in_progress(start):

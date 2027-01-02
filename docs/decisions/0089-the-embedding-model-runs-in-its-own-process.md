@@ -33,6 +33,11 @@ memory back: the runtime and the allocator keep much of it.
 - The peak on a long posting stays, for as long as the posting takes. The runtime returns
   a text's working memory after it (`encoder.py`), so the short texts that follow a long
   one do not hold it.
+- On macOS the model's process runs without the allocator's cache of large freed blocks
+  (`MallocLargeCache=0`). The Python the Mac app ships keeps every freed block in that
+  cache, so without the setting the runtime's returned memory never leaves the process.
+  Apple does not document the setting: memory use in the packaged app is what shows
+  whether it still works, and a checkout's Python can behave differently.
 - While a scan encodes and the API's model is loaded, the weights are in memory twice.
 - The re-embed's memory figure is the model process's own peak, not the job's.
 - `backend/tests/test_encoder_process.py` holds the life cycle with real processes, and
