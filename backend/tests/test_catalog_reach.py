@@ -103,8 +103,8 @@ class _Session:
     async def get(self, model, key):
         return self.tracked
 
-    async def execute(self, stmt):
-        return None
+    async def scalars(self, stmt):
+        return []
 
     def add(self, row):
         pass
