@@ -6,6 +6,10 @@ Notable changes to RoleBand, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.6]
+
+RoleBand takes much less of your computer: less memory, and far less written to its disk.
+
 - **Much less memory in use.** The model that matches postings to you now opens when
   it is needed and closes afterwards. A scan gives back up to about 3 GB once its new
   postings are read, and the app holds about half a gigabyte less between searches.
