@@ -15,8 +15,8 @@ import {
  * The pipeline collects every source concurrently *before* it writes anything,
  * so `ScrapeRun.jobs_seen` stays at zero for the longest phase of a run: a run
  * minutes deep into hydration looks identical to a stalled one. The backend
- * publishes counters into `notification.meta.progress` (heartbeat during
- * collect, inline per company during persist); this module turns them into a
+ * publishes counters into `notification.meta.progress` (on its heartbeat, and as
+ * companies finish, a few times a minute at most); this module turns them into a
  * typed snapshot and answers the questions the views ask of it.
  *
  * Parse defensively: meta is untyped JSONB, a row may have no `progress` block
