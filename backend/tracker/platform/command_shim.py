@@ -8,7 +8,7 @@ the script prints one line asking the person to open the app, and exits with the
 engine-unavailable status.
 
 Nothing here needs an administrator, and no start of the app edits a shell profile. macOS does not
-search `~/.local/bin` by itself, so the app shows the command by its full path (`SHOWN`), and
+search `~/.local/bin` by itself, so the command is shown by its full path there (`shown`), and
 `roleband connect --apply`, which the person runs, adds the folder to their shell profile
 (`profile_path`, `with_path_line`). A file at the shim's path that this module did not write, or a
 link, is left alone. Standard library only.
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -41,6 +42,11 @@ UNCHANGED = "unchanged"
 KEPT_FOREIGN = "kept_foreign"
 #: The app runs from a disk image, a translocated copy or another folder: nothing is written.
 NOT_INSTALLED = "not_installed"
+
+
+def shown() -> str:
+    """The command as a person is told to type it before anything has put it on PATH."""
+    return SHOWN if sys.platform == "darwin" else "roleband"
 
 
 def shim_path(home: Path) -> Path:

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -590,8 +589,7 @@ def _connect_command(*host: str) -> str:
     """The command that connects `host`, or with none the assistant that runs it, as a person pastes
     it. On a Mac it names the command's own path: until it has run once, the folder the app writes
     the command to may not be on PATH. The path is left unquoted, so the shell reads its `~`."""
-    program = command_shim.SHOWN if sys.platform == "darwin" else "roleband"
-    return f"{program} {shell_join(['connect', *host, '--apply'])}"
+    return f"{command_shim.shown()} {shell_join(['connect', *host, '--apply'])}"
 
 
 def _agent_connection_state(config: AgentAccessConfig, apps: list[dict]) -> dict:

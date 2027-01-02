@@ -83,7 +83,7 @@ def test_settings_offers_the_connect_command_for_exactly_the_hosts_connect_sets_
     command does not set up would hand the person a command that refuses, and a
     host it sets up without a tile would be unreachable from Settings. On a Mac
     each names the command's own path, unquoted so the shell reads its `~`."""
-    monkeypatch.setattr("tracker.api.routers.intelligence.sys.platform", platform)
+    monkeypatch.setattr("tracker.platform.command_shim.sys.platform", platform)
     state = _agent_connection_state(AgentAccessConfig(enabled=True, allow_writes=False), [])
 
     assert (state["enabled"], state["allow_writes"]) == (True, False)

@@ -20,6 +20,7 @@ import pytest
 
 from tracker.cli import connect
 from tracker.mcp import server
+from tracker.platform import command_shim
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -56,6 +57,6 @@ def test_a_host_launching_the_server_is_told_what_replaces_it(argv):
     assert result.returncode == 2
     assert result.stdout == ""
     for host in connect.HOSTS:
-        assert f"roleband connect {host} --apply" in result.stderr
+        assert f"    {command_shim.shown()} connect {host} --apply\n" in result.stderr
     # The control: no host `connect` refuses is suggested.
     assert not any(host in result.stderr for host in connect.UNTESTED)

@@ -1627,8 +1627,8 @@ How the operations and the command are built is in
    or the same with `codex`; on Windows and in a source checkout on Linux the
    command is plain `roleband`. `--print` shows the change, and these
    costs, without making it. Any other host is refused as `unsupported_host`.
-   The person can also ask the assistant itself to run `roleband connect
-   --apply`: with no host named, the command connects the host it runs in,
+   The person can also ask the assistant itself to run
+   `~/.local/bin/roleband connect --apply`: with no host named, the command connects the host it runs in,
    read from the variable that host sets in every command
    (`agent_hosts.running_host`). In a plain terminal no host sets one, so the
    host must be named there and a command without it is refused as
@@ -1722,10 +1722,11 @@ For zsh the profile is `.zshrc` (in `ZDOTDIR` when that is set); for bash it is
 the first of `.bash_profile`, `.bash_login` and `.profile` that exists, else a
 new `.bash_profile`. The answer names the file and the backup kept beside it,
 and shows the added lines only, never the rest of the file. A terminal window
-or assistant that was already open finds `roleband` once it is opened again. To
-take it back, delete the two lines. With `--no-shell-profile`, for another shell
-such as fish, or where the profile cannot be changed, `connect` leaves the file
-as it is and shows the line to add.
+or assistant that was already open finds `roleband` once it is opened again, so
+an assistant that connects itself is told to stop there and ask the person to
+reopen it. To take it back, delete the two lines. With `--no-shell-profile`, for
+another shell such as fish, or where the profile cannot be changed, `connect`
+leaves the file as it is and shows the line to add.
 
 From a source checkout, `.venv/bin/python -m tracker.cli` in
 `backend/` runs the same client. The engine must be running: a command that

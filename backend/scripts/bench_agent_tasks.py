@@ -922,6 +922,8 @@ os.environ["ROLEBAND_CLI_CONFIG"] = {config!r}
 # `roleband connect` writes where these point: the trial's folders, never the person's.
 os.environ["CLAUDE_CONFIG_DIR"] = {claude_home!r}
 os.environ["CODEX_HOME"] = {codex_home!r}
+# With no shell named, connect has no shell profile to change.
+os.environ.pop("SHELL", None)
 
 
 class Tee(io.TextIOBase):

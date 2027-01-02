@@ -565,7 +565,8 @@ def _path_note(command: Mapping[str, Any]) -> str:
     )
 
 
-def _shell_profile(command: Mapping[str, Any], environ: Mapping[str, str], mode: str) -> FileChange | None:
+def _shell_profile(command: Mapping[str, Any], environ: Mapping[str, str], mode: str,
+                   detected: bool) -> FileChange | None:
     """The change that puts the command's folder on PATH, or None where the person is shown the
     line instead: no command there to find, a shell this line is not for, or a profile that
     cannot be read as text."""
@@ -578,13 +579,24 @@ def _shell_profile(command: Mapping[str, Any], environ: Mapping[str, str], mode:
         before, raw = _read(path)
     except ClientError:
         return None
-    notes = ["Open a new terminal window, and restart the assistant, for this to take effect. Until then the "
-             f"command runs as {command_shim.SHOWN}."]
-    if mode == "print":
+    after = command_shim.with_path_line(before or "")
+    if detected and mode == "apply":
+        # The host's rule matches `roleband ` alone, so by its full path every call would ask the person.
+        notes = ["This session of the assistant cannot find `roleband` yet. Stop here: ask the person to quit this "
+                 "assistant, open it again (from a new terminal window if it runs in a terminal), and ask it there "
+                 "for what they wanted."]
+    else:
+        notes = ["Open a new terminal window, and restart the assistant, for this to take effect. Until then the "
+                 f"command runs as {command_shim.SHOWN}."]
+    if after == before:
+        notes.append("The line is already in this file. If a new terminal window still does not find `roleband`, "
+                     "something later in the file sets PATH again, or your shell reads another file: put the line "
+                     "at the end of the one it reads.")
+    elif mode == "print":
         notes.append("--no-shell-profile leaves this file as it is.")
     # A profile often holds keys and tokens, and an assistant may read this answer: the diff shows
     # the added lines alone.
-    return FileChange(path, before, command_shim.with_path_line(before or ""), raw, notes, context=0)
+    return FileChange(path, before, after, raw, notes, context=0)
 
 
 def _host(named: str | None, environ: Mapping[str, str]) -> tuple[str, bool]:
@@ -596,8 +608,8 @@ def _host(named: str | None, environ: Mapping[str, str]) -> tuple[str, bool]:
     if found is None:
         raise ClientError(
             "invalid_arguments",
-            "Name the host to connect, such as roleband connect claude-code --apply or roleband connect codex "
-            "--apply. Run inside Claude Code or Codex, connect finds the host by itself.",
+            f"Name the host to connect, such as {command_shim.shown()} connect claude-code --apply or "
+            f"{command_shim.shown()} connect codex --apply. Run inside Claude Code or Codex, connect finds the host by itself.",
             details={"supported": list(HOSTS)},
         )
     return found, True
@@ -630,7 +642,7 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
     command = _shim()
     profile = None
     if not command["on_path"] and not getattr(args, "no_shell_profile", False):
-        profile = _shell_profile(command, environ, args.connect_mode)
+        profile = _shell_profile(command, environ, args.connect_mode, detected)
     apply = args.connect_mode == "apply"
     backups: dict[str, str | None] = {}
     applied: list[str] = []
@@ -658,8 +670,10 @@ def run(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> d
                 profile = None
     if profile is not None:
         changes.append(profile)
-        # The profile that puts the command on PATH from the next terminal window on.
-        command["profile"] = str(profile.path)
+        if profile.action != "unchanged":
+            # The profile that puts the command on PATH from the next terminal window on. A line that was
+            # there before promises nothing: this terminal may be older than it, or PATH is set again after it.
+            command["profile"] = str(profile.path)
     elif not command["on_path"] and sys.platform != "win32":
         command["notes"].append(_path_note(command))
     changed = (any(change.action != "unchanged" for change in changes)

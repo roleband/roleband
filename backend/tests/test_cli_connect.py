@@ -814,7 +814,8 @@ def test_connect_with_no_host_connects_the_assistant_it_runs_in(home, variable, 
 def test_connect_with_no_host_outside_an_assistant_is_refused_and_writes_nothing(home, env, mode):
     status, envelope = home.connect(None, mode, env=env)
     assert status == 2 and envelope["error"]["code"] == "invalid_arguments", envelope
-    assert "roleband connect claude-code --apply" in envelope["error"]["message"]
+    # By a name that runs where the person is reading it, whatever their PATH holds.
+    assert f"such as {command_shim.shown()} connect claude-code --apply" in envelope["error"]["message"]
     assert envelope["error"]["details"]["supported"] == ["claude-code", "codex"]
     assert home.files() == {}
 
@@ -891,7 +892,29 @@ def test_a_second_connect_before_a_new_terminal_adds_no_second_line(home):
     _, envelope = home.connect("claude-code", "apply", env=ZSH)
     assert home.files() == before
     assert envelope["data"]["changed"] is False
-    assert _profile_of(envelope, home.root / ".zshrc")["action"] == "unchanged"
+    entry = _profile_of(envelope, home.root / ".zshrc")
+    assert entry["action"] == "unchanged"
+    # The line has not helped this terminal, so the answer promises nothing and says what may be in the way.
+    assert any("sets PATH again" in note for note in entry["notes"])
+    assert "profile" not in envelope["data"]["command"]
+
+
+def test_an_assistant_that_connects_itself_is_told_to_stop_until_it_is_opened_again(home):
+    """Its session keeps the PATH it started with, and its rule does not match the full path."""
+    _shim(home)
+    def notes(mode: str, env: dict[str, str], path: str | None = None) -> str:
+        _, envelope = home.connect(None if "CLAUDECODE" in env else "claude-code", mode, env={**ZSH, **env}, path=path)
+        entry = _profile_of(envelope, home.root / ".zshrc")
+        return " ".join(entry["notes"]) if entry else ""
+
+    inside = {"CLAUDECODE": "1"}
+    assert "Stop here" not in notes("print", inside)
+    assert "Stop here" in notes("apply", inside)
+    # Again in the same session: still not found there.
+    assert "Stop here" in notes("apply", inside)
+    # The controls: a person's own terminal, and a session that finds the command.
+    assert "Stop here" not in notes("apply", {})
+    assert notes("apply", inside, path=f"/usr/bin:{home.root / '.local' / 'bin'}") == ""
 
 
 @pytest.mark.parametrize("end", ["\n", ""])
